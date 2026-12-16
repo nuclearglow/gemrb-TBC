@@ -312,7 +312,18 @@ Holder<Sprite2D> SDLTextureSprite2D::copy() const
 SDL_Texture* SDLTextureSprite2D::GetTexture(SDL_Renderer* renderer) const
 {
 	if (texture == nullptr) {
-		texture = SDL_CreateTextureFromSurface(renderer, GetSurface());
+		SDL_Surface* surface = GetSurface();
+		if (SDL_ISPIXELFORMAT_INDEXED(surface->format->format)) {
+			// SDL 3.4 (sdl2-compat) makes an indexed texture with a copy of the palette.
+			// A later change of the palette (a tint, for example) then does not show.
+			// Use a texture with RGBA pixels, as SDL 2 did.
+			SDL_Surface* temp = SDL_ConvertSurfaceFormat(surface, SDL_PIXELFORMAT_ARGB8888, 0);
+			assert(temp);
+			texture = SDL_CreateTextureFromSurface(renderer, temp);
+			SDL_FreeSurface(temp);
+		} else {
+			texture = SDL_CreateTextureFromSurface(renderer, surface);
+		}
 		SDL_QueryTexture(texture, &texFormat, nullptr, nullptr, nullptr);
 	} else if (staleTexture) {
 		SDL_Surface* surface = GetSurface();
