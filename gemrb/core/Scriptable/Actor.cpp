@@ -682,6 +682,8 @@ Color Actor::GetCircleColor()
 
 static void ApplyClab_internal(Actor* actor, const ResRef& clab, int level, bool remove, int diff)
 {
+	// the class tables can refer to a table that the game does not have (CLABMA01 in bg2)
+	if (!gamedata->Exists(clab, IE_2DA_CLASS_ID, true)) return;
 	AutoTable table = gamedata->LoadTable(clab);
 	if (!table) return;
 
