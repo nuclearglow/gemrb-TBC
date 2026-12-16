@@ -63,16 +63,17 @@ def OnLoad():
 	MessageWindow.SetPos(mFrame['x'], mFrame['y'] - aFrame['h'])
 	
 	if GameCheck.HasHOW():
-		OptionsWindow = GemRB.LoadWindow(25, GUICommon.GetWindowPack(), WINDOW_LEFT|WINDOW_VCENTER)
+		OptionsWindow = GemRB.LoadWindow(25, GUICommon.GetWindowPack(), WINDOW_LEFT|WINDOW_TOP)
 	else:
-		OptionsWindow = GemRB.LoadWindow(0, GUICommon.GetWindowPack(), WINDOW_LEFT|WINDOW_VCENTER)
+		OptionsWindow = GemRB.LoadWindow(0, GUICommon.GetWindowPack(), WINDOW_LEFT|WINDOW_TOP)
 	OptionsWindow.SetFlags(WF_BORDERLESS|IE_GUI_VIEW_IGNORE_EVENTS, OP_OR)
 	OptionsWindow.AddAlias("OPTWIN")
 	OptionsWindow.AddAlias("HIDE_CUT", 2)
 	OptionsWindow.AddAlias("NOT_DLG", 1)
 	
 	GUICommonWindows.SetupMenuWindowControls (OptionsWindow, 1, None)
-	PortraitWin = PortraitWindow.OpenPortraitWindow(1)
+	# the side panels start at the top edge of the screen
+	PortraitWin = PortraitWindow.OpenPortraitWindow(1, WINDOW_RIGHT|WINDOW_TOP)
 	PortraitWin.AddAlias("HIDE_CUT", 3)
 	PortraitWin.AddAlias("NOT_DLG", 2)
 
