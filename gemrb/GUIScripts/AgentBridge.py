@@ -84,9 +84,20 @@ def goto(area, x, y):
 def saves():
 	return [game.GetName() for game in GemRB.GetSaveGames()]
 
-def load(name):
-	"""Load a saved game from the start menu."""
+def load(name, tob=False):
+	"""Load a saved game from the start menu.
+	Set the campaign first, as the menu does (Start.RunStart2, Start2.LoadSingle).
+	Without this, the expansion check after the load changes a SoA or BGT game to ToB.
+	tob: load a Throne of Bhaal save."""
+	import GameCheck
 	import LoadScreen
+	if GameCheck.HasTOB():
+		if tob:
+			GemRB.SetMasterScript("BALDUR25", "WORLDM25")
+		else:
+			GemRB.SetMasterScript("BALDUR", "WORLDMAP")
+		GemRB.SetVar("oldgame", 0 if tob else 1)
+		GemRB.SetVar("PlayMode", 2 if tob else 0)
 	for game in GemRB.GetSaveGames():
 		if game.GetName() == name:
 			GemRB.LoadGame(game)
