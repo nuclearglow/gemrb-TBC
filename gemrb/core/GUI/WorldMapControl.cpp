@@ -309,7 +309,8 @@ bool WorldMapControl::OnMouseWheelScroll(const Point& delta)
 
 bool WorldMapControl::OnKeyPress(const KeyboardEvent& Key, unsigned short /*Mod*/)
 {
-	ieDword keyScrollSpd = core->GetDictionary().Get("Keyboard Scroll Speed", 64);
+	// the slider of the options sets 0 at its left end: keep a minimum speed, so that the keys scroll
+	int keyScrollSpd = std::max<int>(core->GetDictionary().Get("Keyboard Scroll Speed", 64), 5);
 
 	switch (Key.keycode) {
 		case GEM_LEFT:

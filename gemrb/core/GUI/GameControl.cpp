@@ -2599,7 +2599,8 @@ void GameControl::ApplyKeyScrolling()
 	// Use the scrollKeysActive flags to set the vector values.
 	// This vector is then used in WillDraw to perform scrolling.
 	vpVector.reset();
-	auto keyScrollSpd = core->GetDictionary().Get("Keyboard Scroll Speed", 64);
+	// the slider of the options sets 0 at its left end: keep a minimum speed, so that the keys scroll
+	int keyScrollSpd = std::max<int>(core->GetDictionary().Get("Keyboard Scroll Speed", 64), 5);
 
 	if (scrollKeysActive & SK_LEFT) {
 		vpVector.x = -1 * keyScrollSpd;

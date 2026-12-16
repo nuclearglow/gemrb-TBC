@@ -100,9 +100,11 @@ void Slider::SetPosition(const Point& p)
 void Slider::UpdateState(value_t Sum)
 {
 	Sum /= GetValue();
-	if (Sum <= KnobStepsCount) {
-		Pos = Sum;
+	// show a value above the range at the last knob position
+	if (KnobStepsCount && Sum >= KnobStepsCount) {
+		Sum = KnobStepsCount - 1;
 	}
+	Pos = Sum;
 }
 
 /** Sets the selected image */

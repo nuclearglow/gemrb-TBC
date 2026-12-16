@@ -1951,9 +1951,10 @@ static PyObject* GemRB_Control_SetVarAssoc(PyObject* self, PyObject* args)
 
 	ctrl->BindDictVariable(varname, val, Control::ValueRange(min, max));
 	// restore variable for sliders, since it's only a multiplier for them
+	// keep the old value: the knob cannot show all values (for example the default 64 of Keyboard Scroll Speed)
 	if (ctrl->ControlType == IE_GUI_SLIDER) {
 		ctrl->UpdateState(realVal);
-		core->GetDictionary().Set(VarName, val * static_cast<Slider*>(ctrl)->GetPosition());
+		core->GetDictionary().Set(VarName, realVal);
 	}
 
 	gs->AssignViewAttributes(self, ctrl);
