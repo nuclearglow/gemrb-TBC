@@ -6,6 +6,7 @@
 //   text STRING       type text
 //   wait FRAMES       do nothing
 //   shot NAME         save a screenshot
+//   py ID CODE        run Python code and write the result to ID.json
 //   quit              stop the game
 #include "ControlPipe.h"
 
@@ -83,7 +84,7 @@ void ControlPipe::Wait(int frames)
 	}
 }
 
-void ControlPipe::Parse(const std::string& line, Uint32 windowID, const ShotFn& shot)
+void ControlPipe::Parse(const std::string& line, Uint32 windowID, const ShotFn& shot, const EvalFn& eval)
 {
 	std::istringstream in(line);
 	std::string command;
@@ -147,6 +148,12 @@ void ControlPipe::Parse(const std::string& line, Uint32 windowID, const ShotFn& 
 		std::string name;
 		in >> name;
 		steps.emplace_back([=] { shot(name); });
+	} else if (command == "py") {
+		std::string id;
+		std::string code;
+		in >> id;
+		std::getline(in >> std::ws, code);
+		steps.emplace_back([=] { eval(id, code); });
 	} else if (command == "quit") {
 		steps.emplace_back([] {
 			SDL_Event e {};
@@ -160,7 +167,7 @@ void ControlPipe::Parse(const std::string& line, Uint32 windowID, const ShotFn& 
 	}
 }
 
-void ControlPipe::Poll(const std::string& path, Uint32 windowID, const ShotFn& shot)
+void ControlPipe::Poll(const std::string& path, Uint32 windowID, const ShotFn& shot, const EvalFn& eval)
 {
 #ifndef _WIN32
 	if (fd < 0) {
@@ -175,7 +182,7 @@ void ControlPipe::Poll(const std::string& path, Uint32 windowID, const ShotFn& s
 		std::string line = buffer.substr(0, end);
 		buffer.erase(0, end + 1);
 		SDL_Log("ControlPipe: %s", line.c_str());
-		Parse(line, windowID, shot);
+		Parse(line, windowID, shot, eval);
 	}
 
 	if (!steps.empty()) {

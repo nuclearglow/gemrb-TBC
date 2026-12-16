@@ -1,0 +1,54 @@
+# Helpers for the control pipe command "py". Only tests use this module.
+import json
+import os
+
+import GemRB
+from ie_stats import IE_HITPOINTS, IE_MAXHITPOINTS
+
+_names = {}
+
+def run(ident, code, folder):
+	"""Run code. Write the result, or the error, to folder/ident.json."""
+	_names.setdefault("GemRB", GemRB)
+	_names.setdefault("bridge", __import__("AgentBridge"))
+	try:
+		try:
+			value = eval(compile(code, "<py>", "eval"), _names)
+		except SyntaxError:
+			exec(compile(code, "<py>", "exec"), _names)
+			value = None
+		result = {"ok": True, "value": value}
+	except Exception as error:
+		result = {"ok": False, "error": repr(error)}
+
+	path = os.path.join(folder, ident + ".json")
+	with open(path + ".tmp", "w") as out:
+		json.dump(result, out, default=repr)
+	os.replace(path + ".tmp", path)
+
+def state():
+	"""The area and the party."""
+	if not GemRB.GetView("GC"):
+		return {"ingame": False}
+	party = []
+	for pc in range(1, GemRB.GetPartySize() + 1):
+		party.append({
+			"name": GemRB.GetPlayerName(pc),
+			"hp": GemRB.GetPlayerStat(pc, IE_HITPOINTS),
+			"maxhp": GemRB.GetPlayerStat(pc, IE_MAXHITPOINTS),
+		})
+	return {"ingame": True, "area": GemRB.GetCurrentArea(), "party": party}
+
+def saves():
+	return [game.GetName() for game in GemRB.GetSaveGames()]
+
+def load(name):
+	"""Load a saved game from the start menu."""
+	import LoadScreen
+	for game in GemRB.GetSaveGames():
+		if game.GetName() == name:
+			GemRB.LoadGame(game)
+			LoadScreen.StartLoadScreen()
+			GemRB.EnterGame()
+			return True
+	raise ValueError("no save with the name " + name)

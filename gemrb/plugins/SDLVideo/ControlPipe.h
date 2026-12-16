@@ -13,10 +13,12 @@ class ControlPipe {
 public:
 	// shot is called with the name of a screenshot.
 	using ShotFn = std::function<void(const std::string&)>;
+	// eval is called with an id and Python code.
+	using EvalFn = std::function<void(const std::string&, const std::string&)>;
 
 	~ControlPipe();
 	// Call it one time in each frame. It does at most one step.
-	void Poll(const std::string& path, Uint32 windowID, const ShotFn& shot);
+	void Poll(const std::string& path, Uint32 windowID, const ShotFn& shot, const EvalFn& eval);
 
 private:
 	int fd = -1;
@@ -24,7 +26,7 @@ private:
 	std::deque<std::function<void()>> steps;
 
 	void Read();
-	void Parse(const std::string& line, Uint32 windowID, const ShotFn& shot);
+	void Parse(const std::string& line, Uint32 windowID, const ShotFn& shot, const EvalFn& eval);
 	void Wait(int frames);
 };
 

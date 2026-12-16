@@ -22,6 +22,7 @@
 
 #include "Interface.h"
 #include "SDLSurfaceDrawing.h"
+#include "ScriptEngine.h"
 
 #include "Video/RLE.h"
 
@@ -65,12 +66,28 @@ int SDLVideoDriver::PollEvents()
 
 #if SDL_VERSION_ATLEAST(2, 0, 0)
 	// GEMRB_CONTROL is a named pipe. GEMRB_CONTROL_SHOTS is a folder for screenshots.
+	// GEMRB_CONTROL_OUT is a folder for Python results.
 	const char* pipePath = SDL_getenv("GEMRB_CONTROL");
 	if (pipePath) {
-		controlPipe.Poll(pipePath, 1, [this](const std::string& name) {
+		auto shot = [this](const std::string& name) {
 			const char* dir = SDL_getenv("GEMRB_CONTROL_SHOTS");
 			RequestScreenshot(std::string(dir ? dir : ".") + "/" + name + ".bmp");
-		});
+		};
+		auto eval = [](const std::string& id, const std::string& code) {
+			// make a Python string literal
+			auto quote = [](const std::string& text) {
+				std::string result = "'";
+				for (char c : text) {
+					if (c == '\\' || c == '\'') result += '\\';
+					result += c;
+				}
+				return result + "'";
+			};
+			const char* dir = SDL_getenv("GEMRB_CONTROL_OUT");
+			std::string call = "AgentBridge.run(" + quote(id) + ", " + quote(code) + ", " + quote(dir ? dir : ".") + ")";
+			core->GetGUIScriptEngine()->ExecString("import AgentBridge\n" + call, false);
+		};
+		controlPipe.Poll(pipePath, 1, shot, eval);
 	}
 #endif
 

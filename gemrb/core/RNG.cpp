@@ -20,6 +20,7 @@
 
 #include "RNG.h"
 
+#include <cstdlib>
 #include <ctime>
 
 namespace GemRB {
@@ -45,6 +46,12 @@ RNG::RNG()
 	 */
 	for (size_t i = 0; i < sizeof(now); ++i) {
 		seed = seed * (std::numeric_limits<unsigned char>::max() + 2u) + ptr[i];
+	}
+
+	// GEMRB_SEED gives the same sequence in each test run
+	const char* fixedSeed = std::getenv("GEMRB_SEED");
+	if (fixedSeed) {
+		seed = static_cast<uint32_t>(std::strtoul(fixedSeed, nullptr, 10));
 	}
 
 	engine.seed(seed);
