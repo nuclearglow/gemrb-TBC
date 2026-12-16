@@ -521,6 +521,9 @@ public:
 	uint32_t lastInit = 0;
 
 private:
+	// game time of the last effect refresh, and if that refresh is the first at this game time
+	ieDword lastEffectTime = ieDword(-1);
+	bool newEffectTime = false;
 	String LongName;
 	String ShortName;
 
@@ -1119,6 +1122,8 @@ public:
 	std::list<int> ListLevels() const;
 	void ChangeSorcererType(ieDword classIdx);
 	tick_t GetAdjustedTime(tick_t time) const;
+	// true at the first effect refresh at one game time, if the game time is a multiple of period
+	bool IsTimeStep(tick_t period) const;
 	void SetAnimatedTalking(tick_t);
 	bool HasPlayerClass() const;
 	void PlayArmorSound() const;

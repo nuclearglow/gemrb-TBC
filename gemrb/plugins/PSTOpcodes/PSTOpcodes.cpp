@@ -1201,7 +1201,7 @@ int fx_detect_evil(Scriptable* Owner, Actor* target, Effect* fx)
 	if (!type) type = 0x08031e0a;
 	int speed = (type & 0xff00) >> 8;
 	if (!speed) speed = 30;
-	if (!(core->GetGame()->GetGameTime() % speed)) {
+	if (target->IsTimeStep(speed)) {
 		ieDword color = fx->Parameter1;
 		//default is magenta (rgba)
 		if (!color) color = 0xff00ff00;

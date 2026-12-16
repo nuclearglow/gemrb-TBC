@@ -771,7 +771,7 @@ static int fx_burning_blood2(Scriptable* Owner, Actor* target, Effect* fx)
 	}
 
 	//timing
-	if (core->GetGame()->GetGameTime() % core->Time.round_sec) {
+	if (!target->IsTimeStep(core->Time.round_sec)) {
 		return FX_APPLIED;
 	}
 
@@ -1605,7 +1605,7 @@ static int fx_animal_rage(Scriptable* /*Owner*/, Actor* target, Effect* fx)
 
 	//and attacks the first enemy in sight
 	//timing
-	if (core->GetGame()->GetGameTime() % 6) {
+	if (!target->IsTimeStep(6)) {
 		return FX_APPLIED;
 	}
 	//if enemy is in sight
@@ -1772,7 +1772,7 @@ static int fx_vitriolic_sphere(Scriptable* Owner, Actor* target, Effect* fx)
 {
 	// print("fx_vitriolic_sphere(%2d): Damage %d", fx->Opcode, fx->Parameter1);
 	//timing
-	if (core->GetGame()->GetGameTime() % 6) {
+	if (!target->IsTimeStep(6)) {
 		return FX_APPLIED;
 	}
 	target->Damage(fx->Parameter1, DAMAGE_ACID, Owner, MOD_ADDITIVE, fx->IsVariable, fx->SavingThrowType);
@@ -2475,7 +2475,7 @@ static int fx_bleeding_wounds(Scriptable* Owner, Actor* target, Effect* fx)
 	}
 
 	tmp *= core->Time.defaultTicksPerSec;
-	if (tmp && (core->GetGame()->GetGameTime() % tmp)) {
+	if (!target->IsTimeStep(tmp)) {
 		return FX_APPLIED;
 	}
 

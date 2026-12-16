@@ -2776,9 +2776,16 @@ void Actor::RefreshEffects(bool first, const stats_t& previous)
 		}
 	}
 
+	// A periodic effect acts only at the first refresh at one game time (see IsTimeStep).
+	// A refresh in a refresh keeps the flag of the outer refresh.
+	const Game* game = core->GetGame();
+	const bool outerTimeStep = newEffectTime;
+	const ieDword now = game ? game->GetGameTime() : 0;
+	newEffectTime = now != lastEffectTime;
+	lastEffectTime = now;
+
 	fxqueue.ApplyAllEffects(this);
 
-	const Game* game = core->GetGame();
 	if (previous[IE_PUPPETID]) {
 		CheckPuppet(game->GetActorByGlobalID(previous[IE_PUPPETID]), previous[IE_PUPPETTYPE]);
 	}
@@ -2906,6 +2913,7 @@ void Actor::RefreshEffects(bool first, const stats_t& previous)
 	if (Immobile()) {
 		timeStartStep = game->Ticks;
 	}
+	newEffectTime = outerTimeStep;
 }
 
 void Actor::RefreshEffects()
@@ -3045,7 +3053,7 @@ void Actor::RefreshPCStats()
 	//morale recovery every xth AI cycle ... except for pst pcs
 	int mrec = GetStat(IE_MORALERECOVERYTIME);
 	if (mrec) {
-		if (ShouldModifyMorale() && !(game->GetGameTime() % mrec)) {
+		if (ShouldModifyMorale() && IsTimeStep(mrec)) {
 			int morale = (signed) BaseStats[IE_MORALE];
 			if (morale < 10) {
 				NewBase(IE_MORALE, 1, MOD_ADDITIVE);
@@ -3110,7 +3118,7 @@ void Actor::RefreshPCStats()
 
 	// regenerate actors with high enough constitution
 	int rate = GetConHealAmount();
-	if (rate && !(game->GetGameTime() % rate) && !core->IsTurnBased()) {
+	if (rate && IsTimeStep(rate) && !core->IsTurnBased()) {
 		NewBase(IE_HITPOINTS, 1, MOD_ADDITIVE);
 		if (core->HasFeature(GFFlags::ONSCREEN_TEXT) && InParty && Modified[IE_HITPOINTS] < Modified[IE_MAXHITPOINTS]) {
 			// eeeh, no token (Heal: 1)
@@ -12196,6 +12204,13 @@ bool Actor::IsKitInactive() const
 		if (kit & aKit) return false;
 	}
 	return true;
+}
+
+// A stopped clock (a turn-based turn that waits for input) gives many refreshes at one game time.
+// A periodic effect must act only one time for each game time, as in real-time mode.
+bool Actor::IsTimeStep(tick_t period) const
+{
+	return newEffectTime && (!period || lastEffectTime % period == 0);
 }
 
 // account for haste/slow affecting the metabolism (regeneration etc.)

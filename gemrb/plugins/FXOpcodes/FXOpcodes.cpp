@@ -2004,7 +2004,7 @@ int fx_set_poisoned_state(Scriptable* /*Owner*/, Actor* target, Effect* fx)
 		if (fx->FirstApply) {
 			fx->Parameter5 = totalDamage;
 			if (fx->Parameter1 == 0) fx->Parameter1++;
-		} else if (core->GetGame()->GetGameTime() % timeStep == 0) { // only if we're dealing damage in this run
+		} else if (target->IsTimeStep(timeStep)) { // only if we're dealing damage in this run
 			if (signed(fx->Parameter5) <= 0) return FX_ABORT;
 			fx->Parameter5 -= fx->Parameter1;
 		}
@@ -2062,7 +2062,7 @@ int fx_set_poisoned_state(Scriptable* /*Owner*/, Actor* target, Effect* fx)
 
 	// all damage is at most per-second
 	tmp *= timeStep;
-	if (tmp && (core->GetGame()->GetGameTime() % tmp)) {
+	if (!target->IsTimeStep(tmp)) {
 		return FX_APPLIED;
 	}
 
@@ -3213,7 +3213,7 @@ int fx_set_diseased_state(Scriptable* Owner, Actor* target, Effect* fx)
 	switch (fx->Parameter2) {
 		case RPD_SECONDS:
 			damage = 1;
-			if (fx->Parameter1 && (core->GetGame()->GetGameTime() % target->GetAdjustedTime(fx->Parameter1 * aRound))) {
+			if (!target->IsTimeStep(target->GetAdjustedTime(fx->Parameter1 * aRound))) {
 				return FX_APPLIED;
 			}
 			break;
@@ -3221,7 +3221,7 @@ int fx_set_diseased_state(Scriptable* Owner, Actor* target, Effect* fx)
 		case RPD_POINTS:
 			damage = fx->Parameter1;
 			// per second
-			if (core->GetGame()->GetGameTime() % target->GetAdjustedTime(aRound)) {
+			if (!target->IsTimeStep(target->GetAdjustedTime(aRound))) {
 				return FX_APPLIED;
 			}
 			break;
@@ -3267,7 +3267,7 @@ int fx_set_diseased_state(Scriptable* Owner, Actor* target, Effect* fx)
 		case RPD_MOLD: //mold touch (how)
 			EXTSTATE_SET(EXTSTATE_MOLD);
 			target->SetSpellState(SS_MOLDTOUCH);
-			if (core->GetGame()->GetGameTime() % target->GetAdjustedTime(aRound)) {
+			if (!target->IsTimeStep(target->GetAdjustedTime(aRound))) {
 				return FX_APPLIED;
 			}
 			if (fx->Parameter1 < 1) {
@@ -3284,7 +3284,7 @@ int fx_set_diseased_state(Scriptable* Owner, Actor* target, Effect* fx)
 		default:
 			damage = 1;
 			// per second
-			if (core->GetGame()->GetGameTime() % target->GetAdjustedTime(aRound)) {
+			if (!target->IsTimeStep(target->GetAdjustedTime(aRound))) {
 				return FX_APPLIED;
 			}
 			break;
@@ -7512,14 +7512,14 @@ int fx_apply_effect_repeat(Scriptable* /*Owner*/, Actor* target, Effect* fx)
 	switch (fx->Parameter2) {
 		case 0: //once per second
 		case 1: //crash???
-			if (!(core->GetGame()->GetGameTime() % target->GetAdjustedTime(aRound))) {
+			if (target->IsTimeStep(target->GetAdjustedTime(aRound))) {
 				core->ApplyEffect(newfx, target, caster);
 			} else {
 				delete newfx;
 			}
 			break;
 		case 2: //param1 times every second
-			if (!(core->GetGame()->GetGameTime() % target->GetAdjustedTime(aRound))) {
+			if (target->IsTimeStep(target->GetAdjustedTime(aRound))) {
 				for (ieDword i = 0; i < fx->Parameter1; i++) {
 					core->ApplyEffect(new Effect(*newfx), target, caster);
 				}
@@ -7527,14 +7527,14 @@ int fx_apply_effect_repeat(Scriptable* /*Owner*/, Actor* target, Effect* fx)
 			delete newfx;
 			break;
 		case 3: //once every Param1 second
-			if (fx->Parameter1 && !(core->GetGame()->GetGameTime() % target->GetAdjustedTime(fx->Parameter1 * aRound))) {
+			if (fx->Parameter1 && target->IsTimeStep(target->GetAdjustedTime(fx->Parameter1 * aRound))) {
 				core->ApplyEffect(newfx, target, caster);
 			} else {
 				delete newfx;
 			}
 			break;
 		case 4: //param3 times every Param1 second
-			if (fx->Parameter1 && !(core->GetGame()->GetGameTime() % target->GetAdjustedTime(fx->Parameter1 * aRound))) {
+			if (fx->Parameter1 && target->IsTimeStep(target->GetAdjustedTime(fx->Parameter1 * aRound))) {
 				for (ieDword i = 0; i < fx->Parameter3; i++) {
 					core->ApplyEffect(new Effect(*newfx), target, caster);
 				}
