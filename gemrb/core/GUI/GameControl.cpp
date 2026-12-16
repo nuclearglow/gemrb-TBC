@@ -1181,10 +1181,9 @@ bool GameControl::OnKeyRelease(const KeyboardEvent& key, unsigned short mod)
 			}
 			break;
 		case GEM_RETURN:
-			// IsTurnBasedEnabled(), not IsTurnBased(): the latter is only true once state is
-			// live, which made this branch reachable only when TBC was already on, so the
-			// toggle could turn it off but never back on.
-			if (core->IsTurnBasedEnabled()) {
+			// Examine only the feature switch. IsTurnBased() and IsTurnBasedEnabled() include
+			// the runtime toggle, so Enter could set turn-based mode off but not on again.
+			if (core->config.EnableTurnBased) {
 				core->ToggleTurnBased();
 			}
 			break;
