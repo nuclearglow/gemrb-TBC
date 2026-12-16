@@ -1149,8 +1149,16 @@ void BeginDialog(Scriptable* Sender, const Action* parameters, int Flags)
 		return;
 	}
 
-	if (!tar || tar->Type != ST_ACTOR) {
-		Log(ERROR, "GameScript", "Target for dialog couldn't be found (Sender: {}, Type: {}).",
+	// An object selection (for example [PC]) can have no match. This is not an error:
+	// scripts try the action again in each cycle. Log it only in debug mode.
+	if (!tar) {
+		ScriptDebugLog(DebugMode::ACTIONS, "Target for dialog couldn't be found (Sender: {}, Type: {}).",
+			       Sender->GetScriptName(), Sender->Type);
+		Sender->ReleaseCurrentAction();
+		return;
+	}
+	if (tar->Type != ST_ACTOR) {
+		Log(ERROR, "GameScript", "Target for dialog is not an actor (Sender: {}, Type: {}).",
 		    Sender->GetScriptName(), Sender->Type);
 		if (Sender->Type == ST_ACTOR) {
 			Sender->As<const Actor>()->dump();
