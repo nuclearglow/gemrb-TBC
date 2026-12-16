@@ -148,6 +148,8 @@ public:
 	void SetStencilBuffer(const VideoBufferPtr&);
 	/** Grabs and releases mouse cursor within GemRB window */
 	virtual bool ToggleGrabInput() = 0;
+	/** Saves the next frame to a BMP file */
+	virtual void RequestScreenshot(const std::string& /*file*/) {}
 	virtual void CaptureMouse(bool enabled) = 0;
 	const Size& GetScreenSize() const { return screenSize; }
 	virtual int GetDisplayRefreshRate() const = 0;

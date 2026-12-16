@@ -328,6 +328,10 @@ void SDL20VideoDriver::SwapBuffers(VideoBuffers& buffers)
 		(*it)->RenderOnDisplay(renderer);
 	}
 
+	if (!screenshotFile.empty()) {
+		SaveScreenshot();
+	}
+
 	{
 		TRACY(ZoneScopedN("SDL_RenderPresent"));
 		SDL_RenderPresent(renderer);
@@ -337,6 +341,29 @@ void SDL20VideoDriver::SwapBuffers(VideoBuffers& buffers)
 #endif
 
 	TRACY(FrameMark);
+}
+
+// Call it before SDL_RenderPresent. It reads the frame in the window resolution.
+void SDL20VideoDriver::SaveScreenshot()
+{
+	int logicalW = 0;
+	int logicalH = 0;
+	int width = 0;
+	int height = 0;
+	SDL_RenderGetLogicalSize(renderer, &logicalW, &logicalH);
+	SDL_RenderSetLogicalSize(renderer, 0, 0);
+	SDL_GetRendererOutputSize(renderer, &width, &height);
+
+	SDL_Surface* surface = SDL_CreateRGBSurfaceWithFormat(0, width, height, 24, SDL_PIXELFORMAT_BGR24);
+	if (!surface || SDL_RenderReadPixels(renderer, nullptr, SDL_PIXELFORMAT_BGR24, surface->pixels, surface->pitch) != 0 || SDL_SaveBMP(surface, screenshotFile.c_str()) != 0) {
+		Log(ERROR, "SDL 2 Driver", "Cannot save screenshot: {}", SDL_GetError());
+	} else {
+		Log(MESSAGE, "SDL 2 Driver", "Screenshot saved: {}", screenshotFile);
+	}
+	SDL_FreeSurface(surface);
+
+	SDL_RenderSetLogicalSize(renderer, logicalW, logicalH);
+	screenshotFile.clear();
 }
 
 SDLVideoDriver::vid_buf_t* SDL20VideoDriver::ScratchBuffer() const

@@ -31,6 +31,8 @@
 #include "GUI/GUIScriptInterface.h"
 #include "GUI/GameControl.h"
 
+#include <ctime>
+
 #define WIN_IT(w) \
 	std::find(windows.begin(), windows.end(), w)
 
@@ -336,7 +338,14 @@ bool WindowManager::HotKey(const Event& event) const
 				vars.Set("Full Screen", !fullscreen);
 				return true;
 			case GEM_GRAB:
-				video->ToggleGrabInput();
+				if (core->config.ScreenshotPath.empty()) {
+					video->ToggleGrabInput();
+				} else {
+					char name[40];
+					std::time_t now = std::time(nullptr);
+					std::strftime(name, sizeof(name), "shot-%Y%m%d-%H%M%S.bmp", std::localtime(&now));
+					video->RequestScreenshot(PathJoin(core->config.ScreenshotPath, name));
+				}
 				return true;
 			default:
 				return false;

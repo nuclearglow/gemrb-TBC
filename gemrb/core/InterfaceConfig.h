@@ -54,6 +54,8 @@ struct CoreSettings {
 	path_t GamePath = ".";
 	path_t GameDataPath = "data";
 	path_t GameOverridePath = "override";
+	// If set, the Scroll Lock key saves a screenshot here. If not set, it grabs the mouse.
+	path_t ScreenshotPath;
 	path_t GameSoundsPath = "sounds";
 	path_t GameScriptsPath = "scripts";
 	path_t GamePortraitsPath = "portraits";

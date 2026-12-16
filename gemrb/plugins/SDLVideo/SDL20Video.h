@@ -226,6 +226,9 @@ private:
 	SDL_Renderer* renderer;
 	int sdl2_runtime_version;
 
+	std::string screenshotFile;
+	void SaveScreenshot();
+
 	SDL_BlendMode stencilAlphaBlender;
 	SDL_BlendMode oneMinusDstBlender;
 	SDL_BlendMode dstBlender;
@@ -251,6 +254,7 @@ public:
 	bool SetFullscreenMode(bool set) override;
 	void SetGamma(int brightness, int contrast) override;
 	bool ToggleGrabInput() override;
+	void RequestScreenshot(const std::string& file) override { screenshotFile = file; }
 	void CaptureMouse(bool enabled) override;
 
 	void StartTextInput() override;

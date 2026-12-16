@@ -215,6 +215,7 @@ CoreSettings LoadFromDictionary(InterfaceConfig cfg)
 	CONFIG_PATH("GameCharactersPath", config.GameCharactersPath);
 	CONFIG_PATH("GameDataPath", config.GameDataPath);
 	CONFIG_PATH("GameOverridePath", config.GameOverridePath);
+	CONFIG_PATH("ScreenshotPath", config.ScreenshotPath);
 	CONFIG_PATH("GamePortraitsPath", config.GamePortraitsPath);
 	CONFIG_PATH("GameScriptsPath", config.GameScriptsPath);
 	CONFIG_PATH("GameSoundsPath", config.GameSoundsPath);
