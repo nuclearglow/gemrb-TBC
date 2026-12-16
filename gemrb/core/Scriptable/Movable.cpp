@@ -334,7 +334,14 @@ void Movable::DoStep(unsigned int walkScale, ieDword time)
 		}
 	}
 	// Stop if there's a door in the way
-	if (blocksSearch && !core->InCutSceneMode() && bool(area->GetBlocked(Pos + Point(dx, dy)) & PathMapFlags::SIDEWALL)) {
+	bool wallInTheWay = bool(area->GetBlocked(Pos + Point(dx, dy)) & PathMapFlags::SIDEWALL);
+	// TBC: the search map marks the wall cells under a travel region as passable, and the path can
+	// go over them. Stop only at a wall that the path finder also does not cross.
+	if (wallInTheWay && core->IsTurnBased() && tbcActor && tbcActor == core->tbcManager.currentTurnBasedActor) {
+		PathMapFlags cell = area->tileProps.QuerySearchMap(SearchmapPoint(Pos + Point(dx, dy)));
+		wallInTheWay = !(cell & (PathMapFlags::PASSABLE | PathMapFlags::TRAVEL)) || bool(cell & PathMapFlags::DOOR);
+	}
+	if (blocksSearch && !core->InCutSceneMode() && wallInTheWay) {
 		Log(DEBUG, "PathFinder", "Abandoning because I'm in front of a wall");
 		ClearPath(true);
 		ReleaseCurrentAction(); // otherwise MoveToPoint and others that keep retrying will loop
