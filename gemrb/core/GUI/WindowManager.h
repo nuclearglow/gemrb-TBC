@@ -138,6 +138,8 @@ public:
 	bool PresentModalWindow(Window* win);
 
 	CursorFeedback SetCursorFeedback(CursorFeedback feedback);
+	// The open windows. The first one is in front.
+	const WindowList& Windows() const { return windows; }
 
 	// all drawing will be done directly on the screen until DrawingLock is destroyed
 	HUDLock DrawHUD() const;

@@ -15,10 +15,12 @@ public:
 	using ShotFn = std::function<void(const std::string&)>;
 	// eval is called with an id and Python code.
 	using EvalFn = std::function<void(const std::string&, const std::string&)>;
+	// type is called with UTF-8 text.
+	using TextFn = std::function<void(const std::string&)>;
 
 	~ControlPipe();
 	// Call it one time in each frame. It does at most one step.
-	void Poll(const std::string& path, Uint32 windowID, const ShotFn& shot, const EvalFn& eval);
+	void Poll(const std::string& path, Uint32 windowID, const ShotFn& shot, const EvalFn& eval, const TextFn& type);
 
 private:
 	int fd = -1;
@@ -26,7 +28,7 @@ private:
 	std::deque<std::function<void()>> steps;
 
 	void Read();
-	void Parse(const std::string& line, Uint32 windowID, const ShotFn& shot, const EvalFn& eval);
+	void Parse(const std::string& line, Uint32 windowID, const ShotFn& shot, const EvalFn& eval, const TextFn& type);
 	void Wait(int frames);
 };
 

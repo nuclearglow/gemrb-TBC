@@ -87,7 +87,10 @@ int SDLVideoDriver::PollEvents()
 			std::string call = "AgentBridge.run(" + quote(id) + ", " + quote(code) + ", " + quote(dir ? dir : ".") + ")";
 			core->GetGUIScriptEngine()->ExecString("import AgentBridge\n" + call, false);
 		};
-		controlPipe.Poll(pipePath, 1, shot, eval);
+		auto type = [this](const std::string& text) {
+			EvntManager->DispatchEvent(EventMgr::CreateTextEvent(text.c_str()));
+		};
+		controlPipe.Poll(pipePath, 1, shot, eval, type);
 	}
 #endif
 

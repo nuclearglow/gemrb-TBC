@@ -242,7 +242,7 @@ private:
 };
 
 // TextContainers can hold any content, but they represent a string of text that is divided into TextSpans
-class TextContainer : public ContentContainer {
+class GEM_EXPORT TextContainer : public ContentContainer {
 private:
 	using TextLayout = TextSpan::TextLayoutRegion;
 	// default font/palette for adding plain text
@@ -309,6 +309,5 @@ public:
 	using EditCallback = Callback<void, TextContainer&>;
 	EditCallback callback;
 };
-
 }
 #endif

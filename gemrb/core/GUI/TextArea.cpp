@@ -639,7 +639,7 @@ String TextArea::QueryText() const
 		if (selectOptions->Selection()) {
 			return selectOptions->Selection()->Text();
 		} else {
-			Log(ERROR, "TextArea", "QueryText: No selection found!");
+			Log(DEBUG, "TextArea", "QueryText: No selection found!");
 			return String();
 		}
 	}

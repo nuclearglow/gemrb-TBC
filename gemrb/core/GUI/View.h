@@ -177,6 +177,8 @@ public:
 	explicit View(const Region& frame);
 	virtual ~View();
 
+	const std::list<View*>& Subviews() const { return subViews; }
+
 	// IMPORTANT: when Draw() is being executed MarkDirty() is a no-op.
 	// this includes methods invoked prior to and following the actual drawing such as WillDraw() and DidDraw()
 	// continually drawing Views should use an IsAnimated() override

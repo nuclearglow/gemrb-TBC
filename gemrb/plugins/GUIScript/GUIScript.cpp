@@ -57,6 +57,7 @@
 #include "GUI/TBCPanelControl.h"
 #include "GUI/TextArea.h"
 #include "GUI/TextEdit.h"
+#include "GUI/TextSystem/TextContainer.h"
 #include "GUI/WindowManager.h"
 #include "GUI/WorldMapControl.h"
 #include "GameScript/GSUtils.h" //checkvariable
@@ -1170,6 +1171,70 @@ static PyObject* GemRB_GetView(PyObject* /*self*/, PyObject* args)
 		return gs->ConstructObjectForScriptable(view->GetScriptingRef());
 	}
 	Py_RETURN_NONE;
+}
+
+// Add the view and its visible subviews to the list.
+static void DumpView(const View* view, int depth, PyObject* list)
+{
+	if (!view->IsVisible()) return;
+
+	const char* type = "View";
+	String text;
+	if (dynamic_cast<const Window*>(view)) {
+		type = "Window";
+	} else if (const auto* container = dynamic_cast<const TextContainer*>(view)) {
+		type = "Text";
+		text = container->Text();
+	} else if (const auto* control = dynamic_cast<const Control*>(view)) {
+		if (dynamic_cast<const Button*>(view)) {
+			type = "Button";
+		} else if (dynamic_cast<const Label*>(view)) {
+			type = "Label";
+		} else if (dynamic_cast<const TextArea*>(view)) {
+			type = "TextArea";
+		} else if (dynamic_cast<const TextEdit*>(view)) {
+			type = "TextEdit";
+		} else {
+			type = "Control";
+		}
+		text = control->QueryText();
+	}
+	if (text.empty()) text = view->TooltipText();
+
+	const ViewScriptingRef* ref = view->GetScriptingRef();
+	Point origin = view->ConvertPointToScreen(Point());
+	Size size = view->Dimensions();
+	PyObject* item = Py_BuildValue("{s:i,s:s,s:s,s:K,s:i,s:i,s:i,s:i,s:i,s:N}",
+				       "depth", depth, "type", type,
+				       "group", ref ? ref->ScriptingGroup().c_str() : "",
+				       "id", static_cast<unsigned long long>(ref ? ref->Id : 0),
+				       "x", origin.x, "y", origin.y, "w", size.w, "h", size.h,
+				       "enabled", !view->IsDisabled(),
+				       "text", PyString_FromStringObj(text));
+	PyList_Append(list, item);
+	Py_DECREF(item);
+
+	for (const View* subview : view->Subviews()) {
+		DumpView(subview, depth + 1, list);
+	}
+}
+
+PyDoc_STRVAR(GemRB_DumpViews__doc,
+	     "===== DumpViews =====\n\
+\n\
+**Prototype:** GemRB.DumpViews ()\n\
+\n\
+**Description:** Lists the visible windows and their views. Tests use this.\n\
+\n\
+**Return value:** a list of dictionaries, the front window first");
+
+static PyObject* GemRB_DumpViews(PyObject* /*self*/, PyObject* /*args*/)
+{
+	PyObject* list = PyList_New(0);
+	for (const Window* win : core->GetWindowManager()->Windows()) {
+		DumpView(win, 0, list);
+	}
+	return list;
 }
 
 PyDoc_STRVAR(GemRB_Scrollable_Scroll__doc,
@@ -12971,6 +13036,7 @@ static PyMethodDef GemRBMethods[] = {
 	METHOD(DragItem, METH_VARARGS),
 	METHOD(DropDraggedItem, METH_VARARGS),
 	METHOD(DumpActor, METH_VARARGS),
+	METHOD(DumpViews, METH_NOARGS),
 	METHOD(EnableCheatKeys, METH_VARARGS),
 	METHOD(EndCutSceneMode, METH_NOARGS),
 	METHOD(EnterGame, METH_NOARGS),

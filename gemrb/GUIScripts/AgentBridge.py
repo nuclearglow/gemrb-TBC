@@ -39,6 +39,36 @@ def state():
 		})
 	return {"ingame": True, "area": GemRB.GetCurrentArea(), "party": party}
 
+def ui():
+	"""The visible views as text, one line for each view. x y is the center: use it to click."""
+	lines = []
+	for view in GemRB.DumpViews():
+		text = " ".join(view["text"].split())
+		if view["type"] == "View" and not text:
+			continue
+		line = "%s%s %s:%d %d,%d %dx%d" % ("  " * view["depth"], view["type"], view["group"] or "-", view["id"] & 0xffffffff,
+			view["x"] + view["w"] // 2, view["y"] + view["h"] // 2, view["w"], view["h"])
+		if not view["enabled"]:
+			line += " disabled"
+		if text:
+			line += ' "%s"' % text[:200]
+		lines.append(line)
+	return "\n".join(lines)
+
+def at(x, y):
+	"""True if the front window at x y has an enabled control there."""
+	front = False
+	found = False
+	for view in GemRB.DumpViews():
+		inside = 0 <= x - view["x"] < view["w"] and 0 <= y - view["y"] < view["h"]
+		if view["depth"] == 0:
+			if front:
+				break
+			front = inside
+		elif front and inside and view["enabled"] and view["type"] not in ("View", "Text"):
+			found = True
+	return found
+
 def goto(area, x, y):
 	"""Move the first character to an area. Do not use GemRB.MoveToArea here:
 	it stops the game when a script calls it from the control pipe."""

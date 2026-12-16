@@ -84,7 +84,7 @@ void ControlPipe::Wait(int frames)
 	}
 }
 
-void ControlPipe::Parse(const std::string& line, Uint32 windowID, const ShotFn& shot, const EvalFn& eval)
+void ControlPipe::Parse(const std::string& line, Uint32 windowID, const ShotFn& shot, const EvalFn& eval, const TextFn& type)
 {
 	std::istringstream in(line);
 	std::string command;
@@ -131,15 +131,8 @@ void ControlPipe::Parse(const std::string& line, Uint32 windowID, const ShotFn& 
 	} else if (command == "text") {
 		std::string text;
 		std::getline(in >> std::ws, text);
-		for (char c : text) {
-			steps.emplace_back([=] {
-				SDL_Event e {};
-				e.type = SDL_TEXTINPUT;
-				e.text.windowID = windowID;
-				e.text.text[0] = c;
-				Push(e);
-			});
-		}
+		// Do not push an SDL_TEXTINPUT event: it stops the game with sdl2-compat.
+		steps.emplace_back([=] { type(text); });
 	} else if (command == "wait") {
 		int frames = 0;
 		in >> frames;
@@ -167,7 +160,7 @@ void ControlPipe::Parse(const std::string& line, Uint32 windowID, const ShotFn& 
 	}
 }
 
-void ControlPipe::Poll(const std::string& path, Uint32 windowID, const ShotFn& shot, const EvalFn& eval)
+void ControlPipe::Poll(const std::string& path, Uint32 windowID, const ShotFn& shot, const EvalFn& eval, const TextFn& type)
 {
 #ifndef _WIN32
 	if (fd < 0) {
@@ -182,7 +175,7 @@ void ControlPipe::Poll(const std::string& path, Uint32 windowID, const ShotFn& s
 		std::string line = buffer.substr(0, end);
 		buffer.erase(0, end + 1);
 		SDL_Log("ControlPipe: %s", line.c_str());
-		Parse(line, windowID, shot, eval);
+		Parse(line, windowID, shot, eval, type);
 	}
 
 	if (!steps.empty()) {
