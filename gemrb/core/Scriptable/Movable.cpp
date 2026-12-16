@@ -260,6 +260,13 @@ void Movable::DoStep(unsigned int walkScale, ieDword time)
 	// We can't use GetActorInRadius because we want to only check directly along the way
 	// and not be blocked by actors who are on the sides
 	int collisionLookaheadRadius = ((circleSize < 3 ? 3 : circleSize) - 1) * 3;
+	// TBC: the path already goes around the actors. Look only up to the end of the current step,
+	// so that an actor behind the end of the step does not stop the move.
+	if (core->IsTurnBased() && tbcActor == core->tbcManager.currentTurnBasedActor) {
+		float_t stepLength = std::hypot(dx, dy);
+		int stepsToEnd = static_cast<int>(std::ceil(Distance(nmptStep, this) / stepLength));
+		collisionLookaheadRadius = std::min(collisionLookaheadRadius, stepsToEnd);
+	}
 	for (int r = collisionLookaheadRadius; r > 0; r--) {
 		auto xCollision = Pos.x + dx * r;
 		auto yCollision = Pos.y + dy * r; // NormalizeDeltas already adjusted dy for perspective

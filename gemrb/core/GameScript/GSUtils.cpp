@@ -1730,7 +1730,11 @@ MNT MoveNearerTo(Scriptable* Sender, const Point& p, int distance, MNT flags)
 		Map* area = actor->GetCurrentArea();
 		if (area) {
 			int pathFlags = PF_SIGHT | PF_ACTORS_ARE_BLOCKING | PF_PRECISE;
+			// The own circle of the actor must not block the path. WalkTo also removes it.
+			bool blocks = actor->BlocksSearchMap();
+			if (blocks) area->ClearSearchMapFor(actor);
 			Path testPath = area->FindPath(actor->Pos, p, actor->circleSize, distance, pathFlags, actor);
+			if (blocks) area->BlockSearchMapFor(actor);
 			if (testPath.Empty()) {
 				if (actor->IsPC()) {
 					actor->overHead.SetText(u"Can't reach!", true, false, Color(255, 100, 100, 255));
