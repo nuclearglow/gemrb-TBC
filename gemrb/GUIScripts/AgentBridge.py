@@ -39,6 +39,11 @@ def state():
 		})
 	return {"ingame": True, "area": GemRB.GetCurrentArea(), "party": party}
 
+def goto(area, x, y):
+	"""Move the first character to an area. Do not use GemRB.MoveToArea here:
+	it stops the game when a script calls it from the control pipe."""
+	GemRB.ExecuteString('LeaveAreaLUA("%s","",[%d.%d],0)' % (area, x, y), 1)
+
 def saves():
 	return [game.GetName() for game in GemRB.GetSaveGames()]
 
