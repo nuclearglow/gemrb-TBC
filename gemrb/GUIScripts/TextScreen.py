@@ -18,6 +18,7 @@
 #################### Interchapter text screen functions #################
 
 import GemRB
+import re
 from ie_restype import RES_2DA
 from ie_sounds import CHAN_GUI, SND_SPEECH, GEM_SND_VOL_AMBIENTS
 from GUIDefines import *
@@ -92,6 +93,10 @@ def StartTextScreen ():
 		if LoadPic.startswith ("*"): # BG2 epilogues
 			ID = 63
 			LoadPic = LoadPic.replace ("*", "")
+		elif re.match ("GUICHP[0-8]B$", LoadPic, re.I):
+			# BGT uses the BG1 chapter pictures. GUICHAP has a BG1 window for each picture.
+			# This window has the title label and the text area in the frame of the picture.
+			ID = int (LoadPic[6])
 		else:
 			ID = 62
 	elif ID == -1:
@@ -122,7 +127,7 @@ def StartTextScreen ():
 		FindTextRow (Table)
 		if LoadPic == "NONE": # (at least) tutu tries to load a nonexisting image
 			LoadPic = None
-		if LoadPic != "":
+		if LoadPic != "" and ID >= 62:
 			if ID == 63:
 				#only for BG2 epilogue windows
 				PicButton = TextScreen.GetControl (4)
