@@ -573,7 +573,9 @@ void TurnBasedCombatManager::UpdateTurnBased()
 			if (!actor) continue;
 			Map* area = actor->GetCurrentArea();
 			if (area && area == game->GetCurrentArea()) {
-				if (actor->Modified[IE_EA] >= EA_EVILCUTOFF && area->IsVisible(actor->Pos)) {
+				// an unconscious enemy does not keep the fight going (docs/RULES.md, B25)
+				bool unconscious = actor->GetStat(IE_STATE_ID) & STATE_SLEEP;
+				if (actor->Modified[IE_EA] >= EA_EVILCUTOFF && area->IsVisible(actor->Pos) && !unconscious) {
 					enemyPresent = true;
 				}
 				if (actor->IsPC() == true) {

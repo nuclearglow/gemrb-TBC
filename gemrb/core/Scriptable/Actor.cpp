@@ -4138,8 +4138,13 @@ void Actor::DialogInterrupt() const
 
 void Actor::GetHit(int damage, bool killingBlow)
 {
+	// a sleeper that does not wake up on damage (eg. a knockout by fists) stays on the ground
+	bool staysAsleep = (Modified[IE_STATE_ID] & STATE_SLEEP) &&
+		((Modified[IE_EXTSTATE_ID] & (EXTSTATE_NO_WAKEUP | EXTSTATE_DOESNT_AWAKEN_ON_DAMAGE)) || HasSpellState(SS_NOAWAKE));
 	if (!Immobile() && !(InternalFlags & IF_REALLYDIED) && !killingBlow) {
-		SetStance(IE_ANI_DAMAGE);
+		if (!staysAsleep) {
+			SetStance(IE_ANI_DAMAGE);
+		}
 		static int beingHitCount = gamedata->GetVBData("BEING_HIT_COUNT");
 		if (!VerbalConstant(Verbal::Damage, beingHitCount)) {
 			ResRef sound;
@@ -4149,7 +4154,7 @@ void Actor::GetHit(int damage, bool killingBlow)
 	}
 
 	if (Modified[IE_STATE_ID] & STATE_SLEEP) {
-		if (Modified[IE_EXTSTATE_ID] & (EXTSTATE_NO_WAKEUP | EXTSTATE_DOESNT_AWAKEN_ON_DAMAGE) || HasSpellState(SS_NOAWAKE)) {
+		if (staysAsleep) {
 			return;
 		}
 		Effect* fx = EffectQueue::CreateEffect(fx_cure_sleep_ref, 0, 0, FX_DURATION_INSTANT_PERMANENT);
@@ -7720,6 +7725,10 @@ void Actor::PerformAttack(ieDword gameTime)
 	if (fx && IsCriticalEffectEligible(wi, fx)) {
 		critMissThreshold += fx->Parameter1;
 	}
+	// an attack on an unconscious target always hits: no critical miss
+	if (target->GetStat(IE_STATE_ID) & STATE_SLEEP) {
+		critMissThreshold = 0;
+	}
 	// The log line shows Miss for a critical miss
 	if (roll <= critMissThreshold) {
 		success = false;
@@ -7967,6 +7976,10 @@ void Actor::CalculateAttackResult()
 	const Effect* fx = fxqueue.HasEffect(fx_critical_miss_ref);
 	if (fx && IsCriticalEffectEligible(wi, fx)) {
 		critMissThreshold += fx->Parameter1;
+	}
+	// an attack on an unconscious target always hits: no critical miss
+	if (target->GetStat(IE_STATE_ID) & STATE_SLEEP) {
+		critMissThreshold = 0;
 	}
 
 	if (roll <= critMissThreshold) {
