@@ -443,10 +443,13 @@ def SetupHP (pc, Level=None, LevelDiff=None):
 			# we only do a roll on core difficulty or higher
 			# and if maximum HP rolls (bg2 and later) are disabled
 			# and/or if it is bg1 chargen (I guess too many testers got annoyed)
+			# BGT and Tutu start bg1 with the game type bg2. Their scripts set only the
+			# maximum hp of a new character. Do not roll there
 			# BUT when we do roll, constitution gives a kind of a luck bonus to the roll
 			if rolls:
+				BG1Start = GameCheck.IsBG1 () or GameCheck.IsBGT ("bg1")
 				if GemRB.GetVar ("Difficulty Level") >= 3 and not GemRB.GetVar ("Maximum HP") \
-				and not (GameCheck.IsBG1() and LowLevel == 0) and MinRoll < sides:
+				and not (BG1Start and LowLevel == 0) and MinRoll < sides:
 					if MinRoll > 1:
 						roll = GemRB.Roll (rolls, sides, bonus)
 						if roll-bonus < MinRoll:

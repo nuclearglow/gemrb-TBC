@@ -74,6 +74,8 @@ def OnLoad():
 	GemRB.SetPlayerStat (MyChar, IE_EA, 2 )
 
 	CustomizeChar (MyChar)
+	# the current hit points must include the constitution bonus
+	GemRB.HealPlayer (MyChar)
 	RunGame (MyChar)
 
 def CustomizeChar(MyChar):

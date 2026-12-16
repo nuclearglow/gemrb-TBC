@@ -361,6 +361,9 @@ def setAccept():
 	# apply class/kit abilities
 	GUICommon.ResolveClassAbilities (MyChar, ClassName)
 
+	# the current hit points must include the constitution bonus
+	GemRB.HealPlayer (MyChar)
+
 	RunGame (MyChar)
 
 def CustomizeChar(MyChar):

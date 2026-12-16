@@ -6458,6 +6458,37 @@ static PyObject* GemRB_FillPlayerInfo(PyObject* /*self*/, PyObject* args)
 	Py_RETURN_NONE;
 }
 
+PyDoc_STRVAR(GemRB_HealPlayer__doc,
+	     "===== HealPlayer =====\n\
+\n\
+**Prototype:** GemRB.HealPlayer (globalID)\n\
+\n\
+**Description:** Updates the stats of a player character and sets the \n\
+current hit points to the maximum hit points. The maximum includes the \n\
+constitution bonus. Character generation uses this after it sets the hit points.\n\
+\n\
+**Parameters:**\n\
+  * globalID - party ID or global ID of the actor to use\n\
+\n\
+**Return value:** N/A\n\
+\n\
+**See also:** [FillPlayerInfo](FillPlayerInfo.md)\n\
+");
+
+static PyObject* GemRB_HealPlayer(PyObject* /*self*/, PyObject* args)
+{
+	int globalID;
+	PARSE_ARGS(args, "i", &globalID);
+	GET_GAME();
+	GET_ACTOR_GLOBAL();
+
+	// The engine adds the constitution bonus to the maximum hit points when it
+	// updates the stats. The base hit points must include this bonus too.
+	actor->RefreshEffects();
+	actor->Heal(0);
+	Py_RETURN_NONE;
+}
+
 PyDoc_STRVAR(GemRB_Button_SetSpellIcon__doc,
 	     "===== Button_SetSpellIcon =====\n\
 \n\
@@ -13048,6 +13079,7 @@ static PyMethodDef GemRBMethods[] = {
 	METHOD(HasResource, METH_VARARGS),
 	METHOD(HasSpecialItem, METH_VARARGS),
 	METHOD(HasSpecialSpell, METH_VARARGS),
+	METHOD(HealPlayer, METH_VARARGS),
 	METHOD(IncreaseReputation, METH_VARARGS),
 	METHOD(IsDraggingItem, METH_NOARGS),
 	METHOD(IsDualWielding, METH_VARARGS),
