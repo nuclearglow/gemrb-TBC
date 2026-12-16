@@ -1523,7 +1523,8 @@ Map* AREImporter::GetMap(const ResRef& resRef, bool day_or_night)
 		//for some reason the area's script is run from the last slot
 		//at least one area script depends on this, if you need something
 		//more customisable, add a game flag
-		map->Scripts[MAX_SCRIPTS - 1] = new GameScript(Script, map);
+		// many areas have no script file: the original engine ignores this
+		map->Scripts[MAX_SCRIPTS - 1] = new GameScript(Script, map, 0, false, true);
 	}
 
 	Log(DEBUG, "AREImporter", "Loading songs");

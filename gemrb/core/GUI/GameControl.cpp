@@ -305,7 +305,8 @@ void GameControl::CreateMovement(Actor* actor, const Point& p, bool append, bool
 bool GameControl::CanRun(const Actor* actor) const
 {
 	if (!actor) return false;
-	static bool hasRun = GenerateActionDirect("RunToPoint([0.0])", actor) != nullptr;
+	// only a test: a game without this action must not log an error
+	static bool hasRun = GenerateAction("RunToPoint([0.0])", true) != nullptr;
 	if (!hasRun) return false;
 	return actor->GetEncumbranceFactor(true) == 1;
 }

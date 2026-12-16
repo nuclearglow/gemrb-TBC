@@ -1817,10 +1817,10 @@ void InitializeIEScript()
 
 /********************** GameScript *******************************/
 GameScript::GameScript(const ResRef& resref, Scriptable* MySelf,
-		       int ScriptLevel, bool AIScript)
+		       int ScriptLevel, bool AIScript, bool silent)
 	: MySelf(MySelf), Name(resref), scriptlevel(ScriptLevel)
 {
-	script = CacheScript(Name, AIScript);
+	script = CacheScript(Name, AIScript, silent);
 }
 
 GameScript::~GameScript(void)
@@ -1828,7 +1828,7 @@ GameScript::~GameScript(void)
 	BcsCache.DecRef(Name, true);
 }
 
-Script* GameScript::CacheScript(const ResRef& resRef, bool AIScript)
+Script* GameScript::CacheScript(const ResRef& resRef, bool AIScript, bool silent)
 {
 	SClass_ID type = AIScript ? IE_BS_CLASS_ID : IE_BCS_CLASS_ID;
 
@@ -1837,7 +1837,7 @@ Script* GameScript::CacheScript(const ResRef& resRef, bool AIScript)
 		return cachedScript;
 	}
 
-	DataStream* stream = gamedata->GetResourceStream(resRef, type);
+	DataStream* stream = gamedata->GetResourceStream(resRef, type, silent);
 	if (!stream) {
 		return NULL;
 	}

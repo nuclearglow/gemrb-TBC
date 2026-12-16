@@ -9442,7 +9442,8 @@ bool Actor::GetSoundFrom2DA(ResRef& sound, Verbal index) const
 	if (!IsStar(file)) {
 		prefix = file;
 	}
-	AutoTable tab = gamedata->LoadTable(prefix);
+	// most animations have no sound table
+	AutoTable tab = gamedata->LoadTable(prefix, true);
 	if (!tab) return false;
 
 	TableMgr::index_t idx = 0;

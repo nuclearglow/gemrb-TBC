@@ -490,7 +490,7 @@ extern unsigned int MAX_OPERATING_DISTANCE;
 class GEM_EXPORT GameScript {
 public:
 	GameScript(const ResRef& ResRef, Scriptable* Myself,
-		   int ScriptLevel = 0, bool AIScript = false);
+		   int ScriptLevel = 0, bool AIScript = false, bool silent = false);
 	GameScript(const GameScript&) = delete;
 	~GameScript();
 	GameScript& operator=(const GameScript&) = delete;
@@ -507,7 +507,7 @@ public:
 	void EvaluateAllBlocks(bool testConditions = false);
 
 private: //Internal Functions
-	Script* CacheScript(const ResRef& ResRef, bool AIScript);
+	Script* CacheScript(const ResRef& ResRef, bool AIScript, bool silent);
 	ResponseBlock* ReadResponseBlock(DataStream* stream);
 	ResponseSet* ReadResponseSet(DataStream* stream);
 	Response* ReadResponse(DataStream* stream);
@@ -1580,7 +1580,7 @@ public: //Script Functions
 	static Targets* PartySlot10(const Scriptable* Sender, Targets* parameters, int gaFlags);
 };
 
-GEM_EXPORT Action* GenerateAction(std::string String);
+GEM_EXPORT Action* GenerateAction(std::string String, bool silent = false);
 GEM_EXPORT Action* GenerateActionDirect(std::string string, const Scriptable* object);
 GEM_EXPORT Trigger* GenerateTrigger(std::string string);
 

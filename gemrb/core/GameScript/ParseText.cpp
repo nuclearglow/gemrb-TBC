@@ -513,7 +513,7 @@ Trigger* GenerateTrigger(std::string string)
 	return trigger;
 }
 
-Action* GenerateAction(std::string actionString)
+Action* GenerateAction(std::string actionString, bool silent)
 {
 	Action* action = nullptr;
 
@@ -537,7 +537,9 @@ Action* GenerateAction(std::string actionString)
 	if (i < 0) {
 		i = actionsTable->FindString(key);
 		if (i < 0) {
-			Log(ERROR, "GameScript", "Invalid scripting action: '{}'", actionString);
+			if (!silent) {
+				Log(ERROR, "GameScript", "Invalid scripting action: '{}'", actionString);
+			}
 			return action;
 		}
 		str = actionsTable->GetStringIndex(i).c_str() + len;
