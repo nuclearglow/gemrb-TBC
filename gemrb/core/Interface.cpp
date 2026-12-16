@@ -1079,6 +1079,15 @@ void Interface::Main()
 		bool doGameStateUpdate = time - lastGameUpdate >= oneTick;
 		if (doGameStateUpdate) {
 			GameLoop();
+			// In the environment phase no actor acts. Only the game time runs to the end of the round.
+			// Do more game updates in this frame, for the time of one update at most. Each game time
+			// still gets one update, but the phase is shorter in wall-clock time.
+			while (game && IsTurnBased() && tbcManager.InEnvironmentPhase() && GetMilliseconds() - time < oneTick) {
+				const uint32_t before = game->GetGameTimeReal();
+				GameLoop();
+				// Stop if the game time did not move (a dialog or a fade stops it).
+				if (!game || game->GetGameTimeReal() == before) break;
+			}
 			// TODO: find other animations that need to be synchronized
 			// we can create a manager for them and everything can be updated at once
 			GlobalColorCycle.AdvanceTime(time);

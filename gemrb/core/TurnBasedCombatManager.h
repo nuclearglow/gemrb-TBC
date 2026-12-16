@@ -131,6 +131,12 @@ public:
 		return turnBasedEnable && (currentTurnBasedActor != nullptr || timeTurnBased < timeTurnBasedNeed);
 	}
 
+	// The environment phase: no actor has the turn, and the clock runs to the end of the round.
+	bool InEnvironmentPhase() const
+	{
+		return turnBasedEnable && currentTurnBasedActor == nullptr && timeTurnBased < timeTurnBasedNeed;
+	}
+
 	// Get current slot info
 	int GetCurrentTurnBasedSlotNum() const { return currentTurnBasedSlot; }
 	int GetCurrentTurnBasedListNum() const { return currentTurnBasedList; }

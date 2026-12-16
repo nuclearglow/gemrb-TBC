@@ -141,6 +141,7 @@ bool GlobalTimer::Update()
 	Game* game;
 	const GameControl* gc;
 	tick_t thisTime = GetMilliseconds();
+	bool extraUpdate = false;
 
 	if (!startTime) {
 		goto end;
@@ -157,7 +158,12 @@ bool GlobalTimer::Update()
 	}
 
 	if (UpdateViewport(thisTime) == false) {
-		return false;
+		// In the environment phase, Interface::Main does more game updates in one frame.
+		// These updates do not move the viewport and do not change startTime.
+		if (!core->IsTurnBased() || !core->tbcManager.InEnvironmentPhase()) {
+			return false;
+		}
+		extraUpdate = true;
 	}
 
 	game = core->GetGame();
@@ -202,7 +208,9 @@ bool GlobalTimer::Update()
 		game->RealTime++;
 	}
 end:
-	startTime = thisTime;
+	if (!extraUpdate) {
+		startTime = thisTime;
+	}
 	return true;
 }
 
