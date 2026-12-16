@@ -32,6 +32,8 @@
 #include "Scriptable/Actor.h"
 #include "Video/Video.h"
 
+#include <algorithm>
+
 namespace GemRB {
 
 namespace {
@@ -124,13 +126,15 @@ namespace {
 	int ClampedScrollOffset(int screenWidth, int totalWidth, int xOffset)
 	{
 		int screenMargin = screenWidth / SCREEN_MARGIN_DIVISOR;
-		int off = core->tbcManager.offsetPanelTurnBased;
-		if (xOffset + off > screenMargin) {
-			off = screenMargin - xOffset;
-		} else if (xOffset + off + totalWidth < screenWidth - screenMargin) {
-			off = (screenWidth - screenMargin) - totalWidth - xOffset;
+		// maxOff puts the left edge on the left margin, minOff puts the right edge on the right margin.
+		int maxOff = screenMargin - xOffset;
+		int minOff = (screenWidth - screenMargin) - totalWidth - xOffset;
+		// A panel that fits between the margins does not scroll. Without this check,
+		// the panel moves between the two margins in each frame.
+		if (minOff > maxOff) {
+			return 0;
 		}
-		return off;
+		return std::max(minOff, std::min(core->tbcManager.offsetPanelTurnBased, maxOff));
 	}
 
 	// Clamps the cached scroll offset AND persists it.
