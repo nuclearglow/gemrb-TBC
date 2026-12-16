@@ -379,9 +379,13 @@ void TurnBasedCombatManager::UpdateTurnBased()
 		// and GetGameTime() hands timeTurnBased to every tick-scheduled effect
 		// (poison damage, detect evil pulses, screen shake), so a per-frame increment
 		// both compressed every round and ran those effects off the frame rate.
+		// The clock moves only until it reaches the deadline. While a turn waits for
+		// input, there is no deadline and the clock stops: timed effects do not expire.
 		uint32_t realNow = game->GetGameTimeReal();
 		if (realNow != lastRealTime) {
-			timeTurnBased += realNow - lastRealTime;
+			if (timeTurnBased < timeTurnBasedNeed) {
+				timeTurnBased = std::min(timeTurnBased + (realNow - lastRealTime), timeTurnBasedNeed);
+			}
 			lastRealTime = realNow;
 		}
 
