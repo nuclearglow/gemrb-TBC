@@ -43,6 +43,11 @@ def tbc():
 	"""The state of turn-based mode: enabled, active, round, countdown, actor, order."""
 	return GemRB.GetTurnBasedState()
 
+def next_rolls(rolls, actor=0):
+	"""Set the next attack rolls (d20). actor: the party position or the global ID, 0 for each actor.
+	An empty list removes the rolls. The game of the user has no control pipe, so it cannot use this."""
+	GemRB.SetTestAttackRolls(actor, list(rolls))
+
 def ui():
 	"""The visible views as text, one line for each view. x y is the center: use it to click."""
 	lines = []

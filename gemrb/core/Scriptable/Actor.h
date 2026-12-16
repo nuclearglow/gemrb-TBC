@@ -1051,6 +1051,10 @@ public:
 	//int GetReaction() const;
 	/* Similar to Roll, but takes luck into account */
 	int LuckyRoll(int dice, int size, int add, ieDword flags = LR_CRITICAL, const Actor* opponent = nullptr) const;
+	/* tests: the next attack rolls of the actor with this global ID, or of each actor with 0 */
+	static void SetTestAttackRolls(ieDword globalID, std::vector<int> rolls);
+	/* the attack roll: the next test roll if there is one, else LuckyRoll */
+	int AttackDieRoll(int sides) const;
 	/* removes normal invisibility (type 0) */
 	void CureInvisibility();
 	/* removes sanctuary */

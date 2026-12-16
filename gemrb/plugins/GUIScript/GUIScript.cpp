@@ -3456,6 +3456,44 @@ static PyObject* GemRB_GetTurnBasedState(PyObject* /*self*/, PyObject* /*args*/)
 			     "order", order);
 }
 
+PyDoc_STRVAR(GemRB_SetTestAttackRolls__doc,
+	     "===== SetTestAttackRolls =====\n\
+\n\
+**Prototype:** GemRB.SetTestAttackRolls (globalID, rolls)\n\
+\n\
+**Description:** Sets the next attack rolls of an actor. Tests use this. Only a game with the\n\
+control pipe (GEMRB_CONTROL) accepts it.\n\
+\n\
+**Parameters:**\n\
+  * globalID - the party position or the global ID of the actor, 0 for each actor\n\
+  * rolls - a list of numbers. Each attack uses the next one. An empty list removes the rolls.\n\
+\n\
+**Return value:** N/A\n\
+");
+
+static PyObject* GemRB_SetTestAttackRolls(PyObject* /*self*/, PyObject* args)
+{
+	int globalID = 0;
+	PyObject* list = nullptr;
+	PARSE_ARGS(args, "iO!", &globalID, &PyList_Type, &list);
+	if (!std::getenv("GEMRB_CONTROL")) {
+		return RuntimeError("SetTestAttackRolls works only in a test game.");
+	}
+
+	ieDword id = 0;
+	if (globalID) {
+		GET_GAME();
+		GET_ACTOR_GLOBAL();
+		id = actor->GetGlobalID();
+	}
+	std::vector<int> rolls;
+	for (Py_ssize_t i = 0; i < PyList_Size(list); ++i) {
+		rolls.push_back(static_cast<int>(PyLong_AsLong(PyList_GetItem(list, i))));
+	}
+	Actor::SetTestAttackRolls(id, std::move(rolls));
+	Py_RETURN_NONE;
+}
+
 PyDoc_STRVAR(GemRB_SetTurnBasedScrollOffset__doc,
 	     "===== SetTurnBasedScrollOffset =====\n\
 \n\
@@ -13281,6 +13319,7 @@ static PyMethodDef GemRBMethods[] = {
 	METHOD(SetTurnBasedTarget, METH_VARARGS),
 	METHOD(GetTurnBasedScrollOffset, METH_NOARGS),
 	METHOD(GetTurnBasedState, METH_NOARGS),
+	METHOD(SetTestAttackRolls, METH_VARARGS),
 	METHOD(SetTurnBasedScrollOffset, METH_VARARGS),
 	METHOD(GetMouseScrollSpeed, METH_NOARGS),
 	// terminating entry

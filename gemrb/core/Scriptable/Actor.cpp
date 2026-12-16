@@ -60,6 +60,7 @@
 #include "System/FileFilters.h"
 
 #include <cmath>
+#include <deque>
 #include <string>
 
 namespace GemRB {
@@ -77,6 +78,8 @@ static std::vector<int> xpCap;
 static std::vector<int> noProfPenalty;
 static std::vector<int> castingStat;
 static std::vector<int> iwd2SPLTypes;
+// tests set these rolls with GemRB.SetTestAttackRolls. The key is the global ID, 0 is for each actor.
+static std::map<ieDword, std::deque<int>> testAttackRolls;
 static std::vector<std::vector<int>> levelStats;
 static std::vector<int> dualSwap;
 static std::vector<int> multiclassIDs;
@@ -7634,7 +7637,7 @@ void Actor::PerformAttack(ieDword gameTime)
 	// iwd2 rerolls to check for criticals (cf. manual page 45) - the second roll just needs to hit; on miss, it degrades to a normal hit
 	// CriticalBonus is negative, it is added to the minimum roll needed for a critical hit
 	// IE_CRITICALHITBONUS is positive, it is subtracted
-	int roll = LuckyRoll(1, attackRollDiceSides, 0, LR_CRITICAL);
+	int roll = AttackDieRoll(attackRollDiceSides);
 	int criticalroll = roll + (int) GetStat(IE_CRITICALHITBONUS) - CriticalBonus;
 	if (third) {
 		int ThreatRangeMin = wi.critrange;
@@ -7883,7 +7886,7 @@ void Actor::CalculateAttackResult()
 	// iwd2 rerolls to check for criticals (cf. manual page 45) - the second roll just needs to hit; on miss, it degrades to a normal hit
 	// CriticalBonus is negative, it is added to the minimum roll needed for a critical hit
 	// IE_CRITICALHITBONUS is positive, it is subtracted
-	int roll = LuckyRoll(1, attackRollDiceSides, 0, LR_CRITICAL);
+	int roll = AttackDieRoll(attackRollDiceSides);
 	int criticalroll = roll + (int) GetStat(IE_CRITICALHITBONUS) - CriticalBonus;
 	if (third) {
 		int ThreatRangeMin = wi.critrange;
@@ -11426,6 +11429,24 @@ int Actor::LuckyRoll(int dice, int size, int add, ieDword flags, const Actor* op
 	} else {
 		return result + add;
 	}
+}
+
+void Actor::SetTestAttackRolls(ieDword globalID, std::vector<int> rolls)
+{
+	testAttackRolls[globalID] = std::deque<int>(rolls.begin(), rolls.end());
+}
+
+int Actor::AttackDieRoll(int sides) const
+{
+	for (ieDword key : { GetGlobalID(), ieDword(0) }) {
+		auto found = testAttackRolls.find(key);
+		if (found != testAttackRolls.end() && !found->second.empty()) {
+			int roll = found->second.front();
+			found->second.pop_front();
+			return Clamp(roll, 1, sides);
+		}
+	}
+	return LuckyRoll(1, sides, 0, LR_CRITICAL);
 }
 
 // removes the (normal) invisibility state
