@@ -21,6 +21,7 @@
 #ifndef SDLVIDEODRIVER_H
 #define SDLVIDEODRIVER_H
 
+#include "ControlPipe.h"
 #include "GamepadControl.h"
 #include "SDLSurfaceSprite2D.h"
 
@@ -87,6 +88,9 @@ protected:
 	VideoBufferPtr scratchBuffer; // a buffer that the driver can do with as it pleases for intermediate work
 	int refreshRate = 30;
 	GamepadControl gamepadControl;
+#if SDL_VERSION_ATLEAST(2, 0, 0)
+	ControlPipe controlPipe;
+#endif
 
 	int CreateDriverDisplay(const char* title, bool vsync) override;
 

@@ -63,6 +63,17 @@ int SDLVideoDriver::PollEvents()
 		ProcessAxisMotion();
 	}
 
+#if SDL_VERSION_ATLEAST(2, 0, 0)
+	// GEMRB_CONTROL is a named pipe. GEMRB_CONTROL_SHOTS is a folder for screenshots.
+	const char* pipePath = SDL_getenv("GEMRB_CONTROL");
+	if (pipePath) {
+		controlPipe.Poll(pipePath, 1, [this](const std::string& name) {
+			const char* dir = SDL_getenv("GEMRB_CONTROL_SHOTS");
+			RequestScreenshot(std::string(dir ? dir : ".") + "/" + name + ".bmp");
+		});
+	}
+#endif
+
 	while (ret != GEM_ERROR && SDL_PollEvent(&currentEvent)) {
 		ret = ProcessEvent(currentEvent);
 	}

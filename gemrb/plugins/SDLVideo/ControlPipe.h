@@ -1,0 +1,33 @@
+// Remote control for tests: reads commands from a named pipe and makes SDL events.
+#ifndef CONTROLPIPE_H
+#define CONTROLPIPE_H
+
+#include <SDL.h>
+#include <deque>
+#include <functional>
+#include <string>
+
+namespace GemRB {
+
+class ControlPipe {
+public:
+	// shot is called with the name of a screenshot.
+	using ShotFn = std::function<void(const std::string&)>;
+
+	~ControlPipe();
+	// Call it one time in each frame. It does at most one step.
+	void Poll(const std::string& path, Uint32 windowID, const ShotFn& shot);
+
+private:
+	int fd = -1;
+	std::string buffer;
+	std::deque<std::function<void()>> steps;
+
+	void Read();
+	void Parse(const std::string& line, Uint32 windowID, const ShotFn& shot);
+	void Wait(int frames);
+};
+
+}
+
+#endif
