@@ -259,6 +259,8 @@ static int CheckAbilities = false;
 #define PI_DRUNK     5
 #define PI_FATIGUE   39
 #define PI_PROJIMAGE 77
+// own icon of bgturn, see BAMFontManager.cpp
+#define PI_CASTING 180
 
 static EffectRef fx_set_haste_state_ref = { "State:Hasted", -1 };
 static EffectRef fx_set_slow_state_ref = { "State:Slowed", -1 };
@@ -2825,7 +2827,12 @@ void Actor::RefreshEffects(bool first, const stats_t& previous)
 	AC.SetWisdomBonus(GetWisdomAC());
 	// FIXME: but the effects may reset this too and we shouldn't touch it in that case (flatfooted!)
 	// flatfooted by invisible attacker: this is handled by GetDefense and ok
-	AC.SetDexterityBonus(GetDexterityAC());
+	// While casting, there is no AC bonus from Dexterity. A penalty stays.
+	int dexAC = GetDexterityAC();
+	if (CastingSpell && !third && dexAC < 0) {
+		dexAC = 0;
+	}
+	AC.SetDexterityBonus(dexAC);
 
 	if (HasPlayerClass()) {
 		RefreshPCStats();
@@ -2906,6 +2913,10 @@ void Actor::RefreshEffects(bool first, const stats_t& previous)
 	// iwd2 barbarian speed increase isn't handled like for monks (normal clab)!?
 	if (third && GetBarbarianLevel()) {
 		Modified[IE_MOVEMENTRATE] += 1;
+	}
+
+	if (CastingSpell) {
+		AddPortraitIcon(PI_CASTING);
 	}
 
 	// check if any new portrait icon was removed or added
@@ -3313,6 +3324,10 @@ bool Actor::GetSavingThrow(ieDword type, int modifier, const Effect* fx)
 		}
 		lastSave.prevType = type;
 		lastSave.prevRoll = ret;
+		// status "Casting": a failed saving throw stops the spell
+		if (!success && CastingSpell) {
+			InterruptCasting = true;
+		}
 		return success;
 	}
 
@@ -4152,6 +4167,11 @@ bool Actor::CheckSpellDisruption(int damage) const
 	if (!objects.LastSpellTarget && objects.LastTargetPos.IsInvalid()) {
 		// not casting, nothing to do
 		return false;
+	}
+
+	// status "Casting": a hit always stops the spell, with no roll
+	if (CastingSpell && !third) {
+		return true;
 	}
 
 	const Spell* spl = gamedata->GetSpell(SpellResRef, true);
@@ -9795,6 +9815,23 @@ void Actor::RemoveVVCells(int vvcIdx)
 	if (range.first != vfxDict.end()) {
 		for (auto it = range.first; it != range.second; ++it) {
 			ScriptedAnimation* vvc = it->second;
+			vvc->SetPhase(P_RELEASE);
+		}
+	}
+}
+
+void Actor::HoldCastingGlow(bool hold)
+{
+	for (ScriptedAnimation* vvc : vfxQueue) {
+		const auto& glows = gamedata->castingGlows;
+		if (std::find(glows.begin(), glows.end(), vvc->ResName) == glows.end()) {
+			continue;
+		}
+		if (hold) {
+			// far in the future, also when the start time is added to it
+			vvc->Duration = 0x7fffffff;
+			if (vvc->twin) vvc->twin->Duration = vvc->Duration;
+		} else {
 			vvc->SetPhase(P_RELEASE);
 		}
 	}

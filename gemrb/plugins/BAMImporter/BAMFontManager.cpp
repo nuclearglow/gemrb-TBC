@@ -21,9 +21,79 @@
 #include "BAMFontManager.h"
 
 #include "BAMImporter.h"
+#include "Palette.h"
 #include "Sprite2D.h"
 
+#include "Video/Video.h"
+
 using namespace GemRB;
+
+// bgturn: own portrait icon for the status "Casting" (PI_CASTING in Actor.cpp).
+// The states font shows the icon n as the character n + 66.
+static const ieWord castingIconChr = 180 + 66;
+static const int castingIconSize = 13;
+static const char* const castingIconArt[castingIconSize] = {
+	"......w......",
+	"...y..y..y...",
+	"....yyWyy....",
+	"..ywyWWWywy..",
+	"....yyWyy....",
+	"..k.kyky.k...",
+	".khkhkhkhk...",
+	".khkhkhkhk.k.",
+	".khhhhhhhkkhk",
+	".khhhhhhhhhk.",
+	".kdhhhhhhhk..",
+	"..kdhhhhhk...",
+	"..kddhhhdk...",
+};
+
+// Make the icon with the nearest colors of the font palette, because the palettes of the games are different.
+static Holder<Sprite2D> MakeCastingIcon(const Holder<Palette>& pal)
+{
+	struct ArtColor {
+		char key;
+		Color color;
+	};
+	static const ArtColor artColors[] = {
+		{ 'k', Color(90, 57, 24, 255) }, // outline
+		{ 'h', Color(247, 214, 156, 255) }, // hand
+		{ 'd', Color(206, 156, 90, 255) }, // hand, shadow
+		{ 'y', Color(255, 222, 49, 255) }, // spark
+		{ 'w', Color(255, 255, 198, 255) }, // spark, light
+		{ 'W', Color(255, 255, 255, 255) }, // spark, center
+	};
+
+	uint8_t* pixels = static_cast<uint8_t*>(calloc(castingIconSize * castingIconSize, 1));
+	for (int y = 0; y < castingIconSize; ++y) {
+		for (int x = 0; x < castingIconSize; ++x) {
+			const ArtColor* art = nullptr;
+			for (const auto& ac : artColors) {
+				if (ac.key == castingIconArt[y][x]) art = &ac;
+			}
+			if (!art) continue; // index 0 is transparent
+			int best = 1;
+			int bestDist = -1;
+			for (int i = 1; i < 256; ++i) {
+				const Color& c = pal->GetColorAt(i);
+				int dr = c.r - art->color.r;
+				int dg = c.g - art->color.g;
+				int db = c.b - art->color.b;
+				int dist = dr * dr + dg * dg + db * db;
+				if (bestDist < 0 || dist < bestDist) {
+					best = i;
+					bestDist = dist;
+				}
+			}
+			pixels[y * castingIconSize + x] = static_cast<uint8_t>(best);
+		}
+	}
+	PixelFormat fmt = PixelFormat::Paletted8Bit(pal, true, 0);
+	Holder<Sprite2D> spr = VideoDriver->CreateSprite(Region(0, 0, castingIconSize, castingIconSize), pixels, fmt);
+	// same position as the icons of the game
+	spr->Frame.y = castingIconSize;
+	return spr;
+}
 
 BAMFontManager::~BAMFontManager(void)
 {
@@ -89,7 +159,7 @@ Holder<Font> BAMFontManager::GetFont(unsigned short /*ptSize*/, FontStyle /*styl
 	}
 
 	auto pal = af->GetFrameWithoutCycle(0)->GetPalette();
-	auto fnt = MakeHolder<Font>(std::move(pal), lineHeight, baseLine, background);
+	auto fnt = MakeHolder<Font>(pal, lineHeight, baseLine, background);
 
 	std::map<Sprite2D*, ieWord> tmp;
 	for (ieWord cycle = 0; cycle < af->GetCycleCount(); cycle++) {
@@ -105,6 +175,11 @@ Holder<Font> BAMFontManager::GetFont(unsigned short /*ptSize*/, FontStyle /*styl
 			}
 			Sprite2D* key = spr.get();
 			auto i = tmp.find(key);
+			// the game has no own icon at this place, only a copy of another glyph
+			if (isStateFont && chr == castingIconChr && i != tmp.end()) {
+				fnt->CreateGlyphForCharSprite(chr, MakeCastingIcon(pal));
+				continue;
+			}
 			if (i != tmp.end()) {
 				// opimization for when glyphs are shared between cycles
 				// just alias the existing character

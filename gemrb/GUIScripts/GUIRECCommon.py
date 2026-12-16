@@ -821,7 +821,8 @@ def TypeSetStats (stats, pc, recolor = False):
 				res.append (GemRB.GetString (strref) + ': x' + str (val))
 			elif stattype == 'a': # value (portrait icon) + string
 				# '%' is the separator glyph in the states font
-				res.append ("[cap][int=" + str(val) + "]%[/cap][p]" + GemRB.GetString (strref) + "[/p]")
+				text = strref if isinstance (strref, str) else GemRB.GetString (strref)
+				res.append ("[cap][int=" + str(val) + "]%[/cap][p]" + text + "[/p]")
 				noP = True
 			elif stattype == 'b': # strref is an already resolved string
 				res.append (strref+": "+str (val))

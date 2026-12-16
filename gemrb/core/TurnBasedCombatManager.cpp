@@ -314,7 +314,13 @@ void TurnBasedCombatManager::EndTurn()
 					}
 				}
 				// CurrentActionState
-				if (act->CurrentActionState) {
+				// A spell with the status "Casting" counts down only at the end of the round,
+				// so it takes effect after all other turns of the round.
+				if (act->CurrentActionState && act->CastingSpell) {
+					if (currentTurnBasedList == MAX_ATTACK_LISTS) {
+						initiatives[0][idx].CurrentActionStateDescrease += core->Time.defaultTicksPerSec * core->Time.round_sec;
+					}
+				} else if (act->CurrentActionState) {
 					initiatives[0][idx].CurrentActionStateDescrease += (core->Time.defaultTicksPerSec * core->Time.round_sec) / 10;
 					if (currentTurnBasedList == MAX_ATTACK_LISTS) {
 						initiatives[0][idx].CurrentActionStateDescrease += (core->Time.defaultTicksPerSec * core->Time.round_sec) % 10;

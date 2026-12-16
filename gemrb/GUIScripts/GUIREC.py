@@ -402,6 +402,10 @@ def GetClassTitles (pc,LevelDiff):
 
 ########################################################################
 
+# own portrait icon of turn-based mode (PI_CASTING in Actor.cpp)
+PI_CASTING = 180
+CastingDescription = "Casting: the character casts a spell. A hit or a failed saving throw stops the spell, and the spell is lost. No Armor Class bonus from Dexterity."
+
 def GetEffectIcons(pc,LevelDiff):
 
 	StateTable = GemRB.LoadTable ("statdesc")
@@ -413,7 +417,10 @@ def GetEffectIcons(pc,LevelDiff):
 		effects = GemRB.GetPlayerStates (pc)
 		if len (effects):
 			for c in effects:
-				tmp = StateTable.GetValue (str(c - 66), "DESCRIPTION")
+				if c - 66 == PI_CASTING:
+					tmp = CastingDescription
+				else:
+					tmp = StateTable.GetValue (str(c - 66), "DESCRIPTION")
 				stats.append ((tmp, c, 'a'))
 	return GUIRECCommon.TypeSetStats (stats, pc)
 

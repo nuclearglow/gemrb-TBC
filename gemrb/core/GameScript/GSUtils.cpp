@@ -2327,6 +2327,50 @@ static bool InterruptSpellcasting(Scriptable* Sender)
 	return false;
 }
 
+// The casting time of the spell in the game files (1 to 8: a short spell, 9 or 10: one round).
+// -1 if there is no spell.
+static int SpellCastingTime(const Scriptable* Sender, bool* wizardOrPriest = nullptr)
+{
+	const Spell* spl = gamedata->GetSpell(Sender->SpellResRef, true);
+	if (!spl) return -1;
+	const SPLExtHeader* header = spl->GetExtHeader(Sender->SpellHeader);
+	int castingTime = header ? header->CastingTime : -1;
+	if (wizardOrPriest) {
+		*wizardOrPriest = spl->SpellType == IE_SPL_WIZARD || spl->SpellType == IE_SPL_PRIEST;
+	}
+	gamedata->FreeSpell(spl, Sender->SpellResRef, false);
+	return castingTime;
+}
+
+// Turn-based mode: a wizard or priest spell of one round gets the status "Casting".
+// It takes effect at the end of the round. Real-time mode does not change.
+// A cast that cannot be stopped (ForceSpell) keeps the casting time of the phases.
+static bool UsesCastingRule(Scriptable* Sender, int flags)
+{
+	Actor* act = Scriptable::As<Actor>(Sender);
+	if (!act || (flags & SC_NOINTERRUPT) || !core->IsTurnBased() || !act->InInitiativeList()) return false;
+	bool wizardOrPriest = false;
+	int castingTime = SpellCastingTime(Sender, &wizardOrPriest);
+	return wizardOrPriest && castingTime >= 9;
+}
+
+// Turn-based mode: a short spell (casting time 1 to 8) of the actor on its turn counts down
+// in real time, as in real-time mode. The spell takes effect in the same turn and the animation
+// runs to the end. The countdown keeps the turn open (lastInit), as an attack does.
+static int DecreaseCastingTime(Scriptable* Sender)
+{
+	int duration = Sender->DecreaseActionState();
+	Actor* act = Scriptable::As<Actor>(Sender);
+	if (duration > 0 && act && !Sender->CastingSpell && core->IsTurnBased() && act == core->tbcManager.currentTurnBasedActor) {
+		int castingTime = SpellCastingTime(Sender);
+		if (castingTime >= 1 && castingTime <= 8) {
+			act->lastInit = core->GetGame()->GetGameTimeReal();
+			duration = --Sender->CurrentActionState;
+		}
+	}
+	return duration;
+}
+
 // shared spellcasting action code for casting on scriptables
 void SpellCore(Scriptable* Sender, Action* parameters, int flags)
 {
@@ -2504,7 +2548,7 @@ void SpellCore(Scriptable* Sender, Action* parameters, int flags)
 
 	int duration;
 	if (!parameters->int2Parameter) {
-		duration = Sender->DecreaseActionState();
+		duration = DecreaseCastingTime(Sender);
 	} else {
 		duration = Sender->CastSpell(tar, flags & SC_DEPLETE, flags & SC_INSTANT, flags & SC_NOINTERRUPT, level);
 	}
@@ -2520,6 +2564,10 @@ void SpellCore(Scriptable* Sender, Action* parameters, int flags)
 	} else if (duration > 0) {
 		if (parameters->int2Parameter) {
 			Sender->CurrentActionState = duration;
+			Sender->CastingSpell = UsesCastingRule(Sender, flags);
+			if (Sender->CastingSpell) {
+				Scriptable::As<Actor>(Sender)->HoldCastingGlow(true);
+			}
 			parameters->int2Parameter = 0;
 		}
 		if (!(flags & SC_NOINTERRUPT) && InterruptSpellcasting(Sender)) {
@@ -2661,7 +2709,7 @@ void SpellPointCore(Scriptable* Sender, Action* parameters, int flags)
 
 	int duration;
 	if (!parameters->int2Parameter) {
-		duration = Sender->DecreaseActionState();
+		duration = DecreaseCastingTime(Sender);
 	} else {
 		duration = Sender->CastSpellPoint(parameters->pointParameter, flags & SC_DEPLETE, flags & SC_INSTANT, flags & SC_NOINTERRUPT, level);
 	}
@@ -2676,6 +2724,10 @@ void SpellPointCore(Scriptable* Sender, Action* parameters, int flags)
 	} else if (duration > 0) {
 		if (parameters->int2Parameter) {
 			Sender->CurrentActionState = duration;
+			Sender->CastingSpell = UsesCastingRule(Sender, flags);
+			if (Sender->CastingSpell) {
+				Scriptable::As<Actor>(Sender)->HoldCastingGlow(true);
+			}
 			parameters->int2Parameter = 0;
 		}
 		if (!(flags & SC_NOINTERRUPT) && InterruptSpellcasting(Sender)) {

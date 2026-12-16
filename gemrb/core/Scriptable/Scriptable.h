@@ -314,6 +314,8 @@ public:
 	int SpellHeader = 0;
 	ResRef SpellResRef;
 	bool InterruptCasting = false;
+	// A wizard or priest spell is cast and is not active yet: status "Casting".
+	bool CastingSpell = false;
 
 public:
 	template<class RETURN, class PARAM>

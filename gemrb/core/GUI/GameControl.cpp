@@ -2519,6 +2519,10 @@ void GameControl::CommandSelectedMovement(const Point& p, bool formation, bool a
 	std::vector<Point> formationPoints = GetFormationPoints(p, party, angle);
 	for (size_t i = 0; i < party.size(); i++) {
 		Actor* actor = party[i];
+		// in turn-based mode, a character with the status "Casting" does not move
+		if (core->IsTurnBased() && actor->CastingSpell) {
+			continue;
+		}
 		// don't stop the party if we're just trying to add a waypoint
 		if (!append) {
 			actor->Stop();

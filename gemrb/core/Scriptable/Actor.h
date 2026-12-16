@@ -925,6 +925,8 @@ public:
 	void AddVVCell(ScriptedAnimation* vvc);
 	/* remove a vvc from the list, graceful means animated removal */
 	void RemoveVVCells(int vvcIdx);
+	// status "Casting": hold the casting glow until the spell takes effect or fails
+	void HoldCastingGlow(bool hold);
 	/* returns true if actor already has the overlay (slow) */
 	bool HasVVCCell(const ResRef& resource) const;
 	/* returns overlay if actor already has it (slow) */
