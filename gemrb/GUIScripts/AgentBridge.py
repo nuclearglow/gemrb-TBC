@@ -37,7 +37,11 @@ def state():
 			"hp": GemRB.GetPlayerStat(pc, IE_HITPOINTS),
 			"maxhp": GemRB.GetPlayerStat(pc, IE_MAXHITPOINTS),
 		})
-	return {"ingame": True, "area": GemRB.GetCurrentArea(), "party": party}
+	return {"ingame": True, "area": GemRB.GetCurrentArea().lower(), "party": party}
+
+def tbc():
+	"""The state of turn-based mode: enabled, active, round, countdown, actor, order."""
+	return GemRB.GetTurnBasedState()
 
 def ui():
 	"""The visible views as text, one line for each view. x y is the center: use it to click."""
@@ -50,8 +54,11 @@ def ui():
 			view["x"] + view["w"] // 2, view["y"] + view["h"] // 2, view["w"], view["h"])
 		if not view["enabled"]:
 			line += " disabled"
+		if len(text) > 200:
+			# keep the end: the newest message is there
+			text = text[:80] + " ... " + text[-120:]
 		if text:
-			line += ' "%s"' % text[:200]
+			line += ' "%s"' % text
 		lines.append(line)
 	return "\n".join(lines)
 

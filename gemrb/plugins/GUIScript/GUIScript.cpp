@@ -3404,6 +3404,57 @@ static PyObject* GemRB_GetTurnBasedScrollOffset(PyObject* /*self*/, PyObject* /*
 	return PyLong_FromLong(core->tbcManager.offsetPanelTurnBased);
 }
 
+PyDoc_STRVAR(GemRB_GetTurnBasedState__doc,
+	     "===== GetTurnBasedState =====\n\
+\n\
+**Prototype:** GemRB.GetTurnBasedState ()\n\
+\n\
+**Description:** Returns the state of turn-based mode. Tests use this.\n\
+\n\
+**Return value:** a dictionary. enabled: the mode is on. active: a fight runs in turn-based mode.\n\
+round: the round number. countdown: the panel is hidden while this is not 0.\n\
+actor: the current actor, or None. order: the initiative lists, one list for each attack.\n\
+");
+
+static PyObject* GemRB_GetTurnBasedState(PyObject* /*self*/, PyObject* /*args*/)
+{
+	const TurnBasedCombatManager& tbc = core->tbcManager;
+	PyObject* current = nullptr;
+	PyObject* order = PyList_New(0);
+	for (int list = 0; list < TurnBasedCombatManager::MAX_ATTACK_LISTS; list++) {
+		for (const InitiativeSlot& slot : tbc.initiatives[list]) {
+			const Actor* actor = slot.actor;
+			if (!actor) continue;
+
+			bool isCurrent = actor == tbc.currentTurnBasedActor && list == tbc.currentTurnBasedList;
+			PyObject* entry = Py_BuildValue("{s:i,s:N,s:I,s:i,s:O,s:d,s:O,s:O}",
+							"list", list,
+							"name", PyString_FromStringObj(actor->GetShortName()),
+							"id", actor->GetGlobalID(),
+							"initiative", slot.initiative,
+							"current", isCurrent ? Py_True : Py_False,
+							"movesleft", static_cast<double>(slot.movesleft),
+							"action", slot.haveaction ? Py_True : Py_False,
+							"freeaction", slot.havefreeaction ? Py_True : Py_False);
+			PyList_Append(order, entry);
+			Py_DecRef(entry);
+		}
+	}
+	if (tbc.currentTurnBasedActor) {
+		current = PyString_FromStringObj(tbc.currentTurnBasedActor->GetShortName());
+	} else {
+		current = Py_None;
+		Py_IncRef(current);
+	}
+	return Py_BuildValue("{s:O,s:O,s:i,s:i,s:N,s:N}",
+			     "enabled", core->IsTurnBasedEnabled() ? Py_True : Py_False,
+			     "active", core->IsTurnBased() ? Py_True : Py_False,
+			     "round", tbc.roundTurnBased,
+			     "countdown", tbc.pause_before_fight,
+			     "actor", current,
+			     "order", order);
+}
+
 PyDoc_STRVAR(GemRB_SetTurnBasedScrollOffset__doc,
 	     "===== SetTurnBasedScrollOffset =====\n\
 \n\
@@ -13228,6 +13279,7 @@ static PyMethodDef GemRBMethods[] = {
 	METHOD(VerbalConstant, METH_VARARGS),
 	METHOD(SetTurnBasedTarget, METH_VARARGS),
 	METHOD(GetTurnBasedScrollOffset, METH_NOARGS),
+	METHOD(GetTurnBasedState, METH_NOARGS),
 	METHOD(SetTurnBasedScrollOffset, METH_VARARGS),
 	METHOD(GetMouseScrollSpeed, METH_NOARGS),
 	// terminating entry
