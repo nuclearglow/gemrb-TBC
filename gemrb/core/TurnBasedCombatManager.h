@@ -189,6 +189,9 @@ public:
 	// Update TBC state (called each frame)
 	void UpdateTurnBased();
 
+	// Put each enemy that the party can see into the initiative list
+	void AddVisibleEnemies() const;
+
 	// Reset/clear TBC state
 	void resetTurnBased();
 

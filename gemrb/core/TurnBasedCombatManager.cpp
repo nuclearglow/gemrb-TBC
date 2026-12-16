@@ -213,6 +213,9 @@ void TurnBasedCombatManager::FirstRoundStart()
 
 	String rollLog = fmt::format(u">>> ROUND: {} <<<", roundTurnBased);
 	displaymsg->DisplayString(std::move(rollLog), GUIColors::GOLD, 0);
+	// Tell the player who acts first, also when it is an enemy.
+	String firstLog = fmt::format(u"{} has the first turn.", initiatives[0][0].actor->GetShortName());
+	displaymsg->DisplayString(std::move(firstLog), GUIColors::GOLD, 0);
 
 	core->GetGame()->SelectActor(nullptr, false, SELECT_REPLACE);
 	if (initiatives[0][0].actor->IsPartyMember()) {
@@ -371,9 +374,35 @@ void TurnBasedCombatManager::EndTurn()
 	}
 }
 
+void TurnBasedCombatManager::AddVisibleEnemies() const
+{
+	const Game* game = core->GetGame();
+	const Map* area = game ? game->GetCurrentArea() : nullptr;
+	const GameControl* gc = core->GetGameControl();
+	if (!area || !core->IsTurnBasedEnabled() || (gc && gc->InDialog())) {
+		return;
+	}
+
+	for (Actor* actor : area->GetAllActors()) {
+		if (actor->InInitiativeList() || actor->Modified[IE_EA] < EA_EVILCUTOFF) {
+			continue;
+		}
+		if (actor->GetInternalFlag() & (IF_JUSTDIED | IF_REALLYDIED | IF_CLEANUP)) {
+			continue;
+		}
+		if (!actor->ValidTarget(GA_NO_DEAD | GA_NO_HIDDEN | GA_NO_UNSCHEDULED) || !area->IsVisible(actor->Pos)) {
+			continue;
+		}
+		actor->MoveToInitiativeList();
+	}
+}
+
 void TurnBasedCombatManager::UpdateTurnBased()
 {
 	Game* game = core->GetGame();
+
+	// An enemy that the party can see starts the combat. Do not wait until it attacks.
+	AddVisibleEnemies();
 
 	if (initiatives[0].size()) {
 		if (pause_before_fight) {
@@ -554,8 +583,10 @@ void TurnBasedCombatManager::UpdateTurnBased()
 		}
 
 		if (timeTurnBased >= timeTurnBasedNeed) {
-			// first round start
-			if (enemyPresent && pcPresent && currentTurnBasedActor == nullptr && pause_before_fight == 0) {
+			// first round start. Do not wait for the countdown: the actors move in real time
+			// until the round starts.
+			if (enemyPresent && pcPresent && currentTurnBasedActor == nullptr) {
+				pause_before_fight = 0;
 				game->PartyAttack = true;
 				FirstRoundStart();
 			}
