@@ -7432,6 +7432,17 @@ static void ApplyCriticalEffect(Actor* actor, Actor* target, const WeaponInfo& w
 	core->ApplySpell(fx->Resource, target, actor, actor->GetXPLevel(false));
 }
 
+// True if the d20 attack roll hits.
+// 2E: roll >= THAC0 - AC, so a tie hits (BG manual p. 76, BG2 manual p. 39). Real-time mode uses the same rule.
+// 3E: roll + tohit > defense.
+static bool RollHits(int roll, int tohit, int defense)
+{
+	if (ReverseToHit) {
+		return roll >= tohit - defense;
+	}
+	return roll + tohit > defense;
+}
+
 void Actor::PerformAttack(ieDword gameTime)
 {
 	if (core->IsTurnBased()) {
@@ -7658,7 +7669,7 @@ void Actor::PerformAttack(ieDword gameTime)
 		} else if (roll == 1) {
 			success = false;
 		} else {
-			success = (roll + rollMod) > (ReverseToHit ? tohit : defense);
+			success = RollHits(roll, tohit, defense);
 		}
 	}
 
@@ -7668,6 +7679,17 @@ void Actor::PerformAttack(ieDword gameTime)
 		target->SetBaseBit(IE_EXTSTATE_ID, EXTSTATE_EYE_SWORD, false);
 		success = false;
 		roll = 2; // avoid chance critical misses
+	}
+
+	int critMissThreshold = 1;
+	static EffectRef fx_critical_miss_ref = { "CriticalMissModifier", -1 };
+	const Effect* fx = fxqueue.HasEffect(fx_critical_miss_ref);
+	if (fx && IsCriticalEffectEligible(wi, fx)) {
+		critMissThreshold += fx->Parameter1;
+	}
+	// The log line shows Miss for a critical miss
+	if (roll <= critMissThreshold) {
+		success = false;
 	}
 
 	const GameControl* gc = core->GetGameControl();
@@ -7689,12 +7711,6 @@ void Actor::PerformAttack(ieDword gameTime)
 		displaymsg->DisplayStringName(std::move(rollLog), GUIColors::WHITE, this);
 	}
 
-	int critMissThreshold = 1;
-	static EffectRef fx_critical_miss_ref = { "CriticalMissModifier", -1 };
-	const Effect* fx = fxqueue.HasEffect(fx_critical_miss_ref);
-	if (fx && IsCriticalEffectEligible(wi, fx)) {
-		critMissThreshold += fx->Parameter1;
-	}
 	if (roll <= critMissThreshold) {
 		//critical failure
 		buffer.append("[Critical Miss]");
@@ -7894,11 +7910,6 @@ void Actor::CalculateAttackResult()
 	bool critical = criticalroll >= attackRollDiceSides;
 	bool success = critical;
 	int defence = target->GetDefense(damagetype, wi.wflags, this);
-	// Vanilla formula: the attacker's tohit is the roll modifier, and a hit needs to
-	// beat the defence strictly. This previously rolled with rollMod = 0 for the normal
-	// (non-ReverseToHit) case, which discarded the attack number and every ToHit bonus,
-	// and used >=, which turned ties into hits.
-	int rollMod = ReverseToHit ? defence : tohit;
 	if (!critical) {
 		// autohit immobile enemies (true for atleast stun, sleep, timestop)
 		if (target->Immobile() || (target->GetStat(IE_STATE_ID) & STATE_SLEEP)) {
@@ -7906,7 +7917,7 @@ void Actor::CalculateAttackResult()
 		} else if (roll == 1) {
 			success = false;
 		} else {
-			success = (roll + rollMod) > (ReverseToHit ? tohit : defence);
+			success = RollHits(roll, tohit, defence);
 		}
 	}
 
@@ -7945,17 +7956,14 @@ void Actor::CalculateAttackResult()
 			hitMiss = core->GetString(DisplayMessage::GetStringReference(HCStrings::Miss));
 		}
 
-		int TH = ToHit.GetTotal();
-		int AC = target->AC.GetTotal();
 		String rollLog;
 		if (third) {
+			int TH = ToHit.GetTotal();
+			int AC = target->AC.GetTotal();
 			rollLog = fmt::format(u"{} {} vs {} (AC {} - ToHit {}) : {}", leftRight, roll, AC - TH, AC, TH, hitMiss);
 		} else {
-			if (rollMod) {
-				rollLog = fmt::format(u"{} {} ({} {} {}) vs {} (THAC0 {} - AC {}) : {}", leftRight, roll + rollMod, roll, (rollMod >= 0) ? u"+" : u"-", abs(rollMod), TH - AC, TH, AC, hitMiss);
-			} else {
-				rollLog = fmt::format(u"{} {} vs {} (THAC0 {} - AC {}) : {}", leftRight, roll, TH - AC, TH, AC, hitMiss);
-			}
+			// The same THAC0 and AC as the hit test
+			rollLog = fmt::format(u"{} {} vs {} (THAC0 {} - AC {}) : {}", leftRight, roll, tohit - defence, tohit, defence, hitMiss);
 		}
 		//String rollLog = fmt::format(L"{} {} {} {} = {} : {}", leftRight, roll, (rollMod >= 0) ? L"+" : L"-", abs(rollMod), roll + rollMod, hitMiss);
 		displaymsg->DisplayStringName(std::move(rollLog), GUIColors::WHITE, this);
