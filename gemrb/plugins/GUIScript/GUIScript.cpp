@@ -3775,7 +3775,8 @@ static PyObject* GemRB_GetSprite(PyObject* /*self*/, PyObject* args)
 	Holder<Sprite2D> spr;
 	if (PyUnicode_Check(pyObj)) {
 		const ResRef& resref = ResRefFromPy(pyObj);
-		auto af = gamedata->GetFactoryResourceAs<const AnimationFactory>(resref, IE_BAM_CLASS_ID);
+		// The resref can also be an image (MOS, BMP). Do not log an error for a missing BAM.
+		auto af = gamedata->GetFactoryResourceAs<const AnimationFactory>(resref, IE_BAM_CLASS_ID, true);
 		if (af) {
 			spr = af->GetFrame(frame, cycle);
 		}
