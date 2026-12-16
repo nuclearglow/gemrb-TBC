@@ -366,15 +366,20 @@ void Movable::DoStep(unsigned int walkScale, ieDword time)
 		if (tbcSlot) {
 			float dist = std::sqrt(static_cast<float>(SquaredDistance(Pos, newPos)));
 			float speed = actor->GetSpeed() ? static_cast<float>(gamedata->GetStepTime()) / actor->GetSpeed() : 0.0f;
+			float stepCost = 0.0f;
 			if (speed > 0) {
-				tbcSlot->movesleft -= dist / (speed * core->Time.defaultTicksPerSec * core->Time.round_sec);
+				stepCost = dist / (speed * core->Time.defaultTicksPerSec * core->Time.round_sec);
 			}
 
-			if (tbcSlot->movesleft <= 0) {
+			// A move action can start a new path in each frame after the movement is used up.
+			// Do not charge a step that the actor does not make: the movement left stays at 0.
+			if (tbcSlot->movesleft <= stepCost) {
+				tbcSlot->movesleft = 0.0f;
 				ClearPath(true);
 				NewOrientation = Orientation;
 				return;
 			}
+			tbcSlot->movesleft -= stepCost;
 		}
 
 		// TBC: check for opportunity attacks
