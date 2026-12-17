@@ -10664,7 +10664,6 @@ void Actor::SetUsedWeapon(AnimRef AnimationType, const std::array<ieWord, 3>& me
 
 	anims->SetWeaponRef(AnimationType);
 	anims->SetWeaponType(wt);
-	AdvanceAnimations(); // clear and recreate stance anims (the latter is needed for TNO to start on the table)
 	SetAttackMoveChances(meleeAnimation);
 	if (InParty) {
 		//update the paperdoll weapon animation
@@ -10674,17 +10673,21 @@ void Actor::SetUsedWeapon(AnimRef AnimationType, const std::array<ieWord, 3>& me
 	const ITMExtHeader* header = GetWeapon(false);
 	if (header && header->AttackType == ITEM_AT_PROJECTILE && !header->ProjectileQualifier) {
 		AttackStance = IE_ANI_ATTACK_SLASH; // that's it, "throw" it!
-		return;
+	} else if (header && weaponInfo[0].wflags & WEAPON_RANGED) {
+		// no ammo yet: keep the attack stance
+		if (header->ProjectileQualifier != 0) {
+			AttackStance = IE_ANI_SHOOT;
+			anims->SetRangedType(header->ProjectileQualifier - 1);
+			//bows ARE one handed, from an anim POV at least
+			anims->SetWeaponType(IE_ANI_WEAPON_1H);
+		}
+	} else {
+		AttackStance = IE_ANI_ATTACK;
 	}
-	if (header && weaponInfo[0].wflags & WEAPON_RANGED) {
-		if (header->ProjectileQualifier == 0) return; // no ammo yet?
-		AttackStance = IE_ANI_SHOOT;
-		anims->SetRangedType(header->ProjectileQualifier - 1);
-		//bows ARE one handed, from an anim POV at least
-		anims->SetWeaponType(IE_ANI_WEAPON_1H);
-		return;
-	}
-	AttackStance = IE_ANI_ATTACK;
+
+	// clear and recreate stance anims (the latter is needed for TNO to start on the table)
+	// Do this after the last SetWeaponType: it frees the old animations and currentStance must not keep them.
+	AdvanceAnimations();
 }
 
 void Actor::SetUsedShield(AnimRef AnimationType, unsigned char wt)
