@@ -283,11 +283,32 @@ namespace {
 		VideoDriver->BlitSprite(spr, src, dest, BlitFlags::BLENDED);
 	}
 
-	void FillDisc(const Point& c, int r, const Color& color)
+	// A round disc with smooth edges. The center is the middle of the pixel c plus the offset.
+	// Each pixel gets the part of its 4 x 4 samples that are in the disc as alpha.
+	void FillDisc(const Point& c, float r, const Color& color, float offX = 0.0f, float offY = 0.0f)
 	{
-		for (int dy = -r; dy <= r; dy++) {
-			int hw = static_cast<int>(std::sqrt(static_cast<float>(r * r - dy * dy)) + 0.5f);
-			VideoDriver->DrawLine(Point(c.x - hw, c.y + dy), Point(c.x + hw, c.y + dy), color, BlitFlags::BLENDED);
+		float cx = c.x + 0.5f + offX;
+		float cy = c.y + 0.5f + offY;
+		int x0 = static_cast<int>(std::floor(cx - r));
+		int x1 = static_cast<int>(std::ceil(cx + r));
+		int y0 = static_cast<int>(std::floor(cy - r));
+		int y1 = static_cast<int>(std::ceil(cy + r));
+		float r2 = r * r;
+		for (int y = y0; y < y1; y++) {
+			for (int x = x0; x < x1; x++) {
+				int inside = 0;
+				for (int sy = 0; sy < 4; sy++) {
+					float dy = y + (sy + 0.5f) / 4.0f - cy;
+					for (int sx = 0; sx < 4; sx++) {
+						float dx = x + (sx + 0.5f) / 4.0f - cx;
+						if (dx * dx + dy * dy <= r2) inside++;
+					}
+				}
+				if (inside == 0) continue;
+				Color px = color;
+				px.a = static_cast<uint8_t>(color.a * inside / 16);
+				VideoDriver->DrawPoint(Point(x, y), px, BlitFlags::BLENDED);
+			}
 		}
 	}
 
@@ -511,11 +532,10 @@ namespace {
 
 	void DrawJewel(const Point& c, const Color& color, bool lit)
 	{
-		FillDisc(c, 6, COLOR_SOCKET);
-		FillDisc(c, 4, lit ? color : COLOR_JEWEL_USED);
+		FillDisc(c, 6.5f, COLOR_SOCKET);
+		FillDisc(c, 4.5f, lit ? color : COLOR_JEWEL_USED);
 		if (lit) {
-			VideoDriver->DrawPoint(c + Point(-1, -2), Color(255, 255, 255, 220), BlitFlags::BLENDED);
-			VideoDriver->DrawPoint(c + Point(-2, -1), Color(255, 255, 255, 160), BlitFlags::BLENDED);
+			FillDisc(c, 1.6f, Color(255, 255, 255, 200), -1.6f, -1.6f);
 		}
 	}
 
