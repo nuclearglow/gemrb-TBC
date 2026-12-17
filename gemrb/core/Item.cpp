@@ -70,6 +70,20 @@ ieStrRef Item::GetItemDesc(bool identified) const
 	return ItemDescIdentified;
 }
 
+// In a turn of turn-based mode the clock does not move. A potion starts its animation and its
+// sound after a delay of one second: in turn-based mode these short delays start at once (B36).
+static void StartPotionDelayNow(Effect* fx)
+{
+	if (fx->Duration > 1) return;
+	if (fx->TimingMode == FX_DURATION_DELAY_LIMITED) {
+		fx->TimingMode = FX_DURATION_INSTANT_LIMITED;
+	} else if (fx->TimingMode == FX_DURATION_DELAY_PERMANENT) {
+		fx->TimingMode = FX_DURATION_INSTANT_PERMANENT;
+	} else if (fx->TimingMode == FX_DURATION_DELAY_UNSAVED) {
+		fx->TimingMode = FX_DURATION_PERMANENT_UNSAVED;
+	}
+}
+
 //-1 will return equipping feature block
 //otherwise returns the n'th feature block
 EffectQueue Item::GetEffectBlock(Scriptable* self, const Point& pos, int usage, ieDwordSigned invslot, ieDword pro) const
@@ -93,6 +107,7 @@ EffectQueue Item::GetEffectBlock(Scriptable* self, const Point& pos, int usage, 
 	EffectQueue selfqueue;
 	Actor* target = Scriptable::As<Actor>(self);
 	static int casterLevel = gamedata->GetMiscRule("ITEM_CASTERLEVEL");
+	bool potionNow = usage >= 0 && ItemType == 9 && core->IsTurnBased(); // 9: IT_POTION
 
 	for (size_t i = 0; i < count; ++i) {
 		Effect* fx = features[i];
@@ -115,11 +130,15 @@ EffectQueue Item::GetEffectBlock(Scriptable* self, const Point& pos, int usage, 
 			fx->Pos = pos;
 			if (target) {
 				//core->ApplyEffect(fx, target, self);
-				selfqueue.AddEffect(new Effect(*fx));
+				Effect* copy = new Effect(*fx);
+				if (potionNow) StartPotionDelayNow(copy);
+				selfqueue.AddEffect(copy);
 			}
 		} else {
 			fx->Projectile = pro;
-			fxqueue.AddEffect(new Effect(*fx));
+			Effect* copy = new Effect(*fx);
+			if (potionNow) StartPotionDelayNow(copy);
+			fxqueue.AddEffect(copy);
 		}
 	}
 	if (target && selfqueue.GetEffectsCount()) {

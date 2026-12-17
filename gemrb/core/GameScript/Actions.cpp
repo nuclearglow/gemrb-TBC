@@ -7054,7 +7054,12 @@ void GameScript::UseItem(Scriptable* Sender, Action* parameters)
 	bool tbcAction = core->IsTurnBased() && act->InInitiativeList();
 	bool tbcFreeAction = false;
 	if (tbcAction) {
-		if (act != core->tbcManager.currentTurnBasedActor || core->tbcManager.currentTurnBasedList != 0) {
+		if (act != core->tbcManager.currentTurnBasedActor) {
+			return;
+		}
+		// An extra attack turn gives an attack. A potion uses the free action, so the character
+		// can also drink a potion in this turn (B36).
+		if (core->tbcManager.currentTurnBasedList != 0 && itemType != 9) { // 9 = IT_POTION
 			return;
 		}
 		// Check if item is from quick slot
@@ -7067,9 +7072,16 @@ void GameScript::UseItem(Scriptable* Sender, Action* parameters)
 				}
 			}
 		}
-		// Scrolls use main action (like casting a spell), other quick items use free action
-		tbcFreeAction = isQuickSlot && itemType != 11; // 11 = IT_SCROLL
+		// Scrolls use main action (like casting a spell), other quick items use free action.
+		// A potion uses the free action also from the inventory.
+		tbcFreeAction = (isQuickSlot && itemType != 11) || itemType == 9; // 11 = IT_SCROLL, 9 = IT_POTION
 		if (tbcFreeAction ? !core->tbcManager.HasFreeAction() : !core->tbcManager.HasMainAction()) {
+			// The free action is used. Tell the player, and do not keep the action.
+			if (tbcFreeAction) {
+				String msg = fmt::format(u"{} has no quick action left in this turn.", act->GetShortName());
+				displaymsg->DisplayString(std::move(msg), GUIColors::WHITE, nullptr);
+				Sender->ReleaseCurrentAction();
+			}
 			return;
 		}
 	}
@@ -7084,7 +7096,10 @@ void GameScript::UseItem(Scriptable* Sender, Action* parameters)
 		} else {
 			core->tbcManager.UseMainAction();
 		}
-		act->RemoveFromAdditionInitiativeLists();
+		// A potion costs only the free action: the character keeps its next attacks.
+		if (itemType != 9) {
+			act->RemoveFromAdditionInitiativeLists();
+		}
 	}
 }
 

@@ -11940,6 +11940,12 @@ static PyObject* GemRB_UseItem(PyObject* /*self*/, PyObject* args)
 			if (core->HasFeature(GFFlags::TEAM_MOVEMENT)) count += 1000; // pst inventory workaround to avoid another parameter
 			gc->SetupItemUse(itemdata.slot, itemdata.headerindex, GA_NO_DEAD, count);
 			gc->TryToCast(actor, actor);
+			// The inventory pauses the game, and the use of the item waits for the end of the pause.
+			// In its own turn of turn-based mode the character uses the item at once, so that the
+			// inventory shows the result (B36).
+			if (core->IsTurnBased() && actor == core->tbcManager.currentTurnBasedActor) {
+				actor->ProcessActions();
+			}
 			break;
 		case TARGET_NONE:
 			gc->ResetTargetMode();
