@@ -6233,12 +6233,20 @@ int fx_play_visual_effect(Scriptable* /*Owner*/, Actor* target, Effect* fx)
 		return FX_NOT_APPLIED;
 	}
 
+	bool playOnce = false;
 	if (fx->TimingMode != FX_DURATION_INSTANT_PERMANENT) {
 		sca->SetDefaultDuration(fx->Duration - core->GetGame()->GetGameTime());
 		if (!(sca->SequenceFlags & IE_VVC_LOOP) && sca->anims[P_HOLD * MAX_ORIENT]) {
 			// shorten effect duration to match vvc; Duration is sensible only for looping or frozen looping vvcs
 			fx->Duration = sca->anims[P_HOLD * MAX_ORIENT]->GetFrameCount() + core->GetGame()->GetGameTime();
+			playOnce = !(sca->SequenceFlags & IE_VVC_FREEZE);
 		}
+	}
+	// Turn-based mode: the effect clock stops while a turn waits for input, so the shortened
+	// effect does not expire and starts the animation again when it ends. Play it one time.
+	if (fx->Parameter2 == 1 && playOnce && core->IsTurnBased()) {
+		target->AddVVCell(sca);
+		return FX_NOT_APPLIED;
 	}
 	if (fx->Parameter2 == 1) {
 		//play over target (sticky)
