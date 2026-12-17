@@ -317,6 +317,8 @@ public:
 	ieDword GetCaster() const;
 	bool FailedIDS(const Actor* target) const;
 	bool IsWaitingForTrigger() const;
+	// The projectile flies, hits or explodes the first time (not a trap or a cloud that stays)
+	bool InFirstFlight() const;
 	void SetTarget(ieDword t, bool fake);
 	void SetTarget(const Point& p);
 	bool PointInRadius(const Point& p) const;

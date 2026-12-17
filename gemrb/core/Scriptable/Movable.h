@@ -39,6 +39,8 @@ private: // these seem to be sensitive, so get protection
 	bool pathAbandoned = false;
 
 protected:
+	// The distance to the destination that the caller of WalkTo asked for. 0: no distance.
+	unsigned int requestedGoalDistance = 0;
 	ieDword timeStartStep = 0;
 	// the # of previous tries to pick up a new walkpath
 	int pathTries = 0;

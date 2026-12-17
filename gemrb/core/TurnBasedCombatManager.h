@@ -133,6 +133,7 @@ public:
 	int offsetPanelTurnBased = 0; // Mouse wheel scroll offset for panel
 	int pause_before_fight = 10; // Countdown before combat starts
 	bool turnBasedEnable = true; // runtime user toggle (via ToggleTurnBased); gated by config.EnableTurnBased (feature switch)
+	bool stopPending = false; // the user set turn-based mode off while an action plays (docs/RULES.md, B44)
 
 	// -------------------------------------------------------------------------
 	// Used actions when turn-based mode goes off
@@ -265,6 +266,9 @@ public:
 
 	// Toggle TBC mode
 	void ToggleTurnBased();
+
+	// An attack, a spell or an opportunity attack plays
+	bool ActionPlays() const;
 
 	// Record the used actions of each actor in the initiative lists
 	void KeepSpentActions();

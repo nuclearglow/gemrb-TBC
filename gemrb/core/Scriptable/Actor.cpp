@@ -8870,9 +8870,13 @@ void Actor::NewPath()
 		ResetPathTries();
 		return;
 	}
+	// A new path keeps the distance that the walk asked for (0 for a plain walk), not pathfindingDistance.
+	unsigned int requested = requestedGoalDistance;
 	WalkTo(savedDest, InternalFlags, pathfindingDistance);
 	if (!GetPath()) {
 		IncrementPathTries();
+	} else {
+		requestedGoalDistance = requested;
 	}
 }
 

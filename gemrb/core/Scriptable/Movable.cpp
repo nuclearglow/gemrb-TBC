@@ -288,14 +288,21 @@ void Movable::DoStep(unsigned int walkScale, ieDword time)
 		} else {
 			// Real-time mode: original behavior
 			// Give up instead of bumping if you are close to the goal
-			if (path.Size() == 1 && WithinPersonalRange(this, nmptStep, 1)) {
+			bool nearGoal = path.Size() == 1 && WithinPersonalRange(this, nmptStep, 1);
+			// A stop outside the distance that the caller asked for makes the caller stop its action
+			// (an attack, for example). There, walk on while the next step is free.
+			bool withinRequestedRange = requestedGoalDistance == 0 || Distance(Destination, this) <= requestedGoalDistance;
+			const Actor* nextInTheWay = area->GetActor(Point(Pos.x + dx, Pos.y + dy), GA_NO_DEAD | GA_NO_UNSCHEDULED | GA_NO_SELF, this);
+			bool nextStepFree = !nextInTheWay || !nextInTheWay->BlocksSearchMap();
+			if (nearGoal && !withinRequestedRange && nextStepFree) {
+				// walk on: no bump and no backoff
+			} else if (nearGoal) {
 				ClearPath(true);
 				NewOrientation = Orientation;
 				Log(DEBUG, "PathFinderWIP", "Abandoning because I'm close to the goal");
 				pathAbandoned = true;
 				return;
-			}
-			if (actor && actor->ValidTarget(GA_CAN_BUMP) && actorInTheWay->ValidTarget(GA_ONLY_BUMPABLE)) {
+			} else if (actor && actor->ValidTarget(GA_CAN_BUMP) && actorInTheWay->ValidTarget(GA_ONLY_BUMPABLE)) {
 				actorInTheWay->BumpAway();
 			} else {
 				Backoff();
@@ -458,6 +465,8 @@ void Movable::AddWayPoint(const Point& Des)
 	}
 	lastStep.waypoint = true;
 	path.AppendPath(path2);
+	// the path now ends at the waypoint, which has no distance
+	requestedGoalDistance = 0;
 }
 
 // This function is called at each tick if an actor is following another actor
@@ -508,6 +517,7 @@ void Movable::WalkTo(const Point& Des, int distance)
 	if (newPath && newPath != path) {
 		ClearPath(false);
 		path = std::move(newPath);
+		requestedGoalDistance = std::max(distance, 0);
 		HandleAnkhegStance(false);
 	} else {
 		pathfindingDistance = std::max(circleSize, distance);
@@ -614,6 +624,7 @@ void Movable::Stop(int flags)
 void Movable::ClearPath(bool resetDestination)
 {
 	pathAbandoned = false;
+	requestedGoalDistance = 0;
 
 	if (resetDestination) {
 		// this is to make sure attackers come to us

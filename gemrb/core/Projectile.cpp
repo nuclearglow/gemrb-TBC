@@ -2129,6 +2129,12 @@ bool Projectile::IsWaitingForTrigger() const
 	return state == ProjectileState::AWAITING_TRIGGER;
 }
 
+bool Projectile::InFirstFlight() const
+{
+	return state == ProjectileState::NEW || state == ProjectileState::TRAVELLING || state == ProjectileState::HIT ||
+		state == ProjectileState::EXPLODING;
+}
+
 void Projectile::Cleanup()
 {
 	//neutralise the payload

@@ -21,6 +21,7 @@
 #include "GameData.h"
 #include "Interface.h"
 #include "Map.h"
+#include "Projectile.h"
 
 #include "GUI/GameControl.h"
 #include "Logging/Logging.h"
@@ -538,6 +539,11 @@ void TurnBasedCombatManager::UpdateTurnBased()
 {
 	Game* game = core->GetGame();
 
+	// Turn-based mode goes off when the action is complete (docs/RULES.md, B44).
+	if (stopPending && !ActionPlays()) {
+		ToggleTurnBased();
+	}
+
 	UpdateEnvironmentPhase();
 
 	// An enemy that the party can see starts the combat. Do not wait until it attacks.
@@ -971,8 +977,66 @@ void TurnBasedCombatManager::KeepPotionBeforeFight(const Actor* actor)
 	found->second.freeAction = true;
 }
 
+// Write the message only into the message log.
+static void LogTurnBased(const String& text)
+{
+	displaymsg->DisplayMarkupString(fmt::format(u"[p][color={:08X}]{}[/color][/p]", displaymsg->GetColor(GUIColors::GOLD).Packed(), text));
+}
+
+bool TurnBasedCombatManager::ActionPlays() const
+{
+	if (opportunity) {
+		return true;
+	}
+	for (const auto& slot : initiatives[0]) {
+		Actor* actor = slot.actor;
+		if (!actor) continue;
+		if (actor->InAttack()) {
+			return true;
+		}
+		// A short spell counts down in the turn of the actor. A long spell (status "Casting") waits for
+		// the end of the round: nothing plays.
+		if (actor->CurrentActionState > 0 && !actor->CastingSpell && !actor->SpellResRef.IsEmpty()) {
+			return true;
+		}
+		// The release of a spell
+		if (actor->GetStance() == IE_ANI_CONJURE && !actor->GetCurrentStanceAnim().empty()) {
+			return true;
+		}
+	}
+
+	// A missile or a spell that flies or explodes the first time
+	const Game* game = core->GetGame();
+	const Map* area = game ? game->GetCurrentArea() : nullptr;
+	if (!area) {
+		return false;
+	}
+	proIterator iter;
+	size_t count = area->GetProjectileCount(iter);
+	while (count--) {
+		const Projectile* pro = area->GetNextProjectile(iter++);
+		if (pro && pro->InFirstFlight()) {
+			return true;
+		}
+	}
+	return false;
+}
+
 void TurnBasedCombatManager::ToggleTurnBased()
 {
+	// Enter a second time while turn-based mode waits to stop: the request is cancelled.
+	if (stopPending && turnBasedEnable && ActionPlays()) {
+		stopPending = false;
+		LogTurnBased(u"Turn based mode stays on.");
+		return;
+	}
+	if (!stopPending && turnBasedEnable && ActionPlays()) {
+		stopPending = true;
+		LogTurnBased(u"Turn based mode stops after this action.");
+		return;
+	}
+	stopPending = false;
+
 	turnBasedEnable = !turnBasedEnable;
 	if (!turnBasedEnable) {
 		// An opportunity attack is free: record the actions of the opportunist before it.
@@ -981,13 +1045,7 @@ void TurnBasedCombatManager::ToggleTurnBased()
 		resetTurnBased();
 	}
 
-	String text;
-	if (turnBasedEnable) {
-		text = fmt::format(u"Turn based mode enabled.");
-	} else {
-		text = fmt::format(u"Turn based mode disabled.");
-	}
-	displaymsg->DisplayString(std::move(text), GUIColors::GOLD, 0);
+	LogTurnBased(turnBasedEnable ? u"Turn based mode enabled." : u"Turn based mode disabled.");
 }
 
 // =============================================================================
