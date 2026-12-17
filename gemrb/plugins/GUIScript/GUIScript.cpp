@@ -3415,7 +3415,45 @@ PyDoc_STRVAR(GemRB_GetTurnBasedState__doc,
 **Return value:** a dictionary. enabled: the mode is on. active: a fight runs in turn-based mode.\n\
 round: the round number. countdown: the panel is hidden while this is not 0.\n\
 actor: the current actor, or None. order: the initiative lists, one list for each attack.\n\
+lane: the parts of the lane in the BG2 style, in screen coordinates (skin: False if the game has no such art).\n\
 ");
+
+static PyObject* LaneRect(const Region& r)
+{
+	return Py_BuildValue("[i,i,i,i]", r.x, r.y, r.w, r.h);
+}
+
+static PyObject* LaneState()
+{
+	const TBCLaneLayout layout = TBCPanelControl::CurrentLayout();
+	PyObject* slots = PyList_New(0);
+	for (const TBCLaneSlot& slot : layout.slots) {
+		PyObject* entry = Py_BuildValue("{s:i,s:i,s:I,s:N,s:O,s:O,s:O}",
+						"list", slot.list,
+						"index", slot.index,
+						"id", slot.id,
+						"picture", LaneRect(slot.picture),
+						"current", slot.current ? Py_True : Py_False,
+						"acted", slot.acted ? Py_True : Py_False,
+						"delayed", slot.delayed ? Py_True : Py_False);
+		PyList_Append(slots, entry);
+		Py_DecRef(entry);
+	}
+	PyObject* posts = PyList_New(0);
+	for (const Region& post : layout.posts) {
+		PyObject* rect = LaneRect(post);
+		PyList_Append(posts, rect);
+		Py_DecRef(rect);
+	}
+	PyObject* plate = layout.plate.size.IsInvalid() ? (Py_IncRef(Py_None), Py_None) : LaneRect(layout.plate);
+	return Py_BuildValue("{s:O,s:N,s:N,s:N,s:N,s:N}",
+			     "skin", layout.skin ? Py_True : Py_False,
+			     "bar", LaneRect(layout.bar),
+			     "round", LaneRect(layout.roundCell),
+			     "slots", slots,
+			     "posts", posts,
+			     "plate", plate);
+}
 
 static PyObject* GemRB_GetTurnBasedState(PyObject* /*self*/, PyObject* /*args*/)
 {
@@ -3447,13 +3485,14 @@ static PyObject* GemRB_GetTurnBasedState(PyObject* /*self*/, PyObject* /*args*/)
 		current = Py_None;
 		Py_IncRef(current);
 	}
-	return Py_BuildValue("{s:O,s:O,s:i,s:i,s:N,s:N}",
+	return Py_BuildValue("{s:O,s:O,s:i,s:i,s:N,s:N,s:N}",
 			     "enabled", core->IsTurnBasedEnabled() ? Py_True : Py_False,
 			     "active", core->IsTurnBased() ? Py_True : Py_False,
 			     "round", tbc.roundTurnBased,
 			     "countdown", tbc.pause_before_fight,
 			     "actor", current,
-			     "order", order);
+			     "order", order,
+			     "lane", LaneState());
 }
 
 PyDoc_STRVAR(GemRB_SetTestAttackRolls__doc,

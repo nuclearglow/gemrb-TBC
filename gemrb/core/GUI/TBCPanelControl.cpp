@@ -24,15 +24,21 @@
 
 #include "Game.h"
 #include "GameControl.h"
+#include "GameData.h"
+#include "ImageMgr.h"
 #include "Interface.h"
 #include "ScriptEngine.h"
 #include "Sprite2D.h"
 #include "TurnBasedCombatManager.h"
 
+#include "GUI/TextSystem/Font.h"
 #include "Scriptable/Actor.h"
+#include "Strings/StringConversion.h"
 #include "Video/Video.h"
 
 #include <algorithm>
+#include <cmath>
+#include <string>
 
 namespace GemRB {
 
@@ -189,6 +195,511 @@ namespace {
 		ClampScrollOffset(screenWidth, totalWidth, xOffset);
 		return xOffset + core->tbcManager.offsetPanelTurnBased;
 	}
+
+	// ---- BG2 style (F48). All pictures and fonts come from the game data at run time.
+	// The bar is the message window GUIWDMB8 without its rows 44 to 60. The posts are the rod of
+	// the side bars GUIWLSP8 and GUIOLSP8. The slot frame is the portrait frame GUIRSPOR.
+	constexpr int BAR_HEIGHT = 92;
+	constexpr int BAR_CAP = 64; // width of each end piece
+	constexpr int BAR_CAP_IN = 43; // the dark recess starts this far inside an end piece
+	constexpr int BAR_MID = 600; // width of the middle piece that repeats
+	constexpr int RECESS_TOP = 5;
+	constexpr int RECESS_BOTTOM = 80;
+	constexpr int SKIN_PITCH = 48; // slot frame and a gap of 2
+	constexpr int SKIN_PIC_IN = 5; // the picture starts 5 pixels inside its pitch
+	constexpr int SKIN_SLOT_TOP = 12;
+	constexpr int SKIN_CURRENT_DROP = 8;
+	constexpr int FRAME_IN = 4; // the slot frame is 4 pixels around the picture
+	constexpr int FRAME_W = 46;
+	constexpr int FRAME_H = 68;
+	constexpr int POST_W = 20;
+	constexpr int POST_PITCH = POST_W + 4;
+	constexpr int ROUND_MIN_W = 120;
+	constexpr int ROUND_PAD = 16; // the least space at each side of the round text
+	constexpr int ROUND_GAP = 11; // the space between "ROUND" and the number
+	constexpr int ROUND_DROP = 2;
+	constexpr int PLATE_TOP = 84;
+	constexpr int PLATE_H = 34;
+	constexpr int PLATE_CUT = 6;
+
+	const Color COLOR_GOLD(224, 176, 64, 255);
+	const Color COLOR_GOLD_LIGHT(255, 244, 192, 255);
+	const Color COLOR_GOLD_DARK(138, 98, 24, 255);
+	const Color COLOR_EDGE(12, 9, 6, 255);
+	const Color COLOR_ACTED(0, 0, 0, 140);
+	const Color COLOR_TAG_GROUND(12, 10, 8, 255);
+	const Color COLOR_HOURGLASS(232, 200, 96, 255);
+	const Color COLOR_RIM(140, 118, 80, 180);
+	const Color COLOR_GROOVE(14, 11, 8, 255);
+	const Color COLOR_MOVE(72, 120, 232, 255);
+	const Color COLOR_MOVE_LIGHT(192, 216, 255, 255);
+	const Color COLOR_SOCKET(42, 34, 24, 255);
+	const Color COLOR_JEWEL_ACTION(48, 208, 64, 255);
+	const Color COLOR_JEWEL_FREE(240, 192, 32, 255);
+	const Color COLOR_JEWEL_USED(58, 48, 38, 255);
+
+	struct LaneArt {
+		bool loaded = false;
+		bool ok = false;
+		Holder<Sprite2D> bar; // GUIWDMB8
+		Holder<Sprite2D> rodLeft; // GUIWLSP8
+		Holder<Sprite2D> rodRight; // GUIOLSP8
+		Holder<Sprite2D> frame; // GUIRSPOR cycle 0 frame 0
+		Holder<Font> big; // REALMS
+		Holder<Font> small; // STONSML
+	};
+
+	Holder<Sprite2D> LoadImage(const char* name)
+	{
+		ResourceHolder<ImageMgr> img = gamedata->GetResourceHolder<ImageMgr>(ResRef(name), true);
+		return img ? img->GetSprite2D() : nullptr;
+	}
+
+	bool HasSize(const Holder<Sprite2D>& spr, int w, int h)
+	{
+		return spr && spr->Frame.w >= w && spr->Frame.h >= h;
+	}
+
+	// The art is loaded one time. It is never freed: sprites must not live longer than the video driver.
+	LaneArt& Art()
+	{
+		static LaneArt* art = new LaneArt();
+		if (!art->loaded) {
+			art->loaded = true;
+			art->bar = LoadImage("GUIWDMB8");
+			art->rodLeft = LoadImage("GUIWLSP8");
+			art->rodRight = LoadImage("GUIOLSP8");
+			art->frame = gamedata->GetBAMSprite(ResRef("GUIRSPOR"), 0, 0, true);
+			art->big = core->GetFont(ResRef("REALMS"));
+			art->small = core->GetFont(ResRef("STONSML"));
+			art->ok = HasSize(art->bar, 800, 109) && HasSize(art->rodLeft, 64, 600) &&
+				HasSize(art->rodRight, 64, 600) && HasSize(art->frame, 51, 73) && art->big && art->small;
+		}
+		return *art;
+	}
+
+	void Blit(const Holder<Sprite2D>& spr, const Region& src, const Point& dst)
+	{
+		Region dest(dst + spr->Frame.origin, src.size);
+		VideoDriver->BlitSprite(spr, src, dest, BlitFlags::BLENDED);
+	}
+
+	void FillDisc(const Point& c, int r, const Color& color)
+	{
+		for (int dy = -r; dy <= r; dy++) {
+			int hw = static_cast<int>(std::sqrt(static_cast<float>(r * r - dy * dy)) + 0.5f);
+			VideoDriver->DrawLine(Point(c.x - hw, c.y + dy), Point(c.x + hw, c.y + dy), color, BlitFlags::BLENDED);
+		}
+	}
+
+	String RoundNumber()
+	{
+		std::string number = std::to_string(core->tbcManager.roundTurnBased);
+		return StringFromASCII(StringView(number));
+	}
+
+	// The width of "ROUND", the gap and the number
+	int RoundTextWidth(const LaneArt& art)
+	{
+		return art.big->StringSize(u"ROUND").w + ROUND_GAP + art.big->StringSize(RoundNumber()).w;
+	}
+
+	void DrawRound(const LaneArt& art, const Region& cell)
+	{
+		String word = u"ROUND";
+		String number = RoundNumber();
+		int wordW = art.big->StringSize(word).w;
+		int numberW = art.big->StringSize(number).w;
+		int x = cell.x + (cell.w - RoundTextWidth(art)) / 2;
+		// the letters are in the upper part of the font line: move them down to the middle of the cell
+		int y = cell.y + ROUND_DROP;
+		ieByte align = IE_FONT_ALIGN_LEFT | IE_FONT_ALIGN_MIDDLE;
+		art.big->Print(Region(x, y, wordW + 4, cell.h), word, align);
+		art.big->Print(Region(x + wordW + ROUND_GAP, y, numberW + 4, cell.h), number, align);
+	}
+
+	const char* AttackLabel(size_t list)
+	{
+		static const char* labels[] = { "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X" };
+		return list < sizeof(labels) / sizeof(labels[0]) ? labels[list] : "";
+	}
+
+	bool SlotActed(size_t list, size_t idx)
+	{
+		int cur = core->tbcManager.currentTurnBasedList;
+		return static_cast<int>(list) < cur ||
+			(static_cast<int>(list) == cur && static_cast<int>(idx) < core->tbcManager.currentTurnBasedSlot);
+	}
+
+	void TranslateLayout(TBCLaneLayout& layout, int dx)
+	{
+		layout.bar.x += dx;
+		layout.roundCell.x += dx;
+		for (auto& slot : layout.slots) {
+			slot.picture.x += dx;
+		}
+		for (auto& post : layout.posts) {
+			post.x += dx;
+		}
+		if (!layout.plate.size.IsInvalid()) {
+			layout.plate.x += dx;
+		}
+	}
+
+	// The layout with the current actor between the screen margins, with no scroll.
+	TBCLaneLayout BuildSkinLayout(int screenWidth)
+	{
+		const LaneArt& art = Art();
+		TBCLaneLayout layout;
+		layout.skin = true;
+
+		int roundW = std::max(ROUND_MIN_W, RoundTextWidth(art) + 2 * ROUND_PAD);
+		int width = 2 * BAR_CAP_IN + 8 + roundW + POST_PITCH;
+		size_t lists = InitiativeListCount();
+		for (size_t list = 0; list < lists; list++) {
+			if (list > 0) width += POST_PITCH;
+			width += static_cast<int>(core->tbcManager.initiatives[list].size()) * SKIN_PITCH;
+		}
+
+		int x0 = screenWidth / 2 - width / 2;
+		layout.bar = Region(x0, 0, width, BAR_HEIGHT);
+		int x = x0 + BAR_CAP_IN + 4;
+		layout.roundCell = Region(x, RECESS_TOP, roundW, RECESS_BOTTOM - RECESS_TOP);
+		x += roundW;
+		layout.posts.emplace_back(x, 0, POST_W, BAR_HEIGHT);
+		x += POST_PITCH;
+
+		int current = -1;
+		for (size_t list = 0; list < lists; list++) {
+			if (list > 0) {
+				layout.posts.emplace_back(x, 0, POST_W, BAR_HEIGHT);
+				x += POST_PITCH;
+			}
+			const auto& slots = core->tbcManager.initiatives[list];
+			for (size_t idx = 0; idx < slots.size(); idx++, x += SKIN_PITCH) {
+				Actor* actor = slots[idx].actor;
+				if (!actor) continue;
+
+				TBCLaneSlot slot;
+				slot.list = static_cast<int>(list);
+				slot.index = static_cast<int>(idx);
+				slot.id = actor->GetGlobalID();
+				slot.current = IsCurrentActorSlot(actor, list);
+				slot.acted = !slot.current && SlotActed(list, idx);
+				slot.delayed = slots[idx].delayCount > 0;
+				int y = SKIN_SLOT_TOP + (slot.current ? SKIN_CURRENT_DROP : 0);
+				slot.picture = Region(x + SKIN_PIC_IN, y, PORTRAIT_WIDTH, SLOT_HEIGHT);
+				layout.slots.push_back(slot);
+				if (slot.current) {
+					current = static_cast<int>(layout.slots.size()) - 1;
+					if (actor->IsPC()) {
+						layout.plate = Region(slot.picture.x - 6, PLATE_TOP, PORTRAIT_WIDTH + 12, PLATE_H);
+					}
+				}
+			}
+		}
+
+		// The current actor stays between the margins, as in the plain lane.
+		if (current >= 0) {
+			int margin = screenWidth / SCREEN_MARGIN_DIVISOR;
+			int left = layout.slots[current].picture.x - FRAME_IN;
+			int right = left + FRAME_W + 10;
+			int dx = 0;
+			if (left < margin) {
+				dx = margin - left;
+			} else if (right > screenWidth - margin) {
+				dx = (screenWidth - margin) - right;
+			}
+			TranslateLayout(layout, dx);
+		}
+		return layout;
+	}
+
+	void DrawBar(const LaneArt& art, const Region& bar)
+	{
+		// The bar is two bands of the message window: rows 0-43 and rows 61-108.
+		auto piece = [&art, &bar](int srcX, int w, int dstX) {
+			Blit(art.bar, Region(srcX, 0, w, 44), Point(dstX, bar.y));
+			Blit(art.bar, Region(srcX, 61, w, 48), Point(dstX, bar.y + 44));
+		};
+		int x1 = bar.x + bar.w;
+		for (int x = bar.x + BAR_CAP; x < x1 - BAR_CAP; x += BAR_MID) {
+			piece(100, std::min(BAR_MID, x1 - BAR_CAP - x), x);
+		}
+		piece(0, 8, bar.x);
+		piece(44, 56, bar.x + 8);
+		piece(700, 60, x1 - BAR_CAP);
+		piece(796, 4, x1 - 4);
+		// a soft shadow below the bar
+		for (int i = 0; i < 4; i++) {
+			Color shade(0, 0, 0, static_cast<uint8_t>(120 - 28 * i));
+			VideoDriver->DrawRect(Region(bar.x + 2, bar.y + bar.h + i, bar.w - 4, 1), shade, true, BlitFlags::BLENDED);
+		}
+	}
+
+	// A small tag of 16 x 18 or wider, made from the corners and the edges of the portrait frame.
+	void DrawTag(const LaneArt& art, const Point& p, int w)
+	{
+		for (int x = 8; x < w - 8; x++) {
+			Blit(art.frame, Region(20, 0, 1, 9), p + Point(x, 0));
+			Blit(art.frame, Region(20, 64, 1, 9), p + Point(x, 9));
+		}
+		Blit(art.frame, Region(0, 0, 8, 9), p);
+		Blit(art.frame, Region(43, 0, 8, 9), p + Point(w - 8, 0));
+		Blit(art.frame, Region(0, 64, 8, 9), p + Point(0, 9));
+		Blit(art.frame, Region(43, 64, 8, 9), p + Point(w - 8, 9));
+	}
+
+	void DrawPost(const LaneArt& art, const Region& post, const char* label)
+	{
+		Blit(art.rodLeft, Region(54, 88, 10, BAR_HEIGHT), post.origin);
+		Blit(art.rodRight, Region(0, 88, 10, BAR_HEIGHT), post.origin + Point(10, 0));
+		VideoDriver->DrawRect(Region(post.x + post.w, post.y + 2, 2, post.h - 4), Color(0, 0, 0, 100), true, BlitFlags::BLENDED);
+		if (!label || !*label) return;
+
+		String text = StringFromASCII(StringView(label));
+		int tagW = std::max(16, art.small->StringSize(text).w + 8);
+		int cx = post.x + post.w / 2;
+		Point tag(cx - tagW / 2, post.y + 36);
+		DrawTag(art, tag, tagW);
+		Region ground(tag.x + 3, tag.y + 3, tagW - 6, 12);
+		VideoDriver->DrawRect(ground, COLOR_TAG_GROUND, true, BlitFlags::BLENDED);
+		art.small->Print(ground, text, IE_FONT_ALIGN_CENTER | IE_FONT_ALIGN_MIDDLE);
+	}
+
+	void DrawSlotFrame(const LaneArt& art, const Point& p)
+	{
+		Blit(art.frame, Region(0, 0, 23, 34), p);
+		Blit(art.frame, Region(28, 0, 23, 34), p + Point(23, 0));
+		Blit(art.frame, Region(0, 39, 23, 34), p + Point(0, 34));
+		Blit(art.frame, Region(28, 39, 23, 34), p + Point(23, 34));
+	}
+
+	void DrawGoldFrame(const Region& pic)
+	{
+		Region gold(pic.x - 7, pic.y - 7, PORTRAIT_WIDTH + 14, SLOT_HEIGHT + 14);
+		for (int i = 4; i >= 1; i--) {
+			Region glow = gold;
+			glow.ExpandAllSides(i);
+			VideoDriver->DrawRect(glow, Color(255, 216, 96, static_cast<uint8_t>(110 - 22 * i)), false, BlitFlags::BLENDED);
+		}
+		Region edge = gold;
+		edge.ExpandAllSides(1);
+		VideoDriver->DrawRect(edge, COLOR_EDGE, false, BlitFlags::BLENDED);
+		VideoDriver->DrawRect(gold, COLOR_GOLD, true, BlitFlags::BLENDED);
+		int x1 = gold.x + gold.w - 1;
+		int y1 = gold.y + gold.h - 1;
+		VideoDriver->DrawLine(Point(gold.x, gold.y), Point(x1, gold.y), COLOR_GOLD_LIGHT, BlitFlags::BLENDED);
+		VideoDriver->DrawLine(Point(gold.x, gold.y), Point(gold.x, y1), COLOR_GOLD_LIGHT, BlitFlags::BLENDED);
+		VideoDriver->DrawLine(Point(gold.x, y1), Point(x1, y1), COLOR_GOLD_DARK, BlitFlags::BLENDED);
+		VideoDriver->DrawLine(Point(x1, gold.y), Point(x1, y1), COLOR_GOLD_DARK, BlitFlags::BLENDED);
+	}
+
+	void DrawHourglass(const LaneArt& art, const Region& pic)
+	{
+		Point tag(pic.x + 24, pic.y - 2);
+		DrawTag(art, tag, 16);
+		VideoDriver->DrawRect(Region(tag.x + 3, tag.y + 3, 10, 12), COLOR_TAG_GROUND, true, BlitFlags::BLENDED);
+		int cx = tag.x + 8;
+		int top = tag.y + 5;
+		VideoDriver->DrawLine(Point(cx - 3, top), Point(cx + 3, top), COLOR_HOURGLASS, BlitFlags::BLENDED);
+		VideoDriver->DrawLine(Point(cx - 3, top + 8), Point(cx + 3, top + 8), COLOR_HOURGLASS, BlitFlags::BLENDED);
+		for (int r = 1; r < 8; r++) {
+			int hw = std::max(0, r < 4 ? 3 - r : r - 4);
+			VideoDriver->DrawLine(Point(cx - hw, top + r), Point(cx + hw, top + r), COLOR_HOURGLASS, BlitFlags::BLENDED);
+		}
+	}
+
+	void DrawJewel(const Point& c, const Color& color, bool lit)
+	{
+		FillDisc(c, 6, COLOR_SOCKET);
+		FillDisc(c, 4, lit ? color : COLOR_JEWEL_USED);
+		if (lit) {
+			VideoDriver->DrawPoint(c + Point(-1, -2), Color(255, 255, 255, 220), BlitFlags::BLENDED);
+			VideoDriver->DrawPoint(c + Point(-2, -1), Color(255, 255, 255, 160), BlitFlags::BLENDED);
+		}
+	}
+
+	void DrawPlate(const LaneArt& art, const Region& plate, const InitiativeSlot& slot)
+	{
+		int x0 = plate.x;
+		int x1 = plate.x + plate.w - 1;
+		int y1 = plate.y + plate.h - 1;
+		int body = plate.h - PLATE_CUT;
+		// shadow, then the stone of the right side bar with cut corners at the bottom
+		VideoDriver->DrawRect(Region(x0 + 3, plate.y + 3, plate.w, body), Color(0, 0, 0, 90), true, BlitFlags::BLENDED);
+		Blit(art.rodRight, Region(10, 414, plate.w, body), Point(x0, plate.y));
+		for (int r = 0; r < PLATE_CUT; r++) {
+			int in = r + 1;
+			Blit(art.rodRight, Region(10 + in, 414 + body + r, plate.w - 2 * in, 1), Point(x0 + in, plate.y + body + r));
+		}
+		std::vector<Point> outline = {
+			Point(x0, plate.y), Point(x1, plate.y), Point(x1, plate.y + body), Point(x1 - PLATE_CUT, y1),
+			Point(x0 + PLATE_CUT, y1), Point(x0, plate.y + body), Point(x0, plate.y)
+		};
+		VideoDriver->DrawLines(outline, COLOR_EDGE, BlitFlags::BLENDED);
+		std::vector<Point> rim = {
+			Point(x0 + 1, plate.y + 1), Point(x1 - 1, plate.y + 1), Point(x1 - 1, plate.y + body), Point(x1 - PLATE_CUT, y1 - 1),
+			Point(x0 + PLATE_CUT, y1 - 1), Point(x0 + 1, plate.y + body), Point(x0 + 1, plate.y + 1)
+		};
+		VideoDriver->DrawLines(rim, COLOR_RIM, BlitFlags::BLENDED);
+
+		// movement groove
+		int gx = x0 + 6;
+		int gy = plate.y + 8;
+		VideoDriver->DrawRect(Region(gx, gy, PORTRAIT_WIDTH, 6), COLOR_GROOVE, true, BlitFlags::BLENDED);
+		VideoDriver->DrawLine(Point(gx, gy + 6), Point(gx + PORTRAIT_WIDTH - 1, gy + 6), COLOR_RIM, BlitFlags::BLENDED);
+		float moves = std::min(1.0f, std::max(0.0f, slot.movesleft));
+		int fill = static_cast<int>((PORTRAIT_WIDTH - 2) * moves + 0.5f);
+		if (fill > 0) {
+			VideoDriver->DrawRect(Region(gx + 1, gy + 1, fill, 4), COLOR_MOVE, true, BlitFlags::BLENDED);
+			VideoDriver->DrawLine(Point(gx + 1, gy + 1), Point(gx + fill, gy + 1), COLOR_MOVE_LIGHT, BlitFlags::BLENDED);
+		}
+
+		// two jewels: action and free action. A dark jewel is used.
+		int cy = gy + 14;
+		int cx = gx + PORTRAIT_WIDTH / 2;
+		DrawJewel(Point(cx - 8, cy), COLOR_JEWEL_ACTION, core->tbcManager.HasMainAction());
+		DrawJewel(Point(cx + 8, cy), COLOR_JEWEL_FREE, slot.havefreeaction);
+	}
+
+	void DrawPicture(Actor* actor, const InitiativeSlot& initSlot, const Region& pic)
+	{
+		Region oldClip = VideoDriver->GetScreenClip();
+		Region clip = pic.Intersect(oldClip);
+		VideoDriver->SetScreenClip(&clip);
+		if (initSlot.image) {
+			Point imgPos = pic.origin;
+			imgPos.x += (PORTRAIT_WIDTH - initSlot.image->Frame.w) / 2;
+			imgPos.y += (SLOT_HEIGHT - initSlot.image->Frame.h) / 2;
+			VideoDriver->BlitSprite(initSlot.image, imgPos);
+		} else if (!(actor->GetInternalFlag() & (IF_JUSTDIED | IF_REALLYDIED | IF_CLEANUP))) {
+			using AnimationPart = std::pair<Animation*, Holder<Palette>>;
+			std::vector<AnimationPart> anim = actor->GetCurrentStanceAnim();
+			if (!anim.empty() && anim[0].first && anim[0].first->GetFrameCount()) {
+				Animation* firstAnim = anim[0].first;
+				int animHeight = firstAnim->animArea.h;
+				int animOriginY = firstAnim->animArea.origin.y;
+				int animWidth = firstAnim->animArea.w;
+				int vertOffset = (SLOT_HEIGHT > animHeight) ? (SLOT_HEIGHT - animHeight) / 2 : 0;
+				int spriteY = animHeight - (animHeight + animOriginY) + vertOffset;
+				int horizOffset = 0;
+				if (animWidth - PORTRAIT_WIDTH > 10) {
+					int orientation = actor->GetOrientation();
+					if (orientation >= ORIENTATION_LEFT_MIN && orientation <= ORIENTATION_LEFT_MAX) {
+						horizOffset = SPRITE_ORIENTATION_OFFSET;
+					} else if (orientation >= ORIENTATION_RIGHT_MIN && orientation <= ORIENTATION_RIGHT_MAX) {
+						horizOffset = -SPRITE_ORIENTATION_OFFSET;
+					}
+				}
+				Region drawRegion(pic.x + PORTRAIT_WIDTH / 2 + horizOffset, pic.y + spriteY + 4, PORTRAIT_WIDTH, SLOT_HEIGHT);
+				actor->Draw(drawRegion, COLOR_WHITE, COLOR_WHITE, BlitFlags::BLENDED, true);
+			}
+		}
+		VideoDriver->SetScreenClip(&oldClip);
+	}
+
+	void DrawSkinSlot(const LaneArt& art, const TBCLaneSlot& slot)
+	{
+		const InitiativeSlot& initSlot = core->tbcManager.initiatives[slot.list][slot.index];
+		Actor* actor = initSlot.actor;
+		const Region& pic = slot.picture;
+		if (slot.current) {
+			DrawGoldFrame(pic);
+		}
+		DrawSlotFrame(art, pic.origin - Point(FRAME_IN, FRAME_IN));
+		DrawPicture(actor, initSlot, pic);
+
+		Color team = actor->GetCircleColor();
+		team.a = 217;
+		VideoDriver->DrawRect(pic, team, false, BlitFlags::BLENDED);
+
+		// damage: the same dark red part as in the plain lane
+		int maxHP = actor->Modified[IE_MAXHITPOINTS];
+		int currentHP = std::max(0, static_cast<int>(actor->Modified[IE_HITPOINTS]));
+		if (maxHP > 0) {
+			float hpPercent = static_cast<float>(currentHP) / static_cast<float>(maxHP);
+			int damageHeight = static_cast<int>((SLOT_HEIGHT - 2) * (1.0f - hpPercent));
+			if (damageHeight > 0) {
+				Region damage(pic.x + 1, pic.y + 1 + static_cast<int>((SLOT_HEIGHT - 2) * hpPercent), pic.w - 2, damageHeight);
+				VideoDriver->DrawRect(damage, COLOR_HP_DAMAGE, true, BlitFlags::BLENDED);
+			}
+		}
+
+		if (slot.acted) {
+			VideoDriver->DrawRect(Region(pic.x - FRAME_IN, pic.y - FRAME_IN, FRAME_W, FRAME_H), COLOR_ACTED, true, BlitFlags::BLENDED);
+		}
+		if (slot.delayed) {
+			DrawHourglass(art, pic);
+		}
+	}
+
+	bool SkinExceedsScreen(int screenWidth, const Region& bar)
+	{
+		int margin = screenWidth / SCREEN_MARGIN_DIVISOR;
+		return !(bar.x > margin && bar.x + bar.w < screenWidth - margin);
+	}
+
+	void DrawSkin(GameControl* gc)
+	{
+		const LaneArt& art = Art();
+		int screenWidth = core->config.Width;
+		TBCLaneLayout layout = BuildSkinLayout(screenWidth);
+		if (SkinExceedsScreen(screenWidth, layout.bar) && !layout.bar.PointInside(gc->ScreenMousePos())) {
+			core->tbcManager.offsetPanelTurnBased = 0;
+		}
+		TranslateLayout(layout, ClampScrollOffset(screenWidth, layout.bar.w, layout.bar.x));
+
+		DrawBar(art, layout.bar);
+		DrawRound(art, layout.roundCell);
+		for (size_t i = 0; i < layout.posts.size(); i++) {
+			DrawPost(art, layout.posts[i], i == 0 ? nullptr : AttackLabel(i));
+		}
+
+		const TBCLaneSlot* current = nullptr;
+		Point opportunityTarget;
+		Point opportunitySource;
+		Actor* oppTarget = core->tbcManager.opportunity ? core->GetGame()->GetActorByGlobalID(core->tbcManager.opportunity) : nullptr;
+		for (const auto& slot : layout.slots) {
+			Actor* actor = core->tbcManager.initiatives[slot.list][slot.index].actor;
+			Point bottom(slot.picture.x + PORTRAIT_WIDTH / 2, slot.picture.y + SLOT_HEIGHT);
+			if (oppTarget && !opportunityTarget.y && actor == oppTarget) {
+				opportunityTarget = bottom;
+			}
+			if (slot.current) {
+				current = &slot;
+				if (oppTarget && core->tbcManager.currentTurnBasedActorOld) {
+					opportunitySource = bottom;
+				}
+				continue;
+			}
+			DrawSkinSlot(art, slot);
+		}
+		if (current) {
+			const InitiativeSlot* curSlot = core->GetCurrentTurnBasedSlot();
+			if (curSlot && !layout.plate.size.IsInvalid()) {
+				DrawPlate(art, layout.plate, *curSlot);
+			}
+			DrawSkinSlot(art, *current);
+		}
+
+		if (oppTarget && opportunityTarget.y && opportunitySource.y) {
+			VideoDriver->DrawLine(opportunitySource, opportunitySource + Point(0, -10), COLOR_OPPORTUNITY_LINE, BlitFlags::BLENDED);
+			VideoDriver->DrawLine(opportunitySource, opportunityTarget, COLOR_OPPORTUNITY_LINE, BlitFlags::BLENDED);
+			VideoDriver->DrawLine(opportunityTarget, opportunityTarget + Point(0, -25), COLOR_OPPORTUNITY_LINE, BlitFlags::BLENDED);
+		}
+	}
+}
+
+TBCLaneLayout TBCPanelControl::CurrentLayout()
+{
+	if (!Art().ok) {
+		return TBCLaneLayout();
+	}
+	int screenWidth = core->config.Width;
+	TBCLaneLayout layout = BuildSkinLayout(screenWidth);
+	TranslateLayout(layout, ClampedScrollOffset(screenWidth, layout.bar.w, layout.bar.x));
+	return layout;
 }
 
 TBCPanelControl::TBCPanelControl(const Region& frame)
@@ -205,6 +716,11 @@ void TBCPanelControl::DrawSelf(const Region& /*drawFrame*/, const Region& /*clip
 
 	GameControl* gc = core->GetGameControl();
 	if (!gc) return;
+
+	if (Art().ok) {
+		DrawSkin(gc);
+		return;
+	}
 
 	int screenWidth = core->config.Width;
 	int totalWidth = 0;
@@ -366,16 +882,43 @@ bool TBCPanelControl::OnMouseDown(const MouseEvent& me, unsigned short /*mod*/)
 {
 	mouseDownConsumed = false;
 
-	if (me.button != GEM_MB_ACTION) {
-		return false;
-	}
-
 	if (!core->IsTurnBased() || core->tbcManager.pause_before_fight) {
 		return false;
 	}
 
 	GameControl* gc = core->GetGameControl();
 	if (!gc) return false;
+
+	if (Art().ok) {
+		TBCLaneLayout layout = CurrentLayout();
+		// A click on the bar or on the plate does not go to the map below.
+		bool onLane = layout.bar.PointInside(me.Pos()) ||
+			(!layout.plate.size.IsInvalid() && layout.plate.PointInside(me.Pos()));
+		if (me.button != GEM_MB_ACTION) {
+			mouseDownConsumed = onLane;
+			return onLane;
+		}
+		for (const auto& slot : layout.slots) {
+			Region frame = slot.picture;
+			frame.ExpandAllSides(FRAME_IN);
+			if (!frame.PointInside(me.Pos())) continue;
+
+			Actor* actor = core->tbcManager.initiatives[slot.list][slot.index].actor;
+			ScriptEngine::FunctionParameters params;
+			params.push_back(ScriptEngine::Parameter((long) actor->GetGlobalID()));
+			params.push_back(ScriptEngine::Parameter(slot.current));
+			params.push_back(ScriptEngine::Parameter(actor->InParty));
+			core->GetGUIScriptEngine()->RunFunction("TBCPanel", "OnPanelClick", params);
+			mouseDownConsumed = true;
+			return true;
+		}
+		mouseDownConsumed = onLane;
+		return onLane;
+	}
+
+	if (me.button != GEM_MB_ACTION) {
+		return false;
+	}
 
 	int screenWidth = core->config.Width;
 	int totalWidth = 0;
@@ -437,6 +980,15 @@ bool TBCPanelControl::OnMouseWheelScroll(const Point& delta)
 	if (!gc) return false;
 
 	int screenWidth = core->config.Width;
+	if (Art().ok) {
+		Region bar = BuildSkinLayout(screenWidth).bar;
+		if (!SkinExceedsScreen(screenWidth, bar) || !bar.PointInside(gc->ScreenMousePos())) {
+			return false;
+		}
+		core->GetGUIScriptEngine()->RunFunction("TBCPanel", "OnPanelMouseWheelScroll", delta);
+		return true;
+	}
+
 	int totalWidth = 0;
 	int xOffset = 0;
 	ComputeBaseLayout(screenWidth, totalWidth, xOffset);

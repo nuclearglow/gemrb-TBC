@@ -23,6 +23,8 @@
 
 #include "Control.h"
 
+#include <vector>
+
 namespace GemRB {
 
 /**
@@ -30,8 +32,32 @@ namespace GemRB {
  *
  * HUD overlay that renders the turn-based combat initiative tracker.
  */
+// One slot of the turn order lane in the BG2 style. Tests read this.
+struct TBCLaneSlot {
+	int list = 0;
+	int index = 0;
+	ieDword id = 0;
+	Region picture; // the portrait or the creature picture, 38 x 60
+	bool current = false;
+	bool acted = false;
+	bool delayed = false;
+};
+
+// The positions of the parts of the lane in screen coordinates.
+struct TBCLaneLayout {
+	bool skin = false; // false: the game has no BG2 interface art, the plain lane shows
+	Region bar;
+	Region roundCell;
+	std::vector<TBCLaneSlot> slots;
+	std::vector<Region> posts; // the first post is after the round cell
+	Region plate; // the plate below a party member on turn, empty if none
+};
+
 class GEM_EXPORT TBCPanelControl : public Control {
 public:
+	// The layout of the lane as the next frame draws it.
+	static TBCLaneLayout CurrentLayout();
+
 	TBCPanelControl(const Region& frame);
 	~TBCPanelControl() override = default;
 
