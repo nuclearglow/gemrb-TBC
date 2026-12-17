@@ -11647,6 +11647,14 @@ static PyObject* GemRB_UseItem(PyObject* /*self*/, PyObject* args)
 	GET_GAMECONTROL();
 	GET_ACTOR_GLOBAL();
 
+	// In a turn-based fight a character acts only in its own turn. The use action of a
+	// character that does not have the turn waits, and the start of its turn clears it.
+	if (core->IsTurnBased() && actor->InInitiativeList() && actor != core->tbcManager.currentTurnBasedActor) {
+		String msg = fmt::format(u"{} can use an item only in its own turn.", actor->GetShortName());
+		displaymsg->DisplayString(std::move(msg), GUIColors::WHITE, nullptr);
+		Py_RETURN_NONE;
+	}
+
 	std::vector<ItemExtHeader> itemData(1);
 	ItemExtHeader itemdata;
 	int flags = 0;
