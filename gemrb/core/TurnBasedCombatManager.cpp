@@ -109,6 +109,48 @@ InitiativeSlot* TurnBasedCombatManager::GetTurnBasedSlotWithAttack(Actor* actor)
 	return nullptr;
 }
 
+// The number of opportunity attacks in one round (docs/RULES.md, B33): warriors and monsters 3,
+// all other characters 1, and 1 more for each 5 levels or Hit Dice.
+static int OpportunityAttackLimit(const Actor* actor)
+{
+	bool warrior = actor->IsWarrior() || !actor->HasPlayerClass();
+	return (warrior ? 3 : 1) + static_cast<int>(actor->GetXPLevel(true)) / 5;
+}
+
+bool TurnBasedCombatManager::CanMakeOpportunityAttack(const Actor* attacker, const Actor* target) const
+{
+	if (attacker->AuraCooldown) {
+		return false;
+	}
+	int count = 0;
+	for (const auto& attack : opportunityAttacks) {
+		if (attack.first != attacker->GetGlobalID()) {
+			continue;
+		}
+		// one opportunity attack against one opponent in each round
+		if (attack.second == target->GetGlobalID()) {
+			return false;
+		}
+		count++;
+	}
+	return count < OpportunityAttackLimit(attacker);
+}
+
+void TurnBasedCombatManager::RestoreOpportunist()
+{
+	if (!opportunistID) {
+		return;
+	}
+	if (currentTurnBasedActor && currentTurnBasedActor->GetGlobalID() == opportunistID) {
+		InitiativeSlot* slot = GetCurrentTurnBasedSlot();
+		if (slot && slot->actor == currentTurnBasedActor) {
+			slot->haveaction = opportunistHadAction;
+		}
+		currentTurnBasedActor->attackcount = opportunistAttackCount;
+	}
+	opportunistID = 0;
+}
+
 // =============================================================================
 // Turn Management
 // =============================================================================
@@ -166,6 +208,8 @@ void TurnBasedCombatManager::FirstRoundStart()
 	currentTurnBasedSlot = 0;
 	currentTurnBasedList = 0;
 	opportunity = 0;
+	opportunityAttacks.clear();
+	opportunistID = 0;
 	roundTurnBased++;
 
 	if (roundTurnBased == 1) {
@@ -234,6 +278,8 @@ void TurnBasedCombatManager::EndTurn()
 	    currentTurnBasedActor->InAttack()) {
 		return;
 	}
+
+	RestoreOpportunist();
 
 	// currentTurnBasedActorOld is a raw Actor* held across frames while the opportunist
 	// acts, and nothing purges it if that actor dies in the meantime. Only restore if
@@ -519,10 +565,7 @@ void TurnBasedCombatManager::UpdateTurnBased()
 					int opportunistSlot = -1;
 					for (size_t list = 0; list < MAX_ATTACK_LISTS; list++) {
 						for (size_t idx = 0; idx < initiatives[list].size(); idx++) {
-							if (initiatives[list][idx].actor != opportunist) {
-								continue;
-							}
-							if (initiatives[list][idx].haveaction) {
+							if (initiatives[list][idx].actor == opportunist) {
 								opportunistList = list;
 								opportunistSlot = idx;
 								break;
@@ -543,6 +586,15 @@ void TurnBasedCombatManager::UpdateTurnBased()
 						currentTurnBasedList = opportunistList;
 						currentTurnBasedSlot = opportunistSlot;
 						currentTurnBasedActor->lastInit = game->GetGameTimeReal();
+						// The opportunity attack is free (docs/RULES.md, B33). EndTurn gives back
+						// the action and the attacks of the round.
+						InitiativeSlot& slot = initiatives[opportunistList][opportunistSlot];
+						opportunistID = opportunist->GetGlobalID();
+						opportunistHadAction = slot.haveaction;
+						opportunistAttackCount = opportunist->attackcount;
+						slot.haveaction = true;
+						opportunist->attackcount = 1;
+						opportunityAttacks.emplace_back(opportunistID, opportunity);
 						if (currentTurnBasedActor->IsPC()) {
 							game->SelectActor(currentTurnBasedActor, true, SELECT_REPLACE);
 							currentTurnBasedActor->ClearPath(true);
@@ -624,6 +676,8 @@ void TurnBasedCombatManager::resetTurnBased()
 	currentTurnBasedActorOld = nullptr;
 	opportunity = 0;
 	opportunists.clear();
+	opportunityAttacks.clear();
+	opportunistID = 0;
 	// Must be invalidated too: Movable::DoStep only re-checks for opportunity attacks
 	// when lasOpportunityPos != Pos, so a leftover value from a previous fight would
 	// suppress the check for that tile forever.
@@ -798,6 +852,8 @@ void TurnBasedCombatManager::ToggleTurnBased()
 {
 	turnBasedEnable = !turnBasedEnable;
 	if (!turnBasedEnable) {
+		// An opportunity attack is free: record the actions of the opportunist before it.
+		RestoreOpportunist();
 		KeepSpentActions();
 		resetTurnBased();
 	}

@@ -22,6 +22,7 @@
 #include "Sprite2D.h"
 
 #include <map>
+#include <utility>
 #include <vector>
 
 namespace GemRB {
@@ -92,6 +93,11 @@ public:
 	ieDword opportunity = 0; // GlobalID of opportunity attack target
 	std::vector<ieDword> opportunists; // Actors who can make opportunity attacks
 	Point lasOpportunityPos; // Last position for opportunity attack check
+	std::vector<std::pair<ieDword, ieDword>> opportunityAttacks; // Attacker and target GlobalIDs of this round
+	// An opportunity attack is free: the state of the opportunist before the attack
+	ieDword opportunistID = 0;
+	bool opportunistHadAction = false;
+	int opportunistAttackCount = 0;
 
 	// -------------------------------------------------------------------------
 	// Timing
@@ -165,6 +171,12 @@ public:
 
 	// Get next available slot with action for actor
 	InitiativeSlot* GetTurnBasedSlotWithAttack(Actor* actor);
+
+	// Check if attacker can make an opportunity attack against target in this round
+	bool CanMakeOpportunityAttack(const Actor* attacker, const Actor* target) const;
+
+	// Give the opportunist back the attack and the action that it had before the opportunity attack
+	void RestoreOpportunist();
 
 	// Check if current actor has free action
 	bool HasFreeAction() const;

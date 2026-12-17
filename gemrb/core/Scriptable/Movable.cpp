@@ -382,8 +382,8 @@ void Movable::DoStep(unsigned int walkScale, ieDword time)
 			tbcSlot->movesleft -= stepCost;
 		}
 
-		// TBC: check for opportunity attacks
-		if (core->tbcManager.lasOpportunityPos != Pos) {
+		// TBC: check for opportunity attacks. Not during an opportunity attack.
+		if (!core->tbcManager.currentTurnBasedActorOld && core->tbcManager.lasOpportunityPos != Pos) {
 			core->tbcManager.opportunists.clear();
 			// check enemies for opportunity attack
 			for (size_t idx = 0; idx < core->tbcManager.initiatives[0].size(); idx++) {
@@ -424,13 +424,14 @@ void Movable::DoStep(unsigned int walkScale, ieDword time)
 				if (header && (header->AttackType != ITEM_AT_MELEE)) {
 					continue;
 				}
-				InitiativeSlot* slot = core->tbcManager.GetTurnBasedSlotWithAttack(enemy);
-				// have attacks?
-				if (!slot) {
+				// The attack is free: the enemy needs no attack of the round, only an opportunity attack
+				// that is left (docs/RULES.md, B33).
+				if (!core->tbcManager.CanMakeOpportunityAttack(enemy, actor)) {
 					continue;
 				}
+				// The reach is the reach of an attack: count the personal space of the two actors.
 				unsigned int weaponRange = enemy->GetWeaponRange(false);
-				if (slot->actor == enemy && WithinPersonalRange(enemy, Pos, weaponRange) && !WithinPersonalRange(enemy, newPos, weaponRange)) {
+				if (WithinPersonalRange(enemy, this, Pos, weaponRange) && !WithinPersonalRange(enemy, this, newPos, weaponRange)) {
 					core->tbcManager.opportunists.push_back(enemy->GetGlobalID());
 					core->tbcManager.opportunity = actor->GetGlobalID();
 				}

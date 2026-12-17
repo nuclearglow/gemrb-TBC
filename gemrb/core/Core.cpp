@@ -232,6 +232,20 @@ bool WithinPersonalRange(const Scriptable* scr1, const Scriptable* scr2, int dis
 	return PersonalDistance(scr2, scr1) <= Feet2Pixels(distance, angle);
 }
 
+// as above, with scr2 at the position pos
+bool WithinPersonalRange(const Scriptable* scr1, const Scriptable* scr2, const Point& pos, int distance)
+{
+	float_t angle = AngleFromPoints(scr1->Pos, pos);
+	auto ret = std::hypot(long(pos.x - scr1->Pos.x), long(pos.y - scr1->Pos.y));
+	for (const Scriptable* scr : { scr1, scr2 }) {
+		if (scr->Type == ST_ACTOR) {
+			ret -= static_cast<const Actor*>(scr)->CircleSize2Radius() * DistanceFactor;
+		}
+	}
+	if (ret < 0) return Feet2Pixels(distance, angle) >= 0;
+	return static_cast<unsigned int>(ret) <= Feet2Pixels(distance, angle);
+}
+
 // returns EA relation between two scriptables (non actors are always enemies)
 // it is used for protectile targeting/iwd ids targeting too!
 int EARelation(const Scriptable* Owner, const Actor* target)
