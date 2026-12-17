@@ -8001,6 +8001,10 @@ void Actor::CalculateAttackResult()
 		} else {
 			hitMiss = core->GetString(DisplayMessage::GetStringReference(HCStrings::Miss));
 		}
+		// Name the opportunity attack in the log.
+		if (core->tbcManager.opportunity && core->tbcManager.currentTurnBasedActorOld && core->tbcManager.currentTurnBasedActor == this) {
+			leftRight = u"Opportunity attack: " + leftRight;
+		}
 
 		String rollLog;
 		if (third) {
