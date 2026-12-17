@@ -1915,6 +1915,23 @@ void GameControl::TryToDisarm(Actor* source, const InfoPoint* tgt) const
 	source->CommandActor(GenerateActionDirect("RemoveTraps([-1])", tgt));
 }
 
+// In turn-based mode an extra turn (initiative list 1 or higher) gives only an attack.
+// Refuse a spell in this turn and tell the player why. Without this, the spell action
+// waits in the queue and nothing happens.
+static bool RefuseSpellInExtraTurn(Actor* source)
+{
+	if (!core->IsTurnBased() || !source->InInitiativeList()) {
+		return false;
+	}
+	const TurnBasedCombatManager& tbc = core->tbcManager;
+	if (source != tbc.currentTurnBasedActor || tbc.currentTurnBasedList == 0) {
+		return false;
+	}
+	String msg = fmt::format(u"{} can only attack in this turn.", source->GetShortName());
+	displaymsg->DisplayString(std::move(msg), GUIColors::WHITE, nullptr);
+	return true;
+}
+
 //generate action code for source actor to use item/cast spell on a point
 void GameControl::TryToCast(Actor* source, const Point& tgt)
 {
@@ -1925,6 +1942,10 @@ void GameControl::TryToCast(Actor* source, const Point& tgt)
 	if (!spellCount) {
 		ResetTargetMode();
 		return; // not casting or using an own item
+	}
+	if (spellOrItem >= 0 && RefuseSpellInExtraTurn(source)) {
+		ResetTargetMode();
+		return;
 	}
 	source->Stop();
 
@@ -1985,6 +2006,10 @@ void GameControl::TryToCast(Actor* source, const Actor* tgt)
 	if (!spellCount) {
 		ResetTargetMode();
 		return; //not casting or using an own item
+	}
+	if (spellOrItem >= 0 && RefuseSpellInExtraTurn(source)) {
+		ResetTargetMode();
+		return;
 	}
 	source->Stop();
 
