@@ -23,6 +23,7 @@
 #include "Sprite2D.h"
 
 #include <map>
+#include <set>
 #include <utility>
 #include <vector>
 
@@ -145,6 +146,11 @@ public:
 	};
 	std::map<ieDword, SpentActions> spentActions; // key: global ID of the actor
 
+	// Global IDs of the creatures outside the turn order that walk in this environment phase,
+	// and of the creatures that ended their walk in this phase.
+	std::set<ieDword> envWalkers;
+	std::set<ieDword> envWalkDone;
+
 	// -------------------------------------------------------------------------
 	// Constructor / Destructor
 	// -------------------------------------------------------------------------
@@ -236,6 +242,12 @@ public:
 
 	// Put each enemy that the party can see into the initiative list
 	void AddVisibleEnemies() const;
+
+	// The environment phase (B40). A creature outside the turn order does one walk in the phase.
+	// While a creature that the party can see walks, the phase runs at the normal speed.
+	void UpdateEnvironmentPhase();
+	bool EnvironmentWalks() const;
+	bool EnvironmentWalkDone(const Actor* actor) const;
 
 	// Reset/clear TBC state
 	void resetTurnBased();

@@ -432,9 +432,66 @@ void TurnBasedCombatManager::AddVisibleEnemies() const
 	}
 }
 
+// A creature that walks, or that waits before it walks on.
+static bool EnvironmentWalking(const Actor* actor)
+{
+	return actor->InMove() || actor->GetRandomBackoff();
+}
+
+static bool OutsideTurnOrder(Actor* actor)
+{
+	return !actor->InInitiativeList() && !(actor->GetInternalFlag() & (IF_JUSTDIED | IF_REALLYDIED | IF_CLEANUP));
+}
+
+void TurnBasedCombatManager::UpdateEnvironmentPhase()
+{
+	const Game* game = core->GetGame();
+	const Map* area = game ? game->GetCurrentArea() : nullptr;
+	if (!area || !InEnvironmentPhase()) {
+		envWalkers.clear();
+		envWalkDone.clear();
+		return;
+	}
+
+	for (Actor* actor : area->GetAllActors()) {
+		if (!OutsideTurnOrder(actor)) {
+			continue;
+		}
+		ieDword id = actor->GetGlobalID();
+		if (EnvironmentWalking(actor)) {
+			envWalkers.insert(id);
+		} else if (envWalkers.count(id)) {
+			envWalkDone.insert(id);
+		}
+	}
+}
+
+bool TurnBasedCombatManager::EnvironmentWalks() const
+{
+	const Game* game = core->GetGame();
+	const Map* area = game ? game->GetCurrentArea() : nullptr;
+	if (!area || !InEnvironmentPhase()) {
+		return false;
+	}
+
+	for (Actor* actor : area->GetAllActors()) {
+		if (OutsideTurnOrder(actor) && !EnvironmentWalkDone(actor) && EnvironmentWalking(actor) && area->IsVisible(actor->Pos)) {
+			return true;
+		}
+	}
+	return false;
+}
+
+bool TurnBasedCombatManager::EnvironmentWalkDone(const Actor* actor) const
+{
+	return envWalkDone.count(actor->GetGlobalID()) > 0;
+}
+
 void TurnBasedCombatManager::UpdateTurnBased()
 {
 	Game* game = core->GetGame();
+
+	UpdateEnvironmentPhase();
 
 	// An enemy that the party can see starts the combat. Do not wait until it attacks.
 	AddVisibleEnemies();
