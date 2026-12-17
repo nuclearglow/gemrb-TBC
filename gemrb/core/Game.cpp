@@ -254,8 +254,12 @@ Actor* Game::GetPC(size_t slot, bool onlyAlive) const
 		return nullptr;
 	}
 	if (onlyAlive) {
+		// The slot is an index of the living party members only. Skip the dead members.
 		for (const auto& pc : PCs) {
-			if (IsAlive(pc) && !slot) {
+			if (!IsAlive(pc)) {
+				continue;
+			}
+			if (!slot) {
 				return pc;
 			}
 			--slot;
