@@ -111,6 +111,10 @@ public:
 	uint32_t lastRealTime = 0;
 	int lastTurnBasedTarget = 0; // Last target ID
 
+	// The actor that used its main action for a change of its equipment in this turn.
+	// Each other change of its equipment in the same turn is free.
+	Actor* equipmentPaidBy = nullptr;
+
 	// -------------------------------------------------------------------------
 	// UI State
 	// -------------------------------------------------------------------------
@@ -199,6 +203,11 @@ public:
 
 	// Use all main actions in all phases for current actor (for spellcasting)
 	bool UseAllMainActions();
+
+	// A change of the equipment costs the main action of the turn. One action pays for
+	// all changes of the equipment in the same turn.
+	bool CanChangeEquipment(Actor* actor) const;
+	void PayEquipmentChange(Actor* actor);
 
 	// -------------------------------------------------------------------------
 	// Turn Management

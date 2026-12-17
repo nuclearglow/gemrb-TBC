@@ -153,12 +153,9 @@ def SelectItemAbility():
 def SelectQuiverSlot():
 	pc = GemRB.GameGetFirstSelectedActor ()
 	slot = GemRB.GetVar ("Slot")
-	slot_item = GemRB.GetSlotItem (pc, slot)
-	# HACK: implement SetEquippedAmmunition instead?
+	# the ammunition does not move: this is not a change of the inventory
 	if not GemRB.IsDraggingItem ():
-		item = GemRB.GetItem (slot_item["ItemResRef"])
-		GemRB.DragItem (pc, slot, item["ItemIcon"]) #, 0, 0)
-		GemRB.DropDraggedItem (pc, slot)
+		GemRB.SetEquippedAmmunition (pc, slot)
 	SetActionLevel (UAW_STANDARD)
 	return
 

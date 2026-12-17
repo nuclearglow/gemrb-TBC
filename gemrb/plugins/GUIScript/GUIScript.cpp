@@ -9644,6 +9644,59 @@ static CREItem* TryToUnequip(Actor* actor, unsigned int Slot, unsigned int Count
 	return si;
 }
 
+// Turn-based fight: a change of the equipment costs the main action of the turn. The cost is
+// paid when the item is put down, so an item that goes back into its slot costs nothing.
+// The equipment slot of the dragged item (-1: not an equipment slot) and its owner:
+static int tbcDragSlot = -1;
+static ieDword tbcDragOwner = 0;
+
+static bool TBCInFight(Actor* actor)
+{
+	return core->IsTurnBased() && actor->InInitiativeList();
+}
+
+static bool TBCIsEquipmentSlot(int slot)
+{
+	return slot >= 0 && !(core->QuerySlotType(slot) & SLOT_INVENTORY);
+}
+
+// Show a message and give false if the actor cannot change its equipment now.
+static bool TBCCanChangeEquipment(Actor* actor, bool armour)
+{
+	if (!TBCInFight(actor)) {
+		return true;
+	}
+	String msg;
+	if (armour) {
+		msg = fmt::format(u"{} cannot put on or remove body armour in a fight.", actor->GetShortName());
+	} else if (actor != core->tbcManager.currentTurnBasedActor) {
+		msg = fmt::format(u"{} can change equipment only in its own turn.", actor->GetShortName());
+	} else if (!core->tbcManager.CanChangeEquipment(actor)) {
+		msg = fmt::format(u"{} has no action left to change equipment.", actor->GetShortName());
+	} else {
+		return true;
+	}
+	displaymsg->DisplayString(std::move(msg), GUIColors::WHITE, nullptr);
+	return false;
+}
+
+// Pay for the change of the equipment after the dragged item is put down in the slot of the
+// actor. equipment: the slot is an equipment slot.
+static void TBCPayDrop(Actor* actor, int slot, bool equipment)
+{
+	bool sameSlot = tbcDragSlot >= 0 && tbcDragSlot == slot && tbcDragOwner == actor->GetGlobalID();
+	if (!sameSlot) {
+		Actor* owner = tbcDragSlot >= 0 ? core->GetGame()->GetActorByGlobalID(tbcDragOwner) : nullptr;
+		if (owner) {
+			core->tbcManager.PayEquipmentChange(owner);
+		}
+		if (equipment) {
+			core->tbcManager.PayEquipmentChange(actor);
+		}
+	}
+	tbcDragSlot = -1;
+}
+
 PyDoc_STRVAR(GemRB_DragItem__doc,
 	     "===== DragItem =====\n\
 \n\
@@ -9701,11 +9754,21 @@ static PyObject* GemRB_DragItem(PyObject* /*self*/, PyObject* args)
 			return RuntimeError("No current container!");
 		}
 		si = cc->RemoveItem(Slot, Count);
+		tbcDragSlot = -1;
 	} else {
 		if ((unsigned int) Slot > core->GetInventorySize()) {
 			return AttributeError("Invalid slot");
 		}
-		si = TryToUnequip(actor, core->QuerySlot(Slot), Count);
+		int slot = core->QuerySlot(Slot);
+		bool equipment = TBCInFight(actor) && TBCIsEquipmentSlot(slot);
+		if (equipment && !TBCCanChangeEquipment(actor, core->QuerySlotType(slot) & SLOT_ARMOUR)) {
+			Py_RETURN_NONE;
+		}
+		si = TryToUnequip(actor, slot, Count);
+		if (si) {
+			tbcDragSlot = equipment ? slot : -1;
+			tbcDragOwner = actor->GetGlobalID();
+		}
 		actor->RefreshEffects();
 		actor->ReinitQuickSlots();
 		core->SetEventFlag(EF_SELECTION);
@@ -9787,6 +9850,9 @@ static PyObject* GemRB_DropDraggedItem(PyObject* /*self*/, PyObject* args)
 		}
 		CREItem* si = core->GetDraggedItem()->item;
 		int res = cc->AddItem(si);
+		if (res != ASI_FAILED) {
+			TBCPayDrop(actor, Slot, false);
+		}
 		OverrideSound(si->ItemResRef, Sound, IS_DROP);
 		if (!Sound.IsEmpty()) {
 			core->GetAudioPlayback().Play(Sound, AudioPreset::ScreenAction, SFXChannel::GUI);
@@ -9832,6 +9898,17 @@ static PyObject* GemRB_DropDraggedItem(PyObject* /*self*/, PyObject* args)
 		return PyLong_FromLong(ASI_FAILED);
 	}
 	bool ranged = item->GetWeaponHeader(true) != nullptr;
+
+	// turn-based fight: the equipment changes only if the actor can pay for it
+	bool sameSlot = tbcDragSlot >= 0 && tbcDragSlot == Slot && tbcDragOwner == actor->GetGlobalID();
+	bool toEquipment = Slot == SLOT_AUTOEQUIP || TBCIsEquipmentSlot(Slot);
+	if (toEquipment && !sameSlot && TBCInFight(actor)) {
+		bool armour = Slot == SLOT_AUTOEQUIP ? core->CanUseItemType(SLOT_ARMOUR, item, nullptr, false) != 0 : (Slottype & SLOT_ARMOUR) != 0;
+		if (!TBCCanChangeEquipment(actor, armour)) {
+			gamedata->FreeItem(item, slotitem->ItemResRef, false);
+			return PyLong_FromLong(ASI_FAILED);
+		}
+	}
 
 	// can't equip item because of similar already equipped
 	if (Effect) {
@@ -9882,6 +9959,12 @@ static PyObject* GemRB_DropDraggedItem(PyObject* /*self*/, PyObject* args)
 	}
 	int res = actor->inventory.AddSlotItem(slotitem, Slot, Slottype, ranged);
 	if (res) {
+		// the paper doll can put the item back into the slot it came from: this costs nothing
+		int paySlot = Slot;
+		if (Slot == SLOT_AUTOEQUIP && res == ASI_SUCCESS && tbcDragSlot >= 0 && actor->inventory.GetSlotItem(tbcDragSlot) == slotitem) {
+			paySlot = tbcDragSlot;
+		}
+		TBCPayDrop(actor, paySlot, toEquipment);
 		//release it only when fully placed
 		if (res == ASI_SUCCESS) {
 			core->ReleaseDraggedItem();
@@ -9904,6 +9987,7 @@ static PyObject* GemRB_DropDraggedItem(PyObject* /*self*/, PyObject* args)
 		}
 		CREItem* tmp = TryToUnequip(actor, Slot, 0);
 		if (tmp) {
+			TBCPayDrop(actor, Slot, toEquipment);
 			//this addslotitem MUST succeed because the slot was
 			//just emptied (canuseitemtype already confirmed too)
 			actor->inventory.AddSlotItem(slotitem, Slot, Slottype);
@@ -11370,6 +11454,46 @@ static PyObject* GemRB_GetEquippedAmmunition(PyObject* /*self*/, PyObject* args)
 	} else {
 		return PyLong_FromLong(-1);
 	}
+}
+
+PyDoc_STRVAR(GemRB_SetEquippedAmmunition__doc,
+	     "===== SetEquippedAmmunition =====\n\
+\n\
+**Prototype:** GemRB.SetEquippedAmmunition (globalID, Slot)\n\
+\n\
+**Description:** Equips the ammunition in a quiver slot. The item does not\n\
+move, so this is not a change of the inventory.\n\
+\n\
+**Parameters:**\n\
+  * globalID - party ID or global ID of the actor to use\n\
+  * Slot - the quiver slot\n\
+\n\
+**Return value:** N/A\n\
+\n\
+**See also:** [GetEquippedAmmunition](GetEquippedAmmunition.md)\n\
+");
+
+static PyObject* GemRB_SetEquippedAmmunition(PyObject* /*self*/, PyObject* args)
+{
+	int globalID;
+	int Slot;
+	PARSE_ARGS(args, "ii", &globalID, &Slot);
+
+	GET_GAME();
+	GET_ACTOR_GLOBAL();
+
+	if ((unsigned int) Slot > core->GetInventorySize()) {
+		return AttributeError("Invalid slot");
+	}
+	int slot = core->QuerySlot(Slot);
+	if (core->QuerySlotEffects(slot) != SLOT_EFFECT_MISSILE || !actor->inventory.GetSlotItem(slot)) {
+		Py_RETURN_NONE;
+	}
+	actor->inventory.EquipItem(slot);
+	actor->RefreshEffects();
+	actor->ReinitQuickSlots();
+	core->SetEventFlag(EF_SELECTION);
+	Py_RETURN_NONE;
 }
 
 PyDoc_STRVAR(GemRB_GetModalState__doc,
@@ -13320,6 +13444,7 @@ static PyMethodDef GemRBMethods[] = {
 	METHOD(SaveConfig, METH_NOARGS),
 	METHOD(SaveGame, METH_VARARGS),
 	METHOD(SetDefaultActions, METH_VARARGS),
+	METHOD(SetEquippedAmmunition, METH_VARARGS),
 	METHOD(SetEquippedQuickSlot, METH_VARARGS),
 	METHOD(SetFeat, METH_VARARGS),
 	METHOD(SetFeature, METH_VARARGS),

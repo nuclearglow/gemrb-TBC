@@ -160,6 +160,7 @@ void TurnBasedCombatManager::InitTurnBasedSlot()
 	InitiativeSlot* slot = GetCurrentTurnBasedSlot();
 	currentTurnBasedActor = slot ? slot->actor : nullptr;
 	lastTurnBasedTarget = 0;
+	equipmentPaidBy = nullptr;
 
 	if (slot && !slot->delayaction) {
 		if (currentTurnBasedList == 0) {
@@ -670,6 +671,7 @@ void TurnBasedCombatManager::resetTurnBased()
 	currentTurnBasedListOld = 0;
 	currentTurnBasedActor = nullptr;
 	currentTurnBasedActorOld = nullptr;
+	equipmentPaidBy = nullptr;
 	opportunity = 0;
 	opportunists.clear();
 	opportunityAttacks.clear();
@@ -699,6 +701,9 @@ void TurnBasedCombatManager::RemoveActor(Actor* actor)
 	}
 	if (currentTurnBasedActorOld == actor) {
 		currentTurnBasedActorOld = nullptr;
+	}
+	if (equipmentPaidBy == actor) {
+		equipmentPaidBy = nullptr;
 	}
 	currentTurnBasedListOld = 0;
 	currentTurnBasedSlotOld = 0;
@@ -763,6 +768,21 @@ bool TurnBasedCombatManager::SpendFreeAction(Actor* actor)
 	if (!core->IsTurnBased()) return true;
 	if (currentTurnBasedActor && actor != currentTurnBasedActor) return false;
 	return UseFreeAction();
+}
+
+bool TurnBasedCombatManager::CanChangeEquipment(Actor* actor) const
+{
+	if (!core->IsTurnBased() || !actor->InInitiativeList()) return true;
+	if (actor != currentTurnBasedActor) return false;
+	return equipmentPaidBy == actor || HasMainAction();
+}
+
+void TurnBasedCombatManager::PayEquipmentChange(Actor* actor)
+{
+	if (!core->IsTurnBased() || !actor->InInitiativeList() || equipmentPaidBy == actor) return;
+	if (actor != currentTurnBasedActor) return;
+	UseMainAction();
+	equipmentPaidBy = actor;
 }
 
 bool TurnBasedCombatManager::UseAllMainActions()
