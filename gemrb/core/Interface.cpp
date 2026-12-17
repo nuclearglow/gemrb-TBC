@@ -2551,6 +2551,8 @@ void Interface::LoadGame(Holder<SaveGame> sg, GAMVersion override)
 	if (config.EnableTurnBased) {
 		resetTurnBased();
 	}
+	// The global IDs of the loaded game are new.
+	tbcManager.spentActions.clear();
 	gamedata->SaveAllStores();
 	strings->CloseAux();
 	tokens.clear(); //clearing the token dictionary

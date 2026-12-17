@@ -122,7 +122,7 @@ void TurnBasedCombatManager::InitTurnBasedSlot()
 	if (slot && !slot->delayaction) {
 		if (currentTurnBasedList == 0) {
 			slot->movesleft = 1.0f;
-			slot->havefreeaction = true;
+			slot->havefreeaction = !slot->freeActionKept;
 		} else {
 			for (size_t idx = 0; idx < initiatives[currentTurnBasedList - 1].size(); idx++) {
 				if (initiatives[currentTurnBasedList - 1][idx].actor == currentTurnBasedActor) {
@@ -187,6 +187,7 @@ void TurnBasedCombatManager::FirstRoundStart()
 		initiatives[0][idx].actor->InitRound(timeTurnBased);
 		initiatives[0][idx].haveaction = true;
 		initiatives[0][idx].havefreeaction = true;
+		initiatives[0][idx].freeActionKept = false;
 		initiatives[0][idx].delayaction = false;
 		initiatives[0][idx].delayCount = 0;
 		initiatives[0][idx].movesleft = 1.0f;
@@ -207,6 +208,10 @@ void TurnBasedCombatManager::FirstRoundStart()
 				initiatives[attacks].back().delayaction = false;
 			}
 		}
+	}
+
+	if (roundTurnBased == 1) {
+		RestoreSpentActions();
 	}
 
 	InitTurnBasedSlot();
@@ -726,10 +731,74 @@ bool TurnBasedCombatManager::UseAllMainActions()
 	return true;
 }
 
+void TurnBasedCombatManager::KeepSpentActions()
+{
+	uint32_t now = timeTurnBased;
+	if (!now && core->GetGame()) {
+		now = core->GetGame()->GetGameTimeReal();
+	}
+	// Remove the records that are older than one round.
+	uint32_t roundTicks = core->Time.defaultTicksPerSec * core->Time.round_sec;
+	for (auto it = spentActions.begin(); it != spentActions.end();) {
+		if (now < it->second.time || now - it->second.time >= roundTicks) {
+			it = spentActions.erase(it);
+		} else {
+			++it;
+		}
+	}
+
+	for (int list = 0; list < MAX_ATTACK_LISTS; list++) {
+		for (const auto& slot : initiatives[list]) {
+			if (!slot.actor) continue;
+			// The free action of a list is valid only after the fight reached this list.
+			bool freeUsed = list <= currentTurnBasedList && !slot.havefreeaction;
+			if (slot.haveaction && !freeUsed) continue;
+
+			// An older record of the actor keeps its time: the round starts at the first action.
+			auto found = spentActions.find(slot.actor->GetGlobalID());
+			if (found == spentActions.end()) {
+				found = spentActions.emplace(slot.actor->GetGlobalID(), SpentActions {}).first;
+				found->second.time = now;
+			}
+			if (!slot.haveaction) {
+				found->second.lists |= 1u << list;
+			}
+			if (freeUsed) {
+				found->second.freeAction = true;
+			}
+		}
+	}
+}
+
+void TurnBasedCombatManager::RestoreSpentActions()
+{
+	uint32_t roundTicks = core->Time.defaultTicksPerSec * core->Time.round_sec;
+	for (auto it = spentActions.begin(); it != spentActions.end();) {
+		if (timeTurnBased < it->second.time || timeTurnBased - it->second.time >= roundTicks) {
+			it = spentActions.erase(it);
+			continue;
+		}
+		for (int list = 0; list < MAX_ATTACK_LISTS; list++) {
+			for (auto& slot : initiatives[list]) {
+				if (!slot.actor || slot.actor->GetGlobalID() != it->first) continue;
+				if (it->second.lists & (1u << list)) {
+					slot.haveaction = false;
+				}
+				if (it->second.freeAction) {
+					slot.havefreeaction = false;
+					slot.freeActionKept = true;
+				}
+			}
+		}
+		++it;
+	}
+}
+
 void TurnBasedCombatManager::ToggleTurnBased()
 {
 	turnBasedEnable = !turnBasedEnable;
 	if (!turnBasedEnable) {
+		KeepSpentActions();
 		resetTurnBased();
 	}
 

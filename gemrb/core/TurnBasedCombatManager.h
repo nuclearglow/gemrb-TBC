@@ -21,6 +21,7 @@
 #include "Holder.h"
 #include "Sprite2D.h"
 
+#include <map>
 #include <vector>
 
 namespace GemRB {
@@ -40,6 +41,7 @@ struct InitiativeSlot {
 	bool havefreeaction = true; // Has free action available this turn
 	bool delayaction = false; // Action was delayed
 	int delayCount = 0;
+	bool freeActionKept = false; // The free action is used before turn-based mode went off and on
 	int CurrentActionStateDescrease = 0; // Timer for action state decrease
 };
 
@@ -110,6 +112,19 @@ public:
 	int offsetPanelTurnBased = 0; // Mouse wheel scroll offset for panel
 	int pause_before_fight = 10; // Countdown before combat starts
 	bool turnBasedEnable = true; // runtime user toggle (via ToggleTurnBased); gated by config.EnableTurnBased (feature switch)
+
+	// -------------------------------------------------------------------------
+	// Used actions when turn-based mode goes off
+	// An actor gets no new action until one round of game time passed. Without
+	// this record, turn-based mode off and on gives each actor a new round 1.
+	// -------------------------------------------------------------------------
+
+	struct SpentActions {
+		uint32_t time = 0; // game time when turn-based mode went off
+		uint32_t lists = 0; // bit n: the action of initiative list n is used
+		bool freeAction = false; // the free action is used
+	};
+	std::map<ieDword, SpentActions> spentActions; // key: global ID of the actor
 
 	// -------------------------------------------------------------------------
 	// Constructor / Destructor
@@ -202,6 +217,12 @@ public:
 
 	// Toggle TBC mode
 	void ToggleTurnBased();
+
+	// Record the used actions of each actor in the initiative lists
+	void KeepSpentActions();
+
+	// Remove the actions that are used less than one round of game time ago
+	void RestoreSpentActions();
 };
 
 } // namespace GemRB
