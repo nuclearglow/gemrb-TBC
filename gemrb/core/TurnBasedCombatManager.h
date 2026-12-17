@@ -19,6 +19,7 @@
 #include "globals.h"
 
 #include "Holder.h"
+#include "PathFinder.h"
 #include "Sprite2D.h"
 
 #include <map>
@@ -44,6 +45,14 @@ struct InitiativeSlot {
 	int delayCount = 0;
 	bool freeActionKept = false; // The free action is used before turn-based mode went off and on
 	int CurrentActionStateDescrease = 0; // Timer for action state decrease
+};
+
+// The route of an actor in its turn
+struct TurnBasedRoute {
+	std::vector<Point> points; // the position of the actor, then the steps of the path
+	Point stop; // the movement of this turn ends here
+	size_t stopSegment = 0; // stop is on the line from points[stopSegment] to points[stopSegment + 1]
+	bool complete = false; // the actor can walk the full route in this turn
 };
 
 // =============================================================================
@@ -244,6 +253,20 @@ public:
 
 	// Remove the actions that are used less than one round of game time ago
 	void RestoreSpentActions();
+
+	// -------------------------------------------------------------------------
+	// Routes
+	// -------------------------------------------------------------------------
+
+	// The cost of a step in movement points (1.0 is the movement of a full turn)
+	static float StepCost(const Actor* actor, const Point& from, const Point& to);
+
+	// Find the route of an actor to a point. The other actors block the route.
+	// An empty path: there is no route.
+	static Path FindRoute(Actor* actor, const Point& dest, int distance);
+
+	// Walk the path as Movable::DoStep does, and find where the movement of this turn ends.
+	TurnBasedRoute MeasureRoute(const Actor* actor, const Path& path) const;
 };
 
 } // namespace GemRB

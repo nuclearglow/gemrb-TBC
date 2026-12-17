@@ -433,6 +433,7 @@ void GameControl::WillDraw(const Region& /*drawFrame*/, const Region& /*clip*/)
 	}
 
 	UpdateCursor();
+	UpdateTurnBasedRoute();
 
 	bool update_scripts = !(DialogueFlags & DF_FREEZE_SCRIPTS);
 
@@ -642,8 +643,112 @@ void GameControl::DrawSelf(const Region& screen, const Region& /*clip*/)
 	}
 }
 
+// TBC: find the route of the current party member to the target under the pointer
+void GameControl::UpdateTurnBasedRoute()
+{
+	Map* area = CurrentArea();
+	Actor* actor = core->tbcManager.currentTurnBasedActor;
+	bool show = area && core->IsTurnBased() && actor && actor->IsPC() && actor->IsSelected() &&
+		actor->GetCurrentArea() == area && !actor->InMove() && !actor->GetCurrentAction() && !actor->CastingSpell &&
+		!InDialog() && !isSelectionRect && !isFormationRotation &&
+		lastCursor != IE_CURSOR_BLOCKED && !(lastCursor & IE_CURSOR_GRAY);
+	Point dest;
+	Point keyDest;
+	int distance = 0;
+	if (show) {
+		const Actor* target = lastActorID ? area->GetActorByGlobalID(lastActorID) : nullptr;
+		if (targetMode == TargetMode::Cast) {
+			// the distance of SpellCore and SpellPointCore
+			show = !spellName.IsEmpty() && (target || (targetTypes & GA_POINT));
+			if (show) {
+				dest = target ? target->Pos : GameMousePos();
+				unsigned int range = GetSpellDistance(spellName, actor, dest);
+				unsigned int now = target ? PersonalDistance(target, actor) : PersonalDistance(dest, actor);
+				show = range != 0x7fffffff && now > range;
+				distance = static_cast<int>(range);
+			}
+		} else if (target && (lastCursor & ~IE_CURSOR_GRAY) == IE_CURSOR_ATTACK && (targetMode == TargetMode::None || targetMode == TargetMode::Attack)) {
+			// the distance of AttackCore and MoveNearerTo
+			show = actor->GetWeapon(false) != nullptr;
+			if (show) {
+				unsigned int weaponRange = actor->GetWeaponRange(false);
+				show = !WithinPersonalRange(actor, target, weaponRange) || !area->IsVisibleLOS(actor->Pos, target->Pos, actor);
+				dest = target->Pos;
+				distance = static_cast<int>(Feet2Pixels(weaponRange, AngleFromPoints(actor->Pos, target->Pos)));
+				distance += actor->CircleSize2Radius() * 3 + target->CircleSize2Radius() * 3;
+			}
+		} else if (target && (lastCursor & ~IE_CURSOR_GRAY) == IE_CURSOR_TALK && (targetMode == TargetMode::None || targetMode == TargetMode::Talk)) {
+			// the distance of BeginDialog
+			unsigned int range = MAX_OPERATING_DISTANCE + actor->GetBase(IE_DIALOGRANGE);
+			show = PersonalDistance(actor, target) > range;
+			dest = target->Pos;
+			distance = static_cast<int>(MAX_OPERATING_DISTANCE);
+		} else if (targetMode == TargetMode::None && !target && overMe && overMe->Type == ST_CONTAINER) {
+			// the distance of UseContainer
+			const Container* container = Scriptable::As<Container>(overMe);
+			show = !(container->Flags & CONT_DISABLED) && PersonalDistance(actor, container) > MAX_OPERATING_DISTANCE;
+			dest = container->Pos;
+			distance = static_cast<int>(MAX_OPERATING_DISTANCE) + actor->CircleSize2Radius() * 3;
+		} else if (targetMode == TargetMode::None && !target && overMe && overMe->Type == ST_DOOR) {
+			// the distance of ToggleDoor
+			unsigned int doorDistance = 0;
+			const Point* approach = Scriptable::As<Door>(overMe)->GetClosestApproach(actor, doorDistance);
+			show = approach && doorDistance > MAX_OPERATING_DISTANCE;
+			if (show) dest = *approach;
+			distance = static_cast<int>(MAX_OPERATING_DISTANCE);
+		} else if (targetMode == TargetMode::None && !target && (lastCursor == IE_CURSOR_WALK || lastCursor == IE_CURSOR_TRAVEL)) {
+			dest = GameMousePos();
+			show = SearchmapPoint(dest) != SearchmapPoint(actor->Pos);
+		} else {
+			show = false;
+		}
+		// a new route for each search map cell, not for each pixel
+		keyDest = target ? dest : Point(SearchmapPoint(dest).x, SearchmapPoint(dest).y);
+	}
+	if (!show) {
+		tbcRoute = TurnBasedRoute();
+		tbcRouteKey = TurnBasedRouteKey();
+		return;
+	}
+
+	const InitiativeSlot* slot = core->GetCurrentTurnBasedSlot();
+	TurnBasedRouteKey key { actor->GetGlobalID(), actor->Pos, keyDest, distance, slot ? slot->movesleft : 0.0f };
+	if (key == tbcRouteKey) return;
+	tbcRouteKey = key;
+
+	Path path = TurnBasedCombatManager::FindRoute(actor, dest, distance);
+	tbcRoute = path ? core->tbcManager.MeasureRoute(actor, path) : TurnBasedRoute();
+}
+
+// TBC: green for the part of the route in the movement of this turn, red for the part after it
+void GameControl::DrawTurnBasedRoute() const
+{
+	const std::vector<Point>& points = tbcRoute.points;
+	if (points.size() < 2) return;
+
+	static const Color routeGreen(40, 224, 40, 255);
+	static const Color routeRed(224, 40, 40, 255);
+	auto line = [this](const Point& a, const Point& b, const Color& color) {
+		for (const Point& offset : { Point(0, 0), Point(1, 0), Point(0, 1), Point(1, 1) }) {
+			VideoDriver->DrawLine(a - viewport.origin + offset, b - viewport.origin + offset, color);
+		}
+	};
+	for (size_t i = 0; i + 1 < points.size(); ++i) {
+		if (tbcRoute.complete || i < tbcRoute.stopSegment) {
+			line(points[i], points[i + 1], routeGreen);
+		} else if (i == tbcRoute.stopSegment) {
+			line(points[i], tbcRoute.stop, routeGreen);
+			line(tbcRoute.stop, points[i + 1], routeRed);
+		} else {
+			line(points[i], points[i + 1], routeRed);
+		}
+	}
+}
+
 void GameControl::DrawTargetReticles() const
 {
+	DrawTurnBasedRoute();
+
 	const Point& gameMousePos = GameMousePos();
 	const Game* game = core->GetGame();
 	if (isFormationRotation) {

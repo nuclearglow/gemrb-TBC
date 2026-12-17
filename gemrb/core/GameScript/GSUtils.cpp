@@ -1649,7 +1649,7 @@ void AttackCore(Scriptable* Sender, Scriptable* target, int flags)
 	    !WithinPersonalRange(attacker, target, weaponRange) ||
 	    !attacker->GetCurrentArea()->IsVisibleLOS(attacker->Pos, target->Pos, attacker) ||
 	    !CanSee(attacker, target, true, 0)) {
-		MoveNearerTo(attacker, target, Feet2Pixels(weaponRange, angle));
+		MoveNearerTo(attacker, target, Feet2Pixels(weaponRange, angle), MNT::TurnLimit);
 		return;
 	} else if (target->Type == ST_DOOR || target->Type == ST_CONTAINER) {
 		// Forcing a lock does not launch the trap...
@@ -1712,6 +1712,13 @@ void MoveNearerTo(Scriptable* Sender, const Scriptable* target, int distance, MN
 	MoveNearerTo(Sender, p, distance, flags);
 }
 
+// TBC: a message over a party member, for an order that it cannot do
+void ShowTurnBasedMessage(Actor* actor, const String& text)
+{
+	if (!actor || !actor->IsPC()) return;
+	actor->overHead.SetText(text, true, false, Color(255, 100, 100, 255));
+}
+
 //It is not always good to release the current action if target is unreachable
 //we should also raise the trigger TargetUnreachable (if this is an Attack, at least)
 //i hacked only this low level function, didn't need the higher ones so far
@@ -1728,24 +1735,25 @@ MNT MoveNearerTo(Scriptable* Sender, const Point& p, int distance, MNT flags)
 	if (core->IsTurnBased() && actor->InInitiativeList()) {
 		const InitiativeSlot* slot = core->GetTurnBasedSlot(actor);
 		if (slot && slot->movesleft <= 0) {
-			if (actor->IsPC()) {
-				actor->overHead.SetText(u"Can't reach!", true, false, Color(255, 100, 100, 255));
-			}
+			ShowTurnBasedMessage(actor, u"Can't reach!");
 			Sender->ReleaseCurrentAction();
 			return (static_cast<int>(flags) & 1) ? flags : MNT::None;
 		}
-		// Check if path exists
-		Map* area = actor->GetCurrentArea();
-		if (area) {
-			int pathFlags = PF_SIGHT | PF_ACTORS_ARE_BLOCKING | PF_PRECISE;
-			// The own circle of the actor must not block the path. WalkTo also removes it.
-			bool blocks = actor->BlocksSearchMap();
-			if (blocks) area->ClearSearchMapFor(actor);
-			Path testPath = area->FindPath(actor->Pos, p, actor->circleSize, distance, pathFlags, actor);
-			if (blocks) area->BlockSearchMapFor(actor);
+		// Examine the route before the actor starts to move
+		if (actor->GetCurrentArea() && !actor->InMove()) {
+			Path testPath = TurnBasedCombatManager::FindRoute(actor, p, distance);
 			if (testPath.Empty()) {
-				if (actor->IsPC()) {
-					actor->overHead.SetText(u"Can't reach!", true, false, Color(255, 100, 100, 255));
+				ShowTurnBasedMessage(actor, u"Way blocked");
+				Sender->ReleaseCurrentAction();
+				return (static_cast<int>(flags) & 1) ? flags : MNT::None;
+			}
+			// An attack order or a cast order: a party member does not start a route that it cannot walk in this turn.
+			// The other orders walk as far as possible.
+			if (bool(flags & MNT::TurnLimit) && actor->IsPC() && actor == core->tbcManager.currentTurnBasedActor &&
+			    !core->tbcManager.MeasureRoute(actor, testPath).complete) {
+				ShowTurnBasedMessage(actor, u"Can't reach!");
+				if (actor->GetStance() == IE_ANI_CAST) {
+					actor->SetStance(IE_ANI_READY);
 				}
 				Sender->ReleaseCurrentAction();
 				return (static_cast<int>(flags) & 1) ? flags : MNT::None;
@@ -2492,10 +2500,14 @@ void SpellCore(Scriptable* Sender, Action* parameters, int flags)
 			if (PersonalDistance(tar, Sender) > dist) {
 				const InitiativeSlot* tslot = core->GetTurnBasedSlot(act);
 				if (core->IsTurnBased() && (core->tbcManager.currentTurnBasedActor != act || (tslot && tslot->movesleft <= 0))) {
+					// a party member out of reach in its turn
+					if (core->tbcManager.currentTurnBasedActor == act) {
+						ShowTurnBasedMessage(act, u"Can't reach!");
+					}
 					Sender->ReleaseCurrentAction();
 					act->SetStance(IE_ANI_READY);
 				} else {
-					MoveNearerTo(Sender, tar, dist, MNT::FinalDistance);
+					MoveNearerTo(Sender, tar, dist, MNT::FinalDistance | MNT::TurnLimit);
 				}
 				gamedata->FreeSpell(spl, Sender->SpellResRef, false);
 				return;
@@ -2505,10 +2517,14 @@ void SpellCore(Scriptable* Sender, Action* parameters, int flags)
 					gamedata->FreeSpell(spl, Sender->SpellResRef, false);
 					const InitiativeSlot* tslot = core->GetTurnBasedSlot(act);
 					if (core->IsTurnBased() && (core->tbcManager.currentTurnBasedActor != act || (tslot && tslot->movesleft <= 0))) {
+						// a party member out of reach in its turn
+						if (core->tbcManager.currentTurnBasedActor == act) {
+							ShowTurnBasedMessage(act, u"Can't reach!");
+						}
 						Sender->ReleaseCurrentAction();
 						act->SetStance(IE_ANI_READY);
 					} else {
-						MoveNearerTo(Sender, tar, dist, MNT::FinalDistance);
+						MoveNearerTo(Sender, tar, dist, MNT::FinalDistance | MNT::TurnLimit);
 					}
 					return;
 				}
@@ -2658,10 +2674,14 @@ void SpellPointCore(Scriptable* Sender, Action* parameters, int flags)
 				// TBC: check if actor can move (is current actor and has movement left)
 				const InitiativeSlot* tslot = core->GetTurnBasedSlot(act);
 				if (core->IsTurnBased() && (core->tbcManager.currentTurnBasedActor != act || (tslot && tslot->movesleft <= 0))) {
+					// a party member out of reach in its turn
+					if (core->tbcManager.currentTurnBasedActor == act) {
+						ShowTurnBasedMessage(act, u"Can't reach!");
+					}
 					Sender->ReleaseCurrentAction();
 					act->SetStance(IE_ANI_READY);
 				} else {
-					MoveNearerTo(Sender, parameters->pointParameter, dist, MNT::FinalDistance);
+					MoveNearerTo(Sender, parameters->pointParameter, dist, MNT::FinalDistance | MNT::TurnLimit);
 				}
 				return;
 			}
@@ -2672,10 +2692,14 @@ void SpellPointCore(Scriptable* Sender, Action* parameters, int flags)
 					// TBC: check if actor can move
 					const InitiativeSlot* tslot = core->GetTurnBasedSlot(act);
 					if (core->IsTurnBased() && (core->tbcManager.currentTurnBasedActor != act || (tslot && tslot->movesleft <= 0))) {
+						// a party member out of reach in its turn
+						if (core->tbcManager.currentTurnBasedActor == act) {
+							ShowTurnBasedMessage(act, u"Can't reach!");
+						}
 						Sender->ReleaseCurrentAction();
 						act->SetStance(IE_ANI_READY);
 					} else {
-						MoveNearerTo(Sender, parameters->pointParameter, dist, MNT::FinalDistance);
+						MoveNearerTo(Sender, parameters->pointParameter, dist, MNT::FinalDistance | MNT::TurnLimit);
 					}
 					return;
 				}

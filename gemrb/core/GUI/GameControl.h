@@ -32,6 +32,7 @@
 
 #include "EnumIndex.h"
 #include "Sprite2D.h"
+#include "TurnBasedCombatManager.h"
 #include "View.h"
 
 #include "GUI/EventMgr.h"
@@ -97,6 +98,21 @@ private:
 
 	Scriptable* overMe = nullptr;
 
+	// TBC: the route that the game shows before the click
+	struct TurnBasedRouteKey {
+		ieDword actor = 0;
+		Point pos;
+		Point dest;
+		int distance = -1;
+		float movesleft = -1.0f;
+		bool operator==(const TurnBasedRouteKey& other) const noexcept
+		{
+			return actor == other.actor && pos == other.pos && dest == other.dest && distance == other.distance && movesleft == other.movesleft;
+		}
+	};
+	TurnBasedRouteKey tbcRouteKey;
+	TurnBasedRoute tbcRoute;
+
 	EventMgr::TapMonitorId eventMonitors[2];
 
 public:
@@ -147,6 +163,8 @@ private:
 	void OutlineDoors() const;
 	void OutlineContainers() const;
 	void DrawTrackingArrows();
+	void UpdateTurnBasedRoute();
+	void DrawTurnBasedRoute() const;
 	void ScaleViewport(unsigned int);
 
 	bool CanLockFocus() const override { return true; };
@@ -165,6 +183,8 @@ public:
 	// GameControl always needs to redraw unless we arent in a game (disabled)
 	bool IsAnimated() const override { return !IsDisabled(); }
 	void DrawTargetReticles() const;
+	/** TBC: the route of the current party member to the target under the pointer. No points: no route. */
+	const TurnBasedRoute& GetTurnBasedRoute() const { return tbcRoute; }
 	void DrawTargetReticle(uint16_t size, const Color& color, const Point& p, int offset = 0) const;
 	/** Draws the target reticle for Actor movement. */
 	void DrawTargetReticle(const Movable* target, const Point& point, int offset = 0) const;

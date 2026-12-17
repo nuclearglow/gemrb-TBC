@@ -280,43 +280,11 @@ void Movable::DoStep(unsigned int walkScale, ieDword time)
 	bool blocksSearch = BlocksSearchMap();
 	if (actorInTheWay && blocksSearch && actorInTheWay->BlocksSearchMap()) {
 		if (core->IsTurnBased() && actor && actor == core->tbcManager.currentTurnBasedActor) {
-			// TBC mode: no bumping, different collision handling
-			bool isEnemy = EARelation(actor, actorInTheWay) == EAR_HOSTILE;
-			if (isEnemy) {
-				// Enemy blocking - shouldn't happen with proper pathfinding, but stop if it does
-				// Backtrack along path to find free spot
-				if (path.currentStep > 0) {
-					// Go back to previous step
-					path.currentStep--;
-					ClearPath(true);
-				} else {
-					ClearPath(true);
-				}
-				NewOrientation = Orientation;
-				return;
-			} else {
-				// Ally in the way - check if enough movement to pass through
-				// Need enough to enter AND exit (2x penalty)
-				// currentTurnBasedActor is a cached pointer and can outlive its slot, so
-				// the slot lookup can still come back null here.
-				auto* tbcSlot = core->GetCurrentTurnBasedSlot();
-				if (!tbcSlot) {
-					// No movement budget to check or charge - stop.
-					ClearPath(true);
-					NewOrientation = Orientation;
-					return;
-				}
-				float passThruPenalty = 0.05f;
-				if (tbcSlot->movesleft < passThruPenalty * 2) {
-					// Not enough movement to pass through - stop before ally
-					ClearPath(true);
-					NewOrientation = Orientation;
-					return;
-				}
-				// Pass through with extra movement cost
-				tbcSlot->movesleft -= passThruPenalty;
-				// Continue movement - don't return
-			}
+			// TBC mode: no bumping. No actor walks through an ally or an enemy.
+			// The route goes around the actors. Stop in front of an actor that is in the way.
+			ClearPath(true);
+			NewOrientation = Orientation;
+			return;
 		} else {
 			// Real-time mode: original behavior
 			// Give up instead of bumping if you are close to the goal
@@ -366,12 +334,8 @@ void Movable::DoStep(unsigned int walkScale, ieDword time)
 		// purge), so resolve the slot once and tolerate it being gone.
 		auto* tbcSlot = core->GetCurrentTurnBasedSlot();
 		if (tbcSlot) {
-			float dist = std::sqrt(static_cast<float>(SquaredDistance(Pos, newPos)));
-			float speed = actor->GetSpeed() ? static_cast<float>(gamedata->GetStepTime()) / actor->GetSpeed() : 0.0f;
-			float stepCost = 0.0f;
-			if (speed > 0) {
-				stepCost = dist / (speed * core->Time.defaultTicksPerSec * core->Time.round_sec);
-			}
+			// TurnBasedCombatManager::MeasureRoute does the same steps for the route that the game shows.
+			float stepCost = TurnBasedCombatManager::StepCost(actor, Pos, newPos);
 
 			// A move action can start a new path in each frame after the movement is used up.
 			// Do not charge a step that the actor does not make: the movement left stays at 0.

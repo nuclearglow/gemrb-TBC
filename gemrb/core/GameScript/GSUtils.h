@@ -80,6 +80,7 @@ enum class MNT {
 	None = 0,
 	NoRelease = 1,
 	FinalDistance = 2,
+	TurnLimit = 4, // TBC: a party member does not start a route that it cannot walk in this turn
 };
 
 GEM_EXPORT int GetReaction(const Actor* target, const Scriptable* Sender);
@@ -112,6 +113,7 @@ void EscapeAreaCore(Scriptable* Sender, const Point& p, const ResRef& area, cons
 void GoNear(Scriptable* Sender, const Point& p);
 void MoveNearerTo(Scriptable* Sender, const Scriptable* target, int distance, MNT flags = MNT::None);
 MNT MoveNearerTo(Scriptable* Sender, const Point& p, int distance, MNT flags = MNT::None);
+void ShowTurnBasedMessage(Actor* actor, const String& text);
 
 GEM_EXPORT GroupType GetGroup(const Actor* actor);
 GEM_EXPORT Actor* GetNearestOf(const Map* map, const Actor* origin, int whoseeswho);

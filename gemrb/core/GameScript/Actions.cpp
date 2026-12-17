@@ -1327,6 +1327,24 @@ void GameScript::MoveToPoint(Scriptable* Sender, Action* parameters)
 		parameters->pointParameter = actor->HomeLocation;
 	}
 
+	// TBC: examine the order before the actor starts to move
+	if (core->IsTurnBased() && actor == core->tbcManager.currentTurnBasedActor && !actor->InMove()) {
+		const Point& dest = parameters->pointParameter;
+		const InitiativeSlot* slot = core->GetCurrentTurnBasedSlot();
+		// the actor walked as far as possible in this turn
+		bool noMovement = slot && slot->movesleft <= 0;
+		bool atDest = SearchmapPoint(actor->Pos) == SearchmapPoint(dest);
+		if (!noMovement && !atDest && TurnBasedCombatManager::FindRoute(actor, dest, parameters->int0Parameter).Empty()) {
+			ShowTurnBasedMessage(actor, u"Way blocked");
+			noMovement = true;
+		}
+		if (noMovement) {
+			actor->ClearPath();
+			Sender->ReleaseCurrentAction();
+			return;
+		}
+	}
+
 	// try the actual move, if we are not already moving there
 	if (!actor->InMove() || actor->Destination != parameters->pointParameter) {
 		actor->WalkTo(parameters->pointParameter, parameters->int0Parameter);

@@ -18,6 +18,7 @@
 
 #include "DisplayMessage.h"
 #include "Game.h"
+#include "GameData.h"
 #include "Interface.h"
 #include "Map.h"
 
@@ -26,6 +27,7 @@
 #include "Scriptable/Actor.h"
 
 #include <algorithm>
+#include <cmath>
 
 namespace GemRB {
 
@@ -881,6 +883,73 @@ void TurnBasedCombatManager::ToggleTurnBased()
 		text = fmt::format(u"Turn based mode disabled.");
 	}
 	displaymsg->DisplayString(std::move(text), GUIColors::GOLD, 0);
+}
+
+// =============================================================================
+// Routes
+// =============================================================================
+
+float TurnBasedCombatManager::StepCost(const Actor* actor, const Point& from, const Point& to)
+{
+	float dist = std::sqrt(static_cast<float>(SquaredDistance(from, to)));
+	float speed = actor->GetSpeed() ? static_cast<float>(gamedata->GetStepTime()) / actor->GetSpeed() : 0.0f;
+	if (speed <= 0) return 0.0f;
+	return dist / (speed * core->Time.defaultTicksPerSec * core->Time.round_sec);
+}
+
+Path TurnBasedCombatManager::FindRoute(Actor* actor, const Point& dest, int distance)
+{
+	Map* area = actor->GetCurrentArea();
+	if (!area) return {};
+	// The own circle of the actor must not block the route. WalkTo also removes it.
+	bool blocks = actor->BlocksSearchMap();
+	if (blocks) area->ClearSearchMapFor(actor);
+	Path path = area->FindPath(actor->Pos, dest, actor->circleSize, distance, PF_SIGHT | PF_ACTORS_ARE_BLOCKING | PF_PRECISE, actor);
+	if (blocks) area->BlockSearchMapFor(actor);
+	return path;
+}
+
+TurnBasedRoute TurnBasedCombatManager::MeasureRoute(const Actor* actor, const Path& path) const
+{
+	TurnBasedRoute route;
+	route.points.push_back(actor->Pos);
+	for (const PathNode& node : path.nodes) {
+		route.points.push_back(node.point);
+	}
+	route.stop = actor->Pos;
+
+	const InitiativeSlot* slot = actor == currentTurnBasedActor ? GetCurrentTurnBasedSlot() : nullptr;
+	int walkScale = actor->GetSpeed();
+	if (!slot || !walkScale) return route;
+
+	// The same steps as Movable::DoStep: an actor stops when the movement left is not more than the cost of the next step.
+	float movesleft = slot->movesleft;
+	float_t factor = float_t(gamedata->GetStepTime()) / float_t(walkScale);
+	Point pos = actor->Pos;
+	for (size_t i = 1; i < route.points.size(); ++i) {
+		const Point& node = route.points[i];
+		route.stopSegment = i - 1;
+		while (pos != node) {
+			float_t dx = node.x - pos.x;
+			float_t dy = node.y - pos.y;
+			Map::NormalizeDeltas(dx, dy, factor);
+			if (dx == 0 && dy == 0) {
+				route.stop = pos;
+				return route;
+			}
+			Point next(pos.x + dx, pos.y + dy);
+			float cost = StepCost(actor, pos, next);
+			if (movesleft <= cost) {
+				route.stop = pos;
+				return route;
+			}
+			movesleft -= cost;
+			pos = next;
+		}
+	}
+	route.stop = pos;
+	route.complete = true;
+	return route;
 }
 
 } // namespace GemRB

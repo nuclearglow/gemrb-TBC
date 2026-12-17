@@ -3416,6 +3416,11 @@ PyDoc_STRVAR(GemRB_GetTurnBasedState__doc,
 round: the round number. countdown: the panel is hidden while this is not 0.\n\
 actor: the current actor, or None. order: the initiative lists, one list for each attack.\n\
 lane: the parts of the lane in the BG2 style, in screen coordinates (skin: False if the game has no such art).\n\
+Each entry of order has the position (x, y) and the overhead text (text) of the actor.\n\
+route: the route that the game shows before the click, or None. points: the position of the actor,\n\
+then the steps. stop: the movement of this turn ends here, on the line after points[segment].\n\
+complete: the actor can walk the full route in this turn.\n\
+viewport: the area point at the top left corner of the game view.\n\
 ");
 
 static PyObject* LaneRect(const Region& r)
@@ -3466,7 +3471,8 @@ static PyObject* GemRB_GetTurnBasedState(PyObject* /*self*/, PyObject* /*args*/)
 			if (!actor) continue;
 
 			bool isCurrent = actor == tbc.currentTurnBasedActor && list == tbc.currentTurnBasedList;
-			PyObject* entry = Py_BuildValue("{s:i,s:N,s:I,s:i,s:O,s:d,s:O,s:O}",
+			String text = actor->overHead.IsDisplaying() ? actor->overHead.GetText() : String();
+			PyObject* entry = Py_BuildValue("{s:i,s:N,s:I,s:i,s:O,s:d,s:O,s:O,s:i,s:i,s:N}",
 							"list", list,
 							"name", PyString_FromStringObj(actor->GetShortName()),
 							"id", actor->GetGlobalID(),
@@ -3474,7 +3480,10 @@ static PyObject* GemRB_GetTurnBasedState(PyObject* /*self*/, PyObject* /*args*/)
 							"current", isCurrent ? Py_True : Py_False,
 							"movesleft", static_cast<double>(slot.movesleft),
 							"action", slot.haveaction ? Py_True : Py_False,
-							"freeaction", slot.havefreeaction ? Py_True : Py_False);
+							"freeaction", slot.havefreeaction ? Py_True : Py_False,
+							"x", actor->Pos.x,
+							"y", actor->Pos.y,
+							"text", PyString_FromStringObj(text));
 			PyList_Append(order, entry);
 			Py_DecRef(entry);
 		}
@@ -3485,14 +3494,35 @@ static PyObject* GemRB_GetTurnBasedState(PyObject* /*self*/, PyObject* /*args*/)
 		current = Py_None;
 		Py_IncRef(current);
 	}
-	return Py_BuildValue("{s:O,s:O,s:i,s:i,s:N,s:N,s:N}",
+	PyObject* route = Py_None;
+	const GameControl* gc = core->GetGameControl();
+	if (gc && !gc->GetTurnBasedRoute().points.empty()) {
+		const TurnBasedRoute& tbcRoute = gc->GetTurnBasedRoute();
+		PyObject* points = PyList_New(0);
+		for (const Point& p : tbcRoute.points) {
+			PyObject* point = Py_BuildValue("[i,i]", p.x, p.y);
+			PyList_Append(points, point);
+			Py_DecRef(point);
+		}
+		route = Py_BuildValue("{s:N,s:[i,i],s:i,s:O}",
+				      "points", points,
+				      "stop", tbcRoute.stop.x, tbcRoute.stop.y,
+				      "segment", static_cast<int>(tbcRoute.stopSegment),
+				      "complete", tbcRoute.complete ? Py_True : Py_False);
+	} else {
+		Py_IncRef(route);
+	}
+	Point origin = gc ? gc->Viewport().origin : Point();
+	return Py_BuildValue("{s:O,s:O,s:i,s:i,s:N,s:N,s:N,s:N,s:[i,i]}",
 			     "enabled", core->IsTurnBasedEnabled() ? Py_True : Py_False,
 			     "active", core->IsTurnBased() ? Py_True : Py_False,
 			     "round", tbc.roundTurnBased,
 			     "countdown", tbc.pause_before_fight,
 			     "actor", current,
 			     "order", order,
-			     "lane", LaneState());
+			     "lane", LaneState(),
+			     "route", route,
+			     "viewport", origin.x, origin.y);
 }
 
 PyDoc_STRVAR(GemRB_SetTestAttackRolls__doc,

@@ -355,7 +355,7 @@ Path Map::FindPath(const Point& s, const Point& d, const unsigned int size, unsi
 			if (isClosed[smptChildIdx]) continue;
 
 			const PathMapFlags childBlockStatus = (this->*getChildBlockedStatusFn)(smptChild, size);
-			// In TBC mode actors don't block the coarse path (they get bumped); in real-time keep 0.9.5 behaviour
+			// In TBC mode the actors block the coarse path, the route goes around them; in real-time keep 0.9.5 behaviour
 			const PathMapFlags blockMask = core->IsTurnBased() ? PathMapFlags::PASSABLE : (PathMapFlags::PASSABLE | PathMapFlags::ACTOR);
 			bool childBlocked = !(childBlockStatus & blockMask);
 			if (childBlocked) continue;
@@ -363,10 +363,6 @@ Path Map::FindPath(const Point& s, const Point& d, const unsigned int size, unsi
 			// If there's an actor, check it can be bumped away
 			const auto navmapCellTraversability = traversabilityCache.GetCellData(nmptChild.y * mapSize.w * 16 + nmptChild.x);
 			bool childIsUnbumpable = navmapCellTraversability.occupyingActor != caller && navmapCellTraversability.state >= blockingTraversabilityValue;
-			if (childIsUnbumpable && core->IsTurnBased() && caller && navmapCellTraversability.occupyingActor &&
-			    EARelation(caller, navmapCellTraversability.occupyingActor) != EAR_HOSTILE) {
-				childIsUnbumpable = false;
-			}
 			if (childIsUnbumpable) continue;
 
 			SearchmapPoint smptCurrent2 { nmptCurrent };
