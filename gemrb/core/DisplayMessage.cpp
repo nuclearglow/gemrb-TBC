@@ -40,6 +40,7 @@ static const auto DisplayFormatName = u"[color={:08X}]{} - [/color][p][color={:0
 static const auto DisplayFormatAction = u"[color={:08X}]{} - [/color][p][color={:08X}]{} {}[/color][/p]";
 static const auto DisplayFormat = u"[p][color={:08X}]{}[/color][/p]";
 static const auto DisplayFormatValue = u"[p][color={:08X}]{}: {}[/color][/p]";
+static const auto DisplayFormatOpportunity = u"[color={:08X}]{} - [/color][color={:08X}]Opportunity Attack[/color][p][color={:08X}] - {} {}[/color][/p]";
 static const auto DisplayFormatNameString = u"[color={:08X}]{} - [/color][p][color={:08X}]{}: {}[/color][/p]";
 static const auto DisplayFormatSimple = u"[p]{}[/p]";
 
@@ -347,6 +348,21 @@ void DisplayMessage::DisplayConstantStringAction(HCStrings stridx, GUIColors col
 
 	String text = core->GetString(SRefs.Get(stridx, attacker), STRING_FLAGS::SOUND | STRING_FLAGS::SPEECH);
 	DisplayMarkupString(fmt::format(DisplayFormatAction, attacker_color.Packed(), name1, used_color.Packed(), text, name2));
+}
+
+// String format is
+// <charname> - Opportunity Attack - Attacks <someoneelse>
+// "Opportunity Attack" is yellow.
+void DisplayMessage::DisplayOpportunityAttack(const Scriptable* attacker, const Scriptable* target) const
+{
+	String name1, name2;
+
+	Color attacker_color = GetSpeakerColor(name1, attacker);
+	Color used_color = GetColor(GUIColors::WHITE);
+	GetSpeakerColor(name2, target);
+
+	String text = core->GetString(SRefs.Get(HCStrings::ActionAttack, attacker), STRING_FLAGS::SOUND | STRING_FLAGS::SPEECH);
+	DisplayMarkupString(fmt::format(DisplayFormatOpportunity, attacker_color.Packed(), name1, ColorYellow.Packed(), used_color.Packed(), text, name2));
 }
 
 void DisplayMessage::DisplayStringName(ieStrRef str, const Color& color, const Scriptable* speaker, STRING_FLAGS flags) const

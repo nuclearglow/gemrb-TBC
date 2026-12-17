@@ -301,8 +301,6 @@ void TurnBasedCombatManager::EndTurn()
 			core->GetGame()->SelectActor(currentTurnBasedActor, true, SELECT_REPLACE);
 		}
 
-		String rollLog = fmt::format(u">>> OPPORTUNITY FINISH <<<");
-		displaymsg->DisplayString(std::move(rollLog), GUIColors::GOLD, 0);
 		return;
 	}
 	currentTurnBasedActorOld = nullptr;
@@ -604,8 +602,6 @@ void TurnBasedCombatManager::UpdateTurnBased()
 					}
 				}
 				if (currentTurnBasedActorOld) {
-					String rollLog = fmt::format(u">>> OPPORTUNITY ATTACK <<<");
-					displaymsg->DisplayString(std::move(rollLog), GUIColors::GOLD, 0);
 					return;
 				} else {
 					opportunity = 0;

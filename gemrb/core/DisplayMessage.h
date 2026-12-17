@@ -123,6 +123,8 @@ public:
 	void DisplayConstantStringName(HCStrings stridx, const Color& color, const Scriptable* speaker) const;
 	/** displays a string constant in the textarea, starting with actor, and ending with target */
 	void DisplayConstantStringAction(HCStrings stridx, GUIColors color, const Scriptable* actor, const Scriptable* target) const;
+	/** displays actor name - Opportunity Attack - Attacks target, with "Opportunity Attack" in yellow */
+	void DisplayOpportunityAttack(const Scriptable* attacker, const Scriptable* target) const;
 	/** displays a string in the textarea, starting with speaker's name */
 	void DisplayStringName(String text, GUIColors color, const Scriptable* speaker) const;
 	void DisplayStringName(ieStrRef stridx, GUIColors color, const Scriptable* speaker, STRING_FLAGS flags) const;

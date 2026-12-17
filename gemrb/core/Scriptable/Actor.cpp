@@ -8001,11 +8001,6 @@ void Actor::CalculateAttackResult()
 		} else {
 			hitMiss = core->GetString(DisplayMessage::GetStringReference(HCStrings::Miss));
 		}
-		// Name the opportunity attack in the log.
-		if (core->tbcManager.opportunity && core->tbcManager.currentTurnBasedActorOld && core->tbcManager.currentTurnBasedActor == this) {
-			leftRight = u"Opportunity attack: " + leftRight;
-		}
-
 		String rollLog;
 		if (third) {
 			int TH = ToHit.GetTotal();
@@ -8196,7 +8191,12 @@ void Actor::AttackTurnBased()
 	PlayWarCry(5);
 
 	//display attack message
-	displaymsg->DisplayConstantStringAction(HCStrings::ActionAttack, GUIColors::WHITE, this, target);
+	// TBC: one line names the opportunity attack (B38). It is not a separate combat phase.
+	if (core->tbcManager.opportunity && core->tbcManager.currentTurnBasedActorOld && core->tbcManager.currentTurnBasedActor == this) {
+		displaymsg->DisplayOpportunityAttack(this, target);
+	} else {
+		displaymsg->DisplayConstantStringAction(HCStrings::ActionAttack, GUIColors::WHITE, this, target);
+	}
 
 	CalculateAttackResult();
 }
