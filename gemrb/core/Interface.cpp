@@ -4072,6 +4072,12 @@ PauseState Interface::TogglePause() const
 	const GameControl* gc = GetGameControl();
 	if (!gc) return PauseState::Off;
 	PauseState pause = (PauseState) ((gc->GetDialogueFlags() & DF_FREEZE_SCRIPTS) == 0);
+	// No actor has the turn: the last turn of the round ended a moment before. The toggle (Space,
+	// the clock button) must not pause the turn-based game. It can only end a pause, for example
+	// an autopause.
+	if (core->IsTurnBased() && pause == PauseState::On) {
+		return PauseState::Off;
+	}
 	if (SetPause(pause)) return pause;
 	return (PauseState) ((gc->GetDialogueFlags() & DF_FREEZE_SCRIPTS) > 0);
 }
