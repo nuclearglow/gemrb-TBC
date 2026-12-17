@@ -208,9 +208,11 @@ void Movable::BumpBack()
 // the goal is close enough.
 void Movable::DoStep(unsigned int walkScale, ieDword time)
 {
-	// TBC: Only current actor can move
+	// TBC: Only current actor can move. In the environment phase, an actor that is not
+	// in the turn order also moves (B40).
 	Actor* tbcActor = Scriptable::As<Actor>(this);
-	if (core->IsTurnBased() && tbcActor && tbcActor != core->tbcManager.currentTurnBasedActor) {
+	if (core->IsTurnBased() && tbcActor && tbcActor != core->tbcManager.currentTurnBasedActor &&
+	    (!core->tbcManager.InEnvironmentPhase() || tbcActor->InInitiativeList())) {
 		ClearPath(true);
 		return;
 	}
