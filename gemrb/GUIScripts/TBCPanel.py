@@ -35,6 +35,7 @@ def OnPanelClick(actorGlobalID, isCurrentActor, inParty):
 	Called from TBCPanelControl::OnMouseDown after hit-testing determines
 	which actor slot was clicked. C++ provides the hit-testing result so that
 	geometry/focus logic stays consistent with rendering.
+	After this call, C++ moves the view to the actor.
 
 	Parameters:
 		actorGlobalID: Global ID of the clicked actor, or -1 if none.

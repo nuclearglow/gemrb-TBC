@@ -878,6 +878,15 @@ void TBCPanelControl::DrawSelf(const Region& /*drawFrame*/, const Region& /*clip
 	}
 }
 
+// A click on a slot moves the view to the actor of the slot.
+static void MoveViewToActor(const Actor* actor)
+{
+	GameControl* gc = core->GetGameControl();
+	const Game* game = core->GetGame();
+	if (!gc || !game || !actor || actor->GetCurrentArea() != game->GetCurrentArea()) return;
+	gc->MoveViewportTo(actor->Pos, true);
+}
+
 bool TBCPanelControl::OnMouseDown(const MouseEvent& me, unsigned short /*mod*/)
 {
 	mouseDownConsumed = false;
@@ -909,6 +918,7 @@ bool TBCPanelControl::OnMouseDown(const MouseEvent& me, unsigned short /*mod*/)
 			params.push_back(ScriptEngine::Parameter(slot.current));
 			params.push_back(ScriptEngine::Parameter(actor->InParty));
 			core->GetGUIScriptEngine()->RunFunction("TBCPanel", "OnPanelClick", params);
+			MoveViewToActor(actor);
 			mouseDownConsumed = true;
 			return true;
 		}
@@ -942,6 +952,7 @@ bool TBCPanelControl::OnMouseDown(const MouseEvent& me, unsigned short /*mod*/)
 				params.push_back(ScriptEngine::Parameter(IsCurrentActorSlot(actor, list)));
 				params.push_back(ScriptEngine::Parameter(actor->InParty));
 				core->GetGUIScriptEngine()->RunFunction("TBCPanel", "OnPanelClick", params);
+				MoveViewToActor(actor);
 				mouseDownConsumed = true;
 				return true; // consume the click so GameControl doesn't also act on the map
 			}
