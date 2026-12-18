@@ -189,8 +189,10 @@ void ControlPipe::Poll(const std::string& path, Uint32 windowID, const ShotFn& s
 	}
 
 	if (!steps.empty()) {
-		steps.front()();
+		// Remove the step before it runs: a step can poll the pipe again (a movie does).
+		auto step = std::move(steps.front());
 		steps.pop_front();
+		step();
 	}
 }
 
