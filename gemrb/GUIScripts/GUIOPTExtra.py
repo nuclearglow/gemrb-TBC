@@ -63,7 +63,7 @@ def OpenGUIEnhancementsWindow ():
 		"Stop scrolling on focus loss",
 		"Outline learnable scrolls",
 		"Remember already identified items",
-		"",
+		"Improved icons",
 		""
 	]
 
@@ -75,7 +75,7 @@ def OpenGUIEnhancementsWindow ():
 		"When the mouse leaves the GemRB window, stop any area scrolling that was triggered near the border.",
 		"Lightly outline inventory slots with spell scrolls that can still be learned from.",
 		"Within the same session, remember any items that were identified. This means that if another of its kind is found, it will be autoidentified. And if you already have several copies, only identifying one is needed.",
-		"",
+		"Show the improved icons for spells, scrolls and items. Clear the box to show the original icons. The change starts when you start the game again.",
 		""
 	]
 
@@ -111,6 +111,12 @@ def OpenGUIEnhancementsWindow ():
 	GUIOPTControls.OptCheckbox (desc[4], controlIDs["4"], controlIDs["4t"], title[4], 'GUIEnhancements', None, GE_UNFOCUS_STOPS_SCROLLING)
 	GUIOPTControls.OptCheckbox (desc[5], controlIDs["5"], controlIDs["5t"], title[5], 'GUIEnhancements', None, GE_MARK_SCROLLS)
 	GUIOPTControls.OptCheckbox (desc[6], controlIDs["6"], controlIDs["6t"], title[6], 'GUIEnhancements', None, GE_PERSISTENT_IDENTIFICATION)
+	# bgturn: the improved icon set, only if the game has it
+	iconOption = GemRB.GetVar ("Improved Icons Set") and not GameCheck.IsPST ()
+	if iconOption:
+		GUIOPTControls.OptCheckbox (desc[7], controlIDs["7"], controlIDs["7t"], title[7], 'Improved Icons')
+	else:
+		title[7] = ""
 
 	# only pst lacks the silly labels and sets the button text directly (otherwise there would be alignment issues)
 	if not GameCheck.IsPST ():
@@ -120,11 +126,13 @@ def OpenGUIEnhancementsWindow ():
 				label.SetText (title[cid[0] + 1])
 	# remove all the other entries
 	# shift the ranges when new buttons will be needed
-	for cid in (22 + 0x10000000, controlIDs["7"], controlIDs["7t"]):
+	iconControls = (controlIDs["7"], controlIDs["7t"])
+	unused = () if iconOption else (22 + 0x10000000,) + iconControls
+	for cid in unused:
 		if Window.GetControl (cid):
 			Window.DeleteControl (cid)
 	for cid in range(24, 40):
-		if Window.GetControl (cid):
+		if Window.GetControl (cid) and not (iconOption and cid in iconControls):
 			Window.DeleteControl (cid)
 		if Window.GetControl (cid + 0x10000000):
 			Window.DeleteControl (cid + 0x10000000)

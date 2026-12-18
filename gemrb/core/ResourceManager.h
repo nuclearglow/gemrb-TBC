@@ -51,6 +51,8 @@ public:
 	 * @param[in] type Plugin type used for source.
 	 **/
 	bool AddSource(const path_t& path, const std::string& description, PluginID type, int flags = 0);
+	/** Remove each source with this description from the search path */
+	void RemoveSource(const std::string& description);
 
 	/** returns true if resource exists */
 	bool Exists(const String& resRef, SClass_ID type, bool silent = false) const;

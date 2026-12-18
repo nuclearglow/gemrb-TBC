@@ -115,6 +115,17 @@ bool ResourceManager::AddSource(const path_t& path, const std::string& descripti
 	return true;
 }
 
+void ResourceManager::RemoveSource(const std::string& description)
+{
+	for (auto it = searchPath.begin(); it != searchPath.end();) {
+		if ((*it)->GetDescription() == description) {
+			it = searchPath.erase(it);
+		} else {
+			++it;
+		}
+	}
+}
+
 static void PrintPossibleFiles(std::string& buffer, StringView ResRef, const TypeID* type)
 {
 	const std::vector<ResourceDesc>& types = PluginMgr::Get()->GetResourceDesc(type);

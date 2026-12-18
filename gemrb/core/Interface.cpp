@@ -357,6 +357,13 @@ Interface::Interface(CoreSettings&& cfg)
 		gamedata->AddSource(modPath, "Mod paths", PLUGIN_RESOURCE_CACHEDDIRECTORY);
 	}
 
+	// bgturn: the improved icon set of the game (scripts/install-icons.sh). It has a higher
+	// priority than the override folder. The INI value "Improved Icons" can remove it below.
+	path = PathJoin(config.GamePath, "bgturn-icons");
+	if (DirExists(path) && gamedata->AddSource(path, "Improved icons", PLUGIN_RESOURCE_CACHEDDIRECTORY)) {
+		vars.Set("Improved Icons Set", 1);
+	}
+
 	path = PathJoin(config.GemRBOverridePath, "override", config.GameType);
 	if (config.GameType == "auto") {
 		gamedata->AddSource(path, "GemRB Override", PLUGIN_RESOURCE_NULL);
@@ -456,6 +463,11 @@ Interface::Interface(CoreSettings&& cfg)
 	}
 	if (!InitializeVarsWithINI(ini_path)) {
 		Log(WARNING, "Core", "Unable to set dictionary default values!");
+	}
+	// bgturn: "Improved Icons" = 0 selects the original icons. No resource of the set is loaded yet.
+	if (vars.Get("Improved Icons Set", 0) && !vars.Get("Improved Icons", 1)) {
+		gamedata->RemoveSource("Improved icons");
+		Log(MESSAGE, "Core", "The original icons are selected.");
 	}
 
 	// SDL2 driver requires the display to be created prior to sprite creation (opengl context)
