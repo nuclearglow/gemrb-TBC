@@ -4,6 +4,8 @@
 #include "GameData.h"
 #include "Map.h"
 
+#include <algorithm>
+
 namespace GemRB {
 
 Map::MapReverb::MapReverb(MapEnv env, id_t reverbID)
@@ -64,7 +66,8 @@ Map::MapReverb::profile_t Map::MapReverb::loadProperties(const AutoTable& reverb
 
 	float decay = strtof(reverbs->QueryField(reverbIdx, 2).c_str(), nullptr);
 	if (decay >= 0.0f && decay <= 20.0f) {
-		properties.reverbData.flDecayTime = decay;
+		// EFX accepts a decay time from 0.1 to 20 seconds. A lower value gives an OpenAL error.
+		properties.reverbData.flDecayTime = std::max(decay, 0.1f);
 	}
 
 	/* TODO: deal with DAMPING, REVERB_LEVEL, VOLUME */
