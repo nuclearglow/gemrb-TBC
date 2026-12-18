@@ -915,6 +915,7 @@ public:
 	/* update internal per frame state and return true if state is suitable for drawing the actor */
 	bool UpdateDrawingState();
 	Region DrawingRegion() const override;
+	bool IsOverSprite(const Point& p) const;
 	int GetElevation() const;
 	bool ShouldDrawReticle() const;
 	void DoStep(unsigned int newWalkScale, ieDword time = 0) override;

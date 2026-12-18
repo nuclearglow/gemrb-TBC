@@ -1484,6 +1484,10 @@ bool GameControl::OnMouseOver(const MouseEvent& /*me*/)
 	Point gameMousePos = GameMousePos();
 	// let us target party members even if they are invisible
 	lastActor = area->GetActor(gameMousePos, GA_NO_DEAD | GA_NO_UNSCHEDULED);
+	// In turn-based mode, the body of a creature is also a target, not only the circle at its feet
+	if (!lastActor && core->IsTurnBased()) {
+		lastActor = area->GetActorBySprite(gameMousePos, GA_NO_DEAD | GA_NO_UNSCHEDULED);
+	}
 	if (lastActor && lastActor->Modified[IE_EA] >= EA_CONTROLLED) {
 		if (!lastActor->ValidTarget(targetTypes) || !area->IsVisible(gameMousePos)) {
 			lastActor = nullptr;

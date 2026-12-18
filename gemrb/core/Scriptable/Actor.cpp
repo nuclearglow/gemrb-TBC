@@ -9257,6 +9257,35 @@ Region Actor::DrawingRegion() const
 	return drawingRegion;
 }
 
+// True if the point is on a pixel of the current picture of the actor. The shadow is not part of it.
+bool Actor::IsOverSprite(const Point& p) const
+{
+	if (!(InternalFlags & IF_VISIBLE) || Modified[IE_AVATARREMOVAL]) {
+		return false;
+	}
+
+	for (const auto& part : currentStance.anim) {
+		Holder<Sprite2D> frame = part.first->CurrentFrame();
+		if (!frame) continue;
+
+		// The same position as in UpdateDrawingRegion
+		Point local = p - Pos + frame->Frame.origin;
+		local.y += GetElevation();
+		if (!Region(Point(), frame->Frame.size).PointInside(local)) continue;
+
+		if (frame->renderFlags & BlitFlags::MIRRORX) {
+			local.x = frame->Frame.w - 1 - local.x;
+		}
+		if (frame->renderFlags & BlitFlags::MIRRORY) {
+			local.y = frame->Frame.h - 1 - local.y;
+		}
+		if (!frame->IsPixelTransparent(local)) {
+			return true;
+		}
+	}
+	return false;
+}
+
 void Actor::Draw(const Region& vp, Color baseTint, Color tint, BlitFlags flags, bool force) const
 {
 	// if an actor isn't visible, should we still draw video cells?

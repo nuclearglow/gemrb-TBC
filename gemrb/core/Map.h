@@ -483,6 +483,7 @@ public:
 	Actor* GetActor(const ieVariable& Name, int flags) const;
 	Actor* GetActor(int i, bool any) const;
 	Actor* GetActor(const Point& p, int flags, const Movable* checker = NULL) const;
+	Actor* GetActorBySprite(const Point& p, int flags) const;
 	Scriptable* GetScriptable(const Point& p, int flags, const Movable* checker = nullptr) const;
 	Scriptable* GetScriptableByDialog(const ResRef& resref) const;
 	std::vector<Scriptable*> GetScriptablesInRect(const Point& p, unsigned int radius) const;

@@ -2204,6 +2204,18 @@ Actor* Map::GetActor(const Point& p, int flags, const Movable* checker) const
 	return nullptr;
 }
 
+// The actor in front that has a pixel of its picture at the point
+Actor* Map::GetActorBySprite(const Point& p, int flags) const
+{
+	Actor* found = nullptr;
+	for (auto actor : actors) {
+		if (found && actor->Pos.y <= found->Pos.y) continue;
+		if (!actor->IsOverSprite(p) || !actor->ValidTarget(flags)) continue;
+		found = actor;
+	}
+	return found;
+}
+
 Actor* Map::GetActorInRadius(const Point& p, int flags, unsigned int radius, const Scriptable* checker) const
 {
 	for (auto actor : actors) {

@@ -1719,6 +1719,8 @@ void ShowTurnBasedMessage(Actor* actor, const String& text)
 {
 	if (!actor || !actor->IsPC()) return;
 	actor->overHead.SetText(text, true, false, Color(255, 100, 100, 255));
+	// The text over the head shows only for a short time: the message log keeps it
+	displaymsg->DisplayStringName(text, GUIColors::RED, actor);
 }
 
 //It is not always good to release the current action if target is unreachable
