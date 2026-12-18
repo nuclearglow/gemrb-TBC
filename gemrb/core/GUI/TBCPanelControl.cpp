@@ -79,7 +79,6 @@ namespace {
 	const Color COLOR_FREE_ACTION(255, 220, 64, 255);
 	const Color COLOR_MOVEMENT(128, 128, 255, 255);
 	const Color COLOR_HP_DAMAGE(128, 0, 0, 128);
-	const Color COLOR_OPPORTUNITY_LINE(255, 0, 0, 255);
 
 	size_t InitiativeListCount()
 	{
@@ -656,21 +655,11 @@ namespace {
 			DrawPost(art, layout.posts[i], i == 0 ? nullptr : AttackLabel(i));
 		}
 
+		// F26: the lane draws no line between the slots. A route shows only in the turn of a party member.
 		const TBCLaneSlot* current = nullptr;
-		Point opportunityTarget;
-		Point opportunitySource;
-		Actor* oppTarget = core->tbcManager.opportunity ? core->GetGame()->GetActorByGlobalID(core->tbcManager.opportunity) : nullptr;
 		for (const auto& slot : layout.slots) {
-			Actor* actor = core->tbcManager.initiatives[slot.list][slot.index].actor;
-			Point bottom(slot.picture.x + PORTRAIT_WIDTH / 2, slot.picture.y + SLOT_HEIGHT);
-			if (oppTarget && !opportunityTarget.y && actor == oppTarget) {
-				opportunityTarget = bottom;
-			}
 			if (slot.current) {
 				current = &slot;
-				if (oppTarget && core->tbcManager.currentTurnBasedActorOld) {
-					opportunitySource = bottom;
-				}
 				continue;
 			}
 			DrawSkinSlot(art, slot);
@@ -681,12 +670,6 @@ namespace {
 				DrawPlate(art, layout.plate, *curSlot);
 			}
 			DrawSkinSlot(art, *current);
-		}
-
-		if (oppTarget && opportunityTarget.y && opportunitySource.y) {
-			VideoDriver->DrawLine(opportunitySource, opportunitySource + Point(0, -10), COLOR_OPPORTUNITY_LINE, BlitFlags::BLENDED);
-			VideoDriver->DrawLine(opportunitySource, opportunityTarget, COLOR_OPPORTUNITY_LINE, BlitFlags::BLENDED);
-			VideoDriver->DrawLine(opportunityTarget, opportunityTarget + Point(0, -25), COLOR_OPPORTUNITY_LINE, BlitFlags::BLENDED);
 		}
 	}
 }
@@ -728,9 +711,6 @@ void TBCPanelControl::DrawSelf(const Region& /*drawFrame*/, const Region& /*clip
 	ComputeBaseLayout(screenWidth, totalWidth, xOffset);
 	xOffset = ApplyScrollAndReset(screenWidth, totalWidth, xOffset, gc);
 
-	Point opportunityTarget;
-	Point opportunitySource;
-
 	for (size_t list = 0; list < InitiativeListCount(); list++) {
 		int listSize = static_cast<int>(core->tbcManager.initiatives[list].size());
 
@@ -755,17 +735,6 @@ void TBCPanelControl::DrawSelf(const Region& /*drawFrame*/, const Region& /*clip
 			int slotY = SlotY(isCurrentActor);
 			Point slotPos(slotX, slotY);
 			Region slotRegion(slotPos, Size(PORTRAIT_WIDTH, SLOT_HEIGHT));
-
-			if (core->tbcManager.opportunity) {
-				Actor* oppTarget = core->GetGame()->GetActorByGlobalID(core->tbcManager.opportunity);
-				if (!opportunityTarget.y && oppTarget == actor) {
-					opportunityTarget = Point(slotX + PORTRAIT_WIDTH / 2, slotY + SLOT_HEIGHT);
-				}
-				if (!opportunitySource.y && core->tbcManager.currentTurnBasedActorOld &&
-				    actor == core->tbcManager.currentTurnBasedActor) {
-					opportunitySource = Point(slotX + PORTRAIT_WIDTH / 2, slotY + SLOT_HEIGHT);
-				}
-			}
 
 			Region oldClip = VideoDriver->GetScreenClip();
 			VideoDriver->SetScreenClip(&slotRegion);
@@ -866,15 +835,6 @@ void TBCPanelControl::DrawSelf(const Region& /*drawFrame*/, const Region& /*clip
 		}
 
 		xOffset += listSize * SLOT_WIDTH + LIST_SEPARATOR;
-	}
-
-	if (core->tbcManager.opportunity && opportunityTarget.y && opportunitySource.y) {
-		VideoDriver->DrawLine(opportunitySource, opportunitySource + Point(0, -10),
-				      COLOR_OPPORTUNITY_LINE, BlitFlags::BLENDED);
-		VideoDriver->DrawLine(opportunitySource, opportunityTarget,
-				      COLOR_OPPORTUNITY_LINE, BlitFlags::BLENDED);
-		VideoDriver->DrawLine(opportunityTarget, opportunityTarget + Point(0, -25),
-				      COLOR_OPPORTUNITY_LINE, BlitFlags::BLENDED);
 	}
 }
 

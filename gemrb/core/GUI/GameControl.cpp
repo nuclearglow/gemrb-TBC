@@ -648,7 +648,8 @@ void GameControl::UpdateTurnBasedRoute()
 {
 	Map* area = CurrentArea();
 	Actor* actor = core->tbcManager.currentTurnBasedActor;
-	bool show = area && core->IsTurnBased() && actor && actor->IsPC() && actor->IsSelected() &&
+	// only in the turn of a party member: not in the turn of an enemy, not in an opportunity attack
+	bool show = area && core->IsTurnBased() && actor && actor->IsPC() && actor->IsSelected() && !core->tbcManager.currentTurnBasedActorOld &&
 		actor->GetCurrentArea() == area && !actor->InMove() && !actor->GetCurrentAction() && !actor->CastingSpell &&
 		!InDialog() && !isSelectionRect && !isFormationRotation &&
 		lastCursor != IE_CURSOR_BLOCKED && !(lastCursor & IE_CURSOR_GRAY);

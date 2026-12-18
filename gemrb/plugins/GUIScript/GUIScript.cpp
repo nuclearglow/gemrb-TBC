@@ -3422,6 +3422,7 @@ then the steps. stop: the movement of this turn ends here, on the line after poi
 complete: the actor can walk the full route in this turn.\n\
 viewport: the area point at the top left corner of the game view.\n\
 target: the global ID of the last target that the lane set. view: the game view, in map coordinates.\n\
+opportunity: the global ID of the actor that moves while an opportunity attack runs, else 0.\n\
 ");
 
 static PyObject* LaneRect(const Region& r)
@@ -3516,7 +3517,7 @@ static PyObject* GemRB_GetTurnBasedState(PyObject* /*self*/, PyObject* /*args*/)
 	}
 	Point origin = gc ? gc->Viewport().origin : Point();
 	PyObject* view = gc ? LaneRect(gc->Viewport()) : (Py_IncRef(Py_None), Py_None);
-	return Py_BuildValue("{s:O,s:O,s:i,s:i,s:N,s:N,s:N,s:N,s:[i,i],s:i,s:N}",
+	return Py_BuildValue("{s:O,s:O,s:i,s:i,s:N,s:N,s:N,s:N,s:[i,i],s:i,s:N,s:I}",
 			     "enabled", core->IsTurnBasedEnabled() ? Py_True : Py_False,
 			     "active", core->IsTurnBased() ? Py_True : Py_False,
 			     "round", tbc.roundTurnBased,
@@ -3527,7 +3528,8 @@ static PyObject* GemRB_GetTurnBasedState(PyObject* /*self*/, PyObject* /*args*/)
 			     "route", route,
 			     "viewport", origin.x, origin.y,
 			     "target", tbc.lastTurnBasedTarget,
-			     "view", view);
+			     "view", view,
+			     "opportunity", tbc.currentTurnBasedActorOld ? tbc.opportunity : 0);
 }
 
 PyDoc_STRVAR(GemRB_SetTestAttackRolls__doc,
