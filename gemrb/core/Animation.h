@@ -56,6 +56,9 @@ public:
 	float fps = ANI_DEFAULT_FRAMERATE;
 	bool playReversed = false;
 	bool gameAnimation = false; // is it affected by pausing?
+	bool gameClock = false; // a clock of the GUI: in a turn-based fight, it shows the game time
+	bool clockTurnBased = false;
+	uint32_t clockTicks = 0;
 	bool paused = false;
 	Region animArea;
 	Flags flags = Flags::None;

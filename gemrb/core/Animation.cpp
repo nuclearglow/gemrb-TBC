@@ -21,6 +21,7 @@
 #include "Animation.h"
 
 #include "EnumFlags.h"
+#include "Game.h"
 #include "Interface.h"
 #include "RNG.h"
 #include "Sprite2D.h"
@@ -101,10 +102,26 @@ Animation::frame_t Animation::NextFrame(void)
 	if (gameAnimation && core->IsFreezed()) {
 		time = lastTime;
 		paused = true;
+		clockTurnBased = false;
+	} else if (gameClock && core->IsTurnBased()) {
+		// In a turn-based fight, a clock of the GUI shows the game time. The game time stops in the
+		// turns. It moves only in the environment phase.
+		const Game* game = core->GetGame();
+		uint32_t ticks = game ? game->GetGameTime() : 0;
+		if (!clockTurnBased || ticks < clockTicks) {
+			clockTicks = ticks;
+			clockTurnBased = true;
+		}
+		time = lastTime + core->Time.Ticks2Ms(ticks - clockTicks);
+		clockTicks = ticks;
+		lastTime = time;
+		paused = false;
 	} else if (gameAnimation) {
 		time = GetMilliseconds();
-		if (paused) {
+		// The real time of a pause or of a turn-based fight is a gap for the animation.
+		if (paused || clockTurnBased) {
 			paused = false;
+			clockTurnBased = false;
 			// adjust timer for the pause duration gap, so there is no frame skipping
 			starttime += time - lastTime;
 		}

@@ -3995,6 +3995,7 @@ static PyObject* GemRB_Button_SetAnimation(PyObject* self, PyObject* args)
 	anim->fps = fps;
 	anim->flags = (animFlags | Animation::Flags::Active) & ~GAMEANIM;
 	anim->gameAnimation = bool(animFlags & GAMEANIM);
+	anim->gameClock = anim->gameAnimation;
 
 	btn->SetAnimation(new SpriteAnimation(std::move(anim)));
 
@@ -5123,7 +5124,8 @@ static PyObject* GemRB_GetGameTime(PyObject* /*self*/, PyObject* /*args*/)
 {
 	GET_GAME();
 
-	unsigned long GameTime = game->GetGameTimeReal() / core->Time.defaultTicksPerSec;
+	// In a turn-based fight, the game time stops in the turns.
+	unsigned long GameTime = game->GetGameTime() / core->Time.defaultTicksPerSec;
 	return PyLong_FromLong(GameTime);
 }
 
