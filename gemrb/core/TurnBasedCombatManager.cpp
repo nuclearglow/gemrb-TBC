@@ -134,6 +134,53 @@ bool TurnBasedCombatManager::EnemyInMeleeRange(const Actor* actor) const
 	return false;
 }
 
+// The lane shows a later phase only after the phase before permits it (docs/RULES.md, B63)
+void TurnBasedCombatManager::AddNextPhase(int list, const InitiativeSlot& slot)
+{
+	int next = list + 1;
+	Actor* actor = slot.actor;
+	if (next >= MAX_ATTACK_LISTS || !actor || !slot.meleeAttack) {
+		return;
+	}
+	if (actor->GetInternalFlag() & (IF_JUSTDIED | IF_REALLYDIED | IF_CLEANUP)) {
+		return;
+	}
+	auto order = [this](const Actor* act) {
+		for (size_t idx = 0; idx < initiatives[0].size(); idx++) {
+			if (initiatives[0][idx].actor == act) {
+				return idx;
+			}
+		}
+		return initiatives[0].size();
+	};
+	size_t first = order(actor);
+	if (first >= initiatives[0].size() || initiatives[0][first].laterPhases < next) {
+		return;
+	}
+	for (const auto& other : initiatives[next]) {
+		if (other.actor == actor) {
+			return;
+		}
+	}
+	if (!EnemyInMeleeRange(actor)) {
+		return;
+	}
+
+	InitiativeSlot phase = initiatives[0][first];
+	phase.movesleft = 0.0f;
+	phase.haveaction = true;
+	phase.havefreeaction = false;
+	phase.delayaction = false;
+	phase.delayCount = 0;
+	phase.meleeAttack = false;
+	phase.laterPhases = 0;
+	// Keep the order of list 0
+	auto pos = std::find_if(initiatives[next].begin(), initiatives[next].end(), [&order, first](const InitiativeSlot& other) {
+		return order(other.actor) > first;
+	});
+	initiatives[next].insert(pos, phase);
+}
+
 bool TurnBasedCombatManager::ExtraPhaseAllowed(int list, const InitiativeSlot& slot) const
 {
 	if (list <= 0) {
@@ -274,6 +321,8 @@ void TurnBasedCombatManager::FirstRoundStart()
 		initiatives[0][idx].delayCount = 0;
 		initiatives[0][idx].movesleft = 1.0f;
 		initiatives[0][idx].meleeAttack = false;
+		// The later phases come only after a melee attack (docs/RULES.md, B63)
+		initiatives[0][idx].laterPhases = std::min(std::max(initiatives[0][idx].actor->attackcount - 1, 0), MAX_ATTACK_LISTS - 1);
 		// Stop all movement at combat start
 		if (roundTurnBased == 1) {
 			initiatives[0][idx].actor->ClearPath(true);
@@ -284,17 +333,9 @@ void TurnBasedCombatManager::FirstRoundStart()
 		}
 	}
 
+	// AddNextPhase fills the later lists in the round
 	for (size_t attacks = 1; attacks < static_cast<size_t>(MAX_ATTACK_LISTS); attacks++) {
 		initiatives[attacks].clear();
-		for (size_t idx = 0; idx < initiatives[0].size(); idx++) {
-			if (initiatives[0][idx].actor->attackcount >= static_cast<int>(attacks) + 1) {
-				initiatives[attacks].push_back(initiatives[0][idx]);
-				initiatives[attacks].back().haveaction = true;
-				initiatives[attacks].back().havefreeaction = false;
-				initiatives[attacks].back().delayaction = false;
-				initiatives[attacks].back().meleeAttack = false;
-			}
-		}
 	}
 
 	if (roundTurnBased == 1) {
@@ -372,6 +413,10 @@ void TurnBasedCombatManager::EndTurn()
 				currentTurnBasedSlot = idx;
 				break;
 			}
+		}
+
+		if (currentTurnBasedSlot < static_cast<int>(listSize) && initiatives[currentTurnBasedList][currentTurnBasedSlot].actor == actor) {
+			AddNextPhase(currentTurnBasedList, initiatives[currentTurnBasedList][currentTurnBasedSlot]);
 		}
 
 		// The turn ends also when the actor did not use its main action. There is no delay (B54).

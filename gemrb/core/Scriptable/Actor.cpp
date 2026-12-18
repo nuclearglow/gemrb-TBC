@@ -6861,6 +6861,12 @@ int Actor::BAB2APR(int pBAB, int pBABDecrement, int CheckRapidShot) const
 }
 void Actor::RemoveFromAdditionInitiativeLists()
 {
+	// No later phase in this round (docs/RULES.md, B63)
+	for (auto& slot : core->tbcManager.initiatives[0]) {
+		if (slot.actor == this) {
+			slot.laterPhases = 0;
+		}
+	}
 	for (size_t list = 1; list < TurnBasedCombatManager::MAX_ATTACK_LISTS; list++) {
 		for (size_t idx = 0; idx < core->tbcManager.initiatives[list].size(); idx++) {
 			if (core->tbcManager.initiatives[list][idx].actor == this) {
