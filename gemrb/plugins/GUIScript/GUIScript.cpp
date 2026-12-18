@@ -3568,6 +3568,41 @@ static PyObject* GemRB_SetTestAttackRolls(PyObject* /*self*/, PyObject* args)
 	Py_RETURN_NONE;
 }
 
+PyDoc_STRVAR(GemRB_GetTooltipState__doc,
+	     "===== GetTooltipState =====\n\
+\n\
+**Prototype:** GemRB.GetTooltipState ()\n\
+\n\
+**Description:** Returns the tooltip texts at the mouse. Tests use this.\n\
+\n\
+**Return value:** a dictionary. tooltip: the tooltip text of the game window. maptip: the tooltip text\n\
+of the map. viewport: the area point at the top left corner of the game view. pos: the area position\n\
+of each actor of the turn order, by global ID.\n\
+");
+
+static PyObject* GemRB_GetTooltipState(PyObject* /*self*/, PyObject* /*args*/)
+{
+	const Window* gameWin = core->GetWindowManager()->GetGameWindow();
+	const GameControl* gc = core->GetGameControl();
+	PyObject* pos = PyDict_New();
+	for (const auto& list : core->tbcManager.initiatives) {
+		for (const InitiativeSlot& slot : list) {
+			if (!slot.actor) continue;
+			PyObject* key = PyLong_FromLong(slot.actor->GetGlobalID());
+			PyObject* value = Py_BuildValue("[i,i]", slot.actor->Pos.x, slot.actor->Pos.y);
+			PyDict_SetItem(pos, key, value);
+			Py_DecRef(key);
+			Py_DecRef(value);
+		}
+	}
+	Point origin = gc ? gc->Viewport().origin : Point();
+	return Py_BuildValue("{s:N,s:N,s:[i,i],s:N}",
+			     "tooltip", PyString_FromStringObj(gameWin ? gameWin->TooltipText() : String()),
+			     "maptip", PyString_FromStringObj(gc ? gc->TooltipText() : String()),
+			     "viewport", origin.x, origin.y,
+			     "pos", pos);
+}
+
 PyDoc_STRVAR(GemRB_SetTurnBasedScrollOffset__doc,
 	     "===== SetTurnBasedScrollOffset =====\n\
 \n\
@@ -13435,6 +13470,7 @@ static PyMethodDef GemRBMethods[] = {
 	METHOD(GetString, METH_VARARGS),
 	METHOD(GetSystemVariable, METH_VARARGS),
 	METHOD(GetToken, METH_VARARGS),
+	METHOD(GetTooltipState, METH_NOARGS),
 	METHOD(GetVar, METH_VARARGS),
 	METHOD(GetView, METH_VARARGS),
 	METHOD(HardEndPL, METH_NOARGS),

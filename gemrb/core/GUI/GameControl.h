@@ -194,6 +194,8 @@ public:
 
 	void DrawTooltip(const Point& p) const;
 	String TooltipText() const override;
+	// The tooltip of a creature on the map: what the party knows. Empty if the creature has no tooltip.
+	static String ActorTooltipText(const Actor* actor);
 
 	void SetTargetMode(TargetMode mode);
 	TargetMode GetTargetMode() const { return targetMode; }

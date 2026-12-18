@@ -584,7 +584,7 @@ void WindowManager::DrawTooltip(Point pos) const
 		int halfW = tooltip.tt.TextSize().w / 2 + 16;
 		int halfH = tooltip.tt.TextSize().h / 2 + 11;
 		pos.x = Clamp<int>(pos.x, halfW, screen.w - halfW);
-		pos.y = Clamp<int>(pos.y, halfW, screen.h - halfH);
+		pos.y = Clamp<int>(pos.y, halfH, screen.h - halfH);
 
 		tooltip.tt.Draw(pos);
 	} else {

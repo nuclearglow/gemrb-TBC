@@ -1027,4 +1027,48 @@ bool TBCPanelControl::CanLockFocus() const
 {
 	return false;
 }
+
+String TBCPanelControl::TooltipText() const
+{
+	GameControl* gc = core->GetGameControl();
+	if (!gc) return View::TooltipText();
+	if (!core->IsTurnBased() || core->tbcManager.pause_before_fight) {
+		return gc->TooltipText();
+	}
+
+	Point pos = gc->ScreenMousePos();
+	if (Art().ok) {
+		TBCLaneLayout layout = CurrentLayout();
+		for (const auto& slot : layout.slots) {
+			Region frame = slot.picture;
+			frame.ExpandAllSides(FRAME_IN);
+			if (frame.PointInside(pos)) {
+				return GameControl::ActorTooltipText(core->tbcManager.initiatives[slot.list][slot.index].actor);
+			}
+		}
+		// The bar and the plate cover the map: no map tooltip there.
+		if (layout.bar.PointInside(pos) || (!layout.plate.size.IsInvalid() && layout.plate.PointInside(pos))) {
+			return String();
+		}
+		return gc->TooltipText();
+	}
+
+	int screenWidth = core->config.Width;
+	int totalWidth = 0;
+	int xOffset = 0;
+	ComputeBaseLayout(screenWidth, totalWidth, xOffset);
+	xOffset = ApplyScrollOffset(screenWidth, totalWidth, xOffset);
+	for (size_t list = 0; list < InitiativeListCount(); list++) {
+		for (size_t idx = 0; idx < core->tbcManager.initiatives[list].size(); idx++) {
+			Actor* actor = core->tbcManager.initiatives[list][idx].actor;
+			if (!actor) continue;
+			Region slotRegion(Point(SlotX(xOffset, idx), SlotY(IsCurrentActorSlot(actor, list))), Size(PORTRAIT_WIDTH, SLOT_HEIGHT));
+			if (slotRegion.PointInside(pos)) {
+				return GameControl::ActorTooltipText(actor);
+			}
+		}
+		xOffset += static_cast<int>(core->tbcManager.initiatives[list].size()) * SLOT_WIDTH + LIST_SEPARATOR;
+	}
+	return gc->TooltipText();
+}
 }

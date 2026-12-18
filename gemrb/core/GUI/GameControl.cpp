@@ -1347,11 +1347,20 @@ String GameControl::TooltipText() const
 		actor = area->GetActor(gameMousePos, GA_NO_DEAD | GA_NO_UNSCHEDULED);
 	}
 
-	if (!actor || actor->GetStat(IE_MC_FLAGS) & MC_NO_TOOLTIPS || (!actor->InParty && actor->IsInvisibleTo(nullptr))) {
+	String tip = ActorTooltipText(actor);
+	if (tip.empty()) {
 		return View::TooltipText();
 	}
+	return tip;
+}
 
-	static String tip; // only one game control and we return a const& so cant be temporary.
+String GameControl::ActorTooltipText(const Actor* actor)
+{
+	if (!actor || actor->GetStat(IE_MC_FLAGS) & MC_NO_TOOLTIPS || (!actor->InParty && actor->IsInvisibleTo(nullptr))) {
+		return String();
+	}
+
+	String tip;
 	// pst ignores TalkCount
 	if (core->HasFeature(GFFlags::PST_STATE_FLAGS)) {
 		tip = actor->GetName();
