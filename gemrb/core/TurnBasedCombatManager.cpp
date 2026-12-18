@@ -270,13 +270,20 @@ void TurnBasedCombatManager::RestoreOpportunist()
 	if (!opportunistID) {
 		return;
 	}
+	// The player gave the attack order of the free attack. It must not continue in the next turn (B70).
+	bool playerOrder = !opportunistAction;
 	ReleaseOpportunityAttack();
 	if (currentTurnBasedActor && currentTurnBasedActor->GetGlobalID() == opportunistID) {
 		InitiativeSlot* slot = GetCurrentTurnBasedSlot();
 		if (slot && slot->actor == currentTurnBasedActor) {
 			slot->haveaction = opportunistHadAction;
+			slot->movesleft = opportunistMovesLeft;
 		}
 		currentTurnBasedActor->attackcount = opportunistAttackCount;
+		if (playerOrder) {
+			currentTurnBasedActor->ClearPath(true);
+			currentTurnBasedActor->ReleaseCurrentAction();
+		}
 	}
 	opportunistID = 0;
 }
@@ -812,7 +819,10 @@ void TurnBasedCombatManager::UpdateTurnBased()
 						opportunistID = opportunist->GetGlobalID();
 						opportunistHadAction = slot.haveaction;
 						opportunistAttackCount = opportunist->attackcount;
+						opportunistMovesLeft = slot.movesleft;
 						slot.haveaction = true;
+						// The free attack is an attack only (docs/RULES.md, B70)
+						slot.movesleft = 0.0f;
 						opportunist->attackcount = 1;
 						opportunityAttacks.emplace_back(opportunistID, opportunity);
 						OrderOpportunityAttack(opportunist);

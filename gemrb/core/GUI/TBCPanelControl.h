@@ -42,6 +42,7 @@ struct TBCLaneSlot {
 	bool acted = false;
 	bool delayed = false;
 	bool dead = false; // a dead party member: gray, no turn (B59)
+	bool freeAttack = false; // the slot that marks a free attack (attack of opportunity)
 };
 
 // The positions of the parts of the lane in screen coordinates.

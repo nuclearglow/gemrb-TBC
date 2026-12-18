@@ -3425,6 +3425,7 @@ viewport: the area point at the top left corner of the game view.\n\
 target: the global ID of the last target that the lane set. view: the game view, in map coordinates.\n\
 playing: an attack, a spell or an opportunity attack plays.\n\
 opportunity: the global ID of the actor that moves while an opportunity attack runs, else 0.\n\
+lane slots: free is True for the extra slot that marks a free attack (attack of opportunity).\n\
 lane round: the square of the round ring. lane bar: the stone bar from the centre of the ring. lane posts: one before each group of extra attacks.\n\
 A lane wider than 3/4 of the window has arrows (left and right button) and hidden (the hidden slots at each side).\n\
 ");
@@ -3439,7 +3440,7 @@ static PyObject* LaneState()
 	const TBCLaneLayout layout = TBCPanelControl::CurrentLayout();
 	PyObject* slots = PyList_New(0);
 	for (const TBCLaneSlot& slot : layout.slots) {
-		PyObject* entry = Py_BuildValue("{s:i,s:i,s:I,s:N,s:O,s:O,s:O,s:O}",
+		PyObject* entry = Py_BuildValue("{s:i,s:i,s:I,s:N,s:O,s:O,s:O,s:O,s:O}",
 						"list", slot.list,
 						"index", slot.index,
 						"id", slot.id,
@@ -3447,7 +3448,8 @@ static PyObject* LaneState()
 						"current", slot.current ? Py_True : Py_False,
 						"acted", slot.acted ? Py_True : Py_False,
 						"delayed", slot.delayed ? Py_True : Py_False,
-						"dead", slot.dead ? Py_True : Py_False);
+						"dead", slot.dead ? Py_True : Py_False,
+						"free", slot.freeAttack ? Py_True : Py_False);
 		PyList_Append(slots, entry);
 		Py_DecRef(entry);
 	}

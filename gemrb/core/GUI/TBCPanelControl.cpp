@@ -369,6 +369,10 @@ namespace {
 	const Color COLOR_GOLD_LIGHT(255, 244, 192, 255);
 	const Color COLOR_GOLD_DARK(138, 98, 24, 255);
 	const Color COLOR_EDGE(12, 9, 6, 255);
+	// the frame of a free attack (attack of opportunity), B70
+	const Color COLOR_RED(200, 40, 32, 255);
+	const Color COLOR_RED_LIGHT(255, 150, 120, 255);
+	const Color COLOR_RED_DARK(110, 16, 12, 255);
 	const Color COLOR_ACTED(0, 0, 0, 140);
 	const Color COLOR_TAG_GROUND(12, 10, 8, 255);
 	const Color COLOR_HOURGLASS(232, 200, 96, 255);
@@ -867,14 +871,17 @@ namespace {
 
 	bool SlotActed(size_t list, size_t idx)
 	{
-		int cur = core->tbcManager.currentTurnBasedList;
-		return static_cast<int>(list) < cur ||
-			(static_cast<int>(list) == cur && static_cast<int>(idx) < core->tbcManager.currentTurnBasedSlot);
+		const TurnBasedCombatManager& tbc = core->tbcManager;
+		// In a free attack, the turn of the actor that moves is the turn of the round (B70)
+		int cur = tbc.FreeAttackRuns() ? tbc.currentTurnBasedListOld : tbc.currentTurnBasedList;
+		int curSlot = tbc.FreeAttackRuns() ? tbc.currentTurnBasedSlotOld : tbc.currentTurnBasedSlot;
+		return static_cast<int>(list) < cur || (static_cast<int>(list) == cur && static_cast<int>(idx) < curSlot);
 	}
 
 	// One part of the lane after the first post: a slot or a post before an attack group.
 	struct LaneItem {
 		bool post = false;
+		bool freeAttack = false; // one more slot of the opportunist for a free attack (B70)
 		size_t list = 0;
 		size_t idx = 0;
 
@@ -940,6 +947,22 @@ namespace {
 		std::vector<LaneItem> items;
 		std::vector<size_t> slotItems;
 		int currentSlot = -1;
+		// A free attack shows as one more slot of the opportunist, after the slot of the actor that
+		// moves. The other slots of the opportunist are not on turn (B70).
+		const TurnBasedCombatManager& tbc = core->tbcManager;
+		const InitiativeSlot* opportunistSlot = core->GetCurrentTurnBasedSlot();
+		bool freeAttack = tbc.FreeAttackRuns() && opportunistSlot && opportunistSlot->actor == tbc.currentTurnBasedActor;
+		bool freeShown = false;
+		auto addFreeAttack = [&]() {
+			LaneItem item;
+			item.list = static_cast<size_t>(tbc.currentTurnBasedList);
+			item.idx = static_cast<size_t>(tbc.currentTurnBasedSlot);
+			item.freeAttack = true;
+			items.push_back(item);
+			slotItems.push_back(items.size() - 1);
+			currentSlot = static_cast<int>(slotItems.size()) - 1;
+			freeShown = true;
+		};
 		size_t lists = InitiativeListCount();
 		for (size_t list = 0; list < lists; list++) {
 			if (list > 0) {
@@ -949,16 +972,28 @@ namespace {
 				items.push_back(post);
 			}
 			const auto& slots = core->tbcManager.initiatives[list];
+			bool moverList = freeAttack && static_cast<int>(list) == tbc.currentTurnBasedListOld;
 			for (size_t idx = 0; idx < slots.size(); idx++) {
 				if (!slots[idx].actor) continue;
+				bool mover = slots[idx].actor == tbc.currentTurnBasedActorOld;
+				// The actor that moves is gone: the free attack is before the next slot.
+				if (moverList && !freeShown && !mover && static_cast<int>(idx) >= tbc.currentTurnBasedSlotOld) {
+					addFreeAttack();
+				}
 				LaneItem item;
 				item.list = list;
 				item.idx = idx;
 				items.push_back(item);
 				slotItems.push_back(items.size() - 1);
-				if (IsCurrentActorSlot(slots[idx].actor, list)) {
+				if (!freeAttack && IsCurrentActorSlot(slots[idx].actor, list)) {
 					currentSlot = static_cast<int>(slotItems.size()) - 1;
 				}
+				if (moverList && !freeShown && mover && static_cast<int>(idx) == tbc.currentTurnBasedSlotOld) {
+					addFreeAttack();
+				}
+			}
+			if (moverList && !freeShown) {
+				addFreeAttack();
 			}
 		}
 
@@ -1036,7 +1071,8 @@ namespace {
 			slot.list = static_cast<int>(item.list);
 			slot.index = static_cast<int>(item.idx);
 			slot.id = actor->GetGlobalID();
-			slot.current = IsCurrentActorSlot(actor, item.list);
+			slot.freeAttack = item.freeAttack;
+			slot.current = item.freeAttack || (!freeAttack && IsCurrentActorSlot(actor, item.list));
 			slot.dead = TurnBasedCombatManager::IsDead(actor);
 			slot.acted = !slot.current && !slot.dead && SlotActed(item.list, item.idx);
 			slot.delayed = initSlot.delayCount > 0;
@@ -1125,24 +1161,30 @@ namespace {
 		Blit(art.frame, Region(28, 39, 23, 34), p + Point(23, 34));
 	}
 
-	void DrawGoldFrame(const Region& pic)
+	// The frame of the slot on turn: gold, or red for a free attack (B70)
+	void DrawGoldFrame(const Region& pic, bool red)
 	{
+		const Color& fill = red ? COLOR_RED : COLOR_GOLD;
+		const Color& light = red ? COLOR_RED_LIGHT : COLOR_GOLD_LIGHT;
+		const Color& dark = red ? COLOR_RED_DARK : COLOR_GOLD_DARK;
+		Color glowColor = red ? Color(255, 72, 48, 0) : Color(255, 216, 96, 0);
 		Region gold(pic.x - 7, pic.y - 7, PORTRAIT_WIDTH + 14, SLOT_HEIGHT + 14);
 		for (int i = 4; i >= 1; i--) {
 			Region glow = gold;
 			glow.ExpandAllSides(i);
-			VideoDriver->DrawRect(glow, Color(255, 216, 96, static_cast<uint8_t>(110 - 22 * i)), false, BlitFlags::BLENDED);
+			glowColor.a = static_cast<uint8_t>(110 - 22 * i);
+			VideoDriver->DrawRect(glow, glowColor, false, BlitFlags::BLENDED);
 		}
 		Region edge = gold;
 		edge.ExpandAllSides(1);
 		VideoDriver->DrawRect(edge, COLOR_EDGE, false, BlitFlags::BLENDED);
-		VideoDriver->DrawRect(gold, COLOR_GOLD, true, BlitFlags::BLENDED);
+		VideoDriver->DrawRect(gold, fill, true, BlitFlags::BLENDED);
 		int x1 = gold.x + gold.w - 1;
 		int y1 = gold.y + gold.h - 1;
-		VideoDriver->DrawLine(Point(gold.x, gold.y), Point(x1, gold.y), COLOR_GOLD_LIGHT, BlitFlags::BLENDED);
-		VideoDriver->DrawLine(Point(gold.x, gold.y), Point(gold.x, y1), COLOR_GOLD_LIGHT, BlitFlags::BLENDED);
-		VideoDriver->DrawLine(Point(gold.x, y1), Point(x1, y1), COLOR_GOLD_DARK, BlitFlags::BLENDED);
-		VideoDriver->DrawLine(Point(x1, gold.y), Point(x1, y1), COLOR_GOLD_DARK, BlitFlags::BLENDED);
+		VideoDriver->DrawLine(Point(gold.x, gold.y), Point(x1, gold.y), light, BlitFlags::BLENDED);
+		VideoDriver->DrawLine(Point(gold.x, gold.y), Point(gold.x, y1), light, BlitFlags::BLENDED);
+		VideoDriver->DrawLine(Point(gold.x, y1), Point(x1, y1), dark, BlitFlags::BLENDED);
+		VideoDriver->DrawLine(Point(x1, gold.y), Point(x1, y1), dark, BlitFlags::BLENDED);
 	}
 
 	void DrawHourglass(const LaneArt& art, const Region& pic)
@@ -1238,7 +1280,7 @@ namespace {
 		Actor* actor = initSlot.actor;
 		const Region& pic = slot.picture;
 		if (slot.current) {
-			DrawGoldFrame(pic);
+			DrawGoldFrame(pic, slot.freeAttack);
 		}
 		DrawSlotFrame(art, pic.origin - Point(FRAME_IN, FRAME_IN));
 		DrawPicture(actor, initSlot, pic);

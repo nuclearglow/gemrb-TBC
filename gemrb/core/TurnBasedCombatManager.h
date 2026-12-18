@@ -100,6 +100,8 @@ public:
 	Actor* currentTurnBasedActorOld = nullptr; // Saved actor for opportunity attacks
 	// The Old fields hold a turn. It stays true when the saved actor dies or is removed (B59).
 	bool currentTurnBasedSaved = false;
+	// A free attack (attack of opportunity) runs: the Old fields hold the turn of the actor that moves
+	bool FreeAttackRuns() const { return currentTurnBasedSaved; }
 
 	// -------------------------------------------------------------------------
 	// Opportunity Attack State
@@ -113,6 +115,7 @@ public:
 	ieDword opportunistID = 0;
 	bool opportunistHadAction = false;
 	int opportunistAttackCount = 0;
+	float opportunistMovesLeft = 0.0f; // a free attack is an attack only: no movement (B70)
 	Action* opportunistAction = nullptr; // the attack order that the opportunity attack gives (B37)
 
 	// -------------------------------------------------------------------------
