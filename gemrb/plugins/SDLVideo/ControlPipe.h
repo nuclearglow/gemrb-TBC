@@ -17,10 +17,12 @@ public:
 	using EvalFn = std::function<void(const std::string&, const std::string&)>;
 	// type is called with UTF-8 text.
 	using TextFn = std::function<void(const std::string&)>;
+	// wheel is called with the turn of the mouse wheel, greater than 0: up.
+	using WheelFn = std::function<void(int)>;
 
 	~ControlPipe();
 	// Call it one time in each frame. It does at most one step.
-	void Poll(const std::string& path, Uint32 windowID, const ShotFn& shot, const EvalFn& eval, const TextFn& type);
+	void Poll(const std::string& path, Uint32 windowID, const ShotFn& shot, const EvalFn& eval, const TextFn& type, const WheelFn& wheel);
 
 private:
 	int fd = -1;
@@ -28,7 +30,7 @@ private:
 	std::deque<std::function<void()>> steps;
 
 	void Read();
-	void Parse(const std::string& line, Uint32 windowID, const ShotFn& shot, const EvalFn& eval, const TextFn& type);
+	void Parse(const std::string& line, Uint32 windowID, const ShotFn& shot, const EvalFn& eval, const TextFn& type, const WheelFn& wheel);
 	void Wait(int frames);
 };
 

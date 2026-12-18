@@ -3,6 +3,7 @@
 //   click X Y [right] click a button
 //   key [ctrl+|shift+]NAME   press and release a key (SDL key name)
 //   hold NAME FRAMES  keep a key down
+//   wheel X Y DY      move the mouse, then turn the wheel (DY greater than 0: up)
 //   text STRING       type text
 //   wait FRAMES       do nothing
 //   shot NAME         save a screenshot
@@ -84,7 +85,7 @@ void ControlPipe::Wait(int frames)
 	}
 }
 
-void ControlPipe::Parse(const std::string& line, Uint32 windowID, const ShotFn& shot, const EvalFn& eval, const TextFn& type)
+void ControlPipe::Parse(const std::string& line, Uint32 windowID, const ShotFn& shot, const EvalFn& eval, const TextFn& type, const WheelFn& wheel)
 {
 	std::istringstream in(line);
 	std::string command;
@@ -103,6 +104,15 @@ void ControlPipe::Parse(const std::string& line, Uint32 windowID, const ShotFn& 
 			Wait(3);
 			steps.emplace_back([=] { Button(windowID, x, y, button, false); });
 		}
+	} else if (command == "wheel") {
+		int x = 0;
+		int y = 0;
+		int dy = 0;
+		in >> x >> y >> dy;
+		steps.emplace_back([=] { Motion(windowID, x, y); });
+		Wait(3);
+		// Do not push an SDL_MOUSEWHEEL event: sdl2-compat changes its values.
+		steps.emplace_back([=] { wheel(dy); });
 	} else if (command == "key" || command == "hold") {
 		std::string name;
 		int frames = 2;
@@ -160,7 +170,7 @@ void ControlPipe::Parse(const std::string& line, Uint32 windowID, const ShotFn& 
 	}
 }
 
-void ControlPipe::Poll(const std::string& path, Uint32 windowID, const ShotFn& shot, const EvalFn& eval, const TextFn& type)
+void ControlPipe::Poll(const std::string& path, Uint32 windowID, const ShotFn& shot, const EvalFn& eval, const TextFn& type, const WheelFn& wheel)
 {
 #ifndef _WIN32
 	if (fd < 0) {
@@ -175,7 +185,7 @@ void ControlPipe::Poll(const std::string& path, Uint32 windowID, const ShotFn& s
 		std::string line = buffer.substr(0, end);
 		buffer.erase(0, end + 1);
 		SDL_Log("ControlPipe: %s", line.c_str());
-		Parse(line, windowID, shot, eval, type);
+		Parse(line, windowID, shot, eval, type, wheel);
 	}
 
 	if (!steps.empty()) {

@@ -90,7 +90,10 @@ int SDLVideoDriver::PollEvents()
 		auto type = [this](const std::string& text) {
 			EvntManager->DispatchEvent(EventMgr::CreateTextEvent(text.c_str()));
 		};
-		controlPipe.Poll(pipePath, 1, shot, eval, type);
+		auto wheel = [this](int dy) {
+			EvntManager->DispatchEvent(EventMgr::CreateMouseWheelEvent(Point(0, dy * core->GetMouseScrollSpeed())));
+		};
+		controlPipe.Poll(pipePath, 1, shot, eval, type, wheel);
 	}
 #endif
 

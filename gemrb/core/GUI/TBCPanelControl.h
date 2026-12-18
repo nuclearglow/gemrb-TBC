@@ -49,14 +49,24 @@ struct TBCLaneLayout {
 	Region bar; // the stone bar, from the centre of the ring to the right end
 	Region roundCell; // the square of the round ring, 4 pixels higher than the bar
 	std::vector<TBCLaneSlot> slots;
-	std::vector<Region> posts; // a post is before each group of extra attacks
+	std::vector<Region> posts; // the first post is after the round cell
+	std::vector<int> postLabels; // the attack group after each post
 	Region plate; // the plate below a party member on turn, empty if none
+	// A lane that is wider than 3/4 of the window shows only a part of the slots.
+	// Then an arrow button is at each end, with the number of hidden slots below it.
+	bool arrows = false;
+	Region arrowLeft;
+	Region arrowRight;
+	int hiddenLeft = 0;
+	int hiddenRight = 0;
 };
 
 class GEM_EXPORT TBCPanelControl : public Control {
 public:
 	// The layout of the lane as the next frame draws it.
 	static TBCLaneLayout CurrentLayout();
+	// Move a lane with arrows by a number of slots. Negative: show the slots at the left.
+	static void ScrollLane(int steps);
 
 	TBCPanelControl(const Region& frame);
 	~TBCPanelControl() override = default;

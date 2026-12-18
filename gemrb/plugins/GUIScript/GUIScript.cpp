@@ -3426,6 +3426,7 @@ target: the global ID of the last target that the lane set. view: the game view,
 playing: an attack, a spell or an opportunity attack plays.\n\
 opportunity: the global ID of the actor that moves while an opportunity attack runs, else 0.\n\
 lane round: the square of the round ring. lane bar: the stone bar from the centre of the ring. lane posts: one before each group of extra attacks.\n\
+A lane wider than 3/4 of the window has arrows (left and right button) and hidden (the hidden slots at each side).\n\
 ");
 
 static PyObject* LaneRect(const Region& r)
@@ -3456,13 +3457,17 @@ static PyObject* LaneState()
 		Py_DecRef(rect);
 	}
 	PyObject* plate = layout.plate.size.IsInvalid() ? (Py_IncRef(Py_None), Py_None) : LaneRect(layout.plate);
-	return Py_BuildValue("{s:O,s:N,s:N,s:N,s:N,s:N}",
+	// arrows: the left and the right arrow button, an empty list if the lane fits. hidden: the hidden slots at each side.
+	PyObject* arrows = layout.arrows ? Py_BuildValue("[N,N]", LaneRect(layout.arrowLeft), LaneRect(layout.arrowRight)) : PyList_New(0);
+	return Py_BuildValue("{s:O,s:N,s:N,s:N,s:N,s:N,s:N,s:[i,i]}",
 			     "skin", layout.skin ? Py_True : Py_False,
 			     "bar", LaneRect(layout.bar),
 			     "round", LaneRect(layout.roundCell),
 			     "slots", slots,
 			     "posts", posts,
-			     "plate", plate);
+			     "plate", plate,
+			     "arrows", arrows,
+			     "hidden", layout.hiddenLeft, layout.hiddenRight);
 }
 
 static PyObject* GemRB_GetTurnBasedState(PyObject* /*self*/, PyObject* /*args*/)

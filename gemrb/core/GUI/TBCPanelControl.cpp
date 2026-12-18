@@ -336,6 +336,17 @@ namespace {
 	constexpr int PLATE_TOP = 84;
 	constexpr int PLATE_H = 34;
 	constexpr int PLATE_CUT = 6;
+	// F51: the lane is not wider than 3/4 of the window. A wider lane gets arrow buttons.
+	constexpr int MAX_WIDTH_NUM = 3;
+	constexpr int MAX_WIDTH_DEN = 4;
+	constexpr int ARROW_W = 30; // the column of an arrow button
+	constexpr int ARROW_BTN_W = 24;
+	constexpr int ARROW_BTN_H = 38;
+	constexpr int RECESS_TOP = 5; // the dark recess of the bar
+	constexpr int RECESS_BOTTOM = 80;
+	constexpr int ARROW_TOP = 16;
+	constexpr int HIDDEN_TOP = 58; // the number of hidden slots below an arrow
+	constexpr int HIDDEN_H = 14;
 
 	const Color COLOR_GOLD(224, 176, 64, 255);
 	const Color COLOR_GOLD_LIGHT(255, 244, 192, 255);
@@ -352,6 +363,7 @@ namespace {
 	const Color COLOR_JEWEL_ACTION(48, 208, 64, 255);
 	const Color COLOR_JEWEL_FREE(240, 192, 32, 255);
 	const Color COLOR_JEWEL_USED(58, 48, 38, 255);
+	const Color COLOR_ARROW_OFF(0, 0, 0, 170);
 
 	struct LaneArt {
 		bool loaded = false;
@@ -360,6 +372,7 @@ namespace {
 		Holder<Sprite2D> rodLeft; // GUIWLSP8
 		Holder<Sprite2D> rodRight; // GUIOLSP8
 		Holder<Sprite2D> frame; // GUIRSPOR cycle 0 frame 0
+		Holder<Sprite2D> arrows; // GUILSOP cycle 7 frame 0: the button "Save" with two arrows
 		Holder<Font> big; // REALMS
 		Holder<Font> small; // STONSML
 		Holder<Sprite2D> stone; // GUWBTP38, can be missing
@@ -393,6 +406,7 @@ namespace {
 			art->rodLeft = LoadImage("GUIWLSP8");
 			art->rodRight = LoadImage("GUIOLSP8");
 			art->frame = gamedata->GetBAMSprite(ResRef("GUIRSPOR"), 0, 0, true);
+			art->arrows = gamedata->GetBAMSprite(ResRef("GUILSOP"), 7, 0, true);
 			art->big = core->GetFont(ResRef("REALMS"));
 			art->small = core->GetFont(ResRef("STONSML"));
 			art->stone = LoadImage("GUWBTP38");
@@ -402,7 +416,8 @@ namespace {
 			Holder<Sprite2D> glyph = gamedata->GetBAMSprite(ResRef("REALMS"), 'R' - 1, 0, true);
 			art->bigPalette = glyph ? glyph->GetPalette() : nullptr;
 			art->ok = HasSize(art->bar, 800, 109) && HasSize(art->rodLeft, 64, 600) &&
-				HasSize(art->rodRight, 64, 600) && HasSize(art->frame, 51, 73) && art->big && art->small;
+				HasSize(art->rodRight, 64, 600) && HasSize(art->frame, 51, 73) &&
+				HasSize(art->arrows, 57, ARROW_BTN_H) && art->big && art->small;
 		}
 		return *art;
 	}
@@ -840,84 +855,197 @@ namespace {
 			(static_cast<int>(list) == cur && static_cast<int>(idx) < core->tbcManager.currentTurnBasedSlot);
 	}
 
-	void TranslateLayout(TBCLaneLayout& layout, int dx)
+	// One part of the lane after the first post: a slot or a post before an attack group.
+	struct LaneItem {
+		bool post = false;
+		size_t list = 0;
+		size_t idx = 0;
+
+		int Width() const { return post ? POST_PITCH : SKIN_PITCH; }
+	};
+
+	// The first item that shows when "hidden" slots are hidden at the left: the slot, or the post in front of it.
+	size_t FirstItem(const std::vector<LaneItem>& items, const std::vector<size_t>& slotItems, int hidden)
 	{
-		layout.bar.x += dx;
-		layout.roundCell.x += dx;
-		for (auto& slot : layout.slots) {
-			slot.picture.x += dx;
+		size_t first = slotItems[hidden];
+		if (first > 0 && items[first - 1].post) first--;
+		return first;
+	}
+
+	// The number of items from "first" on that fit in "room" pixels.
+	size_t ItemsThatFit(const std::vector<LaneItem>& items, size_t first, int room)
+	{
+		size_t count = 0;
+		int used = 0;
+		for (size_t i = first; i < items.size() && used + items[i].Width() <= room; i++, count++) {
+			used += items[i].Width();
 		}
-		for (auto& post : layout.posts) {
-			post.x += dx;
+		return count;
+	}
+
+	int SlotsIn(const std::vector<LaneItem>& items, size_t first, size_t count)
+	{
+		int slots = 0;
+		for (size_t i = first; i < first + count; i++) {
+			if (!items[i].post) slots++;
 		}
-		if (!layout.plate.size.IsInvalid()) {
-			layout.plate.x += dx;
+		return slots;
+	}
+
+	// The scroll of a lane with arrows, in slots, goes back to 0 when a new turn starts.
+	void ResetScrollOnNewTurn()
+	{
+		static const Actor* lastActor = nullptr;
+		static int lastList = -1;
+		static int lastSlot = -1;
+		static int lastRound = -1;
+		const TurnBasedCombatManager& tbc = core->tbcManager;
+		if (tbc.currentTurnBasedActor != lastActor || tbc.currentTurnBasedList != lastList ||
+		    tbc.currentTurnBasedSlot != lastSlot || tbc.roundTurnBased != lastRound) {
+			lastActor = tbc.currentTurnBasedActor;
+			lastList = tbc.currentTurnBasedList;
+			lastSlot = tbc.currentTurnBasedSlot;
+			lastRound = tbc.roundTurnBased;
+			core->tbcManager.offsetPanelTurnBased = 0;
 		}
 	}
 
-	// The layout with the current actor between the screen margins, with no scroll.
-	TBCLaneLayout BuildSkinLayout(int screenWidth)
+	// The layout of the lane. The lane is centred and not wider than 3/4 of the window.
+	// A wider lane shows only the slots that fit, with the current actor near the middle.
+	// scroll: the number of slots that the user moved the lane. scrollOut: the scroll after the limits.
+	TBCLaneLayout BuildSkinLayout(int screenWidth, int scroll, int* scrollOut)
 	{
 		TBCLaneLayout layout;
 		layout.skin = true;
 
-		// the ring, the gap before the first slot, the slots and the right end of the bar
-		int width = RING_D + RING_SLOT_GAP + BAR_CAP_IN + 4;
+		// the ring, the gap before the first slot and the right end of the bar
+		int fixed = RING_D + RING_SLOT_GAP + BAR_CAP_IN + 4;
+		std::vector<LaneItem> items;
+		std::vector<size_t> slotItems;
+		int currentSlot = -1;
 		size_t lists = InitiativeListCount();
 		for (size_t list = 0; list < lists; list++) {
-			if (list > 0) width += POST_PITCH;
-			width += static_cast<int>(core->tbcManager.initiatives[list].size()) * SKIN_PITCH;
+			if (list > 0) {
+				LaneItem post;
+				post.post = true;
+				post.list = list;
+				items.push_back(post);
+			}
+			const auto& slots = core->tbcManager.initiatives[list];
+			for (size_t idx = 0; idx < slots.size(); idx++) {
+				if (!slots[idx].actor) continue;
+				LaneItem item;
+				item.list = list;
+				item.idx = idx;
+				items.push_back(item);
+				slotItems.push_back(items.size() - 1);
+				if (IsCurrentActorSlot(slots[idx].actor, list)) {
+					currentSlot = static_cast<int>(slotItems.size()) - 1;
+				}
+			}
+		}
+
+		int width = fixed;
+		for (const auto& item : items) {
+			width += item.Width();
+		}
+		size_t first = 0;
+		size_t count = items.size();
+		int maxWidth = screenWidth * MAX_WIDTH_NUM / MAX_WIDTH_DEN;
+		if (scrollOut) *scrollOut = 0;
+		if (width > maxWidth && !slotItems.empty()) {
+			layout.arrows = true;
+			width = maxWidth;
+			int room = maxWidth - fixed - 2 * ARROW_W;
+			int slotCount = static_cast<int>(slotItems.size());
+			// the most slots that can be hidden at the left: then the last slot shows
+			int maxHidden = 0;
+			while (maxHidden < slotCount - 1) {
+				size_t from = FirstItem(items, slotItems, maxHidden);
+				if (maxHidden + SlotsIn(items, from, ItemsThatFit(items, from, room)) >= slotCount) break;
+				maxHidden++;
+			}
+			// the current actor near the middle
+			int autoHidden = 0;
+			if (currentSlot >= 0) {
+				autoHidden = currentSlot;
+				size_t cur = slotItems[currentSlot];
+				while (autoHidden > 0) {
+					int before = 0;
+					for (size_t i = FirstItem(items, slotItems, autoHidden - 1); i < cur; i++) {
+						before += items[i].Width();
+					}
+					if (before > (room - SKIN_PITCH) / 2) break;
+					autoHidden--;
+				}
+				autoHidden = std::min(autoHidden, maxHidden);
+			}
+			int hidden = std::max(0, std::min(autoHidden + scroll, maxHidden));
+			if (scrollOut) *scrollOut = hidden - autoHidden;
+			first = FirstItem(items, slotItems, hidden);
+			count = ItemsThatFit(items, first, room);
+			layout.hiddenLeft = hidden;
+			layout.hiddenRight = slotCount - hidden - SlotsIn(items, first, count);
 		}
 
 		int x0 = screenWidth / 2 - width / 2;
 		layout.roundCell = Region(x0, 0, RING_D, RING_D);
 		layout.bar = Region(x0 + RING_R, 0, width - RING_R, BAR_HEIGHT);
 		int x = x0 + RING_D + RING_SLOT_GAP;
-
-		int current = -1;
-		for (size_t list = 0; list < lists; list++) {
-			if (list > 0) {
-				layout.posts.emplace_back(x, 0, POST_W, BAR_HEIGHT);
-				x += POST_PITCH;
+		if (layout.arrows) {
+			int inset = (ARROW_W - ARROW_BTN_W) / 2;
+			layout.arrowLeft = Region(x + inset, ARROW_TOP, ARROW_BTN_W, ARROW_BTN_H);
+			int right = x0 + width - BAR_CAP_IN - 4 - ARROW_W;
+			layout.arrowRight = Region(right + inset, ARROW_TOP, ARROW_BTN_W, ARROW_BTN_H);
+			x += ARROW_W;
+			// the slots that show are in the middle between the two arrows
+			int used = 0;
+			for (size_t i = first; i < first + count; i++) {
+				used += items[i].Width();
 			}
-			const auto& slots = core->tbcManager.initiatives[list];
-			for (size_t idx = 0; idx < slots.size(); idx++, x += SKIN_PITCH) {
-				Actor* actor = slots[idx].actor;
-				if (!actor) continue;
-
-				TBCLaneSlot slot;
-				slot.list = static_cast<int>(list);
-				slot.index = static_cast<int>(idx);
-				slot.id = actor->GetGlobalID();
-				slot.current = IsCurrentActorSlot(actor, list);
-				slot.acted = !slot.current && SlotActed(list, idx);
-				slot.delayed = slots[idx].delayCount > 0;
-				int y = SKIN_SLOT_TOP + (slot.current ? SKIN_CURRENT_DROP : 0);
-				slot.picture = Region(x + SKIN_PIC_IN, y, PORTRAIT_WIDTH, SLOT_HEIGHT);
-				layout.slots.push_back(slot);
-				if (slot.current) {
-					current = static_cast<int>(layout.slots.size()) - 1;
-					if (actor->IsPC()) {
-						layout.plate = Region(slot.picture.x - 6, PLATE_TOP, PORTRAIT_WIDTH + 12, PLATE_H);
-					}
-				}
-			}
+			x += (width - fixed - 2 * ARROW_W - used) / 2;
 		}
 
-		// The current actor stays between the margins, as in the plain lane.
-		if (current >= 0) {
-			int margin = screenWidth / SCREEN_MARGIN_DIVISOR;
-			int left = layout.slots[current].picture.x - FRAME_IN;
-			int right = left + FRAME_W + 10;
-			int dx = 0;
-			if (left < margin) {
-				dx = margin - left;
-			} else if (right > screenWidth - margin) {
-				dx = (screenWidth - margin) - right;
+		for (size_t i = first; i < first + count; x += items[i].Width(), i++) {
+			const LaneItem& item = items[i];
+			if (item.post) {
+				layout.posts.emplace_back(x, 0, POST_W, BAR_HEIGHT);
+				layout.postLabels.push_back(static_cast<int>(item.list));
+				continue;
 			}
-			TranslateLayout(layout, dx);
+			const InitiativeSlot& initSlot = core->tbcManager.initiatives[item.list][item.idx];
+			Actor* actor = initSlot.actor;
+			TBCLaneSlot slot;
+			slot.list = static_cast<int>(item.list);
+			slot.index = static_cast<int>(item.idx);
+			slot.id = actor->GetGlobalID();
+			slot.current = IsCurrentActorSlot(actor, item.list);
+			slot.acted = !slot.current && SlotActed(item.list, item.idx);
+			slot.delayed = initSlot.delayCount > 0;
+			int y = SKIN_SLOT_TOP + (slot.current ? SKIN_CURRENT_DROP : 0);
+			slot.picture = Region(x + SKIN_PIC_IN, y, PORTRAIT_WIDTH, SLOT_HEIGHT);
+			layout.slots.push_back(slot);
+			if (slot.current && actor->IsPC()) {
+				layout.plate = Region(slot.picture.x - 6, PLATE_TOP, PORTRAIT_WIDTH + 12, PLATE_H);
+			}
 		}
 		return layout;
+	}
+
+	// The layout as the next frame draws it, with the scroll of the user.
+	TBCLaneLayout ScrolledLayout()
+	{
+		ResetScrollOnNewTurn();
+		int scroll = 0;
+		TBCLaneLayout layout = BuildSkinLayout(core->config.Width, core->tbcManager.offsetPanelTurnBased, &scroll);
+		core->tbcManager.offsetPanelTurnBased = scroll;
+		return layout;
+	}
+
+	// The area that a click on an arrow button uses: the column of the button, with the number below it.
+	Region ArrowHitArea(const Region& button)
+	{
+		return Region(button.x - (ARROW_W - ARROW_BTN_W) / 2, RECESS_TOP, ARROW_W, RECESS_BOTTOM - RECESS_TOP);
 	}
 
 	void DrawBar(const LaneArt& art, const Region& bar)
@@ -1117,35 +1245,42 @@ namespace {
 		}
 	}
 
-	// The full lane: from the left edge of the ring to the right end of the bar.
-	Region LaneSpan(const TBCLaneLayout& layout)
+	// An arrow button: the frame and one arrow of the button "Save" of the left side bar.
+	// A dark button: no slot is hidden on its side. The number of hidden slots is below the button.
+	void DrawArrow(const LaneArt& art, const Region& button, bool left, int hidden)
 	{
-		int x1 = layout.bar.x + layout.bar.w;
-		return Region(layout.roundCell.x, 0, x1 - layout.roundCell.x, BAR_HEIGHT);
+		VideoDriver->DrawRect(Region(button.origin + Point(2, 2), button.size), Color(0, 0, 0, 90), true, BlitFlags::BLENDED);
+		if (left) {
+			Blit(art.arrows, Region(0, 0, 17, ARROW_BTN_H), button.origin);
+			Blit(art.arrows, Region(50, 0, 7, ARROW_BTN_H), button.origin + Point(17, 0));
+		} else {
+			Blit(art.arrows, Region(0, 0, 7, ARROW_BTN_H), button.origin);
+			Blit(art.arrows, Region(40, 0, 17, ARROW_BTN_H), button.origin + Point(7, 0));
+		}
+		if (hidden <= 0) {
+			VideoDriver->DrawRect(button, COLOR_ARROW_OFF, true, BlitFlags::BLENDED);
+			return;
+		}
+		std::string number = std::to_string(hidden);
+		int cx = button.x + button.w / 2;
+		art.small->Print(Region(cx - ARROW_W, HIDDEN_TOP, 2 * ARROW_W, HIDDEN_H), StringFromASCII(StringView(number)),
+				 IE_FONT_ALIGN_CENTER | IE_FONT_ALIGN_MIDDLE);
 	}
 
-	bool SkinExceedsScreen(int screenWidth, const Region& lane)
-	{
-		int margin = screenWidth / SCREEN_MARGIN_DIVISOR;
-		return !(lane.x > margin && lane.x + lane.w < screenWidth - margin);
-	}
-
-	void DrawSkin(GameControl* gc)
+	void DrawSkin()
 	{
 		LaneArt& art = Art();
-		int screenWidth = core->config.Width;
-		TBCLaneLayout layout = BuildSkinLayout(screenWidth);
-		Region span = LaneSpan(layout);
-		if (SkinExceedsScreen(screenWidth, span) && !span.PointInside(gc->ScreenMousePos())) {
-			core->tbcManager.offsetPanelTurnBased = 0;
-		}
-		TranslateLayout(layout, ClampScrollOffset(screenWidth, span.w, span.x));
+		TBCLaneLayout layout = ScrolledLayout();
 
 		DrawBar(art, layout.bar);
 		DrawRound(art, layout.roundCell);
 		// a post is before each group of extra attacks
 		for (size_t i = 0; i < layout.posts.size(); i++) {
-			DrawPost(art, layout.posts[i], AttackLabel(i + 1));
+			DrawPost(art, layout.posts[i], AttackLabel(layout.postLabels[i]));
+		}
+		if (layout.arrows) {
+			DrawArrow(art, layout.arrowLeft, true, layout.hiddenLeft);
+			DrawArrow(art, layout.arrowRight, false, layout.hiddenRight);
 		}
 
 		// F26: the lane draws no line between the slots. A route shows only in the turn of a party member.
@@ -1172,11 +1307,17 @@ TBCLaneLayout TBCPanelControl::CurrentLayout()
 	if (!Art().ok) {
 		return TBCLaneLayout();
 	}
-	int screenWidth = core->config.Width;
-	TBCLaneLayout layout = BuildSkinLayout(screenWidth);
-	Region span = LaneSpan(layout);
-	TranslateLayout(layout, ClampedScrollOffset(screenWidth, span.w, span.x));
-	return layout;
+	ResetScrollOnNewTurn();
+	return BuildSkinLayout(core->config.Width, core->tbcManager.offsetPanelTurnBased, nullptr);
+}
+
+void TBCPanelControl::ScrollLane(int steps)
+{
+	if (!Art().ok) return;
+	ResetScrollOnNewTurn();
+	int scroll = 0;
+	BuildSkinLayout(core->config.Width, core->tbcManager.offsetPanelTurnBased + steps, &scroll);
+	core->tbcManager.offsetPanelTurnBased = scroll;
 }
 
 TBCPanelControl::TBCPanelControl(const Region& frame)
@@ -1195,7 +1336,7 @@ void TBCPanelControl::DrawSelf(const Region& /*drawFrame*/, const Region& /*clip
 	if (!gc) return;
 
 	if (Art().ok) {
-		DrawSkin(gc);
+		DrawSkin();
 		return;
 	}
 
@@ -1334,6 +1475,19 @@ bool TBCPanelControl::OnMouseDown(const MouseEvent& me, unsigned short /*mod*/)
 			mouseDownConsumed = onLane;
 			return onLane;
 		}
+		if (layout.arrows) {
+			int steps = 0;
+			if (ArrowHitArea(layout.arrowLeft).PointInside(me.Pos())) {
+				steps = -1;
+			} else if (ArrowHitArea(layout.arrowRight).PointInside(me.Pos())) {
+				steps = 1;
+			}
+			if (steps) {
+				ScrollLane(steps);
+				mouseDownConsumed = true;
+				return true;
+			}
+		}
 		for (const auto& slot : layout.slots) {
 			Region frame = slot.picture;
 			frame.ExpandAllSides(FRAME_IN);
@@ -1419,11 +1573,15 @@ bool TBCPanelControl::OnMouseWheelScroll(const Point& delta)
 
 	int screenWidth = core->config.Width;
 	if (Art().ok) {
-		Region span = LaneSpan(BuildSkinLayout(screenWidth));
-		if (!SkinExceedsScreen(screenWidth, span) || !span.PointInside(gc->ScreenMousePos())) {
+		TBCLaneLayout layout = CurrentLayout();
+		if (!layout.arrows || !layout.bar.PointInside(gc->ScreenMousePos())) {
 			return false;
 		}
-		core->GetGUIScriptEngine()->RunFunction("TBCPanel", "OnPanelMouseWheelScroll", delta);
+		// One slot for each turn of the wheel. Up or left shows the slots at the left.
+		int dir = delta.y != 0 ? delta.y : delta.x;
+		if (dir) {
+			ScrollLane(dir > 0 ? -1 : 1);
+		}
 		return true;
 	}
 
