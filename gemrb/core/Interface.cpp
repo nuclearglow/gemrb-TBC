@@ -4075,6 +4075,8 @@ PauseState Interface::TogglePause() const
 	if (core->IsTurnBased()) {
 		Actor* actor = core->tbcManager.currentTurnBasedActor;
 		if (actor) {
+			// A turn-based fight has no pause. Space ends a pause that is on, for example from a script.
+			SetPause(PauseState::Off, PF_QUIET);
 			bool notPlayerControl = actor->Immobile() || (actor->GetStat(IE_EA) != EA_PC && actor->GetStat(IE_EA) != EA_FAMILIAR) || (actor->Modified[IE_STATE_ID] & (STATE_MINDLESS | STATE_BERSERK));
 			if (actor->lastInit && game->GetGameTimeReal() - actor->lastInit > 4 && !notPlayerControl && !actor->InMove() && !actor->InAttack()) {
 				core->EndTurn();
@@ -4131,6 +4133,12 @@ bool Interface::Autopause(AUTOPAUSE flag, Scriptable* target) const
 	AUTOPAUSE autopause_flags = vars.GetAs<AUTOPAUSE>("Auto Pause State", AUTOPAUSE::UNUSABLE);
 
 	if (!(autopause_flags & AUTOPAUSE(1 << ieDword(flag)))) {
+		return false;
+	}
+
+	// A turn-based fight has no pause: each actor waits for its turn. IsTurnBased() is false at
+	// the start of a round, when the actors get their new round (end of round autopause).
+	if (IsTurnBasedEnabled() && !tbcManager.initiatives[0].empty()) {
 		return false;
 	}
 
