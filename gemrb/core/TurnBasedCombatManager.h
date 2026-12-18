@@ -45,6 +45,7 @@ struct InitiativeSlot {
 	bool delayaction = false; // Action was delayed
 	int delayCount = 0;
 	bool freeActionKept = false; // The free action is used before turn-based mode went off and on
+	bool meleeAttack = false; // The actor made a melee attack in this phase
 	int CurrentActionStateDescrease = 0; // Timer for action state decrease
 };
 
@@ -190,6 +191,11 @@ public:
 
 	// Get next available slot with action for actor
 	InitiativeSlot* GetTurnBasedSlotWithAttack(Actor* actor);
+
+	// A phase after the first phase (list 1 or higher) needs a melee attack in the phase before
+	// and an enemy in melee range
+	bool ExtraPhaseAllowed(int list, const InitiativeSlot& slot) const;
+	bool EnemyInMeleeRange(const Actor* actor) const;
 
 	// Check if attacker can make an opportunity attack against target in this round
 	bool CanMakeOpportunityAttack(const Actor* attacker, const Actor* target) const;

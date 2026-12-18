@@ -111,6 +111,44 @@ InitiativeSlot* TurnBasedCombatManager::GetTurnBasedSlotWithAttack(Actor* actor)
 	return nullptr;
 }
 
+bool TurnBasedCombatManager::EnemyInMeleeRange(const Actor* actor) const
+{
+	const ITMExtHeader* header = actor->GetWeapon(false);
+	if (header && header->AttackType != ITEM_AT_MELEE) {
+		return false;
+	}
+	unsigned int reach = actor->GetWeaponRange(false);
+	for (const auto& slot : initiatives[0]) {
+		const Actor* enemy = slot.actor;
+		if (!enemy || enemy == actor || enemy->GetCurrentArea() != actor->GetCurrentArea()) {
+			continue;
+		}
+		if ((enemy->GetInternalFlag() & (IF_JUSTDIED | IF_REALLYDIED | IF_CLEANUP)) || (enemy->GetStat(IE_STATE_ID) & STATE_DEAD)) {
+			continue;
+		}
+		if (EARelation(actor, enemy) == EAR_HOSTILE && WithinPersonalRange(actor, enemy, reach)) {
+			return true;
+		}
+	}
+	return false;
+}
+
+bool TurnBasedCombatManager::ExtraPhaseAllowed(int list, const InitiativeSlot& slot) const
+{
+	if (list <= 0) {
+		return true;
+	}
+	if (!slot.actor || list >= MAX_ATTACK_LISTS) {
+		return false;
+	}
+	for (const auto& prev : initiatives[list - 1]) {
+		if (prev.actor == slot.actor) {
+			return prev.meleeAttack && EnemyInMeleeRange(slot.actor);
+		}
+	}
+	return false;
+}
+
 // The number of opportunity attacks in one round (docs/RULES.md, B33): warriors and monsters 3,
 // all other characters 1, and 1 more for each 5 levels or Hit Dice.
 static int OpportunityAttackLimit(const Actor* actor)
@@ -169,12 +207,8 @@ void TurnBasedCombatManager::InitTurnBasedSlot()
 			slot->movesleft = 1.0f;
 			slot->havefreeaction = !slot->freeActionKept;
 		} else {
-			for (size_t idx = 0; idx < initiatives[currentTurnBasedList - 1].size(); idx++) {
-				if (initiatives[currentTurnBasedList - 1][idx].actor == currentTurnBasedActor) {
-					slot->movesleft = initiatives[currentTurnBasedList - 1][idx].movesleft;
-					break;
-				}
-			}
+			// A later phase is an attack only: no movement (docs/RULES.md, B63)
+			slot->movesleft = 0.0f;
 		}
 	}
 
@@ -238,6 +272,7 @@ void TurnBasedCombatManager::FirstRoundStart()
 		initiatives[0][idx].delayaction = false;
 		initiatives[0][idx].delayCount = 0;
 		initiatives[0][idx].movesleft = 1.0f;
+		initiatives[0][idx].meleeAttack = false;
 		// Stop all movement at combat start
 		if (roundTurnBased == 1) {
 			initiatives[0][idx].actor->ClearPath(true);
@@ -253,6 +288,7 @@ void TurnBasedCombatManager::FirstRoundStart()
 				initiatives[attacks].back().haveaction = true;
 				initiatives[attacks].back().havefreeaction = false;
 				initiatives[attacks].back().delayaction = false;
+				initiatives[attacks].back().meleeAttack = false;
 			}
 		}
 	}
@@ -324,78 +360,86 @@ void TurnBasedCombatManager::EndTurn()
 		currentTurnBasedSlot++;
 	}
 
-	if (currentTurnBasedSlot >= static_cast<int>(initiatives[currentTurnBasedList].size())) {
-		currentTurnBasedSlot = 0;
+	// A later phase that the rules do not permit is skipped (docs/RULES.md, B63)
+	for (;;) {
+		if (currentTurnBasedSlot >= static_cast<int>(initiatives[currentTurnBasedList].size())) {
+			currentTurnBasedSlot = 0;
 
-		while (currentTurnBasedList < MAX_ATTACK_LISTS) {
-			currentTurnBasedList++;
+			while (currentTurnBasedList < MAX_ATTACK_LISTS) {
+				currentTurnBasedList++;
 
-			if (!timeTurnBasedNeed) {
-				timeTurnBasedNeed = timeTurnBased;
-			}
-
-			timeTurnBasedNeed += (core->Time.defaultTicksPerSec * core->Time.round_sec) / 10;
-			if (currentTurnBasedList == MAX_ATTACK_LISTS) {
-				timeTurnBasedNeed += (core->Time.defaultTicksPerSec * core->Time.round_sec) % 10;
-			}
-
-			for (size_t idx = 0; idx < initiatives[0].size(); idx++) {
-				Actor* act = initiatives[0][idx].actor;
-				// AuraCooldown
-				if (act->AuraCooldown) {
-					act->AuraCooldown -= (core->Time.defaultTicksPerSec * core->Time.round_sec) / 10;
-					if (currentTurnBasedList == MAX_ATTACK_LISTS) {
-						act->AuraCooldown -= (core->Time.defaultTicksPerSec * core->Time.round_sec) % 10;
-					}
-					if ((int) act->AuraCooldown < 0) {
-						act->AuraCooldown = 0;
-					}
+				if (!timeTurnBasedNeed) {
+					timeTurnBasedNeed = timeTurnBased;
 				}
-				// CurrentActionState
-				// A spell with the status "Casting" counts down only at the end of the round,
-				// so it takes effect after all other turns of the round.
-				if (act->CurrentActionState && act->CastingSpell) {
-					if (currentTurnBasedList == MAX_ATTACK_LISTS) {
-						initiatives[0][idx].CurrentActionStateDescrease += core->Time.defaultTicksPerSec * core->Time.round_sec;
-					}
-				} else if (act->CurrentActionState) {
-					initiatives[0][idx].CurrentActionStateDescrease += (core->Time.defaultTicksPerSec * core->Time.round_sec) / 10;
-					if (currentTurnBasedList == MAX_ATTACK_LISTS) {
-						initiatives[0][idx].CurrentActionStateDescrease += (core->Time.defaultTicksPerSec * core->Time.round_sec) % 10;
-					}
-				}
-				// IdleTicks
-				act->IdleTicks += (core->Time.defaultTicksPerSec * core->Time.round_sec) / 10;
+
+				timeTurnBasedNeed += (core->Time.defaultTicksPerSec * core->Time.round_sec) / 10;
 				if (currentTurnBasedList == MAX_ATTACK_LISTS) {
-					act->IdleTicks += (core->Time.defaultTicksPerSec * core->Time.round_sec) % 10;
+					timeTurnBasedNeed += (core->Time.defaultTicksPerSec * core->Time.round_sec) % 10;
 				}
-			}
 
-			// currentTurnBasedList was just incremented and can be MAX_ATTACK_LISTS here;
-			// initiatives only has MAX_ATTACK_LISTS elements, so reading it unguarded is OOB.
-			if (currentTurnBasedList < MAX_ATTACK_LISTS && initiatives[currentTurnBasedList].size()) {
-				// Copy havefreeaction from previous phase for each actor
-				for (auto& slot : initiatives[currentTurnBasedList]) {
-					for (const auto& prevSlot : initiatives[currentTurnBasedList - 1]) {
-						if (prevSlot.actor == slot.actor) {
-							slot.havefreeaction = prevSlot.havefreeaction;
-							break;
+				for (size_t idx = 0; idx < initiatives[0].size(); idx++) {
+					Actor* act = initiatives[0][idx].actor;
+					// AuraCooldown
+					if (act->AuraCooldown) {
+						act->AuraCooldown -= (core->Time.defaultTicksPerSec * core->Time.round_sec) / 10;
+						if (currentTurnBasedList == MAX_ATTACK_LISTS) {
+							act->AuraCooldown -= (core->Time.defaultTicksPerSec * core->Time.round_sec) % 10;
+						}
+						if ((int) act->AuraCooldown < 0) {
+							act->AuraCooldown = 0;
 						}
 					}
+					// CurrentActionState
+					// A spell with the status "Casting" counts down only at the end of the round,
+					// so it takes effect after all other turns of the round.
+					if (act->CurrentActionState && act->CastingSpell) {
+						if (currentTurnBasedList == MAX_ATTACK_LISTS) {
+							initiatives[0][idx].CurrentActionStateDescrease += core->Time.defaultTicksPerSec * core->Time.round_sec;
+						}
+					} else if (act->CurrentActionState) {
+						initiatives[0][idx].CurrentActionStateDescrease += (core->Time.defaultTicksPerSec * core->Time.round_sec) / 10;
+						if (currentTurnBasedList == MAX_ATTACK_LISTS) {
+							initiatives[0][idx].CurrentActionStateDescrease += (core->Time.defaultTicksPerSec * core->Time.round_sec) % 10;
+						}
+					}
+					// IdleTicks
+					act->IdleTicks += (core->Time.defaultTicksPerSec * core->Time.round_sec) / 10;
+					if (currentTurnBasedList == MAX_ATTACK_LISTS) {
+						act->IdleTicks += (core->Time.defaultTicksPerSec * core->Time.round_sec) % 10;
+					}
 				}
-				break;
+
+				// currentTurnBasedList was just incremented and can be MAX_ATTACK_LISTS here;
+				// initiatives only has MAX_ATTACK_LISTS elements, so reading it unguarded is OOB.
+				if (currentTurnBasedList < MAX_ATTACK_LISTS && initiatives[currentTurnBasedList].size()) {
+					// Copy havefreeaction from previous phase for each actor
+					for (auto& slot : initiatives[currentTurnBasedList]) {
+						for (const auto& prevSlot : initiatives[currentTurnBasedList - 1]) {
+							if (prevSlot.actor == slot.actor) {
+								slot.havefreeaction = prevSlot.havefreeaction;
+								break;
+							}
+						}
+					}
+					break;
+				}
+			}
+
+			if (currentTurnBasedList == MAX_ATTACK_LISTS) {
+				currentTurnBasedList = 0;
+				currentTurnBasedSlot = 0;
+				currentTurnBasedActor = nullptr;
+
+				String rollLog = fmt::format(u">>> ENVIRONMENT PHASE <<<");
+				displaymsg->DisplayString(std::move(rollLog), GUIColors::GOLD, 0);
+				return;
 			}
 		}
-
-		if (currentTurnBasedList == MAX_ATTACK_LISTS) {
-			currentTurnBasedList = 0;
-			currentTurnBasedSlot = 0;
-			currentTurnBasedActor = nullptr;
-
-			String rollLog = fmt::format(u">>> ENVIRONMENT PHASE <<<");
-			displaymsg->DisplayString(std::move(rollLog), GUIColors::GOLD, 0);
-			return;
+		InitiativeSlot& next = initiatives[currentTurnBasedList][currentTurnBasedSlot];
+		if (ExtraPhaseAllowed(currentTurnBasedList, next)) {
+			break;
 		}
+		initiatives[currentTurnBasedList].erase(initiatives[currentTurnBasedList].begin() + currentTurnBasedSlot);
 	}
 
 	if (currentTurnBasedActor->IsPC()) {

@@ -2869,7 +2869,11 @@ void Actor::RefreshEffects(bool first, const stats_t& previous)
 				apr += apr; // x2
 				break;
 			case 0: // normal
-				apr += 2 - apr % 2; // +1, round down
+				if (core->IsTurnBasedEnabled()) {
+					apr += apr; // x2 in turn-based mode (docs/RULES.md, B63)
+				} else {
+					apr += 2 - apr % 2; // +1, round down
+				}
 				break;
 			case -1: // weak
 				if (apr % 2) apr++; // round up
@@ -7868,6 +7872,12 @@ void Actor::CalculateAttackResult()
 	}
 
 	attackcount--;
+
+	// A melee attack in this phase permits the next phase (docs/RULES.md, B63). Not an opportunity attack.
+	InitiativeSlot* phase = core->tbcManager.GetCurrentTurnBasedSlot();
+	if (phase && phase->actor == this && !core->tbcManager.currentTurnBasedActorOld && !(wi.wflags & WEAPON_RANGED)) {
+		phase->meleeAttack = true;
+	}
 
 	if (PCStats) {
 		PCStats->RegisterFavourite(weaponInfo[usedLeftHand && IsDualWielding()].item->Name, FAV_WEAPON);
