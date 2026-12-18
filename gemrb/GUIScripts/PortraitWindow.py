@@ -71,9 +71,11 @@ def SetupDamageInfo (Button):
 		if hp >= 1 and not (state & STATE_DEAD):
 			c1 = {'r' : 0x70, 'g' : 0, 'b' : 0, 'a' : 0xff}
 			c2 = {'r' : 0xf7, 'g' : 0, 'b' : 0, 'a' : 0xff}
-			# each damage shows: at least 1/8 of the picture is red
+			# in a turn-based fight each damage shows: at least 1/8 of the picture is red
 			if hp < hp_max:
-				ratio = min (ratio, 0.875)
+				tbc = GemRB.GetTurnBasedState ()
+				if tbc["enabled"] and tbc["order"]:
+					ratio = min (ratio, 0.875)
 			Button.SetOverlay (ratio, c1, c2)
 	else:
 		# scale the hp bar under the portraits and recolor it

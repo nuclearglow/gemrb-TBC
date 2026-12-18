@@ -1090,6 +1090,13 @@ void Interface::Main()
 		}
 
 		if (gamectrl) {
+			// The portraits show a small damage in a different way in a turn-based fight.
+			// Update them when the fight starts or ends.
+			bool fight = IsTurnBasedEnabled() && !tbcManager.initiatives[0].empty();
+			if (fight != portraitFight) {
+				portraitFight = fight;
+				SetEventFlag(EF_PORTRAIT);
+			}
 			//eventflags are processed only when there is a game
 			if (EventFlag) {
 				HandleEvents();

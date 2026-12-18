@@ -376,6 +376,8 @@ public:
 	GlobalTimer timer;
 	int QuitFlag = QF_NORMAL;
 	int EventFlag = EF_CONTROL;
+	// a turn-based fight was on at the last portrait check
+	bool portraitFight = false;
 	Holder<SaveGame> LoadGameIndex;
 	SaveGameAREExtractor saveGameAREExtractor;
 	GAMVersion VersionOverride = GAMVersion::GemRB;
