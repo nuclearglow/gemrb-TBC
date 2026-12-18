@@ -10114,6 +10114,8 @@ bool Actor::UseItemPoint(ieDword slot, int header, const Point& target, ieDword 
 	}
 
 	gamedata->FreeItem(itm, itemRef, false);
+	// ChargeItem can remove the item, so read the type before it
+	bool potion = itm->ItemType == IT_POTION;
 
 	if (!TryUsingMagicDevice(itm, header)) {
 		ChargeItem(slot, header, item, itm, flags & UI_SILENT, !(flags & UI_NOCHARGE));
@@ -10128,8 +10130,12 @@ bool Actor::UseItemPoint(ieDword slot, int header, const Point& target, ieDword 
 
 	Projectile* pro = itm->GetProjectile(this, header, target, slot, flags & UI_MISS);
 	ChargeItem(slot, header, item, itm, flags & UI_SILENT, !(flags & UI_NOCHARGE));
-	if (!(flags & UI_NOAURA)) {
-		if (!core->IsTurnBased()) AuraCooldown = core->Time.attack_round_size;
+	if (!(flags & UI_NOAURA) && !core->IsTurnBased()) {
+		AuraCooldown = core->Time.attack_round_size;
+		// A potion just before a fight is the free action of round 1 (B43).
+		if (potion) {
+			core->tbcManager.KeepPotionBeforeFight(this);
+		}
 	}
 	ResetCommentTime();
 	if (pro) {
@@ -10454,6 +10460,8 @@ bool Actor::UseItem(ieDword slot, int header, const Scriptable* target, ieDword 
 	}
 
 	gamedata->FreeItem(itm, itemRef, false);
+	// ChargeItem can remove the item, so read the type before it
+	bool potion = itm->ItemType == IT_POTION;
 
 	if (!TryUsingMagicDevice(itm, header)) {
 		ChargeItem(slot, header, item, itm, flags & UI_SILENT, !(flags & UI_NOCHARGE));
@@ -10480,8 +10488,12 @@ bool Actor::UseItem(ieDword slot, int header, const Scriptable* target, ieDword 
 	}
 	ChargeItem(slot, header, item, itm, flags & UI_SILENT, !(flags & UI_NOCHARGE));
 
-	if (!(flags & UI_NOAURA)) {
-		if (!core->IsTurnBased()) AuraCooldown = core->Time.attack_round_size;
+	if (!(flags & UI_NOAURA) && !core->IsTurnBased()) {
+		AuraCooldown = core->Time.attack_round_size;
+		// A potion just before a fight is the free action of round 1 (B43).
+		if (potion) {
+			core->tbcManager.KeepPotionBeforeFight(this);
+		}
 	}
 	ResetCommentTime();
 	if (!pro) {

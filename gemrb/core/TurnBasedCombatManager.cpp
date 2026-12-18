@@ -277,6 +277,9 @@ void TurnBasedCombatManager::FirstRoundStart()
 		if (roundTurnBased == 1) {
 			initiatives[0][idx].actor->ClearPath(true);
 			initiatives[0][idx].actor->ClearActions();
+			// The fight clock does not count down the item and spell delay of real time.
+			// RestoreSpentActions marks a potion of the last round as the free action (B43).
+			initiatives[0][idx].actor->AuraCooldown = 0;
 		}
 	}
 
@@ -948,6 +951,24 @@ void TurnBasedCombatManager::RestoreSpentActions()
 		}
 		++it;
 	}
+}
+
+void TurnBasedCombatManager::KeepPotionBeforeFight(const Actor* actor)
+{
+	const Game* game = core->GetGame();
+	if (!game) return;
+	uint32_t now = game->GetGameTimeReal();
+	uint32_t roundTicks = core->Time.defaultTicksPerSec * core->Time.round_sec;
+	auto found = spentActions.find(actor->GetGlobalID());
+	if (found != spentActions.end() && (now < found->second.time || now - found->second.time >= roundTicks)) {
+		spentActions.erase(found);
+		found = spentActions.end();
+	}
+	if (found == spentActions.end()) {
+		found = spentActions.emplace(actor->GetGlobalID(), SpentActions {}).first;
+		found->second.time = now;
+	}
+	found->second.freeAction = true;
 }
 
 void TurnBasedCombatManager::ToggleTurnBased()

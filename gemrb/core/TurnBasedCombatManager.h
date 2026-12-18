@@ -272,6 +272,10 @@ public:
 	// Remove the actions that are used less than one round of game time ago
 	void RestoreSpentActions();
 
+	// Record the free action of an actor that drinks a potion out of a fight.
+	// If the fight starts less than one round later, the potion is the free action of round 1.
+	void KeepPotionBeforeFight(const Actor* actor);
+
 	// -------------------------------------------------------------------------
 	// Routes
 	// -------------------------------------------------------------------------
