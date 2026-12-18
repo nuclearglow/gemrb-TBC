@@ -2596,9 +2596,9 @@ void GameControl::PerformSelectedAction(const Point& p)
 	//add a check if you don't want some random monster handle doors and such
 	if (targetMode == TargetMode::Cast && !(gamedata->GetSpecialSpell(spellName) & SPEC_AREA)) {
 		//the player is using an item or spell on the ground
-		// Only an item can always target the ground (wands that use fx_cast_spell).
-		// A spell for a creature does not target the ground: nothing is cast and the cast cursor stays.
-		if (spellOrItem < 0) {
+		// An item for a creature can target a door or a container (fx_cast_spell).
+		// A spell or an item for a creature does not target the ground: nothing happens and the cast cursor stays.
+		if (spellOrItem < 0 && overMe && (overMe->Type == ST_DOOR || overMe->Type == ST_CONTAINER)) {
 			targetTypes |= GA_POINT;
 		}
 		TryToCast(selectedActor, p);
