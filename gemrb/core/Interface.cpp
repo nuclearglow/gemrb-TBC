@@ -2244,7 +2244,8 @@ int Interface::PlayMovie(const ResRef& movieRef)
 		}
 	};
 
-	AutoTable sttable = gamedata->LoadTable(movieRef);
+	// bgturn: most movies have no subtitle table. Do not log an error for them.
+	AutoTable sttable = gamedata->LoadTable(movieRef, true);
 	auto font = GetFont(MovieFontResRef);
 	if (sttable && font && sttable->GetColumnName(0) == "Frame") {
 		int r = sttable->QueryFieldSigned<int>("red", "frame");
