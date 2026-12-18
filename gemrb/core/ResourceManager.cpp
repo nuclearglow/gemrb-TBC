@@ -115,15 +115,14 @@ bool ResourceManager::AddSource(const path_t& path, const std::string& descripti
 	return true;
 }
 
-void ResourceManager::RemoveSource(const std::string& description)
+ResourceSource* ResourceManager::GetSource(const std::string& description) const
 {
-	for (auto it = searchPath.begin(); it != searchPath.end();) {
-		if ((*it)->GetDescription() == description) {
-			it = searchPath.erase(it);
-		} else {
-			++it;
+	for (const auto& source : searchPath) {
+		if (source->GetDescription() == description) {
+			return source.get();
 		}
 	}
+	return nullptr;
 }
 
 static void PrintPossibleFiles(std::string& buffer, StringView ResRef, const TypeID* type)
@@ -148,6 +147,7 @@ bool ResourceManager::Exists(StringView ResRef, SClass_ID type, bool silent) con
 		return false;
 	// TODO: check various caches
 	for (const auto& path : searchPath) {
+		if (!path->enabled) continue;
 		if (path->HasResource(ResRef, type)) {
 			return true;
 		}
@@ -167,6 +167,7 @@ bool ResourceManager::Exists(StringView ResRef, const TypeID* type, bool silent)
 	const std::vector<ResourceDesc>& types = PluginMgr::Get()->GetResourceDesc(type);
 	for (const auto& type2 : types) {
 		for (const auto& path : searchPath) {
+			if (!path->enabled) continue;
 			if (path->HasResource(ResRef, type2)) {
 				return true;
 			}
@@ -185,6 +186,7 @@ DataStream* ResourceManager::GetResourceStream(StringView ResRef, SClass_ID type
 	if (ResRef.empty())
 		return nullptr;
 	for (const auto& path : searchPath) {
+		if (!path->enabled) continue;
 		DataStream* ds = path->GetResource(ResRef, type);
 		if (ds) {
 			if (!silent) {
@@ -215,6 +217,7 @@ ResourceHolder<Resource> ResourceManager::GetResource(StringView ResRef, const T
 
 	for (const auto& type2 : types2) {
 		for (const auto& path : searchPath) {
+			if (!path->enabled) continue;
 			DataStream* str = path->GetResource(ResRef, type2);
 			if (!str) continue;
 

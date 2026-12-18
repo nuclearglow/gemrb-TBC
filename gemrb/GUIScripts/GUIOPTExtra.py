@@ -75,7 +75,7 @@ def OpenGUIEnhancementsWindow ():
 		"When the mouse leaves the GemRB window, stop any area scrolling that was triggered near the border.",
 		"Lightly outline inventory slots with spell scrolls that can still be learned from.",
 		"Within the same session, remember any items that were identified. This means that if another of its kind is found, it will be autoidentified. And if you already have several copies, only identifying one is needed.",
-		"Show the improved icons for spells, scrolls and items. Clear the box to show the original icons. The change starts when you start the game again.",
+		"Show the improved icons for spells, scrolls and items. Clear the box to show the original icons. The change shows at once.",
 		""
 	]
 
@@ -114,7 +114,10 @@ def OpenGUIEnhancementsWindow ():
 	# bgturn: the improved icon set, only if the game has it
 	iconOption = GemRB.GetVar ("Improved Icons Set") and not GameCheck.IsPST ()
 	if iconOption:
-		GUIOPTControls.OptCheckbox (desc[7], controlIDs["7"], controlIDs["7t"], title[7], 'Improved Icons')
+		def SelectIconSet ():
+			GemRB.GetView ("OPTHELP").SetText (desc[7])
+			GemRB.SelectIconSet (GemRB.GetVar ("Improved Icons"))
+		GUIOPTControls.OptCheckbox (desc[7], controlIDs["7"], controlIDs["7t"], title[7], 'Improved Icons', SelectIconSet)
 	else:
 		title[7] = ""
 

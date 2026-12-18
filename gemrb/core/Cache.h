@@ -101,6 +101,15 @@ public:
 		return -1;
 	}
 
+	// bgturn: call f for each cached value
+	template<typename F>
+	void ForEach(F&& f)
+	{
+		for (auto& entry : map) {
+			f(entry.second.value);
+		}
+	}
+
 	int64_t RefCount(const K& key) const
 	{
 		auto lookup = map.find(key);

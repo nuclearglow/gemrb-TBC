@@ -13308,6 +13308,26 @@ static PyObject* GemRB_Log(PyObject* /*self*/, PyObject* args)
 }
 
 
+PyDoc_STRVAR(GemRB_SelectIconSet__doc,
+	     "===== SelectIconSet =====\n\
+\n\
+**Prototype:** GemRB.SelectIconSet (improved)\n\
+\n\
+**Description:** bgturn: Select the improved icon set or the original icons. The change shows at once.\n\
+\n\
+**Parameters:**\n\
+  * improved - 1 for the improved icons, 0 for the original icons\n\
+\n\
+**Return value:** N/A");
+
+static PyObject* GemRB_SelectIconSet(PyObject* /*self*/, PyObject* args)
+{
+	int improved = 1;
+	PARSE_ARGS(args, "i", &improved);
+	gamedata->SelectIconSet(improved != 0);
+	Py_RETURN_NONE;
+}
+
 PyDoc_STRVAR(GemRB_SetFeature__doc,
 	     "===== SetFeature =====\n\
 \n\
@@ -13551,6 +13571,7 @@ static PyMethodDef GemRBMethods[] = {
 	METHOD(SetEquippedAmmunition, METH_VARARGS),
 	METHOD(SetEquippedQuickSlot, METH_VARARGS),
 	METHOD(SetFeat, METH_VARARGS),
+	METHOD(SelectIconSet, METH_VARARGS),
 	METHOD(SetFeature, METH_VARARGS),
 	METHOD(SetFullScreen, METH_VARARGS),
 	METHOD(SetGamma, METH_VARARGS),

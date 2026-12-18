@@ -113,6 +113,8 @@ public:
 
 	Item* GetItem(const ResRef& resname, bool silent = false);
 	void FreeItem(Item const* itm, const ResRef& name, bool free = false);
+	/** bgturn: select the improved icon set or the original icons. The change shows at once. */
+	void SelectIconSet(bool improved);
 	Spell* GetSpell(const ResRef& resname, bool silent = false);
 	void FreeSpell(const Spell* spl, const ResRef& name, bool free = false);
 	Effect* GetEffect(const ResRef& resname);

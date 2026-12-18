@@ -59,8 +59,6 @@ public:
 	bool IsLocked() const override { return Flags & CONT_LOCKED; }
 	int TrapResets() const override { return Flags & CONT_RESET; }
 	bool CanDetectTrap() const override;
-
-private:
 	//updates the ground icons for a pile
 	void RefreshGroundIcons();
 

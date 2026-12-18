@@ -35,17 +35,22 @@
 #include "Interface.h"
 #include "Item.h"
 #include "ItemMgr.h"
+#include "Map.h"
 #include "PluginMgr.h"
 #include "ResourceSource.h"
 #include "ScriptedAnimation.h"
 #include "Spell.h"
 #include "SpellMgr.h"
 #include "StoreMgr.h"
+#include "TileMap.h"
 #include "VEFObject.h"
 
 #include "Logging/Logging.h"
 #include "Scriptable/Actor.h"
+#include "Scriptable/Container.h"
 #include "Streams/FileStream.h"
+#include "System/FileFilters.h"
+#include "System/VFS.h"
 
 namespace GemRB {
 
@@ -190,6 +195,67 @@ Item* GameData::GetItem(const ResRef& resname, bool silent)
 void GameData::FreeItem(Item const* /*itm*/, const ResRef& name, bool free)
 {
 	ItemCache.DecRef(name, free);
+}
+
+void GameData::SelectIconSet(bool improved)
+{
+	ResourceSource* set = GetSource("Improved icons");
+	if (!set || set->enabled == improved) {
+		return;
+	}
+	set->enabled = improved;
+
+	// the next use of a picture of the set loads the selected picture
+	factory.DropObjects([set](const FactoryObject& obj) {
+		return obj.SuperClassID == IE_BAM_CLASS_ID && set->HasResource(obj.resRef, IE_BAM_CLASS_ID);
+	});
+	// the game unpacks a compressed picture into the cache folder, and the cache folder is the first
+	// source: remove each unpacked picture with the name of a picture of the set
+	path_t setPath = PathJoin(core->config.GamePath, "bgturn-icons");
+	DirectoryIterator dir(setPath);
+	dir.SetFlags(DirectoryIterator::Files, true);
+	dir.SetFilterPredicate(std::make_shared<ExtFilter>("BAM"));
+	if (dir) {
+		do {
+			UnlinkFile(PathJoin(core->config.CachePath, dir.GetName()));
+		} while (++dir);
+	}
+
+	// an item file of the set is different only in the icon fields: copy them to the cached item
+	ItemCache.ForEach([this, set](Item& item) {
+		if (!set->HasResource(item.Name, IE_ITM_CLASS_ID)) {
+			return;
+		}
+		DataStream* str = GetResourceStream(item.Name, IE_ITM_CLASS_ID, true);
+		PluginHolder<ItemMgr> sm = GetImporter<ItemMgr>(IE_ITM_CLASS_ID, str);
+		if (!sm) {
+			return;
+		}
+		Item icons;
+		icons.Name = item.Name;
+		sm->GetItem(&icons);
+		item.ItemIcon = icons.ItemIcon;
+		item.GroundIcon = icons.GroundIcon;
+		item.DescriptionIcon = icons.DescriptionIcon;
+		size_t count = std::min(item.ext_headers.size(), icons.ext_headers.size());
+		for (size_t i = 0; i < count; ++i) {
+			item.ext_headers[i].UseIcon = icons.ext_headers[i].UseIcon;
+		}
+	});
+
+	// the item piles on the ground and the action bar
+	const Game* game = core->GetGame();
+	if (game) {
+		for (size_t i = 0; i < game->GetLoadedMapCount(); ++i) {
+			const Map* map = game->GetMap(static_cast<unsigned int>(i));
+			const TileMap* tileMap = map ? map->GetTileMap() : nullptr;
+			if (!tileMap) continue;
+			for (size_t j = 0; j < tileMap->GetContainerCount(); ++j) {
+				tileMap->GetContainer(j)->RefreshGroundIcons();
+			}
+		}
+	}
+	core->SetEventFlag(EF_ACTION);
 }
 
 Spell* GameData::GetSpell(const ResRef& resname, bool silent)

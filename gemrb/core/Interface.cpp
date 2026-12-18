@@ -358,7 +358,7 @@ Interface::Interface(CoreSettings&& cfg)
 	}
 
 	// bgturn: the improved icon set of the game (scripts/install-icons.sh). It has a higher
-	// priority than the override folder. The INI value "Improved Icons" can remove it below.
+	// priority than the override folder. The INI value "Improved Icons" can disable it below.
 	path = PathJoin(config.GamePath, "bgturn-icons");
 	if (DirExists(path) && gamedata->AddSource(path, "Improved icons", PLUGIN_RESOURCE_CACHEDDIRECTORY)) {
 		vars.Set("Improved Icons Set", 1);
@@ -466,7 +466,7 @@ Interface::Interface(CoreSettings&& cfg)
 	}
 	// bgturn: "Improved Icons" = 0 selects the original icons. No resource of the set is loaded yet.
 	if (vars.Get("Improved Icons Set", 0) && !vars.Get("Improved Icons", 1)) {
-		gamedata->RemoveSource("Improved icons");
+		gamedata->SelectIconSet(false);
 		Log(MESSAGE, "Core", "The original icons are selected.");
 	}
 

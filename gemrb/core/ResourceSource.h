@@ -43,6 +43,8 @@ public:
 	virtual DataStream* GetResource(StringView resname, SClass_ID type) = 0;
 	virtual DataStream* GetResource(StringView resname, const ResourceDesc& type) = 0;
 	const std::string& GetDescription() const { return description; }
+	// bgturn: a disabled source gives no resources
+	bool enabled = true;
 
 protected:
 	std::string description;
