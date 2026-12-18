@@ -313,32 +313,15 @@ void TurnBasedCombatManager::EndTurn()
 	if (actor->InInitiativeList()) {
 		size_t listSize = initiatives[currentTurnBasedList].size();
 		currentTurnBasedSlot = 0;
-		bool foundInList = false;
 		for (size_t idx = 0; idx < listSize; idx++) {
 			if (initiatives[currentTurnBasedList][idx].actor == currentTurnBasedActor) {
 				currentTurnBasedSlot = idx;
-				foundInList = true;
 				break;
 			}
 		}
 
-		// delayed attack. Requires the actor to have actually been located in THIS list:
-		// otherwise currentTurnBasedSlot stays 0 and we would delay a different actor's
-		// slot. The listSize > 0 test also keeps `size() - 1` from wrapping on an empty list.
-		bool canDelay = foundInList && listSize > 0 && actor->GetStance() != IE_ANI_DIE && actor->GetStance() != IE_ANI_TWITCH &&
-			actor->GetStance() != IE_ANI_SLEEP &&
-			!(actor->Immobile() || (actor->Modified[IE_STATE_ID] & (STATE_CANTMOVE | STATE_PANIC))) && HasMainAction() &&
-			static_cast<size_t>(currentTurnBasedSlot) < listSize - 1;
-		InitiativeSlot* slot = canDelay ? GetCurrentTurnBasedSlot() : nullptr;
-		if (slot && !slot->delayaction && slot->delayCount == 0) {
-			InitiativeSlot delayedSlot = *slot;
-			delayedSlot.delayaction = true;
-			delayedSlot.delayCount = 1;
-			initiatives[currentTurnBasedList].erase(initiatives[currentTurnBasedList].begin() + currentTurnBasedSlot);
-			initiatives[currentTurnBasedList].push_back(delayedSlot);
-		} else {
-			currentTurnBasedSlot++;
-		}
+		// The turn ends also when the actor did not use its main action. There is no delay (B54).
+		currentTurnBasedSlot++;
 	}
 
 	if (currentTurnBasedSlot >= static_cast<int>(initiatives[currentTurnBasedList].size())) {
