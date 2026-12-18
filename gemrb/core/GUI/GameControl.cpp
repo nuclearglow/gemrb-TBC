@@ -834,6 +834,9 @@ bool GameControl::OnKeyPress(const KeyboardEvent& Key, unsigned short mod)
 	Game* game = core->GetGame();
 
 	KeyboardKey keycode = Key.keycode;
+	if (keycode == GEM_RETURN) {
+		returnKeyDown = true;
+	}
 	if (mod) {
 		// the random bitshift is to skip checking hotkeys with mods
 		// eg. ctrl-j should be ignored for keymap.ini handling and
@@ -1274,6 +1277,13 @@ bool GameControl::OnCheatKeyRelease(const KeyboardEvent& key, unsigned short /*m
 /** Key Release Event */
 bool GameControl::OnKeyRelease(const KeyboardEvent& key, unsigned short mod)
 {
+	// Another window can get the key press of Enter and close, for example the save name box.
+	// Then only the key release comes here. It must not toggle turn-based mode.
+	bool returnPressed = returnKeyDown;
+	if (key.keycode == GEM_RETURN) {
+		returnKeyDown = false;
+	}
+
 	if (mod & GEM_MOD_CTRL) {
 		return OnCheatKeyRelease(key, mod);
 	}
@@ -1290,7 +1300,7 @@ bool GameControl::OnKeyRelease(const KeyboardEvent& key, unsigned short mod)
 		case GEM_RETURN:
 			// Examine only the feature switch. IsTurnBased() and IsTurnBasedEnabled() include
 			// the runtime toggle, so Enter could set turn-based mode off but not on again.
-			if (core->config.EnableTurnBased) {
+			if (returnPressed && core->config.EnableTurnBased) {
 				core->ToggleTurnBased();
 			}
 			break;

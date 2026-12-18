@@ -89,6 +89,8 @@ private:
 	static constexpr unsigned int SCROLL_DOWN  = 1 << 3;
 	unsigned int scrollKeysActive = 0;
 	unsigned int scrollKeysDown = 0;
+	// This view got the key press of Enter. A key release alone does not toggle turn-based mode.
+	bool returnKeyDown = false;
 	unsigned int DialogueFlags = DF_FREEZE_SCRIPTS;
 	String DisplayText;
 	unsigned int DisplayTextTime = 0;
