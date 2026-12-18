@@ -96,6 +96,8 @@ public:
 
 	Actor* currentTurnBasedActor = nullptr; // Actor whose turn it is
 	Actor* currentTurnBasedActorOld = nullptr; // Saved actor for opportunity attacks
+	// The Old fields hold a turn. It stays true when the saved actor dies or is removed (B59).
+	bool currentTurnBasedSaved = false;
 
 	// -------------------------------------------------------------------------
 	// Opportunity Attack State
@@ -263,6 +265,7 @@ public:
 	// hold raw Actor*, so without this a deleted actor dangles until the next
 	// resetTurnBased(). Called from ~Actor.
 	void RemoveActor(Actor* actor);
+	void ShiftSavedSlot(size_t list, ptrdiff_t idx);
 
 	// Toggle TBC mode
 	void ToggleTurnBased();

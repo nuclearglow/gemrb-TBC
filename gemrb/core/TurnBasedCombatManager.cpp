@@ -325,8 +325,7 @@ void TurnBasedCombatManager::EndTurn()
 	RestoreOpportunist();
 
 	// currentTurnBasedActorOld is a raw Actor* held across frames while the opportunist
-	// acts, and nothing purges it if that actor dies in the meantime. Only restore if
-	// it is still alive; otherwise drop the saved state and end the turn normally.
+	// acts. RemoveActor clears it when the actor is deleted. Only restore if it is still alive.
 	if (currentTurnBasedActorOld && !(currentTurnBasedActorOld->GetInternalFlag() & (IF_JUSTDIED | IF_REALLYDIED | IF_CLEANUP))) {
 		if (currentTurnBasedActor->IsPC()) {
 			core->GetGame()->SelectActor(currentTurnBasedActor, false, SELECT_REPLACE);
@@ -338,6 +337,7 @@ void TurnBasedCombatManager::EndTurn()
 		currentTurnBasedActorOld = nullptr;
 		currentTurnBasedListOld = 0;
 		currentTurnBasedSlotOld = 0;
+		currentTurnBasedSaved = false;
 		currentTurnBasedActor->lastInit = core->GetGame()->GetGameTimeReal();
 
 		if (currentTurnBasedActor->IsPC()) {
@@ -346,11 +346,25 @@ void TurnBasedCombatManager::EndTurn()
 
 		return;
 	}
-	currentTurnBasedActorOld = nullptr;
 
 	Actor* actor = currentTurnBasedActor;
 
-	if (actor->InInitiativeList()) {
+	if (currentTurnBasedSaved) {
+		// The opportunity attack killed the saved actor (B59). Continue with the slot after
+		// the saved slot, not after the slot of the opportunist. Do not delay the opportunist.
+		// The saved slot holds the next actor when the dead actor is already erased.
+		const Actor* dead = currentTurnBasedActorOld;
+		currentTurnBasedList = currentTurnBasedListOld;
+		currentTurnBasedSlot = currentTurnBasedSlotOld;
+		currentTurnBasedActorOld = nullptr;
+		currentTurnBasedListOld = 0;
+		currentTurnBasedSlotOld = 0;
+		currentTurnBasedSaved = false;
+		const auto& slots = initiatives[currentTurnBasedList];
+		if (dead && static_cast<size_t>(currentTurnBasedSlot) < slots.size() && slots[currentTurnBasedSlot].actor == dead) {
+			currentTurnBasedSlot++;
+		}
+	} else if (actor->InInitiativeList()) {
 		size_t listSize = initiatives[currentTurnBasedList].size();
 		currentTurnBasedSlot = 0;
 		for (size_t idx = 0; idx < listSize; idx++) {
@@ -587,6 +601,7 @@ void TurnBasedCombatManager::UpdateTurnBased()
 			}
 			for (auto it = initiatives[list].begin(); it != initiatives[list].end();) {
 				if (!it->actor || it->actor->GetInternalFlag() & (IF_JUSTDIED | IF_REALLYDIED | IF_CLEANUP)) {
+					ShiftSavedSlot(list, it - initiatives[list].begin());
 					it = initiatives[list].erase(it);
 				} else {
 					++it;
@@ -676,6 +691,7 @@ void TurnBasedCombatManager::UpdateTurnBased()
 						currentTurnBasedActorOld = currentTurnBasedActor;
 						currentTurnBasedListOld = currentTurnBasedList;
 						currentTurnBasedSlotOld = currentTurnBasedSlot;
+						currentTurnBasedSaved = true;
 						currentTurnBasedActor = opportunist;
 						currentTurnBasedList = opportunistList;
 						currentTurnBasedSlot = opportunistSlot;
@@ -767,6 +783,7 @@ void TurnBasedCombatManager::resetTurnBased()
 	currentTurnBasedActor = nullptr;
 	currentTurnBasedActorOld = nullptr;
 	equipmentPaidBy = nullptr;
+	currentTurnBasedSaved = false;
 	opportunity = 0;
 	opportunists.clear();
 	opportunityAttacks.clear();
@@ -782,26 +799,38 @@ void TurnBasedCombatManager::resetTurnBased()
 	pause_before_fight = 10;
 }
 
+// A slot before the saved slot is erased: the saved slot moves up by one (B59).
+void TurnBasedCombatManager::ShiftSavedSlot(size_t list, ptrdiff_t idx)
+{
+	if (currentTurnBasedSaved && static_cast<int>(list) == currentTurnBasedListOld && idx < currentTurnBasedSlotOld) {
+		currentTurnBasedSlotOld--;
+	}
+}
+
 void TurnBasedCombatManager::RemoveActor(Actor* actor)
 {
 	if (!actor) return;
 
-	for (int i = 0; i < MAX_ATTACK_LISTS; i++) {
-		initiatives[i].erase(std::remove_if(initiatives[i].begin(), initiatives[i].end(),
-						    [actor](const InitiativeSlot& slot) { return slot.actor == actor; }),
-				     initiatives[i].end());
+	for (size_t i = 0; i < MAX_ATTACK_LISTS; i++) {
+		for (auto it = initiatives[i].begin(); it != initiatives[i].end();) {
+			if (it->actor == actor) {
+				ShiftSavedSlot(i, it - initiatives[i].begin());
+				it = initiatives[i].erase(it);
+			} else {
+				++it;
+			}
+		}
 	}
 	if (currentTurnBasedActor == actor) {
 		currentTurnBasedActor = nullptr;
 	}
+	// Keep the saved list and slot (B59): EndTurn continues after them.
 	if (currentTurnBasedActorOld == actor) {
 		currentTurnBasedActorOld = nullptr;
 	}
 	if (equipmentPaidBy == actor) {
 		equipmentPaidBy = nullptr;
 	}
-	currentTurnBasedListOld = 0;
-	currentTurnBasedSlotOld = 0;
 	// opportunists holds global IDs, not pointers, so there is nothing to purge there.
 }
 
