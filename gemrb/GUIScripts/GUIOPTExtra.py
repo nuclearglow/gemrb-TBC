@@ -63,7 +63,7 @@ def OpenGUIEnhancementsWindow ():
 		"Stop scrolling on focus loss",
 		"Outline learnable scrolls",
 		"Remember already identified items",
-		"Improved icons",
+		"",
 		""
 	]
 
@@ -75,7 +75,7 @@ def OpenGUIEnhancementsWindow ():
 		"When the mouse leaves the GemRB window, stop any area scrolling that was triggered near the border.",
 		"Lightly outline inventory slots with spell scrolls that can still be learned from.",
 		"Within the same session, remember any items that were identified. This means that if another of its kind is found, it will be autoidentified. And if you already have several copies, only identifying one is needed.",
-		"Show the improved icons for spells, scrolls and items. Clear the box to show the original icons. The change shows at once.",
+		"",
 		""
 	]
 
@@ -111,15 +111,23 @@ def OpenGUIEnhancementsWindow ():
 	GUIOPTControls.OptCheckbox (desc[4], controlIDs["4"], controlIDs["4t"], title[4], 'GUIEnhancements', None, GE_UNFOCUS_STOPS_SCROLLING)
 	GUIOPTControls.OptCheckbox (desc[5], controlIDs["5"], controlIDs["5t"], title[5], 'GUIEnhancements', None, GE_MARK_SCROLLS)
 	GUIOPTControls.OptCheckbox (desc[6], controlIDs["6"], controlIDs["6t"], title[6], 'GUIEnhancements', None, GE_PERSISTENT_IDENTIFICATION)
-	# bgturn: the improved icon set, only if the game has it
-	iconOption = GemRB.GetVar ("Improved Icons Set") and not GameCheck.IsPST ()
-	if iconOption:
+	# bgturn: the optional entries go to slot 7 and 8, only if the game has their folder
+	optional = []
+	if GemRB.GetVar ("Improved Icons Set"):
+		iconText = "Show the improved icons for spells, scrolls and items. Clear the box to show the original icons. The change shows at once."
 		def SelectIconSet ():
-			GemRB.GetView ("OPTHELP").SetText (desc[7])
+			GemRB.GetView ("OPTHELP").SetText (iconText)
 			GemRB.SelectIconSet (GemRB.GetVar ("Improved Icons"))
-		GUIOPTControls.OptCheckbox (desc[7], controlIDs["7"], controlIDs["7t"], title[7], 'Improved Icons', SelectIconSet)
-	else:
-		title[7] = ""
+		optional.append (("Improved icons", iconText, 'Improved Icons', SelectIconSet))
+	if GemRB.GetVar ("Enhanced Graphics Set"):
+		optional.append (("Enhanced graphics", "Show the enhanced area pictures: painted night scenes with lit windows, lamps and candles. Clear the box to show the original area pictures. The change starts when you start the game again.", 'Enhanced Graphics', None))
+	if GameCheck.IsPST ():
+		optional = []
+	slots = ("7", "8")[:len(optional)]
+	for slot, (name, text, variable, handler) in zip(slots, optional):
+		title[int(slot)] = name
+		desc[int(slot)] = text
+		GUIOPTControls.OptCheckbox (text, controlIDs[slot], controlIDs[slot + "t"], name, variable, handler)
 
 	# only pst lacks the silly labels and sets the button text directly (otherwise there would be alignment issues)
 	if not GameCheck.IsPST ():
@@ -129,16 +137,12 @@ def OpenGUIEnhancementsWindow ():
 				label.SetText (title[cid[0] + 1])
 	# remove all the other entries
 	# shift the ranges when new buttons will be needed
-	iconControls = (controlIDs["7"], controlIDs["7t"])
-	unused = () if iconOption else (22 + 0x10000000,) + iconControls
+	labels = { "7" : 22, "8" : 27 }
+	keep = [controlIDs[s] for s in slots] + [controlIDs[s + "t"] for s in slots] + [labels[s] + 0x10000000 for s in slots]
+	unused = [22 + 0x10000000] + list(range(24, 40)) + [cid + 0x10000000 for cid in range(24, 40)]
 	for cid in unused:
-		if Window.GetControl (cid):
+		if cid not in keep and Window.GetControl (cid):
 			Window.DeleteControl (cid)
-	for cid in range(24, 40):
-		if Window.GetControl (cid) and not (iconOption and cid in iconControls):
-			Window.DeleteControl (cid)
-		if Window.GetControl (cid + 0x10000000):
-			Window.DeleteControl (cid + 0x10000000)
 
 	Window.ShowModal (MODAL_SHADOW_GRAY)
 	return

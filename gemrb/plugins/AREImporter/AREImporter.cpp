@@ -302,6 +302,19 @@ bool AREImporter::Import(DataStream* str)
 	//skipping bg1 area connection fields
 	str->Seek(0x48, GEM_STREAM_START);
 	str->ReadEnum<MapEnv>(AreaType);
+	// bgturn: the night files of the area set the night map flag, not the saved value. This keeps a
+	// save correct when the player changes the enhanced graphics.
+	if ((AreaType & (AT_OUTDOOR | AT_DAYNIGHT)) == (AT_OUTDOOR | AT_DAYNIGHT)) {
+		ResRef nightWED;
+		ResRef nightLightmap;
+		nightWED.Format("{:.7}N", WEDResRef);
+		nightLightmap.Format("{:.6}LN", WEDResRef);
+		if (gamedata->Exists(nightWED, IE_WED_CLASS_ID, true) && gamedata->Exists(nightLightmap, &ImageMgr::ID, true)) {
+			AreaType |= AT_EXTENDED_NIGHT;
+		} else {
+			AreaType &= ~AT_EXTENDED_NIGHT;
+		}
+	}
 	str->ReadWord(WRain);
 	str->ReadWord(WSnow);
 	str->ReadWord(WFog);

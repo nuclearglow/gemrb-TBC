@@ -364,6 +364,13 @@ Interface::Interface(CoreSettings&& cfg)
 		vars.Set("Improved Icons Set", 1);
 	}
 
+	// bgturn: the enhanced graphics of the game (the BGGO area files). It has a higher priority
+	// than the override folder. The INI value "Enhanced Graphics" can remove it below.
+	path = PathJoin(config.GamePath, "bgturn-graphics");
+	if (DirExists(path) && gamedata->AddSource(path, "Enhanced graphics", PLUGIN_RESOURCE_CACHEDDIRECTORY)) {
+		vars.Set("Enhanced Graphics Set", 1);
+	}
+
 	path = PathJoin(config.GemRBOverridePath, "override", config.GameType);
 	if (config.GameType == "auto") {
 		gamedata->AddSource(path, "GemRB Override", PLUGIN_RESOURCE_NULL);
@@ -468,6 +475,11 @@ Interface::Interface(CoreSettings&& cfg)
 	if (vars.Get("Improved Icons Set", 0) && !vars.Get("Improved Icons", 1)) {
 		gamedata->SelectIconSet(false);
 		Log(MESSAGE, "Core", "The original icons are selected.");
+	}
+	// bgturn: "Enhanced Graphics" = 0 selects the original area graphics.
+	if (vars.Get("Enhanced Graphics Set", 0) && !vars.Get("Enhanced Graphics", 1)) {
+		gamedata->GetSource("Enhanced graphics")->enabled = false;
+		Log(MESSAGE, "Core", "The original area graphics are selected.");
 	}
 
 	// SDL2 driver requires the display to be created prior to sprite creation (opengl context)
