@@ -2476,6 +2476,12 @@ void SpellCore(Scriptable* Sender, Action* parameters, int flags)
 		}
 	}
 
+	// TBC: a creature outside the fight acts only in the environment phase (B58).
+	// The action waits. A cast that started in the environment phase also waits.
+	if (act && core->IsTurnBased() && !core->tbcManager.InEnvironmentPhase() && !act->InInitiativeList()) {
+		return;
+	}
+
 	dist = GetSpellDistance(spellResRef, Sender, tar->Pos);
 
 	if (act) {
@@ -2659,6 +2665,11 @@ void SpellPointCore(Scriptable* Sender, Action* parameters, int flags)
 	}
 
 	Actor* act = Scriptable::As<Actor>(Sender);
+	// TBC: a creature outside the fight acts only in the environment phase (B58).
+	// The action waits. A cast that started in the environment phase also waits.
+	if (act && core->IsTurnBased() && !core->tbcManager.InEnvironmentPhase() && !act->InInitiativeList()) {
+		return;
+	}
 	if (act) {
 		// handle also held enemies, since their scripts still run
 		if (act->Immobile()) {
