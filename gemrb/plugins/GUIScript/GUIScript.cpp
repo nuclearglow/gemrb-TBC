@@ -9724,6 +9724,16 @@ static CREItem* TryToUnequip(Actor* actor, unsigned int Slot, unsigned int Count
 static int tbcDragSlot = -1;
 static ieDword tbcDragOwner = 0;
 
+// The dragged item goes back into its slot, or into a different slot of the same type of its owner
+// (for example from one quick weapon slot to another). This is not a change of the equipment.
+static bool TBCSameSlot(const Actor* actor, int slot)
+{
+	if (tbcDragSlot < 0 || slot < 0 || tbcDragOwner != actor->GetGlobalID()) {
+		return false;
+	}
+	return slot == tbcDragSlot || core->QuerySlotType(slot) == core->QuerySlotType(tbcDragSlot);
+}
+
 static bool TBCInFight(Actor* actor)
 {
 	return core->IsTurnBased() && actor->InInitiativeList();
@@ -9758,8 +9768,7 @@ static bool TBCCanChangeEquipment(Actor* actor, bool armour)
 // actor. equipment: the slot is an equipment slot.
 static void TBCPayDrop(Actor* actor, int slot, bool equipment)
 {
-	bool sameSlot = tbcDragSlot >= 0 && tbcDragSlot == slot && tbcDragOwner == actor->GetGlobalID();
-	if (!sameSlot) {
+	if (!TBCSameSlot(actor, slot)) {
 		Actor* owner = tbcDragSlot >= 0 ? core->GetGame()->GetActorByGlobalID(tbcDragOwner) : nullptr;
 		if (owner) {
 			core->tbcManager.PayEquipmentChange(owner);
@@ -9974,9 +9983,8 @@ static PyObject* GemRB_DropDraggedItem(PyObject* /*self*/, PyObject* args)
 	bool ranged = item->GetWeaponHeader(true) != nullptr;
 
 	// turn-based fight: the equipment changes only if the actor can pay for it
-	bool sameSlot = tbcDragSlot >= 0 && tbcDragSlot == Slot && tbcDragOwner == actor->GetGlobalID();
 	bool toEquipment = Slot == SLOT_AUTOEQUIP || TBCIsEquipmentSlot(Slot);
-	if (toEquipment && !sameSlot && TBCInFight(actor)) {
+	if (toEquipment && !TBCSameSlot(actor, Slot) && TBCInFight(actor)) {
 		bool armour = Slot == SLOT_AUTOEQUIP ? core->CanUseItemType(SLOT_ARMOUR, item, nullptr, false) != 0 : (Slottype & SLOT_ARMOUR) != 0;
 		if (!TBCCanChangeEquipment(actor, armour)) {
 			gamedata->FreeItem(item, slotitem->ItemResRef, false);
@@ -10033,10 +10041,16 @@ static PyObject* GemRB_DropDraggedItem(PyObject* /*self*/, PyObject* args)
 	}
 	int res = actor->inventory.AddSlotItem(slotitem, Slot, Slottype, ranged);
 	if (res) {
-		// the paper doll can put the item back into the slot it came from: this costs nothing
+		// the paper doll puts the item into a slot: the cost depends on that slot
 		int paySlot = Slot;
-		if (Slot == SLOT_AUTOEQUIP && res == ASI_SUCCESS && tbcDragSlot >= 0 && actor->inventory.GetSlotItem(tbcDragSlot) == slotitem) {
-			paySlot = tbcDragSlot;
+		if (Slot == SLOT_AUTOEQUIP && res == ASI_SUCCESS) {
+			int count = actor->inventory.GetSlotCount();
+			for (int i = 0; i < count; i++) {
+				if (actor->inventory.GetSlotItem(i) == slotitem) {
+					paySlot = i;
+					break;
+				}
+			}
 		}
 		TBCPayDrop(actor, paySlot, toEquipment);
 		//release it only when fully placed
@@ -10062,6 +10076,11 @@ static PyObject* GemRB_DropDraggedItem(PyObject* /*self*/, PyObject* args)
 		CREItem* tmp = TryToUnequip(actor, Slot, 0);
 		if (tmp) {
 			TBCPayDrop(actor, Slot, toEquipment);
+			// the item from the slot goes to the cursor: its next drop can cost the action
+			if (TBCInFight(actor) && TBCIsEquipmentSlot(Slot)) {
+				tbcDragSlot = Slot;
+				tbcDragOwner = actor->GetGlobalID();
+			}
 			//this addslotitem MUST succeed because the slot was
 			//just emptied (canuseitemtype already confirmed too)
 			actor->inventory.AddSlotItem(slotitem, Slot, Slottype);
