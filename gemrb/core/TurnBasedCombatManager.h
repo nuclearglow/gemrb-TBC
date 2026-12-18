@@ -150,6 +150,7 @@ public:
 		uint32_t time = 0; // game time when turn-based mode went off
 		uint32_t lists = 0; // bit n: the action of initiative list n is used
 		bool freeAction = false; // the free action is used
+		std::vector<ieDword> opportunityTargets; // the targets of the opportunity attacks of the actor
 	};
 	std::map<ieDword, SpentActions> spentActions; // key: global ID of the actor
 

@@ -1080,6 +1080,24 @@ void TurnBasedCombatManager::KeepSpentActions()
 			}
 		}
 	}
+
+	// One opportunity attack against one opponent in each round (docs/RULES.md, B33, B46).
+	// Keep the opportunity attacks of this round. The list of this round also has the attacks
+	// from before an earlier restart.
+	if (!roundTurnBased) {
+		return;
+	}
+	for (auto& record : spentActions) {
+		record.second.opportunityTargets.clear();
+	}
+	for (const auto& attack : opportunityAttacks) {
+		auto found = spentActions.find(attack.first);
+		if (found == spentActions.end()) {
+			found = spentActions.emplace(attack.first, SpentActions {}).first;
+			found->second.time = now;
+		}
+		found->second.opportunityTargets.push_back(attack.second);
+	}
 }
 
 void TurnBasedCombatManager::RestoreSpentActions()
@@ -1101,6 +1119,9 @@ void TurnBasedCombatManager::RestoreSpentActions()
 					slot.freeActionKept = true;
 				}
 			}
+		}
+		for (ieDword target : it->second.opportunityTargets) {
+			opportunityAttacks.emplace_back(it->first, target);
 		}
 		++it;
 	}
