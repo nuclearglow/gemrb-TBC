@@ -2057,19 +2057,26 @@ void GameControl::TryToDisarm(Actor* source, const InfoPoint* tgt) const
 	source->CommandActor(GenerateActionDirect("RemoveTraps([-1])", tgt));
 }
 
-// In turn-based mode an extra turn (initiative list 1 or higher) gives only an attack.
-// Refuse a spell in this turn and tell the player why. Without this, the spell action
-// waits in the queue and nothing happens.
-static bool RefuseSpellInExtraTurn(Actor* source)
+// In turn-based mode an extra turn (initiative list 1 or higher) gives only an attack (B30).
+// A spell also needs the main action of the turn (B73). Refuse a spell in these turns and
+// tell the player why. Without this, the spell action waits in the queue and nothing happens.
+static bool RefuseSpellInTurn(Actor* source)
 {
 	if (!core->IsTurnBased() || !source->InInitiativeList()) {
 		return false;
 	}
 	const TurnBasedCombatManager& tbc = core->tbcManager;
-	if (source != tbc.currentTurnBasedActor || tbc.currentTurnBasedList == 0) {
+	if (source != tbc.currentTurnBasedActor) {
 		return false;
 	}
-	String msg = fmt::format(u"{} can only attack in this turn.", source->GetShortName());
+	String msg;
+	if (tbc.currentTurnBasedList != 0) {
+		msg = fmt::format(u"{} can only attack in this turn.", source->GetShortName());
+	} else if (!tbc.HasMainAction()) {
+		msg = fmt::format(u"{} has no action left to cast a spell.", source->GetShortName());
+	} else {
+		return false;
+	}
 	displaymsg->DisplayString(std::move(msg), GUIColors::WHITE, nullptr);
 	return true;
 }
@@ -2089,7 +2096,7 @@ void GameControl::TryToCast(Actor* source, const Point& tgt)
 		ResetTargetMode();
 		return; // not casting or using an own item
 	}
-	if (spellOrItem >= 0 && RefuseSpellInExtraTurn(source)) {
+	if (spellOrItem >= 0 && RefuseSpellInTurn(source)) {
 		ResetTargetMode();
 		return;
 	}
@@ -2157,7 +2164,7 @@ void GameControl::TryToCast(Actor* source, const Actor* tgt)
 		ResetTargetMode();
 		return; //not casting or using an own item
 	}
-	if (spellOrItem >= 0 && RefuseSpellInExtraTurn(source)) {
+	if (spellOrItem >= 0 && RefuseSpellInTurn(source)) {
 		ResetTargetMode();
 		return;
 	}
