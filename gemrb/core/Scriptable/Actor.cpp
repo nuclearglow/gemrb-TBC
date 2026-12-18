@@ -2195,7 +2195,7 @@ static void InitActorTables()
 	for (auto i : EnumIterator<Verbal>()) {
 		VCMap[i] = i;
 	}
-	tm = gamedata->LoadTable("vcremap");
+	tm = gamedata->LoadTable("vcremap", true);
 	if (tm) {
 		TableMgr::index_t rows = tm->GetRowCount();
 
