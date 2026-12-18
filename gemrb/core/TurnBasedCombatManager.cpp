@@ -783,9 +783,9 @@ void TurnBasedCombatManager::UpdateTurnBased()
 			if (!actor) continue;
 			Map* area = actor->GetCurrentArea();
 			if (area && area == game->GetCurrentArea()) {
-				// an unconscious enemy does not keep the fight going (docs/RULES.md, B25)
-				bool unconscious = actor->GetStat(IE_STATE_ID) & STATE_SLEEP;
-				if (actor->Modified[IE_EA] >= EA_EVILCUTOFF && area->IsVisible(actor->Pos) && !unconscious) {
+				// an unconscious enemy does not keep the fight going (docs/RULES.md, B25),
+				// but an attack of a party member on it does (B64)
+				if (actor->Modified[IE_EA] >= EA_EVILCUTOFF && area->IsVisible(actor->Pos) && !IsIdleUnconscious(actor)) {
 					enemyPresent = true;
 				}
 				if (actor->IsPC() == true) {
@@ -833,6 +833,7 @@ void TurnBasedCombatManager::resetTurnBased()
 	opportunists.clear();
 	opportunityAttacks.clear();
 	opportunistID = 0;
+	unconsciousAttacked.clear();
 	// Must be invalidated too: Movable::DoStep only re-checks for opportunity attacks
 	// when lasOpportunityPos != Pos, so a leftover value from a previous fight would
 	// suppress the check for that tile forever.
@@ -850,6 +851,25 @@ void TurnBasedCombatManager::ShiftSavedSlot(size_t list, ptrdiff_t idx)
 	if (currentTurnBasedSaved && static_cast<int>(list) == currentTurnBasedListOld && idx < currentTurnBasedSlotOld) {
 		currentTurnBasedSlotOld--;
 	}
+}
+
+void TurnBasedCombatManager::NoteAttack(const Actor* attacker, const Actor* target)
+{
+	if (!attacker || !target || !attacker->InParty || target->Modified[IE_EA] < EA_EVILCUTOFF) {
+		return;
+	}
+	if (target->GetStat(IE_STATE_ID) & STATE_SLEEP) {
+		unconsciousAttacked[target->GetGlobalID()] = roundTurnBased;
+	}
+}
+
+bool TurnBasedCombatManager::IsIdleUnconscious(const Actor* actor) const
+{
+	if (!(actor->GetStat(IE_STATE_ID) & STATE_SLEEP)) {
+		return false;
+	}
+	auto it = unconsciousAttacked.find(actor->GetGlobalID());
+	return it == unconsciousAttacked.end() || roundTurnBased > it->second + 1;
 }
 
 void TurnBasedCombatManager::RemoveActor(Actor* actor)

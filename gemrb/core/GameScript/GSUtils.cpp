@@ -1608,6 +1608,8 @@ void AttackCore(Scriptable* Sender, Scriptable* target, int flags)
 			Log(WARNING, "AttackCore", "Tried attacking invisible/dead actor: {}!", fmt::WideToChar { tar->GetName() });
 			return;
 		}
+		// an attack on an unconscious enemy starts a turn-based fight (docs/RULES.md, B64)
+		core->tbcManager.NoteAttack(attacker, tar);
 	}
 
 	bool leftOrRight = false;

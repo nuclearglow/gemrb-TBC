@@ -151,6 +151,20 @@ public:
 	};
 	std::map<ieDword, SpentActions> spentActions; // key: global ID of the actor
 
+	// -------------------------------------------------------------------------
+	// Attacks on unconscious enemies (docs/RULES.md, B64)
+	// An attack of a party member on an unconscious enemy starts a fight. The enemy
+	// keeps the fight going until one full round passes without such an attack.
+	// -------------------------------------------------------------------------
+
+	std::map<ieDword, int> unconsciousAttacked; // key: global ID of the enemy, value: round of the last attack
+
+	// Record the attack of a party member on an unconscious enemy
+	void NoteAttack(const Actor* attacker, const Actor* target);
+
+	// The enemy is unconscious and no party member attacked it in this round or in the round before
+	bool IsIdleUnconscious(const Actor* actor) const;
+
 	// Global IDs of the creatures outside the turn order that walk in this environment phase,
 	// and of the creatures that ended their walk in this phase.
 	std::set<ieDword> envWalkers;
