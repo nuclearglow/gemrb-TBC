@@ -1541,6 +1541,8 @@ static void pcf_armorlevel(Actor* actor, ieDword /*oldValue*/, ieDword newValue)
 	CharAnimations* anims = actor->GetAnims();
 	if (anims) {
 		anims->SetArmourLevel(newValue);
+		// SetArmourLevel frees the old animations. currentStance must not keep them.
+		actor->ClearCurrentStanceAnims();
 	}
 }
 
