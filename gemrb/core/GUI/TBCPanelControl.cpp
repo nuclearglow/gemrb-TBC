@@ -77,6 +77,8 @@ namespace {
 	const Color COLOR_FREE_ACTION(255, 220, 64, 255);
 	const Color COLOR_MOVEMENT(128, 128, 255, 255);
 	const Color COLOR_HP_DAMAGE(128, 0, 0, 128);
+	// A dead party member: the same tint as its portrait at the side of the screen (B59)
+	const Color COLOR_DEAD_TINT(64, 64, 64, 255);
 
 	size_t InitiativeListCount()
 	{
@@ -1020,7 +1022,8 @@ namespace {
 			slot.index = static_cast<int>(item.idx);
 			slot.id = actor->GetGlobalID();
 			slot.current = IsCurrentActorSlot(actor, item.list);
-			slot.acted = !slot.current && SlotActed(item.list, item.idx);
+			slot.dead = TurnBasedCombatManager::IsDead(actor);
+			slot.acted = !slot.current && !slot.dead && SlotActed(item.list, item.idx);
 			slot.delayed = initSlot.delayCount > 0;
 			int y = SKIN_SLOT_TOP + (slot.current ? SKIN_CURRENT_DROP : 0);
 			slot.picture = Region(x + SKIN_PIC_IN, y, PORTRAIT_WIDTH, SLOT_HEIGHT);
@@ -1203,7 +1206,11 @@ namespace {
 			Point imgPos = pic.origin;
 			imgPos.x += (PORTRAIT_WIDTH - initSlot.image->Frame.w) / 2;
 			imgPos.y += (SLOT_HEIGHT - initSlot.image->Frame.h) / 2;
-			VideoDriver->BlitSprite(initSlot.image, imgPos);
+			if (TurnBasedCombatManager::IsDead(actor)) {
+				VideoDriver->BlitGameSprite(initSlot.image, imgPos, BlitFlags::COLOR_MOD, COLOR_DEAD_TINT);
+			} else {
+				VideoDriver->BlitSprite(initSlot.image, imgPos);
+			}
 		} else if (!(actor->GetInternalFlag() & (IF_JUSTDIED | IF_REALLYDIED | IF_CLEANUP))) {
 			DrawLaneAnimation(actor, pic.origin);
 		}
@@ -1228,7 +1235,7 @@ namespace {
 		// damage: the same dark red part as in the plain lane
 		int maxHP = actor->Modified[IE_MAXHITPOINTS];
 		int currentHP = std::max(0, static_cast<int>(actor->Modified[IE_HITPOINTS]));
-		if (maxHP > 0) {
+		if (maxHP > 0 && !slot.dead) {
 			float hpPercent = static_cast<float>(currentHP) / static_cast<float>(maxHP);
 			int damageHeight = static_cast<int>((SLOT_HEIGHT - 2) * (1.0f - hpPercent));
 			if (damageHeight > 0) {
@@ -1385,7 +1392,11 @@ void TBCPanelControl::DrawSelf(const Region& /*drawFrame*/, const Region& /*clip
 				imgPos.y += (SLOT_HEIGHT - imgHeight) / 2;
 
 				VideoDriver->DrawRect(slotRegion, COLOR_BLACK, true, BlitFlags::BLENDED);
-				VideoDriver->BlitSprite(initSlot.image, imgPos);
+				if (isAlive) {
+					VideoDriver->BlitSprite(initSlot.image, imgPos);
+				} else {
+					VideoDriver->BlitGameSprite(initSlot.image, imgPos, BlitFlags::COLOR_MOD, COLOR_DEAD_TINT);
+				}
 			} else if (isAlive && !actor->GetCurrentStanceAnim().empty()) {
 				VideoDriver->DrawRect(slotRegion, COLOR_SLOT_BG, true, BlitFlags::BLENDED);
 				DrawLaneAnimation(actor, slotPos);
@@ -1425,7 +1436,7 @@ void TBCPanelControl::DrawSelf(const Region& /*drawFrame*/, const Region& /*clip
 			int maxHP = actor->Modified[IE_MAXHITPOINTS];
 			int currentHP = std::max(0, static_cast<int>(actor->Modified[IE_HITPOINTS]));
 
-			if (maxHP > 0) {
+			if (maxHP > 0 && isAlive) {
 				float hpPercent = static_cast<float>(currentHP) / static_cast<float>(maxHP);
 				float damagePercent = 1.0f - hpPercent;
 

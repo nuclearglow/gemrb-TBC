@@ -41,6 +41,7 @@ struct TBCLaneSlot {
 	bool current = false;
 	bool acted = false;
 	bool delayed = false;
+	bool dead = false; // a dead party member: gray, no turn (B59)
 };
 
 // The positions of the parts of the lane in screen coordinates.

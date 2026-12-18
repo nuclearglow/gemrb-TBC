@@ -293,6 +293,12 @@ public:
 	void RemoveActor(Actor* actor);
 	void ShiftSavedSlot(size_t list, ptrdiff_t idx);
 
+	// The actor died. A dead party member keeps its slot in list 0 and gets no turn (B59).
+	static bool IsDead(const Actor* actor);
+	static bool KeepsDeadSlot(const Actor* actor);
+	// Remove the dead actors from the lists. A dead party member stays in its slot of list 0.
+	void UpdateDeadSlots();
+
 	// Toggle TBC mode
 	void ToggleTurnBased();
 

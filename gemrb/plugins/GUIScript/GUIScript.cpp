@@ -3439,14 +3439,15 @@ static PyObject* LaneState()
 	const TBCLaneLayout layout = TBCPanelControl::CurrentLayout();
 	PyObject* slots = PyList_New(0);
 	for (const TBCLaneSlot& slot : layout.slots) {
-		PyObject* entry = Py_BuildValue("{s:i,s:i,s:I,s:N,s:O,s:O,s:O}",
+		PyObject* entry = Py_BuildValue("{s:i,s:i,s:I,s:N,s:O,s:O,s:O,s:O}",
 						"list", slot.list,
 						"index", slot.index,
 						"id", slot.id,
 						"picture", LaneRect(slot.picture),
 						"current", slot.current ? Py_True : Py_False,
 						"acted", slot.acted ? Py_True : Py_False,
-						"delayed", slot.delayed ? Py_True : Py_False);
+						"delayed", slot.delayed ? Py_True : Py_False,
+						"dead", slot.dead ? Py_True : Py_False);
 		PyList_Append(slots, entry);
 		Py_DecRef(entry);
 	}

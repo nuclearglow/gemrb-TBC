@@ -346,16 +346,37 @@ void TurnBasedCombatManager::FirstRoundStart()
 		lastRealTime = timeTurnBased;
 	} else {
 		for (size_t idx = 0; idx < initiatives[0].size(); idx++) {
-			initiatives[0][idx].initiative = initiatives[0][idx].actor->CalculateInitiative();
+			if (!IsDead(initiatives[0][idx].actor)) {
+				initiatives[0][idx].initiative = initiatives[0][idx].actor->CalculateInitiative();
+			}
 		}
 	}
 
-	std::sort(initiatives[0].begin(), initiatives[0].end(), [](const InitiativeSlot& a, const InitiativeSlot& b) {
+	// A dead party member keeps its place in the order (B59). Sort only the other slots.
+	std::vector<InitiativeSlot> living;
+	for (const InitiativeSlot& slot : initiatives[0]) {
+		if (!IsDead(slot.actor)) {
+			living.push_back(slot);
+		}
+	}
+	std::stable_sort(living.begin(), living.end(), [](const InitiativeSlot& a, const InitiativeSlot& b) {
 		return a.initiative < b.initiative;
 	});
+	auto nextLiving = living.begin();
+	for (InitiativeSlot& slot : initiatives[0]) {
+		if (!IsDead(slot.actor)) {
+			slot = *nextLiving++;
+		}
+	}
+	// A dead party member gets no turn: the round starts with the first slot after it
+	while (currentTurnBasedSlot < static_cast<int>(initiatives[0].size()) && KeepsDeadSlot(initiatives[0][currentTurnBasedSlot].actor)) {
+		currentTurnBasedSlot++;
+	}
 
 	for (size_t idx = 0; idx < initiatives[0].size(); idx++) {
-		initiatives[0][idx].actor->InitRound(timeTurnBased);
+		if (!IsDead(initiatives[0][idx].actor)) {
+			initiatives[0][idx].actor->InitRound(timeTurnBased);
+		}
 		initiatives[0][idx].haveaction = true;
 		initiatives[0][idx].havefreeaction = true;
 		initiatives[0][idx].freeActionKept = false;
@@ -390,10 +411,10 @@ void TurnBasedCombatManager::FirstRoundStart()
 	displaymsg->DisplayString(std::move(rollLog), GUIColors::GOLD, 0);
 	// Tell the player who acts first, also when it is an enemy. The turn of an actor that cannot act
 	// (stunned, held, asleep) ends without action, so name the first actor that can act (B35).
-	const Actor* first = initiatives[0][0].actor;
+	const Actor* first = currentTurnBasedActor ? currentTurnBasedActor : initiatives[0][0].actor;
 	for (const InitiativeSlot& slot : initiatives[0]) {
 		const Actor* actor = slot.actor;
-		if (actor && !actor->Immobile() && !(actor->GetStat(IE_STATE_ID) & STATE_CANTMOVE)) {
+		if (actor && !IsDead(actor) && !actor->Immobile() && !(actor->GetStat(IE_STATE_ID) & STATE_CANTMOVE)) {
 			first = actor;
 			break;
 		}
@@ -402,8 +423,8 @@ void TurnBasedCombatManager::FirstRoundStart()
 	displaymsg->DisplayString(std::move(firstLog), GUIColors::GOLD, 0);
 
 	core->GetGame()->SelectActor(nullptr, false, SELECT_REPLACE);
-	if (initiatives[0][0].actor->IsPartyMember()) {
-		core->GetGame()->SelectActor(initiatives[0][0].actor, true, SELECT_REPLACE);
+	if (currentTurnBasedActor && currentTurnBasedActor->IsPartyMember()) {
+		core->GetGame()->SelectActor(currentTurnBasedActor, true, SELECT_REPLACE);
 	}
 }
 
@@ -550,6 +571,11 @@ void TurnBasedCombatManager::EndTurn()
 			}
 		}
 		InitiativeSlot& next = initiatives[currentTurnBasedList][currentTurnBasedSlot];
+		// A dead party member keeps its slot but gets no turn (B59)
+		if (currentTurnBasedList == 0 && KeepsDeadSlot(next.actor)) {
+			currentTurnBasedSlot++;
+			continue;
+		}
 		if (ExtraPhaseAllowed(currentTurnBasedList, next)) {
 			break;
 		}
@@ -691,19 +717,7 @@ void TurnBasedCombatManager::UpdateTurnBased()
 			EndTurn();
 		}
 
-		for (size_t list = 0; list < MAX_ATTACK_LISTS; list++) {
-			if (!initiatives[list].size()) {
-				continue;
-			}
-			for (auto it = initiatives[list].begin(); it != initiatives[list].end();) {
-				if (!it->actor || it->actor->GetInternalFlag() & (IF_JUSTDIED | IF_REALLYDIED | IF_CLEANUP)) {
-					ShiftSavedSlot(list, it - initiatives[list].begin());
-					it = initiatives[list].erase(it);
-				} else {
-					++it;
-				}
-			}
-		}
+		UpdateDeadSlots();
 
 		// Validate currentTurnBasedSlot after removing dead actors
 		if (currentTurnBasedList < MAX_ATTACK_LISTS && currentTurnBasedSlot >= static_cast<int>(initiatives[currentTurnBasedList].size())) {
@@ -896,6 +910,34 @@ void TurnBasedCombatManager::resetTurnBased()
 	timeTurnBasedNeed = 0;
 	lastRealTime = 0;
 	pause_before_fight = 10;
+}
+
+bool TurnBasedCombatManager::IsDead(const Actor* actor)
+{
+	return actor && (actor->GetInternalFlag() & (IF_JUSTDIED | IF_REALLYDIED | IF_CLEANUP));
+}
+
+bool TurnBasedCombatManager::KeepsDeadSlot(const Actor* actor)
+{
+	return IsDead(actor) && actor->InParty > 0;
+}
+
+void TurnBasedCombatManager::UpdateDeadSlots()
+{
+	for (size_t list = 0; list < MAX_ATTACK_LISTS; list++) {
+		for (auto it = initiatives[list].begin(); it != initiatives[list].end();) {
+			if (it->actor && !IsDead(it->actor)) {
+				++it;
+				continue;
+			}
+			if (list == 0 && KeepsDeadSlot(it->actor)) {
+				++it;
+				continue;
+			}
+			ShiftSavedSlot(list, it - initiatives[list].begin());
+			it = initiatives[list].erase(it);
+		}
+	}
 }
 
 // A slot before the saved slot is erased: the saved slot moves up by one (B59).
