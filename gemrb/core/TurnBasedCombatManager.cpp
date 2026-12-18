@@ -346,8 +346,17 @@ void TurnBasedCombatManager::FirstRoundStart()
 
 	String rollLog = fmt::format(u">>> ROUND: {} <<<", roundTurnBased);
 	displaymsg->DisplayString(std::move(rollLog), GUIColors::GOLD, 0);
-	// Tell the player who acts first, also when it is an enemy.
-	String firstLog = fmt::format(u"{} has the first turn.", initiatives[0][0].actor->GetShortName());
+	// Tell the player who acts first, also when it is an enemy. The turn of an actor that cannot act
+	// (stunned, held, asleep) ends without action, so name the first actor that can act (B35).
+	const Actor* first = initiatives[0][0].actor;
+	for (const InitiativeSlot& slot : initiatives[0]) {
+		const Actor* actor = slot.actor;
+		if (actor && !actor->Immobile() && !(actor->GetStat(IE_STATE_ID) & STATE_CANTMOVE)) {
+			first = actor;
+			break;
+		}
+	}
+	String firstLog = fmt::format(u"{} has the first turn.", first->GetShortName());
 	displaymsg->DisplayString(std::move(firstLog), GUIColors::GOLD, 0);
 
 	core->GetGame()->SelectActor(nullptr, false, SELECT_REPLACE);
