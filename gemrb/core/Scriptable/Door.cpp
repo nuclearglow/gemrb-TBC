@@ -54,6 +54,12 @@ void DoorTrigger::SetState(bool open, Map* map)
 	map->ResetStencilViewport();
 }
 
+void DoorTrigger::SetWalls(WallPolygonGroup&& open, WallPolygonGroup&& closed)
+{
+	openWalls = std::move(open);
+	closedWalls = std::move(closed);
+}
+
 std::shared_ptr<Gem_Polygon> DoorTrigger::StatePolygon() const
 {
 	return StatePolygon(isOpen);

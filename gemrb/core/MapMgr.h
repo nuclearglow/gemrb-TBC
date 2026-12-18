@@ -41,6 +41,8 @@ class Map;
 class GEM_EXPORT MapMgr : public ImporterBase {
 public:
 	virtual bool ChangeMap(Map* map, bool day_or_night) = 0;
+	// bgturn: load the pictures of a loaded area again, after a change of the resource sources
+	virtual bool ReloadGraphics(Map* map, bool isDay) = 0;
 	virtual Map* GetMap(const ResRef& ResRef, bool day_or_night) = 0;
 
 	virtual int GetStoredFileSize(Map* map) = 0;

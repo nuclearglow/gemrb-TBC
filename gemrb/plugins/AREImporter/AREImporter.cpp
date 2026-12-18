@@ -203,6 +203,23 @@ static void OverrideMaterialMap(const ResRef& wedRef, Holder<Sprite2D> searchMap
 	}
 }
 
+// bgturn: the night files of an outdoor area with day and night set the night map flag
+static void SetExtendedNight(MapEnv& areaType, const ResRef& wedref)
+{
+	if ((areaType & (AT_OUTDOOR | AT_DAYNIGHT)) != (AT_OUTDOOR | AT_DAYNIGHT)) {
+		return;
+	}
+	ResRef nightWED;
+	ResRef nightLightmap;
+	nightWED.Format("{:.7}N", wedref);
+	nightLightmap.Format("{:.6}LN", wedref);
+	if (gamedata->Exists(nightWED, IE_WED_CLASS_ID, true) && gamedata->Exists(nightLightmap, &ImageMgr::ID, true)) {
+		areaType |= AT_EXTENDED_NIGHT;
+	} else {
+		areaType &= ~AT_EXTENDED_NIGHT;
+	}
+}
+
 static TileProps MakeTileProps(const TileMap* tm, const ResRef& wedref, bool day_or_night)
 {
 	ResRef TmpResRef;
@@ -304,17 +321,7 @@ bool AREImporter::Import(DataStream* str)
 	str->ReadEnum<MapEnv>(AreaType);
 	// bgturn: the night files of the area set the night map flag, not the saved value. This keeps a
 	// save correct when the player changes the enhanced graphics.
-	if ((AreaType & (AT_OUTDOOR | AT_DAYNIGHT)) == (AT_OUTDOOR | AT_DAYNIGHT)) {
-		ResRef nightWED;
-		ResRef nightLightmap;
-		nightWED.Format("{:.7}N", WEDResRef);
-		nightLightmap.Format("{:.6}LN", WEDResRef);
-		if (gamedata->Exists(nightWED, IE_WED_CLASS_ID, true) && gamedata->Exists(nightLightmap, &ImageMgr::ID, true)) {
-			AreaType |= AT_EXTENDED_NIGHT;
-		} else {
-			AreaType &= ~AT_EXTENDED_NIGHT;
-		}
-	}
+	SetExtendedNight(AreaType, WEDResRef);
 	str->ReadWord(WRain);
 	str->ReadWord(WSnow);
 	str->ReadWord(WFog);
@@ -455,6 +462,38 @@ bool AREImporter::ChangeMap(Map* map, bool day_or_night)
 	}
 
 	return true;
+}
+
+// bgturn: load the pictures of a loaded area again from the sources that are enabled now: the tile
+// map, the light maps, the small map, the walls and the door tiles. The data of the area stays.
+bool AREImporter::ReloadGraphics(Map* map, bool isDay)
+{
+	SetExtendedNight(map->AreaType, map->WEDResRef);
+	bool day = isDay || !(map->AreaType & AT_EXTENDED_NIGHT);
+
+	// the walls and the door walls come from the day tile map, as in GetMap
+	PluginHolder<TileMapMgr> tmm = MakePluginHolder<TileMapMgr>(IE_WED_CLASS_ID);
+	if (!tmm->Open(gamedata->GetResourceStream(map->WEDResRef, IE_WED_CLASS_ID))) {
+		Log(ERROR, "AREImporter", "Cannot load the tile map {} again.", map->WEDResRef);
+		return false;
+	}
+	map->SetWallGroups(tmm->GetWallGroups());
+	for (const auto& door : map->GetTileMap()->GetDoors()) {
+		bool baseClosed;
+		if (tmm->GetDoorIndices(door->ID, baseClosed).empty()) {
+			door->doorTrigger.SetWalls({}, {});
+		} else {
+			door->doorTrigger.SetWalls(tmm->OpenDoorPolygons(), tmm->ClosedDoorPolygons());
+		}
+	}
+
+	// ChangeMap loads the tiles and sets the door state again, which enables the door walls
+	bool changed = ChangeMap(map, day);
+	if (!changed && !day) {
+		changed = ChangeMap(map, true);
+	}
+	map->ResetStencilViewport();
+	return changed;
 }
 
 // everything is the same up to DOOR_FOUND, but then it gets messy (see Door.h)

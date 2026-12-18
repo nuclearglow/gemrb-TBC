@@ -62,6 +62,8 @@ public:
 		    std::shared_ptr<Gem_Polygon> closedTrigger, WallPolygonGroup&& closedWall);
 
 	void SetState(bool open, Map* map);
+	// bgturn: the walls of the door from a new tile map
+	void SetWalls(WallPolygonGroup&& open, WallPolygonGroup&& closed);
 
 	std::shared_ptr<Gem_Polygon> StatePolygon() const;
 	std::shared_ptr<Gem_Polygon> StatePolygon(bool open) const;

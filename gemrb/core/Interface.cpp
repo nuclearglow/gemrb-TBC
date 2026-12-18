@@ -478,8 +478,7 @@ Interface::Interface(CoreSettings&& cfg)
 	}
 	// bgturn: "Enhanced Graphics" = 0 selects the original area graphics.
 	if (vars.Get("Enhanced Graphics Set", 0) && !vars.Get("Enhanced Graphics", 1)) {
-		gamedata->GetSource("Enhanced graphics")->enabled = false;
-		Log(MESSAGE, "Core", "The original area graphics are selected.");
+		gamedata->SelectAreaGraphics(false);
 	}
 
 	// SDL2 driver requires the display to be created prior to sprite creation (opengl context)

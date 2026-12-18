@@ -115,6 +115,8 @@ public:
 	void FreeItem(Item const* itm, const ResRef& name, bool free = false);
 	/** bgturn: select the improved icon set or the original icons. The change shows at once. */
 	void SelectIconSet(bool improved);
+	/** bgturn: select the enhanced area graphics or the original area graphics. The change shows at once. */
+	void SelectAreaGraphics(bool enhanced);
 	Spell* GetSpell(const ResRef& resname, bool silent = false);
 	void FreeSpell(const Spell* spl, const ResRef& name, bool free = false);
 	Effect* GetEffect(const ResRef& resname);

@@ -120,7 +120,11 @@ def OpenGUIEnhancementsWindow ():
 			GemRB.SelectIconSet (GemRB.GetVar ("Improved Icons"))
 		optional.append (("Improved icons", iconText, 'Improved Icons', SelectIconSet))
 	if GemRB.GetVar ("Enhanced Graphics Set"):
-		optional.append (("Enhanced graphics", "Show the enhanced area pictures: painted night scenes with lit windows, lamps and candles. Clear the box to show the original area pictures. The change starts when you start the game again.", 'Enhanced Graphics', None))
+		graphicsText = "Show the enhanced area pictures: painted night scenes with lit windows, lamps and candles. Clear the box to show the original area pictures. The change shows at once."
+		def SelectAreaGraphics ():
+			GemRB.GetView ("OPTHELP").SetText (graphicsText)
+			GemRB.SelectAreaGraphics (GemRB.GetVar ("Enhanced Graphics"))
+		optional.append (("Enhanced graphics", graphicsText, 'Enhanced Graphics', SelectAreaGraphics))
 	if GameCheck.IsPST ():
 		optional = []
 	slots = ("7", "8")[:len(optional)]

@@ -13337,6 +13337,26 @@ static PyObject* GemRB_SelectIconSet(PyObject* /*self*/, PyObject* args)
 	Py_RETURN_NONE;
 }
 
+PyDoc_STRVAR(GemRB_SelectAreaGraphics__doc,
+	     "===== SelectAreaGraphics =====\n\
+\n\
+**Prototype:** GemRB.SelectAreaGraphics (enhanced)\n\
+\n\
+**Description:** bgturn: Select the enhanced area graphics or the original area graphics. The change shows at once, also in the loaded areas.\n\
+\n\
+**Parameters:**\n\
+  * enhanced - 1 for the enhanced area graphics, 0 for the original area graphics\n\
+\n\
+**Return value:** N/A");
+
+static PyObject* GemRB_SelectAreaGraphics(PyObject* /*self*/, PyObject* args)
+{
+	int enhanced = 1;
+	PARSE_ARGS(args, "i", &enhanced);
+	gamedata->SelectAreaGraphics(enhanced != 0);
+	Py_RETURN_NONE;
+}
+
 PyDoc_STRVAR(GemRB_SetFeature__doc,
 	     "===== SetFeature =====\n\
 \n\
@@ -13581,6 +13601,7 @@ static PyMethodDef GemRBMethods[] = {
 	METHOD(SetEquippedQuickSlot, METH_VARARGS),
 	METHOD(SetFeat, METH_VARARGS),
 	METHOD(SelectIconSet, METH_VARARGS),
+	METHOD(SelectAreaGraphics, METH_VARARGS),
 	METHOD(SetFeature, METH_VARARGS),
 	METHOD(SetFullScreen, METH_VARARGS),
 	METHOD(SetGamma, METH_VARARGS),

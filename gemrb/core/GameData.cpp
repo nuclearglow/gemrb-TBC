@@ -36,6 +36,7 @@
 #include "Item.h"
 #include "ItemMgr.h"
 #include "Map.h"
+#include "MapMgr.h"
 #include "PluginMgr.h"
 #include "ResourceSource.h"
 #include "ScriptedAnimation.h"
@@ -253,6 +254,50 @@ void GameData::SelectIconSet(bool improved)
 			for (size_t j = 0; j < tileMap->GetContainerCount(); ++j) {
 				tileMap->GetContainer(j)->RefreshGroundIcons();
 			}
+		}
+	}
+	core->SetEventFlag(EF_ACTION);
+}
+
+void GameData::SelectAreaGraphics(bool enhanced)
+{
+	ResourceSource* set = GetSource("Enhanced graphics");
+	if (!set || set->enabled == enhanced) {
+		return;
+	}
+	set->enabled = enhanced;
+	Log(MESSAGE, "GameData", "The {} area graphics are selected.", enhanced ? "enhanced" : "original");
+
+	// the next use of an animation or a picture of the set loads the selected file
+	factory.DropObjects([set](const FactoryObject& obj) {
+		return set->HasResource(obj.resRef, obj.SuperClassID);
+	});
+	// the game unpacks a compressed picture into the cache folder, and the cache folder is the first
+	// source: remove each unpacked picture with the name of a picture of the set. Keep the area files,
+	// because the cache folder keeps the areas of the game.
+	path_t setPath = PathJoin(core->config.GamePath, "bgturn-graphics");
+	DirectoryIterator dir(setPath);
+	dir.SetFlags(DirectoryIterator::Files, true);
+	if (dir) {
+		do {
+			path_t name = dir.GetName();
+			path_t ext = name.size() > 4 ? name.substr(name.size() - 4) : path_t();
+			if (ext == ".bam" || ext == ".mos" || ext == ".tis" || ext == ".bmp" || ext == ".wed") {
+				UnlinkFile(PathJoin(core->config.CachePath, name));
+			}
+		} while (++dir);
+	}
+
+	// load the pictures of each loaded area again
+	const Game* game = core->GetGame();
+	if (!game) {
+		return;
+	}
+	auto mapMgr = GetImporter<MapMgr>(IE_ARE_CLASS_ID);
+	for (size_t i = 0; i < game->GetLoadedMapCount(); ++i) {
+		Map* map = game->GetMap(static_cast<unsigned int>(i));
+		if (map && mapMgr) {
+			mapMgr->ReloadGraphics(map, game->IsDay());
 		}
 	}
 	core->SetEventFlag(EF_ACTION);
