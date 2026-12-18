@@ -39,6 +39,7 @@
 #include <algorithm>
 #include <cmath>
 #include <string>
+#include <unordered_map>
 
 namespace GemRB {
 
@@ -63,13 +64,6 @@ namespace {
 	// Screen margins (fraction of screen width)
 	constexpr int SCREEN_MARGIN_DIVISOR = 8; // 1/8 of screen width
 
-	// Animation orientation thresholds for sprite offset
-	constexpr int ORIENTATION_LEFT_MIN = 2;
-	constexpr int ORIENTATION_LEFT_MAX = 6;
-	constexpr int ORIENTATION_RIGHT_MIN = 10;
-	constexpr int ORIENTATION_RIGHT_MAX = 14;
-	constexpr int SPRITE_ORIENTATION_OFFSET = 10;
-
 	// Colors
 	const Color COLOR_PANEL_BORDER(128, 128, 128, 255);
 	const Color COLOR_WHITE(255, 255, 255, 255);
@@ -88,6 +82,121 @@ namespace {
 			count = list + 1;
 		}
 		return count;
+	}
+
+	// The box of the visible pixels of the rest stances of each actor and orientation. In an attack,
+	// the top of this box keeps the head at the same height.
+	std::unordered_map<uint64_t, Region> restBoxes;
+
+	bool IsRestStance(unsigned char stance)
+	{
+		return stance == IE_ANI_AWAKE || stance == IE_ANI_READY || stance == IE_ANI_HEAD_TURN || stance == IE_ANI_WALK;
+	}
+
+	// Adds the box of the visible pixels of a frame to box. The box is relative to the anchor point.
+	// The palette is the palette of the animation part (the colours of the actor). Transparent pixels,
+	// the shadow (palette index 1) and dark pixels (outline) are not visible.
+	bool AddVisibleBox(const Holder<Sprite2D>& sprite, const Holder<Palette>& partPalette, Region& box, bool hasBox)
+	{
+		const Region& frame = sprite->Frame;
+		const PixelFormat& format = sprite->Format();
+		Holder<Palette> palette = partPalette ? partPalette : format.palette;
+		bool indexed = format.Bpp == 1 && palette;
+		int x0 = frame.w;
+		int y0 = frame.h;
+		int x1 = -1;
+		int y1 = -1;
+		Sprite2D::Iterator it = sprite->GetIterator();
+		for (int i = 0; i < frame.w * frame.h; ++i, ++it) {
+			Color c;
+			if (indexed) {
+				uint8_t index = *it;
+				if ((format.HasColorKey && index == format.ColorKey) || index == 1) {
+					continue;
+				}
+				c = palette->GetColorAt(index);
+			} else {
+				c = it.ReadRGBA();
+			}
+			if (c.a < 128 || c.r + c.g + c.b < 48) {
+				continue;
+			}
+			const Point& pos = it.Position();
+			x0 = std::min(x0, pos.x);
+			x1 = std::max(x1, pos.x);
+			y0 = std::min(y0, pos.y);
+			y1 = std::max(y1, pos.y);
+		}
+		if (x1 < 0) {
+			return hasBox;
+		}
+		if (sprite->renderFlags & BlitFlags::MIRRORX) {
+			int left = frame.w - 1 - x1;
+			x1 = frame.w - 1 - x0;
+			x0 = left;
+		}
+		if (sprite->renderFlags & BlitFlags::MIRRORY) {
+			int upper = frame.h - 1 - y1;
+			y1 = frame.h - 1 - y0;
+			y0 = upper;
+		}
+		Region visible(x0 - frame.x, y0 - frame.y, x1 - x0 + 1, y1 - y0 + 1);
+		if (hasBox) {
+			box.ExpandToRegion(visible);
+		} else {
+			box = visible;
+		}
+		return true;
+	}
+
+	// Draws the animation of an actor that has no portrait.
+	// Rest stances (stand, walk): the box of all the rest frames is in the horizontal middle of the
+	// picture, and its top is 4 pixels below the top edge. A box that is lower than the picture is in
+	// the vertical middle. The picture does not move between the frames.
+	// Other stances (attack, damage, spell): the visible pixels of the current frame are in the
+	// horizontal middle of the picture. Their top is not lower than the top of the rest box.
+	void DrawLaneAnimation(Actor* actor, const Point& pic)
+	{
+		std::vector<std::pair<Animation*, Holder<Palette>>> anim = actor->GetCurrentStanceAnim();
+		if (anim.empty() || !anim[0].first || !anim[0].first->GetFrameCount()) {
+			return;
+		}
+		Region frame;
+		bool hasFrame = false;
+		for (const auto& part : anim) {
+			Holder<Sprite2D> sprite = part.first ? part.first->CurrentFrame() : nullptr;
+			if (sprite) {
+				hasFrame = AddVisibleBox(sprite, part.second, frame, hasFrame);
+			}
+		}
+		if (!hasFrame) {
+			for (const auto& part : anim) {
+				if (part.first) {
+					frame.ExpandToRegion(part.first->animArea);
+				}
+			}
+		}
+
+		bool rest = IsRestStance(actor->GetStance());
+		uint64_t key = (static_cast<uint64_t>(actor->GetGlobalID()) << 8) | actor->GetOrientation();
+		auto cached = restBoxes.find(key);
+		Region box = frame;
+		if (cached != restBoxes.end()) {
+			if (rest) {
+				cached->second.ExpandToRegion(frame);
+			}
+			box = cached->second;
+		} else if (rest) {
+			restBoxes[key] = frame;
+		}
+
+		int top = (SLOT_HEIGHT > box.h ? (SLOT_HEIGHT - box.h) / 2 : 0) + 4;
+		Point anchor(pic.x + (PORTRAIT_WIDTH - box.w) / 2 - box.x, pic.y + top - box.y);
+		if (!rest) {
+			anchor.x = pic.x + (PORTRAIT_WIDTH - frame.w) / 2 - frame.x;
+			anchor.y = pic.y + top - std::max(box.y, frame.y);
+		}
+		actor->Draw(Region(anchor, Size(PORTRAIT_WIDTH, SLOT_HEIGHT)), COLOR_WHITE, COLOR_WHITE, BlitFlags::BLENDED, true);
 	}
 
 	// Steps 1-2: total width and the (current-actor-aware) centered offset,
@@ -593,27 +702,7 @@ namespace {
 			imgPos.y += (SLOT_HEIGHT - initSlot.image->Frame.h) / 2;
 			VideoDriver->BlitSprite(initSlot.image, imgPos);
 		} else if (!(actor->GetInternalFlag() & (IF_JUSTDIED | IF_REALLYDIED | IF_CLEANUP))) {
-			using AnimationPart = std::pair<Animation*, Holder<Palette>>;
-			std::vector<AnimationPart> anim = actor->GetCurrentStanceAnim();
-			if (!anim.empty() && anim[0].first && anim[0].first->GetFrameCount()) {
-				Animation* firstAnim = anim[0].first;
-				int animHeight = firstAnim->animArea.h;
-				int animOriginY = firstAnim->animArea.origin.y;
-				int animWidth = firstAnim->animArea.w;
-				int vertOffset = (SLOT_HEIGHT > animHeight) ? (SLOT_HEIGHT - animHeight) / 2 : 0;
-				int spriteY = animHeight - (animHeight + animOriginY) + vertOffset;
-				int horizOffset = 0;
-				if (animWidth - PORTRAIT_WIDTH > 10) {
-					int orientation = actor->GetOrientation();
-					if (orientation >= ORIENTATION_LEFT_MIN && orientation <= ORIENTATION_LEFT_MAX) {
-						horizOffset = SPRITE_ORIENTATION_OFFSET;
-					} else if (orientation >= ORIENTATION_RIGHT_MIN && orientation <= ORIENTATION_RIGHT_MAX) {
-						horizOffset = -SPRITE_ORIENTATION_OFFSET;
-					}
-				}
-				Region drawRegion(pic.x + PORTRAIT_WIDTH / 2 + horizOffset, pic.y + spriteY + 4, PORTRAIT_WIDTH, SLOT_HEIGHT);
-				actor->Draw(drawRegion, COLOR_WHITE, COLOR_WHITE, BlitFlags::BLENDED, true);
-			}
+			DrawLaneAnimation(actor, pic.origin);
 		}
 		VideoDriver->SetScreenClip(&oldClip);
 	}
@@ -771,36 +860,9 @@ void TBCPanelControl::DrawSelf(const Region& /*drawFrame*/, const Region& /*clip
 
 				VideoDriver->DrawRect(slotRegion, COLOR_BLACK, true, BlitFlags::BLENDED);
 				VideoDriver->BlitSprite(initSlot.image, imgPos);
-			} else if (isAlive) {
-				using AnimationPart = std::pair<Animation*, Holder<Palette>>;
-				std::vector<AnimationPart> anim = actor->GetCurrentStanceAnim();
-
-				if (!anim.empty() && anim[0].first && anim[0].first->GetFrameCount()) {
-					Animation* firstAnim = anim[0].first;
-					int animHeight = firstAnim->animArea.h;
-					int animOriginY = firstAnim->animArea.origin.y;
-					int animWidth = firstAnim->animArea.w;
-
-					int vertOffset = (SLOT_HEIGHT > animHeight) ? (SLOT_HEIGHT - animHeight) / 2 : 0;
-					int spriteY = animHeight - (animHeight + animOriginY) + vertOffset;
-
-					int horizOffset = 0;
-					if (animWidth - PORTRAIT_WIDTH > 10) {
-						int orientation = actor->GetOrientation();
-						if (orientation >= ORIENTATION_LEFT_MIN && orientation <= ORIENTATION_LEFT_MAX) {
-							horizOffset = SPRITE_ORIENTATION_OFFSET;
-						} else if (orientation >= ORIENTATION_RIGHT_MIN && orientation <= ORIENTATION_RIGHT_MAX) {
-							horizOffset = -SPRITE_ORIENTATION_OFFSET;
-						}
-					}
-
-					VideoDriver->DrawRect(slotRegion, COLOR_SLOT_BG, true, BlitFlags::BLENDED);
-
-					Region drawRegion(slotPos.x + PORTRAIT_WIDTH / 2 + horizOffset,
-							  slotPos.y + spriteY + 4,
-							  PORTRAIT_WIDTH, SLOT_HEIGHT);
-					actor->Draw(drawRegion, COLOR_WHITE, COLOR_WHITE, BlitFlags::BLENDED, true);
-				}
+			} else if (isAlive && !actor->GetCurrentStanceAnim().empty()) {
+				VideoDriver->DrawRect(slotRegion, COLOR_SLOT_BG, true, BlitFlags::BLENDED);
+				DrawLaneAnimation(actor, slotPos);
 			}
 
 			VideoDriver->SetScreenClip(&oldClip);
