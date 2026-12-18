@@ -192,7 +192,10 @@ void Inventory::AddSlotEffects(ieDword index)
 
 	const Item* itm = GetItemPointer(index, slot);
 	if (!itm) {
-		Log(ERROR, "Inventory", "Invalid item equipped...");
+		// an empty slot has no effects, e.g. the fist slot of a copy with no inventory
+		if (slot && !slot->ItemResRef.IsEmpty()) {
+			Log(ERROR, "Inventory", "Invalid item equipped...");
+		}
 		return;
 	}
 	ItemExcl |= itm->ItemExcl;
