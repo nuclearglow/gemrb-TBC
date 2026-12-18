@@ -3005,12 +3005,19 @@ void GameControl::ChangeMap(const Actor* pc, bool forced)
 	}
 }
 
-void GameControl::FlagsChanged(unsigned int /*oldflags*/)
+void GameControl::FlagsChanged(unsigned int oldflags)
 {
 	if (Flags() & IgnoreEvents) {
 		ClearMouseState();
 		vpVector.reset();
 		scrollKeysDown = scrollKeysActive = 0;
+	} else if ((oldflags & IgnoreEvents) && window) {
+		// A click on the map in a dialog or a cutscene gives the focus to the window, because the
+		// map ignores the click. Then the keys do not come to the map. Get the focus back.
+		const View* focus = window->FocusedView();
+		if (!focus || focus == window) {
+			window->SetFocused(this);
+		}
 	}
 }
 
