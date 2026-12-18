@@ -1070,6 +1070,38 @@ bool TBCPanelControl::CanLockFocus() const
 	return false;
 }
 
+bool TBCPanelControl::HitTest(const Point& p) const
+{
+	if (!Control::HitTest(p) || !core->IsTurnBased() || core->tbcManager.pause_before_fight) {
+		return false;
+	}
+
+	// The frame covers the full width of the top of the screen. Outside the lane, the map must
+	// get the mouse: the cursor and the tooltip of a creature come from the map.
+	Point pos = ConvertPointToScreen(p);
+	if (Art().ok) {
+		TBCLaneLayout layout = CurrentLayout();
+		if (layout.bar.PointInside(pos)) return true;
+		if (!layout.plate.size.IsInvalid() && layout.plate.PointInside(pos)) return true;
+		for (const auto& slot : layout.slots) {
+			Region frame = slot.picture;
+			frame.ExpandAllSides(FRAME_IN);
+			if (frame.PointInside(pos)) return true;
+		}
+		return false;
+	}
+
+	int screenWidth = core->config.Width;
+	int totalWidth = 0;
+	int xOffset = 0;
+	ComputeBaseLayout(screenWidth, totalWidth, xOffset);
+	xOffset = ApplyScrollOffset(screenWidth, totalWidth, xOffset);
+	int top = PANEL_TOP - PANEL_PADDING;
+	int bottom = SlotY(true) + SLOT_HEIGHT + STATUS_INDICATOR_OFFSET + PANEL_PADDING;
+	Region lane(Point(xOffset - PANEL_PADDING, top), Size(totalWidth + PANEL_PADDING, bottom - top));
+	return lane.PointInside(pos);
+}
+
 String TBCPanelControl::TooltipText() const
 {
 	GameControl* gc = core->GetGameControl();

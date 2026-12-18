@@ -69,6 +69,8 @@ public:
 	bool OnMouseWheelScroll(const Point& delta) override;
 	bool IsAnimated() const override;
 	bool CanLockFocus() const override;
+	// Only the parts of the lane take the mouse. The map gets the mouse at all other places.
+	bool HitTest(const Point& p) const override;
 	// On a slot: the map tooltip of its actor. Beside the lane: the map tooltip.
 	String TooltipText() const override;
 
