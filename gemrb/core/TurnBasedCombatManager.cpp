@@ -24,6 +24,7 @@
 #include "Projectile.h"
 
 #include "GUI/GameControl.h"
+#include "GameScript/GameScript.h"
 #include "Logging/Logging.h"
 #include "Scriptable/Actor.h"
 
@@ -224,11 +225,52 @@ bool TurnBasedCombatManager::CanMakeOpportunityAttack(const Actor* attacker, con
 	return count < OpportunityAttackLimit(attacker);
 }
 
+void TurnBasedCombatManager::OrderOpportunityAttack(Actor* opportunist)
+{
+	// The player gives the order to a character that the player controls.
+	ieDword ea = opportunist->GetStat(IE_EA);
+	ieDword state = opportunist->Modified[IE_STATE_ID] | opportunist->GetBase(IE_STATE_ID);
+	if ((ea == EA_PC || ea == EA_FAMILIAR) && !(state & (STATE_MINDLESS | STATE_BERSERK))) {
+		return;
+	}
+	const Actor* target = core->GetGame()->GetActorByGlobalID(opportunity);
+	Action* attack = target ? GenerateActionDirect("Attack([-1])", target) : nullptr;
+	if (!attack) {
+		return;
+	}
+	// The attack comes first. The current action continues after the opportunity attack.
+	Action* current = opportunist->GetCurrentAction();
+	if (current) {
+		opportunist->AddActionInFront(current);
+		opportunist->ReleaseCurrentAction();
+	}
+	opportunist->AddActionInFront(attack);
+	attack->IncRef();
+	opportunistAction = attack;
+}
+
+void TurnBasedCombatManager::ReleaseOpportunityAttack()
+{
+	if (!opportunistAction) {
+		return;
+	}
+	Actor* opportunist = opportunistID && core->GetGame() ? core->GetGame()->GetActorByGlobalID(opportunistID) : nullptr;
+	if (opportunist && opportunist->GetCurrentAction() == opportunistAction) {
+		opportunist->ReleaseCurrentAction();
+	} else if (opportunist && opportunist->GetNextAction() == opportunistAction) {
+		opportunist->PopNextAction();
+		opportunistAction->Release();
+	}
+	opportunistAction->Release();
+	opportunistAction = nullptr;
+}
+
 void TurnBasedCombatManager::RestoreOpportunist()
 {
 	if (!opportunistID) {
 		return;
 	}
+	ReleaseOpportunityAttack();
 	if (currentTurnBasedActor && currentTurnBasedActor->GetGlobalID() == opportunistID) {
 		InitiativeSlot* slot = GetCurrentTurnBasedSlot();
 		if (slot && slot->actor == currentTurnBasedActor) {
@@ -759,6 +801,7 @@ void TurnBasedCombatManager::UpdateTurnBased()
 						slot.haveaction = true;
 						opportunist->attackcount = 1;
 						opportunityAttacks.emplace_back(opportunistID, opportunity);
+						OrderOpportunityAttack(opportunist);
 						if (currentTurnBasedActor->IsPC()) {
 							game->SelectActor(currentTurnBasedActor, true, SELECT_REPLACE);
 							currentTurnBasedActor->ClearPath(true);
@@ -841,6 +884,7 @@ void TurnBasedCombatManager::resetTurnBased()
 	opportunity = 0;
 	opportunists.clear();
 	opportunityAttacks.clear();
+	ReleaseOpportunityAttack();
 	opportunistID = 0;
 	unconsciousAttacked.clear();
 	// Must be invalidated too: Movable::DoStep only re-checks for opportunity attacks

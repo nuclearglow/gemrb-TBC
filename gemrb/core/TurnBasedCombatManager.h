@@ -29,6 +29,7 @@
 
 namespace GemRB {
 
+class Action;
 class Actor;
 
 // =============================================================================
@@ -112,6 +113,7 @@ public:
 	ieDword opportunistID = 0;
 	bool opportunistHadAction = false;
 	int opportunistAttackCount = 0;
+	Action* opportunistAction = nullptr; // the attack order that the opportunity attack gives (B37)
 
 	// -------------------------------------------------------------------------
 	// Timing
@@ -222,6 +224,12 @@ public:
 
 	// Give the opportunist back the attack and the action that it had before the opportunity attack
 	void RestoreOpportunist();
+
+	// Give an opportunist that the player does not control the order to attack the target (B37)
+	void OrderOpportunityAttack(Actor* opportunist);
+
+	// Remove the attack order of the opportunity attack, if it is still there
+	void ReleaseOpportunityAttack();
 
 	// Check if current actor has free action
 	bool HasFreeAction() const;
