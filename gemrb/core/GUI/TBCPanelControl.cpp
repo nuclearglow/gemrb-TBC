@@ -79,6 +79,21 @@ namespace {
 	const Color COLOR_HP_DAMAGE(128, 0, 0, 128);
 	// A dead party member: the same tint as its portrait at the side of the screen (B59)
 	const Color COLOR_DEAD_TINT(64, 64, 64, 255);
+	// Each damage shows: the red part has at least this part of the picture height (1/8)
+	constexpr int MIN_DAMAGE_DIVISOR = 8;
+
+	// The height of the red part of a picture with this height. 0 if the actor has no damage.
+	int DamageHeight(const Actor* actor, int height)
+	{
+		int maxHP = actor->Modified[IE_MAXHITPOINTS];
+		int currentHP = std::max(0, static_cast<int>(actor->Modified[IE_HITPOINTS]));
+		if (maxHP <= 0 || currentHP >= maxHP) {
+			return 0;
+		}
+		float damagePercent = 1.0f - static_cast<float>(currentHP) / static_cast<float>(maxHP);
+		int damageHeight = static_cast<int>(height * damagePercent);
+		return std::max(damageHeight, height / MIN_DAMAGE_DIVISOR);
+	}
 
 	size_t InitiativeListCount()
 	{
@@ -1233,15 +1248,10 @@ namespace {
 		VideoDriver->DrawRect(pic, team, false, BlitFlags::BLENDED);
 
 		// damage: the same dark red part as in the plain lane
-		int maxHP = actor->Modified[IE_MAXHITPOINTS];
-		int currentHP = std::max(0, static_cast<int>(actor->Modified[IE_HITPOINTS]));
-		if (maxHP > 0 && !slot.dead) {
-			float hpPercent = static_cast<float>(currentHP) / static_cast<float>(maxHP);
-			int damageHeight = static_cast<int>((SLOT_HEIGHT - 2) * (1.0f - hpPercent));
-			if (damageHeight > 0) {
-				Region damage(pic.x + 1, pic.y + 1 + static_cast<int>((SLOT_HEIGHT - 2) * hpPercent), pic.w - 2, damageHeight);
-				VideoDriver->DrawRect(damage, COLOR_HP_DAMAGE, true, BlitFlags::BLENDED);
-			}
+		int damageHeight = slot.dead ? 0 : DamageHeight(actor, SLOT_HEIGHT - 2);
+		if (damageHeight > 0) {
+			Region damage(pic.x + 1, pic.y + SLOT_HEIGHT - 1 - damageHeight, pic.w - 2, damageHeight);
+			VideoDriver->DrawRect(damage, COLOR_HP_DAMAGE, true, BlitFlags::BLENDED);
 		}
 
 		if (slot.acted) {
@@ -1433,23 +1443,15 @@ void TBCPanelControl::DrawSelf(const Region& /*drawFrame*/, const Region& /*clip
 				VideoDriver->DrawRect(freeActionRect, COLOR_FREE_ACTION, hasFreeAction, BlitFlags::BLENDED);
 			}
 
-			int maxHP = actor->Modified[IE_MAXHITPOINTS];
-			int currentHP = std::max(0, static_cast<int>(actor->Modified[IE_HITPOINTS]));
-
-			if (maxHP > 0 && isAlive) {
-				float hpPercent = static_cast<float>(currentHP) / static_cast<float>(maxHP);
-				float damagePercent = 1.0f - hpPercent;
-
-				int damageHeight = static_cast<int>((SLOT_HEIGHT - 2) * damagePercent);
-				// At full health the overlay has zero height; a zero-height Region trips
-				// an assert() in the SDL 1.2 backend, so never hand one to the driver.
-				if (damageHeight > 0) {
-					Region damageOverlay(slotRegion.x + 1,
-							     slotRegion.y + 1 + static_cast<int>((SLOT_HEIGHT - 2) * hpPercent),
-							     slotRegion.w - 2,
-							     damageHeight);
-					VideoDriver->DrawRect(damageOverlay, COLOR_HP_DAMAGE, true, BlitFlags::BLENDED);
-				}
+			int damageHeight = isAlive ? DamageHeight(actor, SLOT_HEIGHT - 2) : 0;
+			// At full health the overlay has zero height; a zero-height Region trips
+			// an assert() in the SDL 1.2 backend, so never hand one to the driver.
+			if (damageHeight > 0) {
+				Region damageOverlay(slotRegion.x + 1,
+						     slotRegion.y + SLOT_HEIGHT - 1 - damageHeight,
+						     slotRegion.w - 2,
+						     damageHeight);
+				VideoDriver->DrawRect(damageOverlay, COLOR_HP_DAMAGE, true, BlitFlags::BLENDED);
 			}
 		}
 
