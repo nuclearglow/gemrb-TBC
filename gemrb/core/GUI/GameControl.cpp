@@ -2035,6 +2035,19 @@ void GameControl::TryToPick(Actor* source, const Scriptable* tgt) const
 	source->CommandActor(GenerateActionDirect(std::move(cmdString), tgt));
 }
 
+// In turn-based mode a caster with the status "Casting" keeps the spell to the end of the round (B19).
+// Refuse a second spell order and tell the player why. Without this, the order stops the first
+// spell and nothing happens (B80).
+static bool RefuseSpellWhileCasting(const Actor* source)
+{
+	if (!core->IsTurnBased() || !source->CastingSpell) {
+		return false;
+	}
+	String msg = fmt::format(u"{} is casting a spell.", source->GetShortName());
+	displaymsg->DisplayString(std::move(msg), GUIColors::WHITE, nullptr);
+	return true;
+}
+
 //generate action code for source actor to try to disable trap (only trap type active regions)
 void GameControl::TryToDisarm(Actor* source, const InfoPoint* tgt) const
 {
@@ -2066,6 +2079,10 @@ void GameControl::TryToCast(Actor* source, const Point& tgt)
 {
 	if ((targetTypes & GA_POINT) == false) {
 		return; // not allowed to target point
+	}
+	if (spellOrItem >= 0 && RefuseSpellWhileCasting(source)) {
+		ResetTargetMode();
+		return;
 	}
 
 	if (!spellCount) {
@@ -2125,6 +2142,10 @@ void GameControl::TryToCast(Actor* source, const Point& tgt)
 //generate action code for source actor to use item/cast spell on another actor
 void GameControl::TryToCast(Actor* source, const Actor* tgt)
 {
+	if (spellOrItem >= 0 && RefuseSpellWhileCasting(source)) {
+		ResetTargetMode();
+		return;
+	}
 	// pst has no aura pollution
 	bool aural = true;
 	if (spellCount >= 1000) {
