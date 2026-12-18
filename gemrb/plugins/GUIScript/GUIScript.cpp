@@ -6771,6 +6771,41 @@ static PyObject* GemRB_HealPlayer(PyObject* /*self*/, PyObject* args)
 	Py_RETURN_NONE;
 }
 
+PyDoc_STRVAR(GemRB_GetConHPBonus__doc,
+	     "===== GetConHPBonus =====\n\
+\n\
+**Prototype:** GemRB.GetConHPBonus (globalID[, level1, level2, level3])\n\
+\n\
+**Description:** Returns the constitution bonus to the maximum hit points \n\
+of an actor. The engine adds this bonus when it updates the stats. Without \n\
+levels, the function uses the current levels. With levels, it uses these \n\
+levels (IE_LEVEL, IE_LEVEL2 and IE_LEVEL3), for example the levels after a level up.\n\
+\n\
+**Parameters:**\n\
+  * globalID - party ID or global ID of the actor to use\n\
+  * level1, level2, level3 - the levels to use\n\
+\n\
+**Return value:** the bonus\n\
+\n\
+**See also:** [GetPlayerStat](GetPlayerStat.md)\n\
+");
+
+static PyObject* GemRB_GetConHPBonus(PyObject* /*self*/, PyObject* args)
+{
+	int globalID;
+	int level1 = -1;
+	int level2 = 0;
+	int level3 = 0;
+	PARSE_ARGS(args, "i|iii", &globalID, &level1, &level2, &level3);
+	GET_GAME();
+	GET_ACTOR_GLOBAL();
+
+	if (level1 < 0) {
+		return PyLong_FromLong(actor->GetConHPBonus());
+	}
+	return PyLong_FromLong(actor->GetConHPBonus(level1, level2, level3));
+}
+
 PyDoc_STRVAR(GemRB_Button_SetSpellIcon__doc,
 	     "===== Button_SetSpellIcon =====\n\
 \n\
@@ -13490,6 +13525,7 @@ static PyMethodDef GemRBMethods[] = {
 	METHOD(GetAreaInfo, METH_NOARGS),
 	METHOD(GetAvatarsValue, METH_VARARGS),
 	METHOD(GetCombatDetails, METH_VARARGS),
+	METHOD(GetConHPBonus, METH_VARARGS),
 	METHOD(GetContainer, METH_VARARGS),
 	METHOD(GetContainerItem, METH_VARARGS),
 	METHOD(GetCurrentArea, METH_NOARGS),

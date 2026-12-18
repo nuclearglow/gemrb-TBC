@@ -452,8 +452,15 @@ def GetLevelUpNews():
 		News += GemRB.GetString (5376) + ": " + str(LOHGain) + '\n\n'
 
 	# 5293 - HP increased by
-	if (OldHPMax != GemRB.GetPlayerStat (pc, IE_MAXHITPOINTS, 1)):
-		News += GemRB.GetString (5293) + ": " + str(GemRB.GetPlayerStat (pc, IE_MAXHITPOINTS, 1) - OldHPMax) + '\n'
+	# the engine adds the constitution bonus of the new levels after the level up
+	if DualSwap:
+		NewLevels = [Level[1], Level[0], Level[2]]
+	else:
+		NewLevels = Level
+	HPGain = GemRB.GetPlayerStat (pc, IE_MAXHITPOINTS, 1) - OldHPMax
+	HPGain += GemRB.GetConHPBonus (pc, NewLevels[0], NewLevels[1], NewLevels[2]) - GemRB.GetConHPBonus (pc)
+	if HPGain != 0:
+		News += GemRB.GetString (5293) + ": " + str(HPGain) + '\n'
 
 	# 5377 - Lore Increased by
 	# add the lore gain if we haven't done so already

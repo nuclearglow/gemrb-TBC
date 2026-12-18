@@ -2968,8 +2968,8 @@ int Actor::GetProficiency(ieByte proftype) const
 	}
 }
 
-// recalculates the constitution bonus to hp and adds it to the stat
-void Actor::RefreshHP()
+// calculates the constitution bonus to hp of the current levels
+int Actor::GetConHPBonus() const
 {
 	// calculate the hp bonus for each level
 	//	single-classed characters:
@@ -3031,6 +3031,34 @@ void Actor::RefreshHP()
 	} else {
 		bonus = GetHpAdjustment(bonlevel);
 	}
+	return bonus;
+}
+
+// calculates the constitution bonus to hp for other levels (for example the levels after a level up)
+int Actor::GetConHPBonus(ieDword level1, ieDword level2, ieDword level3)
+{
+	static const std::array<unsigned int, 3> levelStats = { IE_LEVEL, IE_LEVEL2, IE_LEVEL3 };
+	const std::array<ieDword, 3> newLevels = { level1, level2, level3 };
+	std::array<ieDword, 3> baseLevels;
+	std::array<ieDword, 3> modifiedLevels;
+	for (size_t i = 0; i < levelStats.size(); i++) {
+		baseLevels[i] = BaseStats[levelStats[i]];
+		modifiedLevels[i] = Modified[levelStats[i]];
+		BaseStats[levelStats[i]] = newLevels[i];
+		Modified[levelStats[i]] = newLevels[i];
+	}
+	int bonus = GetConHPBonus();
+	for (size_t i = 0; i < levelStats.size(); i++) {
+		BaseStats[levelStats[i]] = baseLevels[i];
+		Modified[levelStats[i]] = modifiedLevels[i];
+	}
+	return bonus;
+}
+
+// recalculates the constitution bonus to hp and adds it to the stat
+void Actor::RefreshHP()
+{
+	int bonus = GetConHPBonus();
 
 	if (bonus < 0 && (Modified[IE_MAXHITPOINTS] + bonus) <= 0) {
 		bonus = 1 - Modified[IE_MAXHITPOINTS];

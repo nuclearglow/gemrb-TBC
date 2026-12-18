@@ -880,6 +880,9 @@ public:
 	void ModifyDamage(Scriptable* hitter, int& damage, int& resisted, int damagetype);
 	/* returns the hp adjustment based on constitution */
 	int GetHpAdjustment(int multiplier, bool modified = true) const;
+	/** The constitution bonus to the maximum hp, for the current levels or for other levels */
+	int GetConHPBonus() const;
+	int GetConHPBonus(ieDword level1, ieDword level2, ieDword level3);
 	/* does all the housekeeping after loading the actor from file */
 	void InitStatsOnLoad();
 	/* sets a colour gradient stat, handles location */
