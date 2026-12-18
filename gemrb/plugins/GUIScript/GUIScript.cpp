@@ -3425,6 +3425,7 @@ viewport: the area point at the top left corner of the game view.\n\
 target: the global ID of the last target that the lane set. view: the game view, in map coordinates.\n\
 playing: an attack, a spell or an opportunity attack plays.\n\
 opportunity: the global ID of the actor that moves while an opportunity attack runs, else 0.\n\
+lane round: the square of the round ring. lane bar: the stone bar from the centre of the ring. lane posts: one before each group of extra attacks.\n\
 ");
 
 static PyObject* LaneRect(const Region& r)

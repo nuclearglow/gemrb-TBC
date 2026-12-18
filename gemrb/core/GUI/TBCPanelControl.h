@@ -46,10 +46,10 @@ struct TBCLaneSlot {
 // The positions of the parts of the lane in screen coordinates.
 struct TBCLaneLayout {
 	bool skin = false; // false: the game has no BG2 interface art, the plain lane shows
-	Region bar;
-	Region roundCell;
+	Region bar; // the stone bar, from the centre of the ring to the right end
+	Region roundCell; // the square of the round ring, 4 pixels higher than the bar
 	std::vector<TBCLaneSlot> slots;
-	std::vector<Region> posts; // the first post is after the round cell
+	std::vector<Region> posts; // a post is before each group of extra attacks
 	Region plate; // the plate below a party member on turn, empty if none
 };
 

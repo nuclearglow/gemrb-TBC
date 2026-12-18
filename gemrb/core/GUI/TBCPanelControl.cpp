@@ -27,6 +27,7 @@
 #include "GameData.h"
 #include "ImageMgr.h"
 #include "Interface.h"
+#include "Palette.h"
 #include "ScriptEngine.h"
 #include "Sprite2D.h"
 #include "TurnBasedCombatManager.h"
@@ -37,7 +38,10 @@
 #include "Video/Video.h"
 
 #include <algorithm>
+#include <climits>
 #include <cmath>
+#include <cstdlib>
+#include <memory>
 #include <string>
 #include <unordered_map>
 
@@ -311,8 +315,6 @@ namespace {
 	constexpr int BAR_CAP = 64; // width of each end piece
 	constexpr int BAR_CAP_IN = 43; // the dark recess starts this far inside an end piece
 	constexpr int BAR_MID = 600; // width of the middle piece that repeats
-	constexpr int RECESS_TOP = 5;
-	constexpr int RECESS_BOTTOM = 80;
 	constexpr int SKIN_PITCH = 48; // slot frame and a gap of 2
 	constexpr int SKIN_PIC_IN = 5; // the picture starts 5 pixels inside its pitch
 	constexpr int SKIN_SLOT_TOP = 12;
@@ -322,10 +324,15 @@ namespace {
 	constexpr int FRAME_H = 68;
 	constexpr int POST_W = 20;
 	constexpr int POST_PITCH = POST_W + 4;
-	constexpr int ROUND_MIN_W = 120;
-	constexpr int ROUND_PAD = 16; // the least space at each side of the round text
-	constexpr int ROUND_GAP = 11; // the space between "ROUND" and the number
-	constexpr int ROUND_DROP = 2;
+	// F62: the round ring at the left end of the lane. The stone bar starts at the centre of the ring.
+	constexpr int RING_D = 96; // the stone circle, 4 pixels lower than the bar
+	constexpr int RING_R = RING_D / 2;
+	constexpr float RING_GROUND_R = 38.0f; // the dark ground
+	constexpr float RING_ROD_R = 46.0f; // the rod is from 38 to 46, then 2 pixels of stone
+	constexpr int RING_PAD = 6; // space around the circle for the outline and the shadow
+	constexpr int RING_SLOT_GAP = 6; // from the ring to the pitch of the first slot
+	constexpr int RING_TEXT_GAP = 2; // the empty rows between "ROUND" and the number
+	constexpr int RING_ROD_LEN = 264; // the length of the rod strip around the ring
 	constexpr int PLATE_TOP = 84;
 	constexpr int PLATE_H = 34;
 	constexpr int PLATE_CUT = 6;
@@ -355,6 +362,14 @@ namespace {
 		Holder<Sprite2D> frame; // GUIRSPOR cycle 0 frame 0
 		Holder<Font> big; // REALMS
 		Holder<Font> small; // STONSML
+		Holder<Sprite2D> stone; // GUWBTP38, can be missing
+		Holder<Palette> bigPalette; // the palette of REALMS
+		Holder<Sprite2D> ring;
+		Holder<Sprite2D> word;
+		Region wordInk;
+		Holder<Sprite2D> number;
+		Region numberInk;
+		int numberRound = -1;
 	};
 
 	Holder<Sprite2D> LoadImage(const char* name)
@@ -380,6 +395,12 @@ namespace {
 			art->frame = gamedata->GetBAMSprite(ResRef("GUIRSPOR"), 0, 0, true);
 			art->big = core->GetFont(ResRef("REALMS"));
 			art->small = core->GetFont(ResRef("STONSML"));
+			art->stone = LoadImage("GUWBTP38");
+			if (!HasSize(art->stone, 67, 228)) {
+				art->stone = nullptr;
+			}
+			Holder<Sprite2D> glyph = gamedata->GetBAMSprite(ResRef("REALMS"), 'R' - 1, 0, true);
+			art->bigPalette = glyph ? glyph->GetPalette() : nullptr;
 			art->ok = HasSize(art->bar, 800, 109) && HasSize(art->rodLeft, 64, 600) &&
 				HasSize(art->rodRight, 64, 600) && HasSize(art->frame, 51, 73) && art->big && art->small;
 		}
@@ -427,24 +448,383 @@ namespace {
 		return StringFromASCII(StringView(number));
 	}
 
-	// The width of "ROUND", the gap and the number
-	int RoundTextWidth(const LaneArt& art)
+	// ---- F62: the ring and its text. The engine makes them one time from the game art.
+
+	// A colour with premultiplied alpha, 0 to 1.
+	struct RGBAf {
+		float r = 0.0f;
+		float g = 0.0f;
+		float b = 0.0f;
+		float a = 0.0f;
+	};
+
+	struct Canvas {
+		int w = 0;
+		int h = 0;
+		std::vector<RGBAf> px;
+
+		Canvas(int width, int height)
+			: w(width), h(height), px(static_cast<size_t>(width * height)) {}
+		RGBAf& At(int x, int y) { return px[y * w + x]; }
+		const RGBAf& At(int x, int y) const { return px[y * w + x]; }
+	};
+
+	// A part of a picture of the game, read one time.
+	struct Texture {
+		int w = 0;
+		int h = 0;
+		std::vector<Color> px;
+
+		Texture(const Holder<Sprite2D>& spr, const Region& src)
+			: w(src.w), h(src.h), px(static_cast<size_t>(src.w * src.h))
+		{
+			for (int y = 0; y < h; y++) {
+				for (int x = 0; x < w; x++) {
+					px[y * w + x] = spr->GetPixel(Point(src.x + x, src.y + y));
+				}
+			}
+		}
+		const Color& At(int x, int y) const
+		{
+			x = std::max(0, std::min(w - 1, x));
+			y = std::max(0, std::min(h - 1, y));
+			return px[y * w + x];
+		}
+	};
+
+	float Clamp01(float v)
 	{
-		return art.big->StringSize(u"ROUND").w + ROUND_GAP + art.big->StringSize(RoundNumber()).w;
+		return std::max(0.0f, std::min(1.0f, v));
 	}
 
-	void DrawRound(const LaneArt& art, const Region& cell)
+	float SmoothStep(float e0, float e1, float v)
 	{
-		String word = u"ROUND";
-		String number = RoundNumber();
-		int wordW = art.big->StringSize(word).w;
-		int numberW = art.big->StringSize(number).w;
-		int x = cell.x + (cell.w - RoundTextWidth(art)) / 2;
-		// the letters are in the upper part of the font line: move them down to the middle of the cell
-		int y = cell.y + ROUND_DROP;
-		ieByte align = IE_FONT_ALIGN_LEFT | IE_FONT_ALIGN_MIDDLE;
-		art.big->Print(Region(x, y, wordW + 4, cell.h), word, align);
-		art.big->Print(Region(x + wordW + ROUND_GAP, y, numberW + 4, cell.h), number, align);
+		float t = Clamp01((v - e0) / (e1 - e0));
+		return t * t * (3.0f - 2.0f * t);
+	}
+
+	// The blend mode "soft light": a is the picture, b the light.
+	float SoftLight(float a, float b)
+	{
+		if (b <= 0.5f) {
+			return a - (1.0f - 2.0f * b) * a * (1.0f - a);
+		}
+		float d = a <= 0.25f ? ((16.0f * a - 12.0f) * a + 4.0f) * a : std::sqrt(a);
+		return a + (2.0f * b - 1.0f) * (d - a);
+	}
+
+	struct RGBf {
+		float r;
+		float g;
+		float b;
+	};
+
+	RGBf ToRGB(const Color& c)
+	{
+		return { c.r / 255.0f, c.g / 255.0f, c.b / 255.0f };
+	}
+
+	// Puts the colour c with the alpha a over the colour dst.
+	void Over(RGBAf& dst, const RGBf& c, float a)
+	{
+		dst.r = c.r * a + dst.r * (1.0f - a);
+		dst.g = c.g * a + dst.g * (1.0f - a);
+		dst.b = c.b * a + dst.b * (1.0f - a);
+		dst.a = a + dst.a * (1.0f - a);
+	}
+
+	RGBf Scale(const RGBf& c, float f)
+	{
+		return { c.r * f, c.g * f, c.b * f };
+	}
+
+	// The ring of the round, as the draft "round 4 stronger": a disc of mottled stone (GUWBTP38), the rod
+	// of the bar frame (GUIWDMB8 rows 97 to 104) bent into a ring with its bands at the diagonals, light
+	// from the upper left, and the dark ground of the message window in the middle.
+	class RingPainter {
+	public:
+		explicit RingPainter(const LaneArt& art)
+			: rod(art.bar, Region(200, 97, 400, 8)), band(art.bar, Region(156, 97, 20, 8)), upper(art.bar, Region(200, 6, 102, 51)), lower(art.bar, Region(420, 6, 102, 51))
+		{
+			if (art.stone) {
+				stoneLeft.reset(new Texture(art.stone, Region(7, 8, 60, 120)));
+				stoneRight.reset(new Texture(art.stone, Region(7, 108, 60, 120)));
+			}
+		}
+
+		// The colour at the point x, y. The centre of the ring is at 0, 0.
+		RGBAf Sample(float x, float y) const
+		{
+			RGBAf out;
+			const float r = static_cast<float>(RING_R);
+			// the drop shadow of the stone (light from the upper left)
+			float shadow = Clamp01((r + 2.0f - std::hypot(x - 1.5f, y - 2.6f)) / 4.0f);
+			Over(out, { 0.0f, 0.0f, 0.0f }, 0.8f * shadow);
+			float d = std::hypot(x, y);
+			if (d >= r + 1.0f) return out;
+			if (d >= r) {
+				Over(out, ToRGB(Color(12, 9, 6, 255)), 1.0f); // the outline
+				return out;
+			}
+			float nx = d > 0.0f ? x / d : 0.0f;
+			float ny = d > 0.0f ? y / d : 0.0f;
+			RGBf c;
+			if (d >= RING_ROD_R) {
+				c = Stone(x, y);
+				// the bevel at the edge of the stone
+				float edge = Clamp01(1.0f - (r - d) / 2.0f);
+				float lit = -0.5f * nx - 0.866f * ny;
+				if (lit > 0.0f) {
+					float a = 0.45f * lit * edge;
+					RGBf hi = ToRGB(Color(232, 216, 176, 255));
+					c = { c.r + a * hi.r * (1.0f - c.r), c.g + a * hi.g * (1.0f - c.g), c.b + a * hi.b * (1.0f - c.b) };
+				} else {
+					c = Scale(c, 1.0f - 0.75f * -lit * edge);
+				}
+				// the shadow of the rod on the stone
+				float rd = std::hypot(x - 0.5f, y - 0.87f);
+				c = Scale(c, 1.0f - 0.7f * Clamp01((RING_ROD_R + 1.0f - rd) / 2.0f));
+			} else {
+				c = Rod(x, y, d);
+			}
+			// soft light: light at the upper left, dark at the lower right
+			float t = 0.5f - (x + y) * 0.70711f / (RING_D * 1.41421f);
+			c = { c.r + 0.8f * (SoftLight(c.r, t) - c.r), c.g + 0.8f * (SoftLight(c.g, t) - c.g),
+			      c.b + 0.8f * (SoftLight(c.b, t) - c.b) };
+			if (d < RING_GROUND_R) {
+				c = Ground(x, y);
+				// the inner shadow at the upper left edge
+				float gd = std::hypot(x - 1.5f, y - 2.6f);
+				c = Scale(c, 1.0f - 0.95f * SmoothStep(RING_GROUND_R - 2.5f, RING_GROUND_R + 2.5f, gd));
+			}
+			Over(out, c, 1.0f);
+			return out;
+		}
+
+	private:
+		Texture rod;
+		Texture band;
+		Texture upper;
+		Texture lower;
+		std::unique_ptr<Texture> stoneLeft;
+		std::unique_ptr<Texture> stoneRight;
+
+		RGBf Stone(float x, float y) const
+		{
+			if (!stoneLeft) return ToRGB(Color(90, 74, 52, 255));
+			int tx = static_cast<int>(std::floor(x + 60.0f));
+			int ty = static_cast<int>(std::floor(y + 60.0f));
+			if (tx < 60) return ToRGB(stoneLeft->At(tx, ty));
+			return ToRGB(stoneRight->At(59 - (tx - 60), ty)); // mirrored
+		}
+
+		RGBf Rod(float x, float y, float d) const
+		{
+			// x = 0 of the strip is at the top, the strip goes counterclockwise
+			float angle = std::atan2(-x, -y);
+			if (angle < 0.0f) angle += 6.2831853f;
+			int sx = static_cast<int>(angle / 6.2831853f * RING_ROD_LEN) % RING_ROD_LEN;
+			int row = static_cast<int>(std::floor(d - RING_GROUND_R));
+			for (int q = 0; q < 4; q++) {
+				int start = (2 * q + 1) * RING_ROD_LEN / 8 - 10;
+				if (sx >= start && sx < start + 20) {
+					return ToRGB(band.At(sx - start, row));
+				}
+			}
+			return ToRGB(rod.At(sx, row));
+		}
+
+		RGBf Ground(float x, float y) const
+		{
+			int tx = static_cast<int>(std::floor(x + 51.0f));
+			int ty = static_cast<int>(std::floor(y + 51.0f));
+			return ty < 51 ? ToRGB(upper.At(tx, ty)) : ToRGB(lower.At(tx, ty - 51));
+		}
+	};
+
+	Holder<Sprite2D> MakeSprite(const Canvas& canvas)
+	{
+		uint32_t* pixels = static_cast<uint32_t*>(malloc(canvas.w * canvas.h * 4));
+		for (int i = 0; i < canvas.w * canvas.h; i++) {
+			const RGBAf& p = canvas.px[i];
+			float a = Clamp01(p.a);
+			auto channel = [a](float v) {
+				return static_cast<uint32_t>(a > 0.0f ? Clamp01(v / a) * 255.0f + 0.5f : 0.0f);
+			};
+			uint32_t alpha = static_cast<uint32_t>(a * 255.0f + 0.5f);
+			pixels[i] = channel(p.r) | (channel(p.g) << 8) | (channel(p.b) << 16) | (alpha << 24);
+		}
+		static const PixelFormat fmt(4, 0x000000ff, 0x0000ff00, 0x00ff0000, 0xff000000);
+		return VideoDriver->CreateSprite(Region(0, 0, canvas.w, canvas.h), pixels, fmt);
+	}
+
+	// The ring with 4 x 4 samples for each pixel. The sprite has RING_PAD pixels around the circle.
+	Holder<Sprite2D> MakeRing(const LaneArt& art)
+	{
+		RingPainter painter(art);
+		int size = RING_D + 2 * RING_PAD;
+		Canvas canvas(size, size);
+		for (int y = 0; y < size; y++) {
+			for (int x = 0; x < size; x++) {
+				RGBAf sum;
+				for (int sy = 0; sy < 4; sy++) {
+					for (int sx = 0; sx < 4; sx++) {
+						RGBAf s = painter.Sample(x - RING_PAD - RING_R + (sx + 0.5f) / 4.0f,
+									 y - RING_PAD - RING_R + (sy + 0.5f) / 4.0f);
+						sum.r += s.r / 16.0f;
+						sum.g += s.g / 16.0f;
+						sum.b += s.b / 16.0f;
+						sum.a += s.a / 16.0f;
+					}
+				}
+				canvas.At(x, y) = sum;
+			}
+		}
+		return MakeSprite(canvas);
+	}
+
+	// One line of text as the font prints it, with 3 empty pixels at each side.
+	Canvas LineCanvas(const LaneArt& art, const String& text)
+	{
+		constexpr int pad = 3;
+		int w = 0;
+		int top = INT_MAX;
+		int bottom = INT_MIN;
+		for (char16_t chr : text) {
+			const Glyph& g = art.big->GetGlyph(chr);
+			w += g.size.w;
+			top = std::min(top, g.pos.y);
+			bottom = std::max(bottom, g.pos.y + g.size.h);
+		}
+		if (w == 0 || bottom <= top) return Canvas(0, 0);
+		Canvas canvas(w + 2 * pad, bottom - top + 2 * pad);
+		int x = pad;
+		for (char16_t chr : text) {
+			const Glyph& g = art.big->GetGlyph(chr);
+			for (int gy = 0; g.bytesPerPx == 1 && gy < g.size.h; gy++) {
+				for (int gx = 0; gx < g.size.w; gx++) {
+					// the glyph is at the row pos.y of its page
+					ieByte index = g.pixels[(std::max(0, g.pos.y) + gy) * g.pitch + gx];
+					if (index == 0) continue; // the colour key of the font
+					RGBf c = ToRGB(art.bigPalette->GetColorAt(index));
+					canvas.At(x + gx, g.pos.y - top + pad + gy) = { c.r, c.g, c.b, 1.0f };
+				}
+			}
+			x += g.size.w;
+		}
+		return canvas;
+	}
+
+	// The filter Catmull-Rom
+	float CatmullRom(float x)
+	{
+		x = std::fabs(x);
+		if (x < 1.0f) return (1.5f * x - 2.5f) * x * x + 1.0f;
+		if (x < 2.0f) return ((-0.5f * x + 2.5f) * x - 4.0f) * x + 2.0f;
+		return 0.0f;
+	}
+
+	// Makes the canvas smaller in one direction. The filter is wider by the same factor.
+	Canvas Resample(const Canvas& src, int size, bool horizontal)
+	{
+		int srcSize = horizontal ? src.w : src.h;
+		Canvas dst(horizontal ? size : src.w, horizontal ? src.h : size);
+		float factor = static_cast<float>(size) / srcSize;
+		float support = 2.0f / factor;
+		int lines = horizontal ? src.h : src.w;
+		for (int i = 0; i < size; i++) {
+			float centre = (i + 0.5f) / factor;
+			int j0 = std::max(0, static_cast<int>(std::floor(centre - support)));
+			int j1 = std::min(srcSize - 1, static_cast<int>(std::ceil(centre + support)));
+			float total = 0.0f;
+			for (int j = j0; j <= j1; j++) {
+				total += CatmullRom((j + 0.5f - centre) * factor);
+			}
+			for (int line = 0; line < lines; line++) {
+				RGBAf sum;
+				for (int j = j0; j <= j1; j++) {
+					float w = CatmullRom((j + 0.5f - centre) * factor) / total;
+					const RGBAf& p = horizontal ? src.At(j, line) : src.At(line, j);
+					sum.r += w * p.r;
+					sum.g += w * p.g;
+					sum.b += w * p.b;
+					sum.a += w * p.a;
+				}
+				sum.a = Clamp01(sum.a);
+				sum.r = std::max(0.0f, std::min(sum.a, sum.r));
+				sum.g = std::max(0.0f, std::min(sum.a, sum.g));
+				sum.b = std::max(0.0f, std::min(sum.a, sum.b));
+				(horizontal ? dst.At(i, line) : dst.At(line, i)) = sum;
+			}
+		}
+		return dst;
+	}
+
+	// The text of the font at 75 %, and the box of its visible pixels (alpha 12 % or more).
+	Holder<Sprite2D> MakeText(const LaneArt& art, const String& text, Region& ink)
+	{
+		ink = Region();
+		if (!art.bigPalette) return nullptr;
+		Canvas line = LineCanvas(art, text);
+		if (line.w == 0) return nullptr;
+		Canvas wide = Resample(line, (line.w * 3 + 2) / 4, true);
+		Canvas small = Resample(wide, (line.h * 3 + 2) / 4, false);
+		int x0 = INT_MAX;
+		int y0 = INT_MAX;
+		int x1 = -1;
+		int y1 = -1;
+		for (int y = 0; y < small.h; y++) {
+			for (int x = 0; x < small.w; x++) {
+				if (small.At(x, y).a < 0.12f) continue;
+				x0 = std::min(x0, x);
+				y0 = std::min(y0, y);
+				x1 = std::max(x1, x);
+				y1 = std::max(y1, y);
+			}
+		}
+		if (x1 < 0) return nullptr;
+		ink = Region(x0, y0, x1 - x0 + 1, y1 - y0 + 1);
+		return MakeSprite(small);
+	}
+
+	bool OnRing(const Region& cell, const Point& p)
+	{
+		float dx = p.x + 0.5f - (cell.x + RING_R);
+		float dy = p.y + 0.5f - (cell.y + RING_R);
+		return dx * dx + dy * dy <= (RING_R + 1.0f) * (RING_R + 1.0f);
+	}
+
+	// The ring, then "ROUND" above the number. The box of the visible pixels of the two lines is in the
+	// middle of the ring.
+	void DrawRound(LaneArt& art, const Region& cell)
+	{
+		if (!art.ring) {
+			art.ring = MakeRing(art);
+			art.word = MakeText(art, u"ROUND", art.wordInk);
+		}
+		if (art.numberRound != core->tbcManager.roundTurnBased) {
+			art.numberRound = core->tbcManager.roundTurnBased;
+			art.number = MakeText(art, RoundNumber(), art.numberInk);
+		}
+		if (art.ring) {
+			Blit(art.ring, Region(0, 0, art.ring->Frame.w, art.ring->Frame.h), cell.origin - Point(RING_PAD, RING_PAD));
+		}
+		int cx = cell.x + RING_R;
+		int cy = cell.y + RING_R;
+		if (!art.word || !art.number) {
+			// no palette for the small text: the font at its size
+			ieByte align = IE_FONT_ALIGN_CENTER | IE_FONT_ALIGN_MIDDLE;
+			int lineH = art.big->LineHeight;
+			art.big->Print(Region(cell.x, cy - lineH, cell.w, lineH), u"ROUND", align);
+			art.big->Print(Region(cell.x, cy, cell.w, lineH), RoundNumber(), align);
+			return;
+		}
+		const Region& w = art.wordInk;
+		const Region& n = art.numberInk;
+		int top = cy - (w.h + RING_TEXT_GAP + n.h) / 2;
+		Blit(art.word, Region(0, 0, art.word->Frame.w, art.word->Frame.h), Point(cx - (w.w + 1) / 2 - w.x, top - w.y));
+		Blit(art.number, Region(0, 0, art.number->Frame.w, art.number->Frame.h),
+		     Point(cx - (n.w + 1) / 2 - n.x, top + w.h + RING_TEXT_GAP - n.y));
 	}
 
 	const char* AttackLabel(size_t list)
@@ -478,12 +858,11 @@ namespace {
 	// The layout with the current actor between the screen margins, with no scroll.
 	TBCLaneLayout BuildSkinLayout(int screenWidth)
 	{
-		const LaneArt& art = Art();
 		TBCLaneLayout layout;
 		layout.skin = true;
 
-		int roundW = std::max(ROUND_MIN_W, RoundTextWidth(art) + 2 * ROUND_PAD);
-		int width = 2 * BAR_CAP_IN + 8 + roundW + POST_PITCH;
+		// the ring, the gap before the first slot, the slots and the right end of the bar
+		int width = RING_D + RING_SLOT_GAP + BAR_CAP_IN + 4;
 		size_t lists = InitiativeListCount();
 		for (size_t list = 0; list < lists; list++) {
 			if (list > 0) width += POST_PITCH;
@@ -491,12 +870,9 @@ namespace {
 		}
 
 		int x0 = screenWidth / 2 - width / 2;
-		layout.bar = Region(x0, 0, width, BAR_HEIGHT);
-		int x = x0 + BAR_CAP_IN + 4;
-		layout.roundCell = Region(x, RECESS_TOP, roundW, RECESS_BOTTOM - RECESS_TOP);
-		x += roundW;
-		layout.posts.emplace_back(x, 0, POST_W, BAR_HEIGHT);
-		x += POST_PITCH;
+		layout.roundCell = Region(x0, 0, RING_D, RING_D);
+		layout.bar = Region(x0 + RING_R, 0, width - RING_R, BAR_HEIGHT);
+		int x = x0 + RING_D + RING_SLOT_GAP;
 
 		int current = -1;
 		for (size_t list = 0; list < lists; list++) {
@@ -551,12 +927,11 @@ namespace {
 			Blit(art.bar, Region(srcX, 0, w, 44), Point(dstX, bar.y));
 			Blit(art.bar, Region(srcX, 61, w, 48), Point(dstX, bar.y + 44));
 		};
+		// No left end: the bar starts below the ring.
 		int x1 = bar.x + bar.w;
-		for (int x = bar.x + BAR_CAP; x < x1 - BAR_CAP; x += BAR_MID) {
+		for (int x = bar.x; x < x1 - BAR_CAP; x += BAR_MID) {
 			piece(100, std::min(BAR_MID, x1 - BAR_CAP - x), x);
 		}
-		piece(0, 8, bar.x);
-		piece(44, 56, bar.x + 8);
 		piece(700, 60, x1 - BAR_CAP);
 		piece(796, 4, x1 - 4);
 		// a soft shadow below the bar
@@ -742,26 +1117,35 @@ namespace {
 		}
 	}
 
-	bool SkinExceedsScreen(int screenWidth, const Region& bar)
+	// The full lane: from the left edge of the ring to the right end of the bar.
+	Region LaneSpan(const TBCLaneLayout& layout)
+	{
+		int x1 = layout.bar.x + layout.bar.w;
+		return Region(layout.roundCell.x, 0, x1 - layout.roundCell.x, BAR_HEIGHT);
+	}
+
+	bool SkinExceedsScreen(int screenWidth, const Region& lane)
 	{
 		int margin = screenWidth / SCREEN_MARGIN_DIVISOR;
-		return !(bar.x > margin && bar.x + bar.w < screenWidth - margin);
+		return !(lane.x > margin && lane.x + lane.w < screenWidth - margin);
 	}
 
 	void DrawSkin(GameControl* gc)
 	{
-		const LaneArt& art = Art();
+		LaneArt& art = Art();
 		int screenWidth = core->config.Width;
 		TBCLaneLayout layout = BuildSkinLayout(screenWidth);
-		if (SkinExceedsScreen(screenWidth, layout.bar) && !layout.bar.PointInside(gc->ScreenMousePos())) {
+		Region span = LaneSpan(layout);
+		if (SkinExceedsScreen(screenWidth, span) && !span.PointInside(gc->ScreenMousePos())) {
 			core->tbcManager.offsetPanelTurnBased = 0;
 		}
-		TranslateLayout(layout, ClampScrollOffset(screenWidth, layout.bar.w, layout.bar.x));
+		TranslateLayout(layout, ClampScrollOffset(screenWidth, span.w, span.x));
 
 		DrawBar(art, layout.bar);
 		DrawRound(art, layout.roundCell);
+		// a post is before each group of extra attacks
 		for (size_t i = 0; i < layout.posts.size(); i++) {
-			DrawPost(art, layout.posts[i], i == 0 ? nullptr : AttackLabel(i));
+			DrawPost(art, layout.posts[i], AttackLabel(i + 1));
 		}
 
 		// F26: the lane draws no line between the slots. A route shows only in the turn of a party member.
@@ -790,7 +1174,8 @@ TBCLaneLayout TBCPanelControl::CurrentLayout()
 	}
 	int screenWidth = core->config.Width;
 	TBCLaneLayout layout = BuildSkinLayout(screenWidth);
-	TranslateLayout(layout, ClampedScrollOffset(screenWidth, layout.bar.w, layout.bar.x));
+	Region span = LaneSpan(layout);
+	TranslateLayout(layout, ClampedScrollOffset(screenWidth, span.w, span.x));
 	return layout;
 }
 
@@ -942,8 +1327,8 @@ bool TBCPanelControl::OnMouseDown(const MouseEvent& me, unsigned short /*mod*/)
 
 	if (Art().ok) {
 		TBCLaneLayout layout = CurrentLayout();
-		// A click on the bar or on the plate does not go to the map below.
-		bool onLane = layout.bar.PointInside(me.Pos()) ||
+		// A click on the bar, on the ring or on the plate does not go to the map below.
+		bool onLane = layout.bar.PointInside(me.Pos()) || OnRing(layout.roundCell, me.Pos()) ||
 			(!layout.plate.size.IsInvalid() && layout.plate.PointInside(me.Pos()));
 		if (me.button != GEM_MB_ACTION) {
 			mouseDownConsumed = onLane;
@@ -1034,8 +1419,8 @@ bool TBCPanelControl::OnMouseWheelScroll(const Point& delta)
 
 	int screenWidth = core->config.Width;
 	if (Art().ok) {
-		Region bar = BuildSkinLayout(screenWidth).bar;
-		if (!SkinExceedsScreen(screenWidth, bar) || !bar.PointInside(gc->ScreenMousePos())) {
+		Region span = LaneSpan(BuildSkinLayout(screenWidth));
+		if (!SkinExceedsScreen(screenWidth, span) || !span.PointInside(gc->ScreenMousePos())) {
 			return false;
 		}
 		core->GetGUIScriptEngine()->RunFunction("TBCPanel", "OnPanelMouseWheelScroll", delta);
@@ -1081,7 +1466,7 @@ bool TBCPanelControl::HitTest(const Point& p) const
 	Point pos = ConvertPointToScreen(p);
 	if (Art().ok) {
 		TBCLaneLayout layout = CurrentLayout();
-		if (layout.bar.PointInside(pos)) return true;
+		if (layout.bar.PointInside(pos) || OnRing(layout.roundCell, pos)) return true;
 		if (!layout.plate.size.IsInvalid() && layout.plate.PointInside(pos)) return true;
 		for (const auto& slot : layout.slots) {
 			Region frame = slot.picture;
