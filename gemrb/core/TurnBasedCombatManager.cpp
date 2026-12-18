@@ -1205,7 +1205,15 @@ static void LogTurnBased(const String& text)
 
 bool TurnBasedCombatManager::ActionPlays() const
 {
-	if (opportunity) {
+	// An opportunity attack plays while the opportunist has the order of the attack. An opportunity
+	// turn that waits for the order of the player plays nothing (docs/RULES.md, B74).
+	if (opportunity && currentTurnBasedActorOld && currentTurnBasedActor && opportunistAction) {
+		const Actor* opportunist = currentTurnBasedActor;
+		if (opportunist->GetCurrentAction() == opportunistAction || opportunist->GetNextAction() == opportunistAction) {
+			return true;
+		}
+	}
+	if (currentTurnBasedActor && currentTurnBasedActor->InAttack()) {
 		return true;
 	}
 	for (const auto& slot : initiatives[0]) {
