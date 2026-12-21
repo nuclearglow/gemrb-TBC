@@ -313,7 +313,7 @@ Actor::Actor()
 	: Movable(ST_ACTOR)
 {
 	ResetPathTries();
-	Timers.nextComment = 100 + RAND(0, 350); // 7-30s delay
+	Timers.nextComment = 100 + RAND_COSMETIC(0, 350); // 7-30s delay
 
 	inventory.SetInventoryType(ieInventoryType::CREATURE);
 
@@ -3624,7 +3624,7 @@ ieStrRef Actor::GetVerbalConstant(Verbal start, int count) const
 
 	count = beg.distance(end);
 	if (count > 0) {
-		return GetVerbalConstant(*(beg + RAND(0, count - 1)));
+		return GetVerbalConstant(*(beg + RAND_COSMETIC(0, count - 1)));
 	}
 	return ieStrRef::INVALID;
 }
@@ -3650,7 +3650,7 @@ bool Actor::VerbalConstant(Verbal start, int count, int flags) const
 			GetVerbalConstantSound(soundRef, Verbal(firstVB + count));
 			auto soundFolder = GetSoundFolder(1, soundRef);
 			if (gamedata->Exists(soundFolder, IE_WAV_CLASS_ID, true) || gamedata->Exists(soundFolder, IE_OGG_CLASS_ID, true)) {
-				DisplayStringCoreVC((Scriptable*) this, Verbal(firstVB + RAND(0, count)), flags | DS_CONST | DS_RESOLVED);
+				DisplayStringCoreVC((Scriptable*) this, Verbal(firstVB + RAND_COSMETIC(0, count)), flags | DS_CONST | DS_RESOLVED);
 				found = true;
 				break;
 			}
@@ -3807,14 +3807,14 @@ void Actor::PlaySelectionSound(bool force)
 		case 1:
 			return;
 		case 2:
-			if (RAND(1, 100) > 20) return;
+			if (RAND_COSMETIC(1, 100) > 20) return;
 			break;
 		// pst-only
 		case 3:
-			if (RAND(1, 100) > 50) return;
+			if (RAND_COSMETIC(1, 100) > 50) return;
 			break;
 		case 4:
-			if (RAND(1, 100) > 80) return;
+			if (RAND_COSMETIC(1, 100) > 80) return;
 			break;
 		default:;
 	}
@@ -3822,7 +3822,7 @@ void Actor::PlaySelectionSound(bool force)
 	//drop the rare selection comment 5% of the time
 	bool found = false;
 	static int rareSelectChance = gamedata->GetMiscRule("RARE_SELECT_CHANCE");
-	if (InParty && RAND(1, 100) <= rareSelectChance) {
+	if (InParty && RAND_COSMETIC(1, 100) <= rareSelectChance) {
 		//rare select on main character for BG1 won't work atm
 		int numRareSelects = gamedata->GetVBData("RARE_SELECT_SOUNDS");
 		found = VerbalConstant(Verbal::SelectRare, numRareSelects, DS_CIRCLE);
@@ -3876,10 +3876,10 @@ void Actor::CommandActor(Action* action, bool clearPath)
 			// intentional fallthrough
 		case 3:
 			//PST has 4 states and rare sounds
-			if (pstflags && RAND(1, 100) > 50) return;
+			if (pstflags && RAND_COSMETIC(1, 100) > 50) return;
 			break;
 		case 4:
-			if (pstflags && RAND(1, 100) > 80) return;
+			if (pstflags && RAND_COSMETIC(1, 100) > 80) return;
 			break;
 		default:;
 	}
@@ -3928,7 +3928,7 @@ void Actor::IdleActions(bool nonidle)
 
 	if (!nonidle && !InMove() && !Immobile()) {
 		// display idle animation
-		int x = RAND(0, 24);
+		int x = RAND_COSMETIC(0, 24);
 		if (!x && (GetStance() == IE_ANI_AWAKE)) {
 			SetStance(IE_ANI_HEAD_TURN);
 		}
@@ -3961,13 +3961,13 @@ void Actor::PlayExistenceSounds()
 	if (Timers.nextComment && !Immobile() && WithinAudibleRange(this, listener)) {
 		ieStrRef strref = GetVerbalConstant(Verbal::Existence1, 5);
 		if (strref == ieStrRef::INVALID) {
-			Timers.nextComment = time + RAND(delay * 1 / 4, delay * 7 / 4);
+			Timers.nextComment = time + RAND_COSMETIC(delay * 1 / 4, delay * 7 / 4);
 			return;
 		}
 
 		StringBlock sb = core->strings->GetStringBlock(strref);
 		if (sb.Sound.IsEmpty()) {
-			Timers.nextComment = time + RAND(delay * 1 / 4, delay * 7 / 4);
+			Timers.nextComment = time + RAND_COSMETIC(delay * 1 / 4, delay * 7 / 4);
 			return;
 		}
 
@@ -3980,7 +3980,7 @@ void Actor::PlayExistenceSounds()
 		}
 	}
 
-	Timers.nextComment = time + RAND(delay * 1 / 4, delay * 7 / 4);
+	Timers.nextComment = time + RAND_COSMETIC(delay * 1 / 4, delay * 7 / 4);
 }
 
 static void ForceOverrideAction(Actor* actor, std::string actionString)
@@ -4970,7 +4970,7 @@ void Actor::PlayHitSound(const DataFileMgr* resdata, int damagetype, bool suffix
 				break;
 		}
 
-		Sound.Format("H_{}_{}{}", dmg_types[type - 1], armor_types[armor], RAND(1, 3));
+		Sound.Format("H_{}_{}{}", dmg_types[type - 1], armor_types[armor], RAND_COSMETIC(1, 3));
 	} else {
 		if (levels) {
 			Sound.Format("HIT_0{}{:c}{:c}", type, armor + 'A', suffix ? '1' : 0);
@@ -6990,6 +6990,7 @@ void Actor::MoveToInitiativeList()
 	InitiativeSlot slot;
 	slot.actor = this;
 
+	RNG::getInstance().reseedRules((1ULL << 60) | GetGlobalID());
 	slot.initiative = CalculateInitiative(core->tbcManager.roundTurnBased > 0 && currentSlot ? currentSlot->initiative + 1 : 0);
 	slot.image = CopyPortrait(1);
 
@@ -8141,6 +8142,8 @@ void Actor::CalculateAttackResult()
 void Actor::AttackTurnBased()
 {
 	Game* game = core->GetGame();
+	// The dice of an attack depend on the turn, the attacker and the target, not on the frame (test seed).
+	RNG::getInstance().reseedRules((4ULL << 60) | (static_cast<uint64_t>(core->tbcManager.roundTurnBased) << 44) | (static_cast<uint64_t>(core->tbcManager.currentTurnBasedList) << 40) | (static_cast<uint64_t>(GetGlobalID() & 0xfffff) << 20) | (objects.LastTarget & 0xfffff));
 
 	// don't let imprisoned or otherwise missing actors continue their attack
 	if (Modified[IE_AVATARREMOVAL]) return;
@@ -9512,7 +9515,7 @@ bool Actor::HandleActorStance()
 		ca->autoSwitchOnEnd = false;
 		return true;
 	}
-	int x = RAND(0, 24);
+	int x = RAND_COSMETIC(0, 24);
 	if ((stanceID == IE_ANI_AWAKE) && !x) {
 		SetStance(IE_ANI_HEAD_TURN);
 		return true;

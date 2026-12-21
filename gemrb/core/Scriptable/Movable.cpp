@@ -83,7 +83,7 @@ void Movable::SetStance(unsigned int arg)
 
 	if (StanceID == IE_ANI_ATTACK) {
 		// Set stance to a random attack animation
-		int random = RAND(0, 99);
+		int random = RAND_COSMETIC(0, 99);
 		if (random < AttackMovements[0]) {
 			SetStanceDirect(IE_ANI_ATTACK_BACKSLASH);
 		} else if (random < AttackMovements[0] + AttackMovements[1]) {
@@ -146,9 +146,9 @@ void Movable::Backoff()
 {
 	SetStanceDirect(IE_ANI_READY);
 	if (InternalFlags & IF_RUNNING) {
-		randomBackoff = RAND(MAX_PATH_TRIES * 2 / 3, MAX_PATH_TRIES * 4 / 3);
+		randomBackoff = RAND_COSMETIC(MAX_PATH_TRIES * 2 / 3, MAX_PATH_TRIES * 4 / 3);
 	} else {
-		randomBackoff = RAND(MAX_PATH_TRIES, MAX_PATH_TRIES * 2);
+		randomBackoff = RAND_COSMETIC(MAX_PATH_TRIES, MAX_PATH_TRIES * 2);
 	}
 }
 

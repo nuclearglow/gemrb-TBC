@@ -2147,7 +2147,7 @@ int ResponseSet::Execute(Scriptable* Sender)
 			maxWeight += response->weight;
 		}
 		if (maxWeight) {
-			randWeight = RAND(0, maxWeight - 1);
+			randWeight = RAND_COSMETIC(0, maxWeight - 1);
 		}
 
 		for (Response* response : responses) {

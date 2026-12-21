@@ -22,6 +22,7 @@
 #include "Interface.h"
 #include "Map.h"
 #include "Projectile.h"
+#include "RNG.h"
 
 #include "GUI/GameControl.h"
 #include "GameScript/GameScript.h"
@@ -349,6 +350,9 @@ void TurnBasedCombatManager::InitTurnBasedSlot()
 	currentTurnBasedActor = slot ? slot->actor : nullptr;
 	lastTurnBasedTarget = 0;
 	equipmentPaidBy = nullptr;
+	if (currentTurnBasedActor) {
+		RNG::getInstance().reseedRules((3ULL << 60) | (static_cast<uint64_t>(roundTurnBased) << 40) | (static_cast<uint64_t>(currentTurnBasedList) << 32) | currentTurnBasedActor->GetGlobalID());
+	}
 
 	if (slot && !slot->delayaction) {
 		if (currentTurnBasedList == 0) {
@@ -397,6 +401,7 @@ void TurnBasedCombatManager::FirstRoundStart()
 	opportunityAttacks.clear();
 	opportunistID = 0;
 	roundTurnBased++;
+	RNG::getInstance().reseedRules((2ULL << 60) | static_cast<uint64_t>(roundTurnBased));
 
 	if (roundTurnBased == 1) {
 		timeTurnBased = core->GetGame()->GetGameTimeReal();

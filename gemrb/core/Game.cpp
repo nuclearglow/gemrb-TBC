@@ -2567,14 +2567,14 @@ void Game::CheckAreaComment()
 	if (CombatCounter) return;
 	if (core->InCutSceneMode()) return;
 	if (GameTime % 600 != 0) return;
-	if (RAND(1, 100) > 16) return; // yep, the original used 16 %
+	if (RAND_COSMETIC(1, 100) > 16) return; // yep, the original used 16 %
 
 	// randomly pick a pc
 	size_t offset = RAND<size_t>(1, PCs.size());
 	const Actor* pc = PCs[offset - 1];
 	static const Actor* prevPC = nullptr;
 	if (!pc) return; // defensive check if we ever switch to sparse storage
-	if (pc == prevPC && RAND(1, 10) != 1) return;
+	if (pc == prevPC && RAND_COSMETIC(1, 10) != 1) return;
 
 	prevPC = pc;
 	AutoTable tm = gamedata->LoadTable("comment", true);
