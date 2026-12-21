@@ -35,6 +35,7 @@
 #include "GameScript/GSUtils.h"
 #include "GameScript/Matching.h" // MatchActor
 #include "Scriptable/Highlightable.h"
+#include "Tactics/Planner.h"
 
 #include <utility>
 
@@ -317,6 +318,10 @@ void Scriptable::ExecuteScript(int scriptCount)
 
 	bool changed = false;
 	Actor* act = Scriptable::As<Actor>(this);
+	if (act && Tactics::Handles(act)) {
+		Tactics::Update(act);
+		return;
+	}
 	if (act && (act->GetStat(IE_CASTERHOLD) || act->GetStat(IE_SUMMONDISABLE))) return;
 
 	// (EE-only?) bg2 special casing, probably fine elsewhere, so not ifdefing to bg2/bg2ee just yet
