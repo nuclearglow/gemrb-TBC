@@ -177,6 +177,8 @@ def OpenLevelUpWindow():
 	# get the next target levels and difference between levels
 	Level = LUCommon.GetNextLevels(pc, Classes)
 	LevelDiff = LUCommon.GetLevelDiff(pc, Level)
+	# more levels wait for the next push of the button
+	LUCommon.LimitToOneLevel (Level, LevelDiff, Classes)
 
 	# clear some globals, since we may get called multiple times with different classes
 	DeltaWSpells = 0

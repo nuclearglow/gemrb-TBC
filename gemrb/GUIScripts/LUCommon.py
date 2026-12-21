@@ -91,6 +91,28 @@ def GetLevelDiff (actor, Level):
 
 	return LevelDiff
 
+def LimitToOneLevel (Level, LevelDiff, Classes):
+	"""Reduces the new levels to one level of one class.
+
+	Level and LevelDiff are changed in place. If more than one class of a
+	multiclass character can level, the class that needs less XP goes first."""
+
+	NewClass = -1
+	LowestXP = 0
+	for i in range(len(LevelDiff)):
+		if LevelDiff[i] == 0:
+			continue
+		ClassName = GUICommon.GetClassRowName (Classes[i], "class")
+		NextXP = GetNextLevelExp (Level[i] - LevelDiff[i], ClassName)
+		if NewClass == -1 or NextXP < LowestXP:
+			NewClass = i
+			LowestXP = NextXP
+
+	for i in range(len(LevelDiff)):
+		NewDiff = 1 if i == NewClass else 0
+		Level[i] -= LevelDiff[i] - NewDiff
+		LevelDiff[i] = NewDiff
+
 def CanLevelUp(actor):
 	"""Returns true if the actor can level up."""
 	
