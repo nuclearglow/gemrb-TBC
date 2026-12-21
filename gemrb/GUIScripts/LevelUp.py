@@ -530,6 +530,9 @@ def LevelUpDonePress():
 			print("reactivating base class")
 			ReactivateBaseClass ()
 
+	# add the constitution bonus of the new levels now, not when the game time continues
+	GemRB.RefreshAfterLevelUp (pc)
+
 	if LevelUpWindow:
 		LevelUpWindow.Close()
 	PortraitWindow.UpdatePortraitWindow()

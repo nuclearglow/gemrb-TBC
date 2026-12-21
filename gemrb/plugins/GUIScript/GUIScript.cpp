@@ -6801,6 +6801,34 @@ static PyObject* GemRB_HealPlayer(PyObject* /*self*/, PyObject* args)
 	Py_RETURN_NONE;
 }
 
+PyDoc_STRVAR(GemRB_RefreshAfterLevelUp__doc,
+	     "===== RefreshAfterLevelUp =====\n\
+\n\
+**Prototype:** GemRB.RefreshAfterLevelUp (globalID)\n\
+\n\
+**Description:** Updates the stats of a player character after a level up. \n\
+It adds the constitution bonus of the new levels to the current and the \n\
+maximum hit points at once, also when the game is paused.\n\
+\n\
+**Parameters:**\n\
+  * globalID - party ID or global ID of the actor to use\n\
+\n\
+**Return value:** N/A\n\
+\n\
+**See also:** [GetConHPBonus](GetConHPBonus.md)\n\
+");
+
+static PyObject* GemRB_RefreshAfterLevelUp(PyObject* /*self*/, PyObject* args)
+{
+	int globalID;
+	PARSE_ARGS(args, "i", &globalID);
+	GET_GAME();
+	GET_ACTOR_GLOBAL();
+
+	actor->RefreshAfterLevelUp();
+	Py_RETURN_NONE;
+}
+
 PyDoc_STRVAR(GemRB_GetConHPBonus__doc,
 	     "===== GetConHPBonus =====\n\
 \n\
@@ -13667,6 +13695,7 @@ static PyMethodDef GemRBMethods[] = {
 	METHOD(PrepareSpontaneousCast, METH_VARARGS),
 	METHOD(Quit, METH_NOARGS),
 	METHOD(QuitGame, METH_NOARGS),
+	METHOD(RefreshAfterLevelUp, METH_VARARGS),
 	METHOD(RemoveEffects, METH_VARARGS),
 	METHOD(RemoveItem, METH_VARARGS),
 	METHOD(RemoveScriptingRef, METH_VARARGS),

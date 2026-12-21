@@ -3076,6 +3076,16 @@ void Actor::RefreshHP()
 	Timers.lastConBonus = bonus;
 }
 
+void Actor::RefreshAfterLevelUp()
+{
+	// If no game time passed since the load, RefreshHP does not add the new
+	// constitution bonus to the current hp. All effects are loaded now.
+	if (Timers.checkHP == 2) Timers.checkHP = 0;
+	RefreshEffects();
+	// RefreshHP changes only the base value of the current hp
+	if (!(BaseStats[IE_STATE_ID] & STATE_DEAD)) pcf_hitpoint(this, Modified[IE_HITPOINTS], BaseStats[IE_HITPOINTS]);
+}
+
 int Actor::GetStyleExtraAPR(ieDword& warriorLevel) const
 {
 	if (third) return 0;
