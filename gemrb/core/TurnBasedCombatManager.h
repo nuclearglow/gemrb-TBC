@@ -24,6 +24,7 @@
 
 #include <map>
 #include <set>
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -31,6 +32,12 @@ namespace GemRB {
 
 class Action;
 class Actor;
+class Scriptable;
+
+// Experiment log of enemy turns. It is off unless GEMRB_TBXLOG names a file.
+GEM_EXPORT bool TBXEnabled();
+GEM_EXPORT void TBXLog(const std::string& line);
+GEM_EXPORT std::string TBXActor(Scriptable* who);
 
 // =============================================================================
 // Initiative Slot - represents one actor's turn in the initiative order

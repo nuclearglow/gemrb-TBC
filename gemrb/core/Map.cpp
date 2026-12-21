@@ -757,6 +757,7 @@ void Map::UpdateScripts()
 				bool freeAttackDone = core->tbcManager.FreeAttackRuns() && !core->tbcManager.HasMainAction();
 				if ((notPlayerControl || freeAttackDone) && cantMove && notAttackNow) {
 					if (actor->lastInit && game->GetGameTimeReal() - actor->lastInit > 20) {
+						if (TBXEnabled()) TBXLog("ENDCALL idle " + TBXActor(actor));
 						core->EndTurn();
 					}
 				}

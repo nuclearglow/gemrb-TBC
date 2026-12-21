@@ -884,6 +884,7 @@ void Scriptable::CreateProjectile(const ResRef& spellResRef, ieDword tgt, int le
 	}
 
 	ieDword spellnum = ResolveSpellNumber(spellResRef);
+	if (TBXEnabled()) TBXLog(fmt::format("CAST-RELEASE {} res={}", TBXActor(this), spellResRef.c_str()));
 	if (spellnum != 0xffffffff) {
 		area->SeeSpellCast(this, spellnum);
 

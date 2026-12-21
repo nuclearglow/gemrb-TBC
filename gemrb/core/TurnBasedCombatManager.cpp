@@ -30,8 +30,59 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
+#include <cstdlib>
 
 namespace GemRB {
+
+static FILE* TBXFile()
+{
+	static FILE* file = nullptr;
+	static bool tried = false;
+	if (!tried) {
+		tried = true;
+		const char* path = getenv("GEMRB_TBXLOG");
+		if (path && *path) file = fopen(path, "a");
+	}
+	return file;
+}
+
+bool TBXEnabled()
+{
+	return TBXFile() != nullptr;
+}
+
+void TBXLog(const std::string& line)
+{
+	FILE* file = TBXFile();
+	if (!file) return;
+	const Game* game = core->GetGame();
+	const TurnBasedCombatManager& tbc = core->tbcManager;
+	fprintf(file, "%u %u r%d l%d %s\n", game ? game->GetGameTimeReal() : 0, tbc.timeTurnBased, tbc.roundTurnBased, tbc.currentTurnBasedList, line.c_str());
+	fflush(file);
+}
+
+std::string TBXActor(Scriptable* who)
+{
+	if (!who) return "-";
+	Actor* actor = Scriptable::As<Actor>(who);
+	const Action* current = who->GetCurrentAction();
+	std::string target = "-";
+	if (who->objects.LastTarget && core->GetGame()) {
+		const Actor* tar = core->GetGame()->GetActorByGlobalID(who->objects.LastTarget);
+		if (tar) target = fmt::format("{}#{}", tar->GetScriptName().c_str(), tar->GetGlobalID());
+	}
+	return fmt::format("{}#{} ea={} hp={} pos={}.{} inlist={} cur={} spell={} tgt={} st={:x}", who->GetScriptName().c_str(), who->GetGlobalID(),
+			   actor ? (int) actor->GetStat(IE_EA) : -1, actor ? (int) actor->GetStat(IE_HITPOINTS) : -1, who->Pos.x, who->Pos.y,
+			   actor && actor->InInitiativeList() ? 1 : 0, current ? (int) current->actionID : -1,
+			   who->SpellResRef.IsEmpty() ? "-" : who->SpellResRef.c_str(), target, actor ? (unsigned int) actor->GetStat(IE_STATE_ID) : 0u);
+}
+
+static std::string TBXSlot(const InitiativeSlot* slot)
+{
+	if (!slot) return "slot=none";
+	return fmt::format("moves={:.2f} main={} free={} delay={} init={}", slot->movesleft, slot->haveaction ? 1 : 0, slot->havefreeaction ? 1 : 0, slot->delayaction ? 1 : 0, slot->initiative);
+}
 
 // =============================================================================
 // Slot Access Methods
@@ -323,6 +374,7 @@ void TurnBasedCombatManager::InitTurnBasedSlot()
 	if (!currentTurnBasedActor) {
 		return;
 	}
+	if (TBXEnabled()) TBXLog(fmt::format("TURN-START {} {} queue={}", TBXActor(currentTurnBasedActor), TBXSlot(slot), currentTurnBasedActor->GetNextAction() ? 1 : 0));
 
 	if (currentTurnBasedActor->IsPC() && currentTurnBasedActor->GetStance() != IE_ANI_CAST) {
 		currentTurnBasedActor->ClearPath(true);
@@ -412,6 +464,11 @@ void TurnBasedCombatManager::FirstRoundStart()
 		RestoreSpentActions();
 	}
 
+	if (TBXEnabled()) {
+		std::string order;
+		for (const auto& s : initiatives[0]) order += fmt::format(" {}#{}:{}", s.actor->GetScriptName().c_str(), s.actor->GetGlobalID(), s.initiative);
+		TBXLog("ROUND" + order);
+	}
 	InitTurnBasedSlot();
 
 	String rollLog = fmt::format(u">>> ROUND: {} <<<", roundTurnBased);
@@ -446,6 +503,15 @@ void TurnBasedCombatManager::EndTurn()
 
 	// currentTurnBasedActorOld is a raw Actor* held across frames while the opportunist
 	// acts. RemoveActor clears it when the actor is deleted. Only restore if it is still alive.
+	if (TBXEnabled()) {
+		InitiativeSlot* tbxSlot = nullptr;
+		if (currentTurnBasedList >= 0 && currentTurnBasedList < MAX_ATTACK_LISTS) {
+			for (auto& s : initiatives[currentTurnBasedList]) {
+				if (s.actor == currentTurnBasedActor) tbxSlot = &s;
+			}
+		}
+		TBXLog(fmt::format("{} {} {} queue={}", currentTurnBasedActorOld ? "OPP-END" : "TURN-END", TBXActor(currentTurnBasedActor), TBXSlot(tbxSlot), currentTurnBasedActor->GetNextAction() ? 1 : 0));
+	}
 	if (currentTurnBasedActorOld && !(currentTurnBasedActorOld->GetInternalFlag() & (IF_JUSTDIED | IF_REALLYDIED | IF_CLEANUP))) {
 		if (currentTurnBasedActor->IsPC()) {
 			core->GetGame()->SelectActor(currentTurnBasedActor, false, SELECT_REPLACE);
@@ -572,6 +638,7 @@ void TurnBasedCombatManager::EndTurn()
 				currentTurnBasedSlot = 0;
 				currentTurnBasedActor = nullptr;
 
+				TBXLog("ENV-PHASE");
 				String rollLog = fmt::format(u">>> ENVIRONMENT PHASE <<<");
 				displaymsg->DisplayString(std::move(rollLog), GUIColors::GOLD, 0);
 				return;
@@ -710,6 +777,19 @@ void TurnBasedCombatManager::UpdateTurnBased()
 				timeTurnBased = std::min(timeTurnBased + (realNow - lastRealTime), timeTurnBasedNeed);
 			}
 			lastRealTime = realNow;
+		}
+
+		// Experiment log: hostile actors that are not in the turn order but move or act.
+		if (TBXEnabled() && roundTurnBased > 0 && realNow % 15 == 0) {
+			const Map* tbxArea = game->GetCurrentArea();
+			if (tbxArea) {
+				for (Actor* other : tbxArea->GetAllActors()) {
+					if (other->InInitiativeList() || other->Modified[IE_EA] < EA_EVILCUTOFF) continue;
+					if (other->GetInternalFlag() & (IF_JUSTDIED | IF_REALLYDIED | IF_CLEANUP)) continue;
+					if (!other->InMove() && !other->GetCurrentAction()) continue;
+					TBXLog(fmt::format("UNSEEN {} inmove={} visible={} onturn={}", TBXActor(other), other->InMove() ? 1 : 0, tbxArea->IsVisible(other->Pos) ? 1 : 0, currentTurnBasedActor ? currentTurnBasedActor->GetScriptName().c_str() : "-"));
+				}
+			}
 		}
 
 		// The round is over once the clock reaches the deadline. Compare with >=, not ==:
@@ -889,6 +969,7 @@ void TurnBasedCombatManager::UpdateTurnBased()
 
 void TurnBasedCombatManager::resetTurnBased()
 {
+	if (roundTurnBased > 0) TBXLog("COMBAT-END");
 	if (core->GetGame() && timeTurnBased) {
 		core->GetGame()->SetGameTime(timeTurnBased);
 	}
@@ -1030,6 +1111,7 @@ bool TurnBasedCombatManager::UseFreeAction()
 	InitiativeSlot* slot = GetCurrentTurnBasedSlot();
 	if (slot && slot->havefreeaction) {
 		slot->havefreeaction = false;
+		if (TBXEnabled()) TBXLog("USE free " + TBXActor(currentTurnBasedActor));
 		return true;
 	}
 	return false;
@@ -1043,6 +1125,7 @@ bool TurnBasedCombatManager::UseMainAction()
 	InitiativeSlot* slot = GetCurrentTurnBasedSlot();
 	if (slot && slot->haveaction) {
 		slot->haveaction = false;
+		if (TBXEnabled()) TBXLog("USE main " + TBXActor(currentTurnBasedActor));
 		return true;
 	}
 	return false;
@@ -1085,6 +1168,7 @@ bool TurnBasedCombatManager::UseAllMainActions()
 		return true;
 	}
 	// Spend main action in all phases for current actor
+	if (TBXEnabled()) TBXLog("USE all " + TBXActor(currentTurnBasedActor));
 	for (size_t list = 0; list < 10; list++) {
 		for (auto& slot : initiatives[list]) {
 			if (slot.actor == currentTurnBasedActor) {
