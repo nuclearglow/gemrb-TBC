@@ -272,6 +272,7 @@ public:
 	/** if party size exceeds this amount, a callback will be called */
 	size_t partysize = 6;
 	std::atomic_uint32_t GameTime { 0 };
+	uint32_t animationTimeOffset = 0; // the ticks that RewindGameTime removed from GameTime
 	ieDword RealTime = 0;
 	ieWord WhichFormation = 0; // 0-4 index into Formations, not an actual formation!
 	ieWord Formations[5] {};
@@ -520,6 +521,10 @@ public:
 	uint32_t GetGameTime() const;
 	void SetGameTime(uint32_t value);
 	uint32_t GetGameTimeReal() const { return GameTime; }
+	/** TBC: set the game time back at the end of a fight. The animation clock does not go back. */
+	void RewindGameTime(uint32_t value);
+	/** The clock of the animations, particles and overhead texts. It never goes back at the end of a fight. */
+	uint32_t GetAnimationTime() const { return GameTime + animationTimeOffset; }
 
 private:
 	ResRef* GetDream(Map* area);

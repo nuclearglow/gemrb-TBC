@@ -953,7 +953,7 @@ void TurnBasedCombatManager::UpdateTurnBased()
 void TurnBasedCombatManager::resetTurnBased()
 {
 	if (core->GetGame() && timeTurnBased) {
-		core->GetGame()->SetGameTime(timeTurnBased);
+		core->GetGame()->RewindGameTime(timeTurnBased);
 	}
 
 	for (int i = 0; i < MAX_ATTACK_LISTS; i++) {
