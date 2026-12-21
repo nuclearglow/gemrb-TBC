@@ -5739,6 +5739,36 @@ static PyObject* GemRB_GetPlayerStates(PyObject* /*self*/, PyObject* args)
 	return PyByteArray_FromStringAndSize(stats.c_str(), stats.length());
 }
 
+PyDoc_STRVAR(GemRB_GetCastingSpellIcon__doc,
+	     "===== GetCastingSpellIcon =====\n\
+\n\
+**Prototype:** GemRB.GetCastingSpellIcon (PartyID)\n\
+\n\
+**Description:** Returns the small icon of the spell that a character with \n\
+the status \"Casting\" (turn-based mode) casts. It has the size of a status icon.\n\
+\n\
+**Parameters:**\n\
+  * PartyID - the character's position in the party\n\
+\n\
+**Return value:** Sprite2D or None\n\
+\n\
+**See also:** [GetPlayerStates](GetPlayerStates.md)\n\
+");
+
+static PyObject* GemRB_GetCastingSpellIcon(PyObject* /*self*/, PyObject* args)
+{
+	int globalID;
+	PARSE_ARGS(args, "i", &globalID);
+	GET_GAME();
+	GET_ACTOR_GLOBAL();
+
+	Holder<Sprite2D> icon = TBCPanelControl::CastingSpellIcon(actor);
+	if (!icon) {
+		Py_RETURN_NONE;
+	}
+	return PyObject_FromHolder(std::move(icon));
+}
+
 PyDoc_STRVAR(GemRB_GetPlayerActionRow__doc,
 	     "===== GetPlayerActionRow =====\n\
 \n\
@@ -13524,6 +13554,7 @@ static PyMethodDef GemRBMethods[] = {
 	METHOD(GetAbilityBonus, METH_VARARGS),
 	METHOD(GetAreaInfo, METH_NOARGS),
 	METHOD(GetAvatarsValue, METH_VARARGS),
+	METHOD(GetCastingSpellIcon, METH_VARARGS),
 	METHOD(GetCombatDetails, METH_VARARGS),
 	METHOD(GetConHPBonus, METH_VARARGS),
 	METHOD(GetContainer, METH_VARARGS),

@@ -29,6 +29,7 @@
 #include "Interface.h"
 #include "Palette.h"
 #include "ScriptEngine.h"
+#include "Spell.h"
 #include "Sprite2D.h"
 #include "TurnBasedCombatManager.h"
 
@@ -93,6 +94,78 @@ namespace {
 		float damagePercent = 1.0f - static_cast<float>(currentHP) / static_cast<float>(maxHP);
 		int damageHeight = static_cast<int>(height * damagePercent);
 		return std::max(damageHeight, height / MIN_DAMAGE_DIVISOR);
+	}
+
+	// F88: the icon of the spell has the size of the icons of the states font.
+	constexpr int STATE_ICON_SIZE = 13;
+	const Color COLOR_SPELL_ICON_GROUND(36, 28, 20, 255);
+	// the character of the status "Casting" in the states font (PI_CASTING in Actor.cpp)
+	constexpr char16_t CASTING_ICON_CHR = 180 + 66;
+
+	// Makes the icon of a spell smaller, on a dark ground. The empty edges of the picture do not show.
+	Holder<Sprite2D> MakeSpellIcon(const Holder<Sprite2D>& sprite)
+	{
+		constexpr int samples = 8; // in each direction, for each pixel
+		int w = sprite->Frame.w;
+		int h = sprite->Frame.h;
+		std::vector<Color> src;
+		src.reserve(w * h);
+		int x0 = w;
+		int y0 = h;
+		int x1 = -1;
+		int y1 = -1;
+		Sprite2D::Iterator it = sprite->GetIterator();
+		for (int i = 0; i < w * h; ++i, ++it) {
+			Color c = it.ReadRGBA();
+			src.push_back(c);
+			if (c.a < 128) continue;
+			x0 = std::min(x0, i % w);
+			x1 = std::max(x1, i % w);
+			y0 = std::min(y0, i / w);
+			y1 = std::max(y1, i / w);
+		}
+		if (x1 < 0) return nullptr;
+
+		// the visible part is in the middle of the icon and keeps its proportions
+		float scale = static_cast<float>(std::max(x1 - x0, y1 - y0) + 1) / STATE_ICON_SIZE;
+		float left = (x0 + x1 + 1 - STATE_ICON_SIZE * scale) / 2.0f;
+		float top = (y0 + y1 + 1 - STATE_ICON_SIZE * scale) / 2.0f;
+		uint32_t* pixels = static_cast<uint32_t*>(malloc(STATE_ICON_SIZE * STATE_ICON_SIZE * 4));
+		for (int y = 0; y < STATE_ICON_SIZE; y++) {
+			for (int x = 0; x < STATE_ICON_SIZE; x++) {
+				uint32_t r = 0;
+				uint32_t g = 0;
+				uint32_t b = 0;
+				for (int s = 0; s < samples * samples; s++) {
+					int sx = static_cast<int>(std::floor(left + (x + (s % samples + 0.5f) / samples) * scale));
+					int sy = static_cast<int>(std::floor(top + (y + (s / samples + 0.5f) / samples) * scale));
+					bool inside = sx >= x0 && sx <= x1 && sy >= y0 && sy <= y1;
+					Color c = inside ? src[sy * w + sx] : COLOR_SPELL_ICON_GROUND;
+					if (c.a < 128) c = COLOR_SPELL_ICON_GROUND;
+					r += c.r;
+					g += c.g;
+					b += c.b;
+				}
+				constexpr uint32_t count = samples * samples;
+				pixels[y * STATE_ICON_SIZE + x] = (r / count) | ((g / count) << 8) | ((b / count) << 16) | 0xff000000;
+			}
+		}
+		static const PixelFormat fmt(4, 0x000000ff, 0x0000ff00, 0x00ff0000, 0xff000000);
+		return VideoDriver->CreateSprite(Region(0, 0, STATE_ICON_SIZE, STATE_ICON_SIZE), pixels, fmt);
+	}
+
+	// F88: the casting icon and the icon of the spell at the lower left corner of a lane picture, as on
+	// the portrait at the side of the screen.
+	void DrawCastingIcons(const Actor* actor, const Region& pic)
+	{
+		if (!actor->InParty) return;
+		Holder<Sprite2D> icon = TBCPanelControl::CastingSpellIcon(actor);
+		if (!icon) return;
+		Holder<Font> states = core->GetFont(ResRef("STATES2"));
+		if (states) {
+			states->Print(pic, String(1, CASTING_ICON_CHR), IE_FONT_ALIGN_LEFT | IE_FONT_ALIGN_BOTTOM);
+		}
+		VideoDriver->BlitSprite(icon, Point(pic.x + STATE_ICON_SIZE, pic.y + pic.h - STATE_ICON_SIZE));
 	}
 
 	size_t InitiativeListCount()
@@ -1299,6 +1372,9 @@ namespace {
 		if (slot.acted) {
 			VideoDriver->DrawRect(Region(pic.x - FRAME_IN, pic.y - FRAME_IN, FRAME_W, FRAME_H), COLOR_ACTED, true, BlitFlags::BLENDED);
 		}
+		if (!slot.dead) {
+			DrawCastingIcons(actor, pic);
+		}
 		if (slot.delayed) {
 			DrawHourglass(art, pic);
 		}
@@ -1368,6 +1444,35 @@ TBCLaneLayout TBCPanelControl::CurrentLayout()
 	}
 	ResetScrollOnNewTurn();
 	return BuildSkinLayout(core->config.Width, core->tbcManager.offsetPanelTurnBased, nullptr);
+}
+
+Holder<Sprite2D> TBCPanelControl::CastingSpellIcon(const Actor* actor)
+{
+	if (!actor || !actor->CastingSpell || actor->SpellResRef.IsEmpty()) {
+		return nullptr;
+	}
+	// Never freed: sprites must not live longer than the video driver.
+	static auto* icons = new ResRefMap<Holder<Sprite2D>>();
+	auto cached = icons->find(actor->SpellResRef);
+	if (cached != icons->end()) {
+		return cached->second;
+	}
+
+	Holder<Sprite2D> icon;
+	const Spell* spell = gamedata->GetSpell(actor->SpellResRef, true);
+	if (spell) {
+		// the icon of the spell book. Some spells have only the icon of the action bar.
+		Holder<Sprite2D> picture = gamedata->GetBAMSprite(spell->SpellbookIcon, 0, 0, true);
+		if (!picture && !spell->ext_headers.empty()) {
+			picture = gamedata->GetBAMSprite(spell->ext_headers[0].memorisedIcon, 0, 0, true);
+		}
+		if (picture) {
+			icon = MakeSpellIcon(picture);
+		}
+		gamedata->FreeSpell(spell, actor->SpellResRef, false);
+	}
+	(*icons)[actor->SpellResRef] = icon;
+	return icon;
 }
 
 void TBCPanelControl::ScrollLane(int steps)
