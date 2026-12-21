@@ -1227,6 +1227,15 @@ void BeginDialog(Scriptable* Sender, const Action* parameters, int Flags)
 		Sender->ReleaseCurrentAction();
 		return;
 	}
+	// The dialog can only run in the area on the screen. A party member can enter an area before
+	// the party leader. This is not an error: scripts try the action again in each cycle.
+	const Scriptable* talker = swap ? tar : scr;
+	if (talker->Type == ST_ACTOR && talker->GetCurrentArea() != core->GetGame()->GetCurrentArea()) {
+		ScriptDebugLog(DebugMode::ACTIONS, "Speaker for dialog is not in the current area (Sender: {}, Type: {}).",
+			       Sender->GetScriptName(), Sender->Type);
+		Sender->ReleaseCurrentAction();
+		return;
+	}
 	//can't initiate dialog, because it is already there
 	if (gc->InDialog()) {
 		if (Flags & BD_INTERRUPT) {
