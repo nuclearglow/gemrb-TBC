@@ -14,6 +14,7 @@
 #include "Interface.h"
 #include "Inventory.h"
 #include "Item.h"
+#include "Knowledge.h"
 #include "Map.h"
 #include "Spell.h"
 #include "SpellFacts.h"
@@ -72,6 +73,11 @@ namespace {
 				return 0;
 		}
 		if (foe->GetGlobalID() == context.focus) value += 20;
+		if (context.mind == Mind::High) {
+			// the caster learns from the spells that did not work
+			if (facts.purpose == Purpose::Damage && DamageIsUseless(foe, facts.damageType)) return 0;
+			value /= 1 + TimesResisted(foe);
+		}
 		return value;
 	}
 

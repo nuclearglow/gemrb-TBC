@@ -12,6 +12,8 @@
 #ifndef TACTICS_KNOWLEDGE_H
 #define TACTICS_KNOWLEDGE_H
 
+#include "exports.h"
+
 #include "Geometry.h"
 
 namespace GemRB {
@@ -27,6 +29,18 @@ namespace Tactics {
 	void RememberPlace(const Actor* target, int round);
 	// The nearest place where a lost creature was seen. False: no place.
 	bool LastSeenPlace(const Actor* actor, int round, Point& place);
+
+	// The results of attacks and spells. The side keeps them for the fight.
+	// A weapon hit that did no damage
+	GEM_EXPORT void NoteUselessWeapon(Actor* attacker, const Actor* target);
+	// Damage of a type (fire, cold and so on) that did nothing
+	GEM_EXPORT void NoteUselessDamage(const Actor* target, unsigned int damageType);
+	// A spell that the magic resistance stopped
+	GEM_EXPORT void NoteResisted(const Actor* target);
+
+	bool WeaponIsUseless(const Actor* attacker, const Actor* target);
+	bool DamageIsUseless(const Actor* target, unsigned int damageType);
+	int TimesResisted(const Actor* target);
 
 	// The health that a player can see: 0 (no damage) to 3 (near death)
 	int Wounds(const Actor* target);

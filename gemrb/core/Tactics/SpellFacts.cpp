@@ -149,6 +149,7 @@ namespace {
 		if (purpose == Purpose::Damage || purpose == Purpose::Heal) {
 			const int dice = fx.DiceThrown * (fx.DiceSides + 1) / 2 + static_cast<int>(fx.Parameter1);
 			facts.damage = std::max(facts.damage, dice);
+			if (purpose == Purpose::Damage) facts.damageType |= fx.Parameter2 >> 16;
 		}
 		if (Rank(purpose) > Rank(facts.purpose)) facts.purpose = purpose;
 		if (fx.Opcode == 58) facts.dispels = true;

@@ -15,6 +15,7 @@
 #include "Inventory.h"
 #include "Item.h"
 #include "Map.h"
+#include "Narrator.h"
 
 #include "Scriptable/Actor.h"
 
@@ -33,6 +34,13 @@ namespace {
 		int round = 0;
 	};
 
+	// Damage types that are not physical: acid, cold, electricity, fire, poison, magic, magic fire and cold
+	constexpr unsigned int ELEMENTS = 0x1 | 0x2 | 0x4 | 0x8 | 0x20 | 0x40 | 0x200 | 0x400;
+
+	// target, type of the weapon -> the highest enchantment that did nothing
+	std::map<std::pair<ScriptID, ieDword>, ieDword> uselessWeapons;
+	std::set<std::pair<ScriptID, unsigned int>> uselessDamage;
+	std::map<ScriptID, int> resisted;
 	std::map<ScriptID, Sight> lastSeen;
 	std::set<ScriptID> casters;
 	int newestRound = 0;
@@ -53,6 +61,9 @@ void RememberPlace(const Actor* target, int round)
 	if (round < newestRound) {
 		lastSeen.clear();
 		casters.clear();
+		uselessWeapons.clear();
+		uselessDamage.clear();
+		resisted.clear();
 	}
 	newestRound = round;
 	lastSeen[target->GetGlobalID()] = { target->Pos, round };
@@ -68,6 +79,44 @@ bool LastSeenPlace(const Actor* actor, int round, Point& place)
 		found = true;
 	}
 	return found;
+}
+
+void NoteUselessWeapon(Actor* attacker, const Actor* target)
+{
+	if (!attacker || !Narrates()) return;
+	const WeaponInfo& weapon = attacker->weaponInfo[attacker->usedLeftHand];
+	const auto added = uselessWeapons.emplace(std::make_pair(target->GetGlobalID(), weapon.itemtype), weapon.enchantment);
+	if (!added.second && added.first->second >= weapon.enchantment) return;
+	added.first->second = weapon.enchantment;
+	if (!attacker->IsPC()) Say(attacker, fmt::format(u"sees that this weapon does nothing to {}.", target->GetShortName()));
+}
+
+void NoteUselessDamage(const Actor* target, unsigned int damageType)
+{
+	if (Narrates() && (damageType & ELEMENTS)) uselessDamage.insert({ target->GetGlobalID(), damageType & ELEMENTS });
+}
+
+void NoteResisted(const Actor* target)
+{
+	if (Narrates()) resisted[target->GetGlobalID()]++;
+}
+
+bool WeaponIsUseless(const Actor* attacker, const Actor* target)
+{
+	const WeaponInfo& weapon = attacker->weaponInfo[0];
+	const auto found = uselessWeapons.find({ target->GetGlobalID(), weapon.itemtype });
+	return found != uselessWeapons.end() && weapon.enchantment <= found->second;
+}
+
+bool DamageIsUseless(const Actor* target, unsigned int damageType)
+{
+	return uselessDamage.count({ target->GetGlobalID(), damageType & ELEMENTS });
+}
+
+int TimesResisted(const Actor* target)
+{
+	const auto found = resisted.find(target->GetGlobalID());
+	return found == resisted.end() ? 0 : found->second;
 }
 
 int Wounds(const Actor* target)

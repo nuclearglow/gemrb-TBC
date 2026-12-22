@@ -97,6 +97,8 @@ void AddAttackOptions(const Context& context, std::vector<Option>& options)
 	const bool ranged = actor->GetWeaponRange(false) >= RANGED;
 
 	for (Actor* other : context.foes) {
+		// a clever actor does not hit again with a weapon that did nothing
+		if (context.mind == Mind::High && WeaponIsUseless(actor, other)) continue;
 		const int distance = static_cast<int>(Distance(actor->Pos, other->Pos));
 		int score = 100 - distance / 20;
 		if (!ranged && distance > context.movement + 60) score -= 40; // not this turn

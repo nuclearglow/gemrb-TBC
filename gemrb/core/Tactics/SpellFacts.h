@@ -37,6 +37,7 @@ namespace Tactics {
 		Purpose purpose = Purpose::Unknown;
 		int level = 1;
 		int damage = 0; // average damage or healing, 0: no dice
+		unsigned int damageType = 0;
 		bool onSelf = false; // the target is the caster
 		bool onPoint = false; // the target is a point
 		int radius = 0; // of an area spell, in pixels

@@ -58,6 +58,7 @@
 #include "GameScript/GameScript.h"
 #include "Scriptable/InfoPoint.h"
 #include "System/FileFilters.h"
+#include "Tactics/Knowledge.h"
 #include "Tactics/Narrator.h"
 
 #include <cmath>
@@ -8399,6 +8400,8 @@ void Actor::ModifyDamage(Scriptable* hitter, int& damage, int& resisted, int dam
 		resisted = HandleDamageTypeMods(damagetype, attacker, damage, weaponEnchantment);
 	}
 
+	if (damage <= 0 && resisted) Tactics::NoteUselessDamage(this, damagetype);
+
 	// don't complain when sarevok is 100% resistant in the cutscene that grants you the slayer form
 	if (damage <= 0 && !core->InCutSceneMode()) {
 		if (attacker && attacker->InParty) {
@@ -10362,6 +10365,7 @@ void Actor::ModifyWeaponDamage(const WeaponInfo& wi, Actor* target, int& damage,
 
 	if (weaponImmunity) {
 		//'my weapon has no effect'
+		Tactics::NoteUselessWeapon(this, target);
 		damage = 0;
 		critical = false;
 		if (InParty) {
