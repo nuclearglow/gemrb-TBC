@@ -300,6 +300,11 @@ public:
 	bool CanChangeEquipment(Actor* actor) const;
 	void PayEquipmentChange(Actor* actor);
 
+	// A different weapon from a quick weapon slot costs the free action. If the free action is
+	// used, it costs the main action (docs/RULES.md, F110). Not possible in a free attack.
+	bool CanChangeWeapon(const Actor* actor) const;
+	void PayWeaponChange(const Actor* actor);
+
 	// -------------------------------------------------------------------------
 	// Turn Management
 	// -------------------------------------------------------------------------

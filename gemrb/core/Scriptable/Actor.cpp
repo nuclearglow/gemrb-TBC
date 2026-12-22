@@ -10052,19 +10052,19 @@ HCStrings Actor::SetEquippedQuickSlot(int slot, int header)
 		return HCStrings::count;
 	}
 
-	if (core->IsTurnBased() && InInitiativeList()) {
-		// Switching weapons mid-round invalidates the queued attack, so refuse once
-		// this actor has already spent attacks. The old condition also tested the
-		// GLOBAL currentTurnBasedList, so as soon as any actor took a second attack
-		// the whole fight silently refused every quickslot change, for everyone.
-		if (!CanSwitchQuickSlot()) {
-			Log(DEBUG, "Actor", "SetEquippedQuickSlot: actor already attacked this round");
+	if (core->IsTurnBased() && InInitiativeList() && !IsQuickSlotEquipped(slot)) {
+		if (!core->tbcManager.CanChangeWeapon(this)) {
+			Log(DEBUG, "Actor", "SetEquippedQuickSlot: no action for a different weapon");
 			return HCStrings::count;
 		}
-		RemoveFromAdditionInitiativeLists();
-		ClearPath();
-		ReleaseCurrentAction();
+		// The queued attack uses the old weapon. A spell in progress stays.
+		if (!CastingSpell) {
+			ClearPath();
+			ReleaseCurrentAction();
+		}
 	}
+	int weaponSlot;
+	const CREItem* oldWeapon = inventory.GetUsedWeapon(false, weaponSlot);
 
 	if ((slot < 0) || (slot == IW_NO_EQUIPPED)) {
 		if (slot == IW_NO_EQUIPPED) {
@@ -10080,6 +10080,7 @@ HCStrings Actor::SetEquippedQuickSlot(int slot, int header)
 		//if it is the fist slot and not currently used, then set it up
 		if (i == MAX_QUICKWEAPONSLOT) {
 			inventory.SetEquippedSlot(IW_NO_EQUIPPED, 0);
+			WeaponChanged(oldWeapon);
 			return HCStrings::count;
 		}
 	}
@@ -10092,9 +10093,67 @@ HCStrings Actor::SetEquippedQuickSlot(int slot, int header)
 	}
 	slot = Inventory::GetWeaponQuickSlot(PCStats->QuickWeaponSlots[slot]);
 	if (inventory.SetEquippedSlot(ieWordSigned(slot), ieWord(header))) {
+		WeaponChanged(oldWeapon);
 		return HCStrings::count;
 	}
 	return HCStrings::MagicWeapon;
+}
+
+bool Actor::IsQuickSlotEquipped(int slot) const
+{
+	int itemSlot = slot + Inventory::GetWeaponSlot();
+	if (slot == IW_NO_EQUIPPED) {
+		itemSlot = Inventory::GetFistSlot();
+	} else if (PCStats && slot >= 0 && slot < MAX_QUICKWEAPONSLOT) {
+		itemSlot = PCStats->QuickWeaponSlots[slot];
+	}
+	// an empty slot gives the fists
+	if (itemSlot < 0 || itemSlot >= inventory.GetSlotCount() || inventory.IsSlotEmpty(itemSlot)) {
+		itemSlot = Inventory::GetFistSlot();
+	}
+	return itemSlot == inventory.GetEquippedSlot();
+}
+
+void Actor::WeaponChanged(const CREItem* oldWeapon)
+{
+	int weaponSlot;
+	if (inventory.GetUsedWeapon(false, weaponSlot) == oldWeapon) {
+		return;
+	}
+
+	TurnBasedCombatManager& tbc = core->tbcManager;
+	if (!core->IsTurnBased() || !InInitiativeList()) {
+		return;
+	}
+	tbc.PayWeaponChange(this);
+	// The second attack of the round is lost (docs/RULES.md, F110)
+	for (auto& slot : tbc.initiatives[0]) {
+		if (slot.actor == this) {
+			slot.laterPhases = 0;
+		}
+	}
+	if (tbc.currentTurnBasedActor == this && tbc.currentTurnBasedList != 0) {
+		tbc.UseMainAction();
+	}
+}
+
+void Actor::LogWeaponChange(const CREItem* oldWeapon) const
+{
+	int weaponSlot;
+	const CREItem* weapon = inventory.GetUsedWeapon(false, weaponSlot);
+	if (!InParty || !core->GetGameControl() || !weapon || weapon == oldWeapon) {
+		return;
+	}
+	const Item* item = gamedata->GetItem(weapon->ItemResRef, true);
+	if (!item) {
+		return;
+	}
+	String name = core->GetString(item->GetItemName(weapon->Flags & IE_INV_ITEM_IDENTIFIED));
+	gamedata->FreeItem(item, weapon->ItemResRef, false);
+	if (name.empty()) {
+		name = u"Fists";
+	}
+	displaymsg->DisplayString(fmt::format(u"{} switches to {}", GetShortName(), name), GUIColors::WHITE, nullptr);
 }
 
 // do we need Use magic device to succeed on a class usability check?

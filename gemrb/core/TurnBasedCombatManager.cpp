@@ -1363,6 +1363,19 @@ void TurnBasedCombatManager::PayEquipmentChange(Actor* actor)
 	equipmentPaidBy = actor;
 }
 
+bool TurnBasedCombatManager::CanChangeWeapon(const Actor* actor) const
+{
+	return actor == currentTurnBasedActor && !FreeAttackRuns() && (HasFreeAction() || HasMainAction());
+}
+
+void TurnBasedCombatManager::PayWeaponChange(const Actor* actor)
+{
+	if (actor != currentTurnBasedActor) return;
+	if (!UseFreeAction()) {
+		UseMainAction();
+	}
+}
+
 bool TurnBasedCombatManager::UseAllMainActions()
 {
 	if (!IsTurnBased() || !currentTurnBasedActor) {

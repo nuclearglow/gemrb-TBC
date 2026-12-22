@@ -9840,6 +9840,24 @@ static bool TBCSameSlot(const Actor* actor, int slot)
 	return slot == tbcDragSlot || core->QuerySlotType(slot) == core->QuerySlotType(tbcDragSlot);
 }
 
+// The weapon that the owner of the dragged item had before the drag, and the owner (0: none)
+static const CREItem* dragOldWeapon = nullptr;
+static ieDword dragWeaponOwner = 0;
+
+// Log the different weapon after the dragged item is put down.
+// oldWeapon: the weapon of the actor before the drop
+static void LogWeaponAfterDrop(const Actor* actor, const CREItem* oldWeapon)
+{
+	const Actor* owner = dragWeaponOwner ? core->GetGame()->GetActorByGlobalID(dragWeaponOwner) : nullptr;
+	if (owner == actor) {
+		oldWeapon = dragOldWeapon;
+	} else if (owner) {
+		owner->LogWeaponChange(dragOldWeapon);
+	}
+	actor->LogWeaponChange(oldWeapon);
+	dragWeaponOwner = 0;
+}
+
 static bool TBCInFight(Actor* actor)
 {
 	return core->IsTurnBased() && actor->InInitiativeList();
@@ -9944,6 +9962,7 @@ static PyObject* GemRB_DragItem(PyObject* /*self*/, PyObject* args)
 		}
 		si = cc->RemoveItem(Slot, Count);
 		tbcDragSlot = -1;
+		dragWeaponOwner = 0;
 	} else {
 		if ((unsigned int) Slot > core->GetInventorySize()) {
 			return AttributeError("Invalid slot");
@@ -9953,8 +9972,12 @@ static PyObject* GemRB_DragItem(PyObject* /*self*/, PyObject* args)
 		if (equipment && !TBCCanChangeEquipment(actor, core->QuerySlotType(slot) & SLOT_ARMOUR)) {
 			Py_RETURN_NONE;
 		}
+		int weaponSlot;
+		const CREItem* oldWeapon = actor->inventory.GetUsedWeapon(false, weaponSlot);
 		si = TryToUnequip(actor, slot, Count);
 		if (si) {
+			dragOldWeapon = oldWeapon;
+			dragWeaponOwner = actor->GetGlobalID();
 			tbcDragSlot = equipment ? slot : -1;
 			tbcDragOwner = actor->GetGlobalID();
 		}
@@ -10028,6 +10051,9 @@ static PyObject* GemRB_DropDraggedItem(PyObject* /*self*/, PyObject* args)
 	GET_GAME();
 	GET_ACTOR_GLOBAL();
 
+	int weaponSlot;
+	const CREItem* oldWeapon = actor->inventory.GetUsedWeapon(false, weaponSlot);
+
 	if (Slot == -2) {
 		Map* map = actor->GetCurrentArea();
 		if (!map) {
@@ -10041,6 +10067,7 @@ static PyObject* GemRB_DropDraggedItem(PyObject* /*self*/, PyObject* args)
 		int res = cc->AddItem(si);
 		if (res != ASI_FAILED) {
 			TBCPayDrop(actor, Slot, false);
+			LogWeaponAfterDrop(actor, oldWeapon);
 		}
 		OverrideSound(si->ItemResRef, Sound, IS_DROP);
 		if (!Sound.IsEmpty()) {
@@ -10166,6 +10193,7 @@ static PyObject* GemRB_DropDraggedItem(PyObject* /*self*/, PyObject* args)
 		// res == ASI_PARTIAL
 		//EquipItem (in AddSlotItem) already called RefreshEffects
 		actor->ReinitQuickSlots();
+		LogWeaponAfterDrop(actor, oldWeapon);
 		//couldn't place item there, try swapping (only if slot is explicit)
 	} else if (Slot >= 0) {
 		//swapping won't cure this
@@ -10197,6 +10225,7 @@ static PyObject* GemRB_DropDraggedItem(PyObject* /*self*/, PyObject* args)
 			//EquipItem (in AddSlotItem) already called RefreshEffects
 			actor->RefreshEffects();
 			actor->ReinitQuickSlots();
+			LogWeaponAfterDrop(actor, oldWeapon);
 			core->SetEventFlag(EF_SELECTION);
 		} else {
 			res = ASI_FAILED;
@@ -11539,11 +11568,12 @@ static PyObject* GemRB_SetEquippedQuickSlot(PyObject* /*self*/, PyObject* args)
 		Py_RETURN_NONE;
 	}
 
-	bool tbcFreeAction = core->IsTurnBased() && actor->InInitiativeList();
-	if (tbcFreeAction && core->tbcManager.currentTurnBasedActor) {
-		if (actor != core->tbcManager.currentTurnBasedActor || !core->tbcManager.HasFreeAction() || !actor->CanSwitchQuickSlot()) {
-			Py_RETURN_NONE;
-		}
+	// turn-based fight: SetEquippedQuickSlot pays for the different weapon
+	if (TBCInFight(actor) && !actor->IsQuickSlotEquipped(slot) && !core->tbcManager.CanChangeWeapon(actor)) {
+		bool ownTurn = actor == core->tbcManager.currentTurnBasedActor && !core->tbcManager.FreeAttackRuns();
+		String msg = ownTurn ? fmt::format(u"{} has no action left to change the weapon.", actor->GetShortName()) : fmt::format(u"{} can change the weapon only in its own turn.", actor->GetShortName());
+		displaymsg->DisplayString(std::move(msg), GUIColors::WHITE, nullptr);
+		Py_RETURN_NONE;
 	}
 
 	// for iwd2 we also need to take care of the paired slot
@@ -11563,13 +11593,11 @@ static PyObject* GemRB_SetEquippedQuickSlot(PyObject* /*self*/, PyObject* args)
 
 	HCStrings ret = actor->SetEquippedQuickSlot(slot, ability);
 	if (ret == HCStrings::count) {
+		actor->LogWeaponChange(item);
 		// set up the (new) offhand slot again
 		if (reequip) {
 			int shieldSlot = actor->inventory.GetShieldSlot();
 			if (shieldSlot != -1) actor->inventory.EquipItem(shieldSlot);
-		}
-		if (tbcFreeAction) {
-			core->tbcManager.SpendFreeAction(actor);
 		}
 	} else {
 		// error occurred

@@ -6934,7 +6934,10 @@ void GameScript::SelectWeaponAbility(Scriptable* Sender, Action* parameters)
 		// nothing to do? Then don't disrupt by reequipping
 		if (slot == scr->inventory.GetEquipped() && parameters->int1Parameter == scr->inventory.GetEquippedHeader()) return;
 
+		int weaponSlot;
+		const CREItem* oldWeapon = scr->inventory.GetUsedWeapon(false, weaponSlot);
 		scr->SetEquippedQuickSlot(slot, parameters->int1Parameter);
+		scr->LogWeaponChange(oldWeapon);
 		core->SetEventFlag(EF_ACTION);
 		return;
 	}

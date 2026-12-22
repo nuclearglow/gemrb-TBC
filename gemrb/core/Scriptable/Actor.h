@@ -590,6 +590,8 @@ private:
 	ResRef GetArmorSound() const;
 
 	void UpdateDrawingRegion();
+	/* pays for a different weapon in a turn-based fight */
+	void WeaponChanged(const CREItem* oldWeapon);
 
 public:
 	bool AdvanceAnimations();
@@ -969,7 +971,10 @@ public:
 	int GetQuickSlot(int slot) const;
 	/* Sets equipped Quick slot, if header is -1, then use the current one */
 	HCStrings SetEquippedQuickSlot(int slot, int header);
-	bool CanSwitchQuickSlot() const { return attackcount == attacksperround; }
+	/* the weapon of this quick weapon slot is in the hand of the actor */
+	bool IsQuickSlotEquipped(int slot) const;
+	/* logs the new weapon of a party member, if it is not oldWeapon */
+	void LogWeaponChange(const CREItem* oldWeapon) const;
 	/* Uses an item on the target or point */
 	bool TryUsingMagicDevice(const Item* item, int header);
 	bool RequiresUMD(const Item* item) const;
