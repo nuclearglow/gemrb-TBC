@@ -68,6 +68,7 @@ FILE(GLOB gemrb_core_LIB_SRCS
 	TileOverlay.cpp
 	TraversabilityCache.cpp
 	Tactics/Knowledge.cpp
+	Tactics/Movement.cpp
 	Tactics/Narrator.cpp
 	Tactics/Options.cpp
 	Tactics/Planner.cpp

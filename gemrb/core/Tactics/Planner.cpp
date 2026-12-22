@@ -108,6 +108,7 @@ namespace {
 		if (!area) return false;
 		const Actor* target = step.target ? area->GetActorByGlobalID(step.target) : nullptr;
 		if (step.target && !target) return false;
+		if (TBXEnabled()) TBXLog(fmt::format("PLAN-STEP kind={} {}", static_cast<int>(step.kind), TBXActor(actor)));
 
 		Action* action = nullptr;
 		switch (step.kind) {
@@ -226,15 +227,30 @@ namespace {
 		const auto focus = focusOfRound.find(context.round);
 		if (focus != focusOfRound.end()) context.focus = focus->second;
 
+		ChooseWeapon(context);
 		std::vector<Option> options;
 		AddAttackOptions(context, options);
 		AddSpellOptions(context, options);
 		AddItemOptions(context, options);
+		AdjustForMovement(context, options);
 		if (options.empty()) {
 			PlanSearch(context, plan);
 			return;
 		}
 		std::stable_sort(options.begin(), options.end(), [](const Option& a, const Option& b) { return a.score > b.score; });
+
+		// A badly hurt actor gets out: it walks away and then does only what it can from there.
+		Step retreat;
+		if (FindRetreat(context, retreat)) {
+			plan.steps = { retreat };
+			const auto far = std::find_if(options.begin(), options.end(), [](const Option& option) { return option.steps.back().kind != StepKind::Attack; });
+			if (far != options.end()) plan.steps.push_back(far->steps.back());
+			Say(actor, u"retreats.");
+			if (TBXEnabled()) TBXLog("PLAN retreat " + TBXActor(actor));
+			Step potion;
+			if (FindQuickStep(context, potion)) plan.steps.insert(plan.steps.begin(), potion);
+			return;
+		}
 
 		const size_t pick = Choose(options);
 		const Option& option = options[pick];

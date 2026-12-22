@@ -41,6 +41,12 @@ namespace Tactics {
 	void AddAttackOptions(const Context& context, std::vector<Option>& options);
 	void AddSpellOptions(const Context& context, std::vector<Option>& options);
 	void AddItemOptions(const Context& context, std::vector<Option>& options);
+	// Change between melee and ranged weapon when the other one is better
+	void ChooseWeapon(const Context& context);
+	// Step away before a shot or a spell, and count the free attacks of the foes
+	void AdjustForMovement(const Context& context, std::vector<Option>& options);
+	// A walk away for a badly hurt actor
+	bool FindRetreat(const Context& context, Step& step);
 	// A potion for the quick action of the turn
 	bool FindQuickStep(const Context& context, Step& step);
 }
