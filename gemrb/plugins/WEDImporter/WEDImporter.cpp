@@ -23,9 +23,11 @@
 #include "GameData.h"
 #include "Interface.h"
 #include "PluginMgr.h"
+#include "Sprite2D.h"
 
 #include "Logging/Logging.h"
 #include "Plugins/TileSetMgr.h"
+#include "Video/Video.h"
 
 #include <iterator>
 
@@ -89,6 +91,85 @@ bool WEDImporter::Open(DataStream* stream)
 	return true;
 }
 
+// the terrain pixels of the base sprite, with the transparent pixels of the mask sprite
+static Holder<Sprite2D> MakeWaterMask(const Holder<Sprite2D>& base, const Holder<Sprite2D>& mask)
+{
+	const Size size = mask->Frame.size;
+	const int count = size.w * size.h;
+	uint32_t* pixels = static_cast<uint32_t*>(malloc(count * sizeof(uint32_t)));
+	auto baseIt = base->GetIterator();
+	auto maskIt = mask->GetIterator();
+	for (int i = 0; i < count; ++i, ++baseIt, ++maskIt) {
+		const Color c = baseIt.ReadRGBA();
+		pixels[i] = maskIt.ReadRGBA().a ? 0xff000000U | c.r << 16 | c.g << 8 | c.b : 0;
+	}
+	return VideoDriver->CreateSprite(Region(Point(), size), pixels, PixelFormat::ARGB32Bit());
+}
+
+// Some night tilesets of mods have the day terrain in the water masks. It shows as light blocks around the water.
+void WEDImporter::RepairWaterMasks(std::vector<Tile>& tiles) const
+{
+	// the second animation of a door tile is the other state of the door
+	std::vector<bool> isDoor(tiles.size());
+	for (ieDword i = 0; i < DoorsCount; ++i) {
+		ieWord start;
+		ieWord count;
+		str->Seek(DoorsOffset + i * 0x1A + 10, GEM_STREAM_START);
+		str->ReadWord(start);
+		str->ReadWord(count);
+		std::vector<ieWord> cells(count);
+		str->Seek(DoorTilesOffset + start * 2, GEM_STREAM_START);
+		str->ReadArray(cells);
+		for (ieWord cell : cells) {
+			if (cell < isDoor.size()) isDoor[cell] = true;
+		}
+	}
+
+	auto usable = [&](size_t i) {
+		const Tile& tile = tiles[i];
+		if (!tile.om || isDoor[i] || !tile.GetAnimation(1)) return false;
+		const Animation* base = tile.GetAnimation(0);
+		const Animation* mask = tile.GetAnimation(1);
+		return base->GetFrameCount() && base->GetFrameCount() == mask->GetFrameCount() &&
+			base->GetFrame(0)->Frame.size == mask->GetFrame(0)->Frame.size;
+	};
+
+	// compare the brightness of the same terrain in the two sprites; some of the pixels are sufficient
+	constexpr int step = 7;
+	uint64_t baseLight = 0;
+	uint64_t maskLight = 0;
+	for (size_t i = 0; i < tiles.size(); ++i) {
+		if (!usable(i)) continue;
+		const auto base = tiles[i].GetAnimation(0)->GetFrame(0);
+		const auto mask = tiles[i].GetAnimation(1)->GetFrame(0);
+		auto baseIt = base->GetIterator();
+		auto maskIt = mask->GetIterator();
+		const int count = mask->Frame.w * mask->Frame.h;
+		for (int px = 0; px + step < count; px += step, baseIt.Advance(step), maskIt.Advance(step)) {
+			const Color m = maskIt.ReadRGBA();
+			if (!m.a) continue;
+			const Color b = baseIt.ReadRGBA();
+			baseLight += b.r + b.g + b.b;
+			maskLight += m.r + m.g + m.b;
+		}
+	}
+	// the original tilesets have a difference of 5 % at most
+	if (maskLight * 4 <= baseLight * 5 && baseLight * 4 <= maskLight * 5) return;
+
+	for (size_t i = 0; i < tiles.size(); ++i) {
+		if (!usable(i)) continue;
+		const Animation& base = *tiles[i].GetAnimation(0);
+		const Animation& mask = *tiles[i].GetAnimation(1);
+		std::vector<Animation::frame_t> frames;
+		for (Animation::index_t f = 0; f < mask.GetFrameCount(); ++f) {
+			frames.push_back(MakeWaterMask(base.GetFrame(f), mask.GetFrame(f)));
+		}
+		Tile repaired(base, Animation(std::move(frames), mask.fps));
+		repaired.om = tiles[i].om;
+		tiles[i] = std::move(repaired);
+	}
+}
+
 int WEDImporter::AddOverlay(TileMap* tm, const Overlay* newOverlays, bool rain) const
 {
 	int usedoverlays = 0;
@@ -117,7 +198,8 @@ int WEDImporter::AddOverlay(TileMap* tm, const Overlay* newOverlays, bool rain) 
 	}
 	PluginHolder<TileSetMgr> tis = MakePluginHolder<TileSetMgr>(IE_TIS_CLASS_ID);
 	tis->Open(tisfile);
-	auto over = MakeHolder<TileOverlay>(newOverlays->size);
+	std::vector<Tile> tiles;
+	tiles.reserve(newOverlays->size.w * newOverlays->size.h);
 	for (int y = 0; y < newOverlays->size.h; y++) {
 		for (int x = 0; x < newOverlays->size.w; x++) {
 			str->Seek(newOverlays->TilemapOffset + (y * newOverlays->size.w + x) * 10, GEM_STREAM_START);
@@ -150,9 +232,19 @@ int WEDImporter::AddOverlay(TileMap* tm, const Overlay* newOverlays, bool rain) 
 			tile->GetAnimation(0)->fps = animspeed;
 			tile->om = overlaymask;
 			usedoverlays |= overlaymask;
-			over->AddTile(std::move(*tile));
+			tiles.push_back(std::move(*tile));
 			delete tile;
 		}
+	}
+
+	// only the base overlay has masks, and only the layered water uses them
+	if (newOverlays == &overlays[0] && usedoverlays && core->HasFeature(GFFlags::LAYERED_WATER_TILES)) {
+		RepairWaterMasks(tiles);
+	}
+
+	auto over = MakeHolder<TileOverlay>(newOverlays->size);
+	for (Tile& tile : tiles) {
+		over->AddTile(std::move(tile));
 	}
 
 	if (rain) {

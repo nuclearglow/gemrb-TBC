@@ -64,6 +64,7 @@ private:
 private:
 	void GetDoorPolygonCount(ieWord count, ieDword offset);
 	int AddOverlay(TileMap* tm, const Overlay* newOverlays, bool rain) const;
+	void RepairWaterMasks(std::vector<Tile>& tiles) const;
 	void ReadWallPolygons();
 	WallPolygonGroup MakeGroupFromTableEntries(size_t idx, size_t cnt) const override;
 
