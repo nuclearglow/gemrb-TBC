@@ -1,0 +1,47 @@
+/* GemRB - Infinity Engine Emulator
+ * Copyright (C) 2026 The GemRB Project
+ *
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License
+ * as published by the Free Software Foundation; either version 2
+ * of the License, or (at your option) any later version.
+ */
+
+// What an actor works with when it plans its turn.
+
+#ifndef TACTICS_CONTEXT_H
+#define TACTICS_CONTEXT_H
+
+#include "exports.h"
+
+#include "Option.h"
+
+#include <vector>
+
+namespace GemRB {
+
+class Actor;
+class Map;
+
+namespace Tactics {
+
+	struct Context {
+		Actor* actor = nullptr;
+		Map* area = nullptr;
+		std::vector<Actor*> foes; // hostile creatures that can be a target
+		std::vector<Actor*> allies; // the side of the actor, with the actor
+		int round = 0;
+		float movement = 0; // movement left of the turn, in pixels
+		ScriptID focus = 0; // the shared target of the side in this round
+	};
+
+	Context MakeContext(Actor* actor);
+
+	// Each function adds the options of one kind.
+	void AddAttackOptions(const Context& context, std::vector<Option>& options);
+
+}
+
+}
+
+#endif

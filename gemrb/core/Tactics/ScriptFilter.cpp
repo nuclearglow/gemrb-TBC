@@ -43,6 +43,8 @@ bool StartScript(Actor* actor)
 	const uint64_t key = (static_cast<uint64_t>(tbc.roundTurnBased) << 32) | actor->GetGlobalID();
 	if (last == key) return false;
 	last = key;
+	// a spell that is not complete keeps its action
+	if (actor->CurrentActionState && actor->CastingSpell) return false;
 	// an old combat order must not stop the new decision of the script
 	actor->Stop();
 	filtered = actor;

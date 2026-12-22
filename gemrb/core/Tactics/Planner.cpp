@@ -11,8 +11,8 @@
 
 #include "ie_stats.h"
 
+#include "Context.h"
 #include "Game.h"
-#include "Geometry.h"
 #include "Interface.h"
 #include "Map.h"
 #include "Narrator.h"
@@ -26,34 +26,33 @@
 #include <cmath>
 #include <cstdlib>
 #include <map>
-#include <vector>
 
 namespace GemRB::Tactics {
 
 namespace {
 
-	// Chance in percent that an enemy picks one of the three best targets and not the best one.
+	// Chance in percent that an enemy picks one of the three best options and not the best one.
 	constexpr int MISTAKE_PERCENT = 5;
 	// Chance in percent that a panicked enemy runs away and does not stand still.
 	constexpr int FLEE_PERCENT = 80;
 	// Game ticks. A backoff after a collision takes at most 16 ticks.
 	constexpr int STALL_TICKS = 60; // no step and no attack: the actor cannot get to its target
-	constexpr int DONE_TICKS = 20; // the action is used and nothing runs
+	constexpr int DONE_TICKS = 20; // nothing runs
 	constexpr int NO_PLAN_TICKS = 60; // the script of the actor did not run
-	// An enemy at or below this Intelligence is an animal. It attacks the nearest target.
-	constexpr int ANIMAL_INT = 3;
+	constexpr int TURN_TICKS = 900; // a turn does not take longer
 
 	struct Plan {
 		uint64_t turnKey = 0;
 		bool planned = false;
-		bool flee = false;
-		ScriptID threat = 0; // of a fleeing actor
-		std::vector<ScriptID> targets; // best first
+		std::vector<Step> steps;
+		size_t step = 0;
+		bool issued = false; // the action of the step is in the queue
+		std::vector<ScriptID> targets; // other targets for an attack, best first
 		size_t target = 0;
 		Point lastPos;
 		Point startPos;
-		Point orderPos; // place of the actor at the last attack order
-		uint32_t progress = 0; // game time of the last step or attack
+		Point orderPos; // place of the actor at the last order
+		uint32_t progress = 0; // game time of the last movement or action
 	};
 
 	std::map<ScriptID, Plan> plans;
@@ -66,34 +65,14 @@ namespace {
 		return (static_cast<uint64_t>(tbc.roundTurnBased) << 40) | (static_cast<uint64_t>(tbc.currentTurnBasedList) << 32) | actor->GetGlobalID();
 	}
 
-	bool IsCaster(const Actor* target)
-	{
-		// mage, cleric, bard, druid, sorcerer
-		switch (target->GetStat(IE_CLASS)) {
-			case 1:
-			case 3:
-			case 5:
-			case 11:
-			case 19:
-				return true;
-			default:
-				return false;
-		}
-	}
-
-	struct Candidate {
-		Actor* actor = nullptr;
-		int score = 0;
-	};
-
 	uint32_t Now()
 	{
 		return core->GetGame()->GetGameTimeReal();
 	}
 
-	void OrderAttack(Actor* actor, Actor* target)
+	void Order(Actor* actor, Action* action)
 	{
-		actor->AddAction(GenerateActionDirect("Attack([-1])", target));
+		actor->AddAction(action);
 	}
 
 	// Order a walk away from the threat: straight away first, then to the sides. False: there is no way.
@@ -111,7 +90,7 @@ namespace {
 				if (goal.x < 0 || goal.y < 0 || !(area->GetBlockedInRadius(goal, actor->circleSize) & PathMapFlags::PASSABLE)) continue;
 				if (!area->FindPath(actor->Pos, goal, actor->circleSize, 0, 0, actor)) continue;
 				area->BlockSearchMapFor(actor);
-				actor->AddAction(GenerateAction(fmt::format("MoveToPoint([{}.{}])", goal.x, goal.y)));
+				Order(actor, GenerateAction(fmt::format("MoveToPoint([{}.{}])", goal.x, goal.y)));
 				return true;
 			}
 		}
@@ -119,10 +98,156 @@ namespace {
 		return false;
 	}
 
+	// Put the action of a step into the queue. False: the step is not possible.
+	bool Issue(Actor* actor, const Step& step)
+	{
+		const Map* area = actor->GetCurrentArea();
+		if (!area) return false;
+		const Actor* target = step.target ? area->GetActorByGlobalID(step.target) : nullptr;
+		if (step.target && !target) return false;
+
+		Action* action = nullptr;
+		switch (step.kind) {
+			case StepKind::Attack:
+				if (!target->ValidTarget(GA_NO_DEAD | GA_NO_HIDDEN, actor)) return false;
+				action = GenerateActionDirect("Attack([-1])", target);
+				break;
+			case StepKind::Cast:
+				action = GenerateActionDirect("NIDSpecial6()", target);
+				action->resref0Parameter = step.resref;
+				break;
+			case StepKind::CastPoint:
+				action = GenerateAction("SpellPoint(\"\",[0.0])");
+				action->pointParameter = step.point;
+				action->resref0Parameter = step.resref;
+				break;
+			case StepKind::Item:
+				action = GenerateActionDirect("NIDSpecial5()", target);
+				break;
+			case StepKind::ItemPoint:
+				action = GenerateAction("UseItemPoint(\"\",[0,0],0)");
+				action->pointParameter = step.point;
+				break;
+			case StepKind::Move:
+				action = GenerateAction(fmt::format("MoveToPoint([{}.{}])", step.point.x, step.point.y));
+				break;
+			case StepKind::Flee:
+				return OrderFlee(actor, target);
+		}
+		if (step.kind == StepKind::Item || step.kind == StepKind::ItemPoint) {
+			action->int0Parameter = step.slot;
+			action->int1Parameter = step.header;
+			action->int2Parameter = UI_SILENT;
+		}
+		Order(actor, action);
+		return true;
+	}
+
+	// A step that needs the action of the turn
+	bool UsesMainAction(const Step& step)
+	{
+		return step.kind != StepKind::Move && step.kind != StepKind::Flee && !step.quick;
+	}
+
 	void Finish(const Actor* actor, const char* reason)
 	{
 		if (TBXEnabled()) TBXLog(fmt::format("PLAN-END {} {}#{}", reason, actor->GetScriptName().c_str(), actor->GetGlobalID()));
 		core->EndTurn();
+	}
+
+	void Start(Plan& plan, const Option& option)
+	{
+		plan.steps = option.steps;
+		plan.step = 0;
+		plan.issued = false;
+	}
+
+	// The option that the actor takes: the best one. A mistake takes the second or third one.
+	size_t Choose(const std::vector<Option>& options)
+	{
+		if (options.size() < 2 || RAND(1, 100) > MISTAKE_PERCENT) return 0;
+		return RAND<size_t>(1, std::min<size_t>(2, options.size() - 1));
+	}
+
+	// A panicked actor runs away or stands still.
+	void PlanPanic(Actor* actor, Plan& plan)
+	{
+		const Context context = MakeContext(actor);
+		const Actor* threat = nullptr;
+		for (const Actor* other : context.foes) {
+			if (!threat || Distance(actor->Pos, other->Pos) < Distance(actor->Pos, threat->Pos)) threat = other;
+		}
+		const bool flee = threat && RAND(1, 100) <= FLEE_PERCENT;
+		if (TBXEnabled()) TBXLog(fmt::format("PLAN {} {}", TBXActor(actor), flee ? "flee" : "cower"));
+		if (flee) {
+			Step step;
+			step.kind = StepKind::Flee;
+			step.target = threat->GetGlobalID();
+			plan.steps = { step };
+			Say(actor, u"runs away in panic.");
+		} else {
+			Say(actor, u"cowers in fear.");
+		}
+	}
+
+	void MakePlan(Actor* actor, Plan& plan)
+	{
+		actor->Stop();
+		if (actor->GetStat(IE_STATE_ID) & STATE_PANIC) {
+			PlanPanic(actor, plan);
+			return;
+		}
+		Context context = MakeContext(actor);
+		if (!context.area) return;
+		const auto focus = focusOfRound.find(context.round);
+		if (focus != focusOfRound.end()) context.focus = focus->second;
+
+		std::vector<Option> options;
+		AddAttackOptions(context, options);
+		if (options.empty()) {
+			if (TBXEnabled()) TBXLog("PLAN none " + TBXActor(actor));
+			return;
+		}
+		std::stable_sort(options.begin(), options.end(), [](const Option& a, const Option& b) { return a.score > b.score; });
+
+		const size_t pick = Choose(options);
+		const Option& option = options[pick];
+		Start(plan, option);
+		if (TBXEnabled()) {
+			TBXLog(fmt::format("PLAN {} {} score={} mistake={} options={}", TBXActor(actor), option.label, option.score, pick ? 1 : 0, options.size()));
+		}
+		// other targets if the actor cannot get to the first one
+		for (const Option& other : options) {
+			if (other.steps[0].kind == StepKind::Attack) plan.targets.push_back(other.steps[0].target);
+		}
+		if (option.steps.back().kind == StepKind::Attack) focusOfRound[context.round] = option.steps.back().target;
+	}
+
+	// The attack does not get to its target: take the order again or the next target.
+	bool Retarget(Actor* actor, Plan& plan)
+	{
+		const InitiativeSlot* slot = core->tbcManager.GetCurrentTurnBasedSlot();
+		const Map* area = actor->GetCurrentArea();
+		if (!area || !slot || slot->movesleft <= 0.05f || !core->tbcManager.HasMainAction()) return false;
+		// After some steps, the same target can have a way now.
+		if (actor->Pos == plan.orderPos) plan.target++;
+		for (; plan.target < plan.targets.size(); plan.target++) {
+			Step step;
+			step.target = plan.targets[plan.target];
+			actor->Stop();
+			if (!Issue(actor, step)) continue;
+			if (TBXEnabled()) TBXLog(fmt::format("PLAN {} retarget #{}", TBXActor(actor), step.target));
+			plan.orderPos = actor->Pos;
+			plan.progress = Now();
+			return true;
+		}
+		return false;
+	}
+
+	// The long spell of an actor runs: the status "Casting" (docs/RULES.md, B19).
+	bool IsPreparing(const Actor* actor)
+	{
+		return actor->CurrentActionState && actor->CastingSpell;
 	}
 }
 
@@ -146,99 +271,25 @@ bool Handles(const Actor* actor)
 
 void Update(Actor* actor)
 {
-	TurnBasedCombatManager& tbc = core->tbcManager;
+	const TurnBasedCombatManager& tbc = core->tbcManager;
 	// Only the actor on turn acts. The engine gives an opportunity attack as a queued action.
 	if (tbc.currentTurnBasedActor != actor || tbc.opportunity) return;
 
 	Plan& plan = plans[actor->GetGlobalID()];
 	const uint64_t key = TurnKey(actor);
 	if (plan.turnKey != key) {
+		plan = Plan();
 		plan.turnKey = key;
-		plan.planned = false;
 	}
 
-	if (plan.planned) return; // Watch ends the turn
+	if (plan.planned) return; // Watch does the steps and ends the turn
 	plan.planned = true;
-	plan.flee = false;
-	plan.targets.clear();
-	plan.target = 0;
 	plan.lastPos = actor->Pos;
 	plan.startPos = actor->Pos;
 	plan.orderPos = actor->Pos;
 	plan.progress = Now();
-
-	Map* area = actor->GetCurrentArea();
-	if (!area) {
-		core->EndTurn();
-		return;
-	}
-
-	if (actor->GetStat(IE_STATE_ID) & STATE_PANIC) {
-		Actor* threat = nullptr;
-		for (Actor* other : area->GetAllActors()) {
-			if (other == actor || EARelation(actor, other) != EAR_HOSTILE || !other->ValidTarget(GA_NO_DEAD | GA_NO_HIDDEN, actor)) continue;
-			if (!threat || Distance(actor->Pos, other->Pos) < Distance(actor->Pos, threat->Pos)) threat = other;
-		}
-		const bool flee = threat && RAND(1, 100) <= FLEE_PERCENT;
-		if (TBXEnabled()) TBXLog(fmt::format("PLAN {} {}", TBXActor(actor), flee ? "flee" : "cower"));
-		if (!flee || !OrderFlee(actor, threat)) {
-			Say(actor, u"cowers in fear.");
-			core->EndTurn();
-			return;
-		}
-		Say(actor, u"runs away in panic.");
-		plan.flee = true;
-		plan.threat = threat->GetGlobalID();
-		return;
-	}
-
-	const int intelligence = actor->GetStat(IE_INT);
-	const bool animal = intelligence <= ANIMAL_INT;
-	const int round = tbc.roundTurnBased;
-	const auto focus = focusOfRound.find(round);
-	const ScriptID focusID = focus != focusOfRound.end() ? focus->second : 0;
-
-	std::vector<Candidate> candidates;
-	for (Actor* other : area->GetAllActors()) {
-		if (other == actor || EARelation(actor, other) != EAR_HOSTILE) continue;
-		if (!other->ValidTarget(GA_NO_DEAD | GA_NO_HIDDEN | GA_NO_UNSCHEDULED, actor)) continue;
-
-		const int distance = static_cast<int>(Distance(actor->Pos, other->Pos));
-		int score = 1000 - distance / 2;
-		if (!animal) {
-			const int hp = other->GetStat(IE_HITPOINTS);
-			const int maxHP = std::max<int>(1, other->GetStat(IE_MAXHITPOINTS));
-			score += (100 - 100 * hp / maxHP) * 3; // wounded targets first
-			if (IsCaster(other)) score += 150; // casters first
-			if (other->GetStat(IE_ARMORCLASS) > 5) score += 40; // weak armour: easy hit
-			if (other->GetGlobalID() == focusID) score += 250; // the group shares one target
-		}
-		candidates.push_back({ other, score });
-	}
-
-	if (candidates.empty()) {
-		if (TBXEnabled()) TBXLog("PLAN none " + TBXActor(actor));
-		core->EndTurn();
-		return;
-	}
-
-	std::sort(candidates.begin(), candidates.end(), [](const Candidate& a, const Candidate& b) { return a.score > b.score; });
-
-	size_t pick = 0;
-	if (!animal && candidates.size() > 1 && RAND(1, 100) <= MISTAKE_PERCENT) {
-		pick = RAND<size_t>(1, std::min<size_t>(2, candidates.size() - 1));
-	}
-	Actor* target = candidates[pick].actor;
-	if (!animal) focusOfRound[round] = target->GetGlobalID();
-
-	if (TBXEnabled()) {
-		TBXLog(fmt::format("PLAN {} attack {}#{} score={} mistake={} candidates={}", TBXActor(actor), target->GetScriptName().c_str(), target->GetGlobalID(), candidates[pick].score, pick ? 1 : 0, candidates.size()));
-	}
-	plan.targets.push_back(target->GetGlobalID());
-	for (const Candidate& candidate : candidates) {
-		if (candidate.actor != target) plan.targets.push_back(candidate.actor->GetGlobalID());
-	}
-	OrderAttack(actor, target);
+	// a spell that is not complete keeps its action
+	if (!IsPreparing(actor)) MakePlan(actor, plan);
 }
 
 void Watch(Actor* actor)
@@ -252,43 +303,55 @@ void Watch(Actor* actor)
 	}
 	Plan& plan = found->second;
 
-	if (actor->InAttack() || actor->Pos != plan.lastPos) {
+	// an attack, a spell or a missile plays
+	if (tbc.ActionPlays() || actor->Pos != plan.lastPos) {
 		plan.lastPos = actor->Pos;
 		plan.progress = now;
 		return;
 	}
-	const bool busy = actor->GetCurrentAction() || actor->GetNextAction() || actor->InMove() || actor->GetRandomBackoff();
 	const uint32_t idle = now - plan.progress;
-	if (!tbc.HasMainAction()) {
-		if (idle > DONE_TICKS && now - actor->lastInit > DONE_TICKS) Finish(actor, "used");
-		return;
-	}
-	// The engine drops an attack order when the way is full. A busy actor can also stand and not get there.
-	if (idle <= (busy ? STALL_TICKS : DONE_TICKS)) return;
+	const bool queued = actor->GetCurrentAction() || actor->GetNextAction();
+	const bool busy = queued || actor->InMove() || actor->GetRandomBackoff();
+	const bool late = actor->lastInit && now - actor->lastInit > TURN_TICKS;
 
-	// The actor does not get to its target. With movement left, it takes the order again or the next target.
-	const InitiativeSlot* slot = tbc.GetCurrentTurnBasedSlot();
-	const Map* area = actor->GetCurrentArea();
-	if (plan.flee && area && slot && slot->movesleft > 0.05f && actor->Pos != plan.orderPos) {
-		const Actor* threat = area->GetActorByGlobalID(plan.threat);
+	if (plan.step < plan.steps.size() && !plan.issued && !late) {
+		// a story action of the script runs first
+		if (busy && idle <= STALL_TICKS) return;
+		plan.issued = true;
 		plan.orderPos = actor->Pos;
 		plan.progress = now;
-		if (threat && OrderFlee(actor, threat)) return;
+		const Step& step = plan.steps[plan.step];
+		if (UsesMainAction(step) && !tbc.HasMainAction()) return;
+		Issue(actor, step);
+		return;
 	}
-	if (!plan.flee && area && slot && slot->movesleft > 0.05f) {
-		// After some steps, the same target can have a way now.
-		if (actor->Pos == plan.orderPos) plan.target++;
-		for (; plan.target < plan.targets.size(); plan.target++) {
-			Actor* next = area->GetActorByGlobalID(plan.targets[plan.target]);
-			if (!next || !next->ValidTarget(GA_NO_DEAD | GA_NO_HIDDEN, actor)) continue;
-			if (TBXEnabled()) TBXLog(fmt::format("PLAN {} retarget {}#{}", TBXActor(actor), next->GetScriptName().c_str(), next->GetGlobalID()));
-			plan.progress = now;
-			plan.orderPos = actor->Pos;
-			OrderAttack(actor, next);
+
+	if (idle <= (busy && !late ? STALL_TICKS : DONE_TICKS)) return;
+
+	if (plan.step < plan.steps.size() && !late) {
+		const Step& step = plan.steps[plan.step];
+		if (step.kind == StepKind::Attack && tbc.HasMainAction() && Retarget(actor, plan)) return;
+		if (step.kind == StepKind::Flee && actor->Pos != plan.orderPos) {
+			// more movement left: run on
+			const InitiativeSlot* slot = tbc.GetCurrentTurnBasedSlot();
+			if (slot && slot->movesleft > 0.05f) {
+				actor->Stop();
+				plan.orderPos = actor->Pos;
+				plan.progress = now;
+				if (Issue(actor, step)) return;
+			}
+		}
+		plan.step++;
+		plan.issued = false;
+		plan.progress = now;
+		if (plan.step < plan.steps.size()) {
+			if (!IsPreparing(actor)) actor->Stop();
 			return;
 		}
+		if (step.kind == StepKind::Attack && tbc.HasMainAction()) {
+			Say(actor, actor->Pos == plan.startPos ? u"cannot reach anyone." : u"moves, but cannot reach anyone.");
+		}
 	}
-	if (!plan.flee) Say(actor, actor->Pos == plan.startPos ? u"cannot reach anyone." : u"moves, but cannot reach anyone.");
-	Finish(actor, busy ? "stall" : "done");
+	Finish(actor, late ? "late" : "done");
 }
 }
