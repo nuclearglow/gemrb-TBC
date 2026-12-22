@@ -48,6 +48,7 @@
 #include "Scriptable/Highlightable.h"
 #include "Scriptable/InfoPoint.h"
 
+#include <algorithm>
 #include <cstdio>
 
 namespace GemRB {
@@ -207,6 +208,17 @@ ieDword ResolveSpellNumber(const ResRef& spellRef)
 		}
 	}
 	return 0xffffffff;
+}
+
+// In turn-based mode an item costs the free (quick) action or the main action of the turn.
+// Scrolls, wands and rods use the main action (like casting a spell), other quick items use the free action (B91).
+// A potion uses the free action also from the inventory.
+bool ItemUsesFreeAction(const Actor* act, ieDword slot, ieWord itemType)
+{
+	if (itemType == 9) return true; // 9 = IT_POTION
+	if (itemType == 11 || itemType == 35 || !act->PCStats) return false; // 11 = IT_SCROLL, 35 = IT_WAND
+	const auto& quickSlots = act->PCStats->QuickItemSlots;
+	return std::find(quickSlots.begin(), quickSlots.end(), slot) != quickSlots.end();
 }
 
 bool ResolveItemName(ResRef& itemres, const Actor* act, ieDword Slot)

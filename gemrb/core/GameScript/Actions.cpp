@@ -7062,19 +7062,7 @@ void GameScript::UseItem(Scriptable* Sender, Action* parameters)
 		if (core->tbcManager.currentTurnBasedList != 0 && itemType != 9) { // 9 = IT_POTION
 			return;
 		}
-		// Check if item is from quick slot
-		bool isQuickSlot = false;
-		if (act->PCStats) {
-			for (int i = 0; i < MAX_QUICKITEMSLOT; i++) {
-				if (act->PCStats->QuickItemSlots[i] == Slot) {
-					isQuickSlot = true;
-					break;
-				}
-			}
-		}
-		// Scrolls, wands and rods use main action (like casting a spell), other quick items use free action (B91).
-		// A potion uses the free action also from the inventory.
-		tbcFreeAction = (isQuickSlot && itemType != 11 && itemType != 35) || itemType == 9; // 11 = IT_SCROLL, 35 = IT_WAND, 9 = IT_POTION
+		tbcFreeAction = ItemUsesFreeAction(act, Slot, itemType);
 		if (tbcFreeAction ? !core->tbcManager.HasFreeAction() : !core->tbcManager.HasMainAction()) {
 			// The free action is used. Tell the player, and do not keep the action.
 			if (tbcFreeAction) {
@@ -7155,23 +7143,12 @@ void GameScript::UseItemPoint(Scriptable* Sender, Action* parameters)
 		if (act != core->tbcManager.currentTurnBasedActor || core->tbcManager.currentTurnBasedList != 0) {
 			return;
 		}
-		// Get item type for scroll check
+		// Get item type. It decides which action the item uses.
 		const Item* itm = gamedata->GetItem(itemres, true);
 		ieWord itemType = itm ? itm->ItemType : 0;
 		if (itm) gamedata->FreeItem(itm, itemres, false);
 
-		// Check if item is from quick slot
-		bool isQuickSlot = false;
-		if (act->PCStats) {
-			for (int i = 0; i < MAX_QUICKITEMSLOT; i++) {
-				if (act->PCStats->QuickItemSlots[i] == Slot) {
-					isQuickSlot = true;
-					break;
-				}
-			}
-		}
-		// Scrolls, wands and rods use main action (like casting a spell), other quick items use free action (B91)
-		tbcFreeAction = isQuickSlot && itemType != 11 && itemType != 35; // 11 = IT_SCROLL, 35 = IT_WAND
+		tbcFreeAction = ItemUsesFreeAction(act, Slot, itemType);
 		if (tbcFreeAction ? !core->tbcManager.HasFreeAction() : !core->tbcManager.HasMainAction()) {
 			return;
 		}
