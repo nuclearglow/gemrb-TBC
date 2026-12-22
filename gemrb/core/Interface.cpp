@@ -1075,8 +1075,8 @@ void Interface::Main()
 
 	do {
 		for (auto it = timers.begin(); it != timers.end();) {
-			if (it->IsRunning()) {
-				it->Update(time);
+			if ((*it)->IsRunning()) {
+				(*it)->Update(time);
 				++it;
 			} else {
 				it = timers.erase(it);
@@ -4309,9 +4309,9 @@ void Interface::WaitForDisc(int disc_number, const path_t& path)
 	} while (VideoDriver->SwapBuffers() == GEM_OK);
 }
 
-Timer& Interface::SetTimer(const EventHandler& handler, tick_t interval, int repeats)
+std::shared_ptr<Timer> Interface::SetTimer(const EventHandler& handler, tick_t interval, int repeats)
 {
-	timers.emplace_back(interval, handler, repeats);
+	timers.push_back(std::make_shared<Timer>(interval, handler, repeats));
 	return timers.back();
 }
 

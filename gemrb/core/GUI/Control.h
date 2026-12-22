@@ -229,7 +229,7 @@ private:
 	// otherwise action fires on input release up only
 	tick_t repeatDelay = 0;
 	std::map<ActionKey, ControlEventHandler> actions;
-	Timer* actionTimer = nullptr;
+	std::shared_ptr<Timer> actionTimer;
 
 	/** the value of the control to add to the variable */
 	value_t Value = INVALID_VALUE;

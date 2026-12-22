@@ -53,6 +53,8 @@
 #include "Strings/StringConversion.h"
 #include "Strings/StringMap.h"
 
+#include <list>
+#include <memory>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -356,7 +358,8 @@ private:
 	/** Next Script Name */
 	path_t nextScript;
 
-	std::deque<Timer> timers;
+	// SetTimer gives these pointers to the controls. A removed timer must not move or free the other timers.
+	std::list<std::shared_ptr<Timer>> timers;
 	KeyMap* keymap = nullptr;
 	Scriptable* CutSceneRunner = nullptr;
 
@@ -758,7 +761,7 @@ public:
 	AudioPlayback& GetAudioPlayback();
 	MusicLoop& GetMusicLoop();
 
-	Timer& SetTimer(const EventHandler&, tick_t interval, int repeats = -1);
+	std::shared_ptr<Timer> SetTimer(const EventHandler&, tick_t interval, int repeats = -1);
 
 	bool IsTurnBased() const { return config.EnableTurnBased && tbcManager.turnBasedEnable && (tbcManager.currentTurnBasedActor != nullptr || tbcManager.timeTurnBased < tbcManager.timeTurnBasedNeed); }
 	// Whether the turn-based combat feature itself is engaged: the master config switch

@@ -223,7 +223,7 @@ void Control::ClearActionTimer()
 {
 	if (actionTimer) {
 		actionTimer->Invalidate();
-		actionTimer = NULL;
+		actionTimer = nullptr;
 	}
 }
 
@@ -241,7 +241,7 @@ void Control::StartActionTimer(const ControlEventHandler& action, tick_t delay)
 	};
 	// always start the timer with ActionRepeatDelay
 	// this way we have consistent behavior for the initial delay prior to switching to a faster delay
-	actionTimer = &core->SetTimer(h, delay ? delay : ActionRepeatDelay);
+	actionTimer = core->SetTimer(h, delay ? delay : ActionRepeatDelay);
 }
 
 View::UniqueDragOp Control::DragOperation()
@@ -258,7 +258,7 @@ View::UniqueDragOp Control::DragOperation()
 			return actions[key](this);
 		};
 
-		actionTimer = &core->SetTimer(h, 0, 0);
+		actionTimer = core->SetTimer(h, 0, 0);
 	}
 	return std::make_unique<ControlDragOp>(this);
 }
