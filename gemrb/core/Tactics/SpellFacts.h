@@ -45,6 +45,7 @@ namespace Tactics {
 		bool alliesOnly = false; // an area spell that hits only allies
 		bool cone = false; // the area starts at the caster and goes to the target
 		bool dispels = false; // it only takes effects away
+		bool slow = false; // a wizard or priest spell with a casting time of one round or more
 	};
 
 	SpellFacts ReadSpell(Actor* caster, const ResRef& resref);

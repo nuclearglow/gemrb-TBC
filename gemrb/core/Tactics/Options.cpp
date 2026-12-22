@@ -32,9 +32,6 @@ namespace {
 		if (intelligence <= 11) return Mind::Average;
 		return Mind::High;
 	}
-	// A weapon with this range or more shoots
-	constexpr unsigned int RANGED = 100;
-
 	// The chance to hit as a player can estimate it: own THAC0 and the armour that shows
 	float HitChance(const Actor* actor, const Actor* target)
 	{
@@ -94,7 +91,7 @@ void AddAttackOptions(const Context& context, std::vector<Option>& options)
 {
 	Actor* actor = context.actor;
 	const bool animal = context.mind == Mind::Animal;
-	const bool ranged = actor->GetWeaponRange(false) >= RANGED;
+	const bool ranged = Shoots(actor);
 
 	for (Actor* other : context.foes) {
 		// a clever actor does not hit again with a weapon that did nothing

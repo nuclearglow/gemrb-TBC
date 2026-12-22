@@ -25,15 +25,9 @@ namespace GemRB::Tactics {
 
 namespace {
 
-	constexpr unsigned int RANGED = 100; // a weapon with this range or more shoots
 	constexpr int REACH = 32; // melee reach between two creatures, in pixels
 	constexpr int STEP_BACK = 140;
 	constexpr int RETREAT = 260;
-
-	bool Shoots(const Actor* actor)
-	{
-		return actor->GetWeaponRange(false) >= RANGED;
-	}
 
 	// The foes with a melee weapon next to the actor
 	std::vector<const Actor*> Threats(const Context& context)
@@ -49,6 +43,24 @@ namespace {
 	bool Punished(const Context& context, const std::vector<const Actor*>& threats)
 	{
 		return std::any_of(threats.begin(), threats.end(), [&](const Actor* foe) { return core->tbcManager.CanMakeOpportunityAttack(foe, context.actor); });
+	}
+
+	// True if a shot or a spell gives a free attack (docs/RULES.md, B85, B115). The test of the engine.
+	bool Provoked(const Context& context)
+	{
+		return std::any_of(context.foes.begin(), context.foes.end(), [&](Actor* foe) {
+			return core->tbcManager.ReadyForOpportunityAttack(foe, context.actor) && WithinPersonalRange(foe, context.actor, foe->GetWeaponRange(false));
+		});
+	}
+
+	bool HasMeleeWeapon(const Actor* actor)
+	{
+		const int first = Inventory::GetWeaponSlot();
+		for (int slot = first; slot < first + 4; slot++) {
+			const CREItem* item = actor->inventory.GetSlotItem(slot);
+			if (item && !(item->Flags & IE_INV_ITEM_BOW)) return true;
+		}
+		return false;
 	}
 
 	// A free place at the distance from the actor, away from the nearest foe
@@ -89,7 +101,8 @@ void ChooseWeapon(const Context& context)
 		if (nearest < 0 || distance < nearest) nearest = distance;
 	}
 	int wanted = 0;
-	if (Shoots(actor) && !Threats(context).empty()) wanted = EQUIP_MELEE;
+	// without a melee weapon the change gives only the fists
+	if (Shoots(actor) && (Provoked(context) || !Threats(context).empty()) && HasMeleeWeapon(actor)) wanted = EQUIP_MELEE;
 	if (!Shoots(actor) && nearest > context.movement + REACH) wanted = EQUIP_RANGED;
 	if (!wanted) return;
 	const int before = actor->inventory.GetEquippedSlot();
@@ -102,27 +115,44 @@ void ChooseWeapon(const Context& context)
 
 void AdjustForMovement(const Context& context, std::vector<Option>& options)
 {
+	if (context.mind < Mind::Average) return;
 	const std::vector<const Actor*> threats = Threats(context);
-	if (context.mind < Mind::Average || threats.empty()) return;
+	const bool provoked = Provoked(context);
+	const bool danger = provoked || !threats.empty();
+	// a slow spell is lost when a hit comes before the end of the round
+	for (Option& option : options) {
+		if (option.slow) option.score = option.score * (danger ? 3 : 7) / 10;
+	}
+	if (!danger) return;
+
 	const bool punished = Punished(context, threats);
 	Step back;
 	back.kind = StepKind::Move;
-	const bool canStep = !punished && PlaceAway(context, STEP_BACK, back.point);
+	const bool placed = PlaceAway(context, STEP_BACK, back.point);
+	// out of the reach of all foes
+	const bool safe = placed && std::none_of(context.foes.begin(), context.foes.end(), [&](const Actor* foe) { return Distance(foe->Pos, back.point) < REACH * 2; });
 	const bool shoots = Shoots(context.actor);
 
 	for (Option& option : options) {
 		const Step& main = option.steps.back();
 		const bool casts = main.kind == StepKind::Cast || main.kind == StepKind::CastPoint;
-		const bool distant = casts || main.kind == StepKind::ItemPoint || (main.kind == StepKind::Attack && shoots);
-		if (distant && main.target != context.actor->GetGlobalID()) {
-			if (canStep) {
+		const bool shot = main.kind == StepKind::Attack && shoots;
+		const bool distant = (casts || main.kind == StepKind::ItemPoint || shot) && main.target != context.actor->GetGlobalID();
+		if (option.spell && provoked) {
+			// A hit of a free attack stops the spell, a hit during a walk does not: walk first.
+			if (safe) {
 				option.steps.insert(option.steps.begin(), back);
-				option.score += 15;
-			} else if (casts) {
-				// the threat attacks a caster for free (docs/RULES.md, B85)
-				option.score = option.score * 6 / 10;
+				option.score = option.score * 9 / 10;
+			} else {
+				option.score /= 2;
 			}
-		} else if (main.kind == StepKind::Attack && punished) {
+		} else if (shot && provoked) {
+			// the shot costs a free attack: something else is better
+			option.score = option.score * 6 / 10;
+		} else if (distant && placed && !punished) {
+			option.steps.insert(option.steps.begin(), back);
+			option.score += 15;
+		} else if (main.kind == StepKind::Attack && !shoots && punished) {
 			// a walk to another target gives the threat a free attack
 			const bool stays = std::any_of(threats.begin(), threats.end(), [&](const Actor* foe) { return foe->GetGlobalID() == main.target; });
 			if (!stays) option.score -= 30;

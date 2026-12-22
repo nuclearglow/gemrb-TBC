@@ -154,6 +154,7 @@ namespace {
 		const Spell* spl = gamedata->GetSpell(resref, true);
 		if (!spl) return;
 		const bool silenced = (caster->GetStat(IE_STATE_ID) & STATE_SILENCED) && !(spl->Flags & SF_IGNORES_SILENCE) && spl->SpellType != IE_SPL_INNATE;
+		const bool provokes = spl->SpellType == IE_SPL_WIZARD || spl->SpellType == IE_SPL_PRIEST;
 		gamedata->FreeSpell(spl, resref, false);
 		if (silenced) return;
 
@@ -172,7 +173,7 @@ namespace {
 			step.resref = resref;
 			if (kind == StepKind::Cast) step.target = target->GetGlobalID();
 			step.point = point;
-			options.push_back({ { step }, value - cost, fmt::format("cast {} on {}", resref, target ? target->GetScriptName().c_str() : "a place") });
+			options.push_back({ { step }, value - cost, fmt::format("cast {} on {}", resref, target ? target->GetScriptName().c_str() : "a place"), provokes, facts.slow });
 		};
 
 		if (facts.purpose == Purpose::Summon) {
@@ -246,7 +247,7 @@ void AddItemOptions(const Context& context, std::vector<Option>& options)
 			step.header = index;
 			if (target) step.target = target->GetGlobalID();
 			step.point = point;
-			options.push_back({ { step }, value - 10, fmt::format("use {} on {}", resref, target ? target->GetScriptName().c_str() : "a place") });
+			options.push_back({ { step }, value - 10, fmt::format("use {} on {}", resref, target ? target->GetScriptName().c_str() : "a place"), false, facts.slow });
 		};
 		if (facts.purpose == Purpose::Unknown) return;
 		if (facts.purpose == Purpose::Summon) {

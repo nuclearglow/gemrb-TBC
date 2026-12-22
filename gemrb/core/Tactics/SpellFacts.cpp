@@ -127,6 +127,12 @@ namespace {
 
 namespace {
 
+	// docs/RULES.md, B19: casting time 9 or more
+	bool IsSlow(const Spell* spl, const SPLExtHeader& header)
+	{
+		return (spl->SpellType == IE_SPL_WIZARD || spl->SpellType == IE_SPL_PRIEST) && header.CastingTime >= 9;
+	}
+
 	void ReadArea(ieWord projectile, SpellFacts& facts)
 	{
 		Projectile* pro = core->GetProjectileServer()->GetProjectileByIndex(projectile);
@@ -160,6 +166,8 @@ namespace {
 		if (!sub->ext_headers.empty()) {
 			const SPLExtHeader& header = sub->ext_headers[0];
 			const bool self = header.Target == TARGET_SELF || header.Target == TARGET_NONE;
+			// parameter 2 = 0: the spell has its casting time
+			if (fx.Opcode == 146 && fx.Parameter2 == 0 && IsSlow(sub, header)) facts.slow = true;
 			for (const Effect& other : header.features) ReadEffect(other, self, facts, depth + 1);
 			if (!facts.radius) ReadArea(header.ProjectileAnimation, facts);
 		}
@@ -189,6 +197,7 @@ SpellFacts ReadSpell(Actor* caster, const ResRef& resref)
 	const SPLExtHeader* header = spl->GetExtHeader(spl->GetHeaderIndexFromLevel(casterLevel));
 	if (header) {
 		facts.level = std::max<int>(1, spl->SpellLevel);
+		facts.slow = IsSlow(spl, *header);
 		facts.onSelf = header->Target == TARGET_SELF || header->Target == TARGET_NONE;
 		facts.onPoint = header->Target == TARGET_AREA;
 		for (const Effect& fx : header->features) ReadEffect(fx, facts.onSelf, facts, 0);

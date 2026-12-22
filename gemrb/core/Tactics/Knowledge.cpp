@@ -119,6 +119,11 @@ int TimesResisted(const Actor* target)
 	return found == resisted.end() ? 0 : found->second;
 }
 
+bool Shoots(const Actor* actor)
+{
+	return actor->weaponInfo[0].wflags & WEAPON_RANGED;
+}
+
 int Wounds(const Actor* target)
 {
 	const int maxHP = std::max<int>(1, target->GetStat(IE_MAXHITPOINTS));

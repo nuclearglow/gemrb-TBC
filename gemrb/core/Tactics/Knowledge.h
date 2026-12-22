@@ -42,6 +42,9 @@ namespace Tactics {
 	bool DamageIsUseless(const Actor* target, unsigned int damageType);
 	int TimesResisted(const Actor* target);
 
+	// The actor attacks with a bow, a sling or a thrown weapon. The range of the weapon does not tell this.
+	bool Shoots(const Actor* actor);
+
 	// The health that a player can see: 0 (no damage) to 3 (near death)
 	int Wounds(const Actor* target);
 

@@ -46,6 +46,8 @@ struct Option {
 	std::vector<Step> steps;
 	int score = 0;
 	std::string label; // for the fight log
+	bool spell = false; // a wizard or priest spell: enemies in reach get a free attack first
+	bool slow = false; // it takes effect at the end of the round, and a hit stops it
 };
 
 }
