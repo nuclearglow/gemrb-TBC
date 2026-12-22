@@ -2730,6 +2730,14 @@ void GameControl::CommandSelectedMovement(const Point& p, bool formation, bool a
 	if (party.empty())
 		return;
 
+	// in turn-based mode, a move order is only for the actor with the turn: it goes to the point, not to a place in the formation
+	if (core->IsTurnBased()) {
+		Actor* current = core->tbcManager.currentTurnBasedActor;
+		if (current && current->IsSelected()) {
+			party.assign(1, current);
+		}
+	}
+
 	float_t angle = isFormationRotation ? AngleFromPoints(GameMousePos(), p) : formationBaseAngle;
 	bool doWorldMap = ShouldTriggerWorldMap(party[0]);
 
