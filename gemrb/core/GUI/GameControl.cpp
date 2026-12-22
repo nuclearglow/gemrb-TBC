@@ -1499,7 +1499,8 @@ bool GameControl::OnMouseOver(const MouseEvent& /*me*/)
 		lastActor = area->GetActorBySprite(gameMousePos, GA_NO_DEAD | GA_NO_UNSCHEDULED);
 	}
 	if (lastActor && lastActor->Modified[IE_EA] >= EA_CONTROLLED) {
-		if (!lastActor->ValidTarget(targetTypes) || !area->IsVisible(gameMousePos)) {
+		// A creature is visible when its feet are visible (see Map::DrawMap). The point under the mouse can be in the fog.
+		if (!lastActor->ValidTarget(targetTypes) || !area->IsVisible(lastActor->Pos)) {
 			lastActor = nullptr;
 		}
 	}
