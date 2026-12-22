@@ -310,6 +310,7 @@ def GetHLAs ():
 	IsDual = GUICommon.IsDualClassed (pc, 0)
 	IsDual = IsDual[0] > 0
 	MaxHLACount = 0
+	Morality = GemRB.GetPlayerStat (pc, IE_ALIGNMENT) % 16 # 1 good, 2 neutral, 3 evil
 
 	# reset the abilities
 	HLAAbilities = []
@@ -359,14 +360,15 @@ def GetHLAs ():
 				continue
 
 			# see if we're alignment restricted (we never get them)
+			# the table names the alignment that cannot get the ability
 			HLAAlign = HLAClassTable.GetValue (j, 8, GTV_STR)
-			if HLAAlign == "ALL_EVIL" and GemRB.GetPlayerStat (pc, IE_ALIGNMENT) < 6:
+			if HLAAlign == "ALL_EVIL" and Morality == 3:
 				# don't even save this one because we can never get it
-				print("\t\tNeeds ALL_EVIL")
+				print("\t\tNot for ALL_EVIL")
 				continue
-			elif HLAAlign == "ALL_GOOD" and GemRB.GetPlayerStat (pc, IE_ALIGNMENT) > 2:
+			elif HLAAlign == "ALL_GOOD" and Morality == 1:
 				# ditto
-				print("\t\tNeeds ALL_GOOD")
+				print("\t\tNot for ALL_GOOD")
 				continue
 
 			# make sure we haven't already surpassed the number of time memorizable
