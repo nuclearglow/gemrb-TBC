@@ -69,6 +69,7 @@ FILE(GLOB gemrb_core_LIB_SRCS
 	TraversabilityCache.cpp
 	Tactics/Narrator.cpp
 	Tactics/Planner.cpp
+	Tactics/ScriptFilter.cpp
 	TurnBasedCombatManager.cpp
 	VEFObject.cpp
 	WorldMap.cpp

@@ -370,6 +370,7 @@ public:
 	virtual void Update();
 	void TickScripting();
 	virtual void ExecuteScript(int scriptCount);
+	void RunScripts(int scriptCount);
 	void AddAction(std::string actStr);
 	void AddAction(Action* aC);
 	void AddActionInFront(Action* aC);

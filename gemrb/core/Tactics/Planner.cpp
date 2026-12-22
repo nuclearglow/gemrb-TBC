@@ -93,8 +93,6 @@ namespace {
 
 	void OrderAttack(Actor* actor, Actor* target)
 	{
-		// An action of the old script must not run before the plan.
-		actor->Stop();
 		actor->AddAction(GenerateActionDirect("Attack([-1])", target));
 	}
 
@@ -113,7 +111,6 @@ namespace {
 				if (goal.x < 0 || goal.y < 0 || !(area->GetBlockedInRadius(goal, actor->circleSize) & PathMapFlags::PASSABLE)) continue;
 				if (!area->FindPath(actor->Pos, goal, actor->circleSize, 0, 0, actor)) continue;
 				area->BlockSearchMapFor(actor);
-				actor->Stop();
 				actor->AddAction(GenerateAction(fmt::format("MoveToPoint([{}.{}])", goal.x, goal.y)));
 				return true;
 			}
@@ -142,6 +139,8 @@ bool Handles(const Actor* actor)
 {
 	if (!Enabled() || !core->IsTurnBased() || core->tbcManager.roundTurnBased <= 0) return false;
 	if (actor->IsPC() || actor->GetStat(IE_EA) < EA_EVILCUTOFF) return false;
+	// A confused or berserk creature is not under control. The engine decides for it.
+	if (actor->GetStat(IE_STATE_ID) & (STATE_CONFUSED | STATE_BERSERK)) return false;
 	return const_cast<Actor*>(actor)->InInitiativeList();
 }
 
@@ -182,7 +181,6 @@ void Update(Actor* actor)
 		}
 		const bool flee = threat && RAND(1, 100) <= FLEE_PERCENT;
 		if (TBXEnabled()) TBXLog(fmt::format("PLAN {} {}", TBXActor(actor), flee ? "flee" : "cower"));
-		actor->Stop();
 		if (!flee || !OrderFlee(actor, threat)) {
 			Say(actor, u"cowers in fear.");
 			core->EndTurn();
