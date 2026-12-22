@@ -15,6 +15,7 @@
 #include "Geometry.h"
 #include "Interface.h"
 #include "Map.h"
+#include "Narrator.h"
 #include "RNG.h"
 #include "TurnBasedCombatManager.h"
 
@@ -50,6 +51,7 @@ namespace {
 		std::vector<ScriptID> targets; // best first
 		size_t target = 0;
 		Point lastPos;
+		Point startPos;
 		Point orderPos; // place of the actor at the last attack order
 		uint32_t progress = 0; // game time of the last step or attack
 	};
@@ -162,6 +164,7 @@ void Update(Actor* actor)
 	plan.targets.clear();
 	plan.target = 0;
 	plan.lastPos = actor->Pos;
+	plan.startPos = actor->Pos;
 	plan.orderPos = actor->Pos;
 	plan.progress = Now();
 
@@ -181,9 +184,11 @@ void Update(Actor* actor)
 		if (TBXEnabled()) TBXLog(fmt::format("PLAN {} {}", TBXActor(actor), flee ? "flee" : "cower"));
 		actor->Stop();
 		if (!flee || !OrderFlee(actor, threat)) {
+			Say(actor, u"cowers in fear.");
 			core->EndTurn();
 			return;
 		}
+		Say(actor, u"runs away in panic.");
 		plan.flee = true;
 		plan.threat = threat->GetGlobalID();
 		return;
@@ -285,6 +290,7 @@ void Watch(Actor* actor)
 			return;
 		}
 	}
+	if (!plan.flee) Say(actor, actor->Pos == plan.startPos ? u"cannot reach anyone." : u"moves, but cannot reach anyone.");
 	Finish(actor, busy ? "stall" : "done");
 }
 }

@@ -58,6 +58,7 @@
 #include "GameScript/GameScript.h"
 #include "Scriptable/InfoPoint.h"
 #include "System/FileFilters.h"
+#include "Tactics/Narrator.h"
 
 #include <cmath>
 #include <deque>
@@ -3352,11 +3353,17 @@ bool Actor::GetSavingThrow(ieDword type, int modifier, const Effect* fx)
 
 		bool success = ret >= (int) GetStat(savingThrows[type]);
 		// potentially display feedback, but do some rate limiting, since each effect in a spell ends up here
-		if (core->HasFeedback(FT_COMBAT) && success && (lastSave.prevType != type || lastSave.prevRoll != ret)) {
+		const bool narrate = Tactics::Narrates();
+		if (core->HasFeedback(FT_COMBAT) && (success || narrate) && (lastSave.prevType != type || lastSave.prevRoll != ret)) {
 			// "Save Vs Death" in all games except pst: "Save Vs. Death:"
 			String msg = core->GetString(HCStrings(ieDword(HCStrings::SaveSpell) + type));
-			msg += fmt::format(u" {}", ret);
-			displaymsg->DisplayStringName(std::move(msg), GUIColors::WHITE, this);
+			if (narrate) {
+				// The tactics module also tells a failed throw and the number that is necessary.
+				Tactics::SavingThrow(this, msg, ret, GetStat(savingThrows[type]));
+			} else {
+				msg += fmt::format(u" {}", ret);
+				displaymsg->DisplayStringName(std::move(msg), GUIColors::WHITE, this);
+			}
 		}
 		lastSave.prevType = type;
 		lastSave.prevRoll = ret;

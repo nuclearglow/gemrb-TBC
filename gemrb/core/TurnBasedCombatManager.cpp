@@ -28,6 +28,7 @@
 #include "GameScript/GameScript.h"
 #include "Logging/Logging.h"
 #include "Scriptable/Actor.h"
+#include "Tactics/Narrator.h"
 
 #include <algorithm>
 #include <cmath>
@@ -385,6 +386,7 @@ void TurnBasedCombatManager::InitTurnBasedSlot()
 		currentTurnBasedActor->ClearActions();
 	}
 	currentTurnBasedActor->lastInit = core->GetGame()->GetGameTimeReal();
+	if (currentTurnBasedList == 0) Tactics::TurnStart(currentTurnBasedActor);
 
 	GameControl* gc = core->GetGameControl();
 	Map* area = currentTurnBasedActor->GetCurrentArea();

@@ -67,6 +67,7 @@ FILE(GLOB gemrb_core_LIB_SRCS
 	TileMap.cpp
 	TileOverlay.cpp
 	TraversabilityCache.cpp
+	Tactics/Narrator.cpp
 	Tactics/Planner.cpp
 	TurnBasedCombatManager.cpp
 	VEFObject.cpp
