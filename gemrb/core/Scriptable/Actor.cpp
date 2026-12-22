@@ -61,7 +61,9 @@
 
 #include <cmath>
 #include <deque>
+#include <map>
 #include <string>
+#include <unordered_map>
 
 namespace GemRB {
 
@@ -6630,6 +6632,81 @@ Holder<Sprite2D> Actor::CopyPortrait(int which) const
 	return im ? im->GetSprite2D() : nullptr;
 }
 
+namespace {
+	// bgturn: the table bgtportr.2da of the monster portraits (docs/portraits/OPTION.md).
+	// Columns: SCRIPT, NAME (strref), ANIM (animation ID), SMALL (picture), LARGE (picture).
+	struct MonsterPortraitTable {
+		std::unordered_map<std::string, ResRef> byScript;
+		std::map<std::pair<ieDword, ieDword>, ResRef> byName;
+		std::unordered_map<ieDword, ResRef> byAnimation;
+	};
+
+	const MonsterPortraitTable& GetMonsterPortraitTable()
+	{
+		static const MonsterPortraitTable table = [] {
+			MonsterPortraitTable result;
+			AutoTable tab = gamedata->LoadTable("bgtportr", true);
+			if (!tab) {
+				return result;
+			}
+			for (TableMgr::index_t row = 0; row < tab->GetRowCount(); ++row) {
+				const std::string& small = tab->QueryField(row, 3);
+				if (small.empty() || small == "*" || small.size() > 8) {
+					continue;
+				}
+				ResRef picture = small;
+				std::string script = tab->QueryField(row, 0);
+				const std::string& name = tab->QueryField(row, 1);
+				const std::string& animation = tab->QueryField(row, 2);
+				ieDword animationID = static_cast<ieDword>(strtoul(animation.c_str(), nullptr, 0));
+				if (script != "*") {
+					StringToLower(script);
+					result.byScript.emplace(script, picture);
+				} else if (name != "*" && animation != "*") {
+					ieDword strref = static_cast<ieDword>(strtoul(name.c_str(), nullptr, 0));
+					result.byName.emplace(std::make_pair(strref, animationID), picture);
+				} else if (animation != "*") {
+					result.byAnimation.emplace(animationID, picture);
+				}
+			}
+			Log(MESSAGE, "Actor", "Monster portraits: {} script names, {} names, {} animations.",
+			    result.byScript.size(), result.byName.size(), result.byAnimation.size());
+			return result;
+		}();
+		return table;
+	}
+}
+
+Holder<Sprite2D> Actor::LanePicture() const
+{
+	// an own portrait always wins; with the option off the result is the same as before
+	Holder<Sprite2D> own = CopyPortrait(1);
+	if (own || !core->GetDictionary().Get("Monster Portraits", 0)) {
+		return own;
+	}
+
+	const MonsterPortraitTable& table = GetMonsterPortraitTable();
+	ResRef picture;
+	std::string script = GetScriptName().c_str();
+	StringToLower(script);
+	ieDword animationID = BaseStats[IE_ANIMATION_ID];
+	auto byScript = script.empty() ? table.byScript.end() : table.byScript.find(script);
+	auto byName = table.byName.find(std::make_pair(static_cast<ieDword>(LongStrRef), animationID));
+	auto byAnimation = table.byAnimation.find(animationID);
+	if (byScript != table.byScript.end()) {
+		picture = byScript->second;
+	} else if (byName != table.byName.end()) {
+		picture = byName->second;
+	} else if (byAnimation != table.byAnimation.end()) {
+		picture = byAnimation->second;
+	} else {
+		return nullptr;
+	}
+
+	ResourceHolder<ImageMgr> im = gamedata->GetResourceHolder<ImageMgr>(picture, true);
+	return im ? im->GetSprite2D() : nullptr;
+}
+
 ResRef Actor::GetDialog(int flags) const
 {
 	if (!flags) {
@@ -7059,7 +7136,7 @@ void Actor::MoveToInitiativeList()
 	slot.actor = this;
 
 	slot.initiative = CalculateInitiative(core->tbcManager.roundTurnBased > 0 && currentSlot ? currentSlot->initiative + 1 : 0);
-	slot.image = CopyPortrait(1);
+	slot.image = LanePicture();
 
 	core->tbcManager.initiatives[0].push_back(slot);
 

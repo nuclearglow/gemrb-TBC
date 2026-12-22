@@ -358,6 +358,9 @@ public:
 	// Reset/clear TBC state
 	void resetTurnBased();
 
+	// bgturn: load the picture of each slot again (the option "Monster Portraits" changed)
+	void RefreshLanePictures();
+
 	// Drop every reference to an actor that is being destroyed. The initiative lists
 	// hold raw Actor*, so without this a deleted actor dangles until the next
 	// resetTurnBased(). Called from ~Actor.

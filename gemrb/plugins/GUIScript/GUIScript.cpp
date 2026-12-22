@@ -3485,7 +3485,9 @@ static PyObject* GemRB_GetTurnBasedState(PyObject* /*self*/, PyObject* /*args*/)
 
 			bool isCurrent = actor == tbc.currentTurnBasedActor && list == tbc.currentTurnBasedList;
 			String text = actor->overHead.IsDisplaying() ? actor->overHead.GetText() : String();
-			PyObject* entry = Py_BuildValue("{s:i,s:N,s:I,s:i,s:O,s:d,s:O,s:O,s:i,s:i,s:N,s:N}",
+			// picture: the size of the slot picture (a portrait), or None (the lane draws the animation)
+			PyObject* picture = slot.image ? Py_BuildValue("[i,i]", slot.image->Frame.w, slot.image->Frame.h) : (Py_IncRef(Py_None), Py_None);
+			PyObject* entry = Py_BuildValue("{s:i,s:N,s:I,s:i,s:O,s:d,s:O,s:O,s:i,s:i,s:N,s:N,s:N}",
 							"list", list,
 							"name", PyString_FromStringObj(actor->GetShortName()),
 							"id", actor->GetGlobalID(),
@@ -3497,7 +3499,8 @@ static PyObject* GemRB_GetTurnBasedState(PyObject* /*self*/, PyObject* /*args*/)
 							"x", actor->Pos.x,
 							"y", actor->Pos.y,
 							"text", PyString_FromStringObj(text),
-							"pos", Py_BuildValue("[i,i]", actor->Pos.x, actor->Pos.y));
+							"pos", Py_BuildValue("[i,i]", actor->Pos.x, actor->Pos.y),
+							"picture", picture);
 			PyList_Append(order, entry);
 			Py_DecRef(entry);
 		}
@@ -13506,6 +13509,21 @@ static PyObject* GemRB_SelectAreaGraphics(PyObject* /*self*/, PyObject* args)
 	Py_RETURN_NONE;
 }
 
+PyDoc_STRVAR(GemRB_RefreshLanePictures__doc,
+	     "===== RefreshLanePictures =====\n\
+\n\
+**Prototype:** GemRB.RefreshLanePictures ()\n\
+\n\
+**Description:** bgturn: Load the pictures of the turn order lane again. Call it after a change of the variable 'Monster Portraits'. The change shows at once.\n\
+\n\
+**Return value:** N/A");
+
+static PyObject* GemRB_RefreshLanePictures(PyObject* /*self*/, PyObject* /*args*/)
+{
+	core->tbcManager.RefreshLanePictures();
+	Py_RETURN_NONE;
+}
+
 PyDoc_STRVAR(GemRB_SetFeature__doc,
 	     "===== SetFeature =====\n\
 \n\
@@ -13736,6 +13754,7 @@ static PyMethodDef GemRBMethods[] = {
 	METHOD(Quit, METH_NOARGS),
 	METHOD(QuitGame, METH_NOARGS),
 	METHOD(RefreshAfterLevelUp, METH_VARARGS),
+	METHOD(RefreshLanePictures, METH_NOARGS),
 	METHOD(RemoveEffects, METH_VARARGS),
 	METHOD(RemoveItem, METH_VARARGS),
 	METHOD(RemoveScriptingRef, METH_VARARGS),

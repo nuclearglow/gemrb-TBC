@@ -64,6 +64,7 @@ def OpenGUIEnhancementsWindow ():
 		"Outline learnable scrolls",
 		"Remember already identified items",
 		"",
+		"",
 		""
 	]
 
@@ -76,12 +77,14 @@ def OpenGUIEnhancementsWindow ():
 		"Lightly outline inventory slots with spell scrolls that can still be learned from.",
 		"Within the same session, remember any items that were identified. This means that if another of its kind is found, it will be autoidentified. And if you already have several copies, only identifying one is needed.",
 		"",
+		"",
 		""
 	]
 
 	controlIDs = { 'win' : 10, 'help' : 15, 'done' : 11, 'cancel' : 14,
 							 '1' : 1, '2' : 2, '3' : 3, '4' : 4,  '5' : 5, '6' : 13, '7' : 25, '8' : 26,
-							 '1t' : 17, '2t' : 18, '3t' : 19, '4t' : 20,  '5t' : 21, '6t' : 22, '7t' : 24, '8t' : 27
+							 '1t' : 17, '2t' : 18, '3t' : 19, '4t' : 20,  '5t' : 21, '6t' : 22, '7t' : 24, '8t' : 27,
+							 '9' : 31, '9t' : 33
 							 }
 	if GameCheck.IsPST ():
 		controlIDs = { 'win' : 9, 'help' : 1, 'done' : 16, 'cancel' : 17,
@@ -111,7 +114,8 @@ def OpenGUIEnhancementsWindow ():
 	GUIOPTControls.OptCheckbox (desc[4], controlIDs["4"], controlIDs["4t"], title[4], 'GUIEnhancements', None, GE_UNFOCUS_STOPS_SCROLLING)
 	GUIOPTControls.OptCheckbox (desc[5], controlIDs["5"], controlIDs["5t"], title[5], 'GUIEnhancements', None, GE_MARK_SCROLLS)
 	GUIOPTControls.OptCheckbox (desc[6], controlIDs["6"], controlIDs["6t"], title[6], 'GUIEnhancements', None, GE_PERSISTENT_IDENTIFICATION)
-	# bgturn: the optional entries go to slot 7 and 8, only if the game has their folder
+	# bgturn: the optional entries go to slot 7, 8 and 9, only if the game has their folder.
+	# Slot 9 is the fifth row of the window (BGT). A window without it shows two entries.
 	optional = []
 	if GemRB.GetVar ("Improved Icons Set"):
 		iconText = "Show the improved icons for spells, scrolls and items. Clear the box to show the original icons. The change shows at once."
@@ -125,9 +129,18 @@ def OpenGUIEnhancementsWindow ():
 			GemRB.GetView ("OPTHELP").SetText (graphicsText)
 			GemRB.SelectAreaGraphics (GemRB.GetVar ("Enhanced Graphics"))
 		optional.append (("Enhanced graphics", graphicsText, 'Enhanced Graphics', SelectAreaGraphics))
+	if GemRB.GetVar ("Monster Portraits Set"):
+		portraitText = "Show painted portraits (made with AI) for monsters and other creatures without a portrait, in the turn order lane and in the dialogue. Clear the box to show the animation. The change shows at once."
+		def RefreshLanePictures ():
+			GemRB.GetView ("OPTHELP").SetText (portraitText)
+			GemRB.RefreshLanePictures ()
+		optional.append (("Monster Portraits", portraitText, 'Monster Portraits', RefreshLanePictures))
 	if GameCheck.IsPST ():
 		optional = []
-	slots = ("7", "8")[:len(optional)]
+	free = ["7", "8"]
+	if controlIDs.get ("9") and Window.GetControl (controlIDs["9"]) and Window.GetControl (controlIDs["9t"]):
+		free.append ("9")
+	slots = tuple (free[:len(optional)])
 	for slot, (name, text, variable, handler) in zip(slots, optional):
 		title[int(slot)] = name
 		desc[int(slot)] = text
@@ -137,11 +150,11 @@ def OpenGUIEnhancementsWindow ():
 	if not GameCheck.IsPST ():
 		for cid in enumerate([5, 6, 7, 8, 9, 11, 22, 27, 28, 31]):
 			label = Window.GetControl (cid[1] + 0x10000000)
-			if label and cid[0] < 8:
+			if label and cid[0] < 9:
 				label.SetText (title[cid[0] + 1])
 	# remove all the other entries
 	# shift the ranges when new buttons will be needed
-	labels = { "7" : 22, "8" : 27 }
+	labels = { "7" : 22, "8" : 27, "9" : 28 }
 	keep = [controlIDs[s] for s in slots] + [controlIDs[s + "t"] for s in slots] + [labels[s] + 0x10000000 for s in slots]
 	unused = [22 + 0x10000000] + list(range(24, 40)) + [cid + 0x10000000 for cid in range(24, 40)]
 	for cid in unused:

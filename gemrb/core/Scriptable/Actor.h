@@ -714,6 +714,9 @@ public:
 	ResRef GetDialog(int flags = GD_NORMAL) const;
 	/** Gets the Portrait */
 	Holder<Sprite2D> CopyPortrait(int which) const;
+	/** bgturn: the picture for the turn order lane and the dialogue: the own small portrait, else
+	 * the monster portrait of bgtportr.2da if the INI value "Monster Portraits" is 1, else nullptr */
+	Holder<Sprite2D> LanePicture() const;
 
 	/** Gets the attack projectile */
 	Projectile* GetAttackProjectile()

@@ -1216,6 +1216,17 @@ void TurnBasedCombatManager::UpdateTurnBased()
 	}
 }
 
+void TurnBasedCombatManager::RefreshLanePictures()
+{
+	for (auto& list : initiatives) {
+		for (auto& slot : list) {
+			if (slot.actor) {
+				slot.image = slot.actor->LanePicture();
+			}
+		}
+	}
+}
+
 void TurnBasedCombatManager::resetTurnBased()
 {
 	if (core->GetGame() && timeTurnBased) {

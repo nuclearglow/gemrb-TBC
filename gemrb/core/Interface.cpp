@@ -371,6 +371,13 @@ Interface::Interface(CoreSettings&& cfg)
 		vars.Set("Enhanced Graphics Set", 1);
 	}
 
+	// bgturn: the monster portraits (scripts/monsterportraits.py). The files have names of their own, so
+	// the source stays on. The INI value "Monster Portraits" selects them (Actor::LanePicture).
+	path = PathJoin(config.GamePath, "bgturn-portraits");
+	if (DirExists(path) && gamedata->AddSource(path, "Monster portraits", PLUGIN_RESOURCE_CACHEDDIRECTORY)) {
+		vars.Set("Monster Portraits Set", 1);
+	}
+
 	path = PathJoin(config.GemRBOverridePath, "override", config.GameType);
 	if (config.GameType == "auto") {
 		gamedata->AddSource(path, "GemRB Override", PLUGIN_RESOURCE_NULL);

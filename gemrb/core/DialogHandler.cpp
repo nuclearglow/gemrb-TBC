@@ -437,7 +437,8 @@ bool DialogHandler::DialogChoose(unsigned int choose)
 	if (target) {
 		// displaying npc text and portrait
 		if (tgta) {
-			Holder<Sprite2D> portrait = tgta->CopyPortrait(1);
+			// bgturn: a creature without a portrait can show its monster portrait
+			Holder<Sprite2D> portrait = tgta->LanePicture();
 			ta->SetSpeakerPicture(std::move(portrait));
 		}
 		ta->AppendText(u"\n");
