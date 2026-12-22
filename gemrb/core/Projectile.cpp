@@ -1085,7 +1085,8 @@ void Projectile::LineTarget(Path::const_iterator beg, Path::const_iterator end)
 
 		const Point s = first->point;
 		const Point d = last->point;
-		const std::vector<Actor*>& actors = area->GetAllActors();
+		// Use a copy: a hit can add actors to the area (the body parts of a chunked target).
+		const std::vector<Actor*> actors = area->GetAllActors();
 
 		for (Actor* target : actors) {
 			ieDword targetID = target->GetGlobalID();
