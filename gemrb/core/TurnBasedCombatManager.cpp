@@ -24,6 +24,7 @@
 #include "Projectile.h"
 
 #include "GUI/GameControl.h"
+#include "GameScript/GSUtils.h"
 #include "GameScript/GameScript.h"
 #include "Logging/Logging.h"
 #include "Scriptable/Actor.h"
@@ -223,6 +224,68 @@ bool TurnBasedCombatManager::CanMakeOpportunityAttack(const Actor* attacker, con
 		count++;
 	}
 	return count < OpportunityAttackLimit(attacker);
+}
+
+bool TurnBasedCombatManager::ReadyForOpportunityAttack(Actor* enemy, Actor* target) const
+{
+	if (!enemy || enemy == target) {
+		return false;
+	}
+	if (target->IsPC() && enemy->IsPC()) {
+		return false;
+	}
+	// enemy?
+	if (EARelation(target, enemy) != EAR_HOSTILE) {
+		return false;
+	}
+	// can attack?
+	if (enemy->GetStance() == IE_ANI_DIE ||
+	    enemy->GetStance() == IE_ANI_TWITCH ||
+	    enemy->GetStance() == IE_ANI_SLEEP ||
+	    enemy->GetStance() == IE_ANI_CAST) {
+		return false;
+	}
+	// can move?
+	if (enemy->Immobile() ||
+	    (enemy->Modified[IE_STATE_ID] & (STATE_CANTMOVE | STATE_PANIC)) ||
+	    (enemy->GetBase(IE_STATE_ID) & (STATE_CANTMOVE | STATE_PANIC))) {
+		return false;
+	}
+	// current area?
+	if (enemy->GetCurrentArea() != target->GetCurrentArea()) {
+		return false;
+	}
+	// can see?
+	if (target->IsInvisibleTo(enemy) || !CanSee(enemy, target, true, 0)) {
+		return false;
+	}
+	// melee weapon only
+	const ITMExtHeader* header = enemy->GetWeapon(false);
+	if (header && header->AttackType != ITEM_AT_MELEE) {
+		return false;
+	}
+	// The attack is free: the enemy needs no attack of the round, only an opportunity attack
+	// that is left (docs/RULES.md, B33).
+	return CanMakeOpportunityAttack(enemy, target);
+}
+
+bool TurnBasedCombatManager::ProvokeByCasting(Actor* caster)
+{
+	if (!caster || caster != currentTurnBasedActor || FreeAttackRuns() || opportunity) {
+		return false;
+	}
+	opportunists.clear();
+	for (const InitiativeSlot& slot : initiatives[0]) {
+		Actor* enemy = slot.actor;
+		if (ReadyForOpportunityAttack(enemy, caster) && WithinPersonalRange(enemy, caster, enemy->GetWeaponRange(false))) {
+			opportunists.push_back(enemy->GetGlobalID());
+		}
+	}
+	if (opportunists.empty()) {
+		return false;
+	}
+	opportunity = caster->GetGlobalID();
+	return true;
 }
 
 void TurnBasedCombatManager::OrderOpportunityAttack(Actor* opportunist)
@@ -1224,7 +1287,9 @@ bool TurnBasedCombatManager::ActionPlays() const
 		}
 		// A short spell counts down in the turn of the actor. A long spell (status "Casting") waits for
 		// the end of the round: nothing plays.
-		if (actor->CurrentActionState > 0 && !actor->CastingSpell && !actor->SpellResRef.IsEmpty()) {
+		// A spell that waits for a free attack also plays nothing (docs/RULES.md, B85).
+		bool waits = FreeAttackRuns() && actor == currentTurnBasedActorOld;
+		if (!waits && actor->CurrentActionState > 0 && !actor->CastingSpell && !actor->SpellResRef.IsEmpty()) {
 			return true;
 		}
 		// The release of a spell

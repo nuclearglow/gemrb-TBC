@@ -226,6 +226,14 @@ public:
 	// Check if attacker can make an opportunity attack against target in this round
 	bool CanMakeOpportunityAttack(const Actor* attacker, const Actor* target) const;
 
+	// Check if enemy is a hostile creature that can make an opportunity attack against target now.
+	// This does not examine the reach.
+	bool ReadyForOpportunityAttack(Actor* enemy, Actor* target) const;
+
+	// The current actor starts a spell: each enemy with the caster in its reach gets an opportunity
+	// attack (docs/RULES.md, B85). Returns true if there is one. The spell waits for the attacks.
+	bool ProvokeByCasting(Actor* caster);
+
 	// Give the opportunist back the attack and the action that it had before the opportunity attack
 	void RestoreOpportunist();
 

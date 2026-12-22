@@ -2383,12 +2383,38 @@ static int DecreaseCastingTime(Scriptable* Sender)
 	Actor* act = Scriptable::As<Actor>(Sender);
 	if (duration > 0 && act && !Sender->CastingSpell && core->IsTurnBased() && act == core->tbcManager.currentTurnBasedActor) {
 		int castingTime = SpellCastingTime(Sender);
-		if (castingTime >= 1 && castingTime <= 8) {
+		// The last tick is also for a spell with no casting time that waited for a free attack (B85)
+		if ((castingTime >= 1 && castingTime <= 8) || duration == 1) {
 			act->lastInit = core->GetGame()->GetGameTimeReal();
 			duration = --Sender->CurrentActionState;
 		}
 	}
 	return duration;
+}
+
+// Turn-based mode: a wizard or priest spell gives the enemies in reach a free attack before it takes
+// effect (docs/RULES.md, B85). A cast that cannot be stopped (ForceSpell) gives none.
+// Returns the casting time that is left: not 0 if there is a free attack.
+static int ProvokeFreeAttacks(Scriptable* Sender, int flags, int duration)
+{
+	Actor* act = Scriptable::As<Actor>(Sender);
+	if (!act || duration < 0 || (flags & SC_NOINTERRUPT) || !core->IsTurnBased() || !act->InInitiativeList()) return duration;
+	bool wizardOrPriest = false;
+	SpellCastingTime(Sender, &wizardOrPriest);
+	if (!wizardOrPriest || !core->tbcManager.ProvokeByCasting(act)) return duration;
+	return std::max(duration, 1);
+}
+
+// Turn-based mode: an action waits while free attacks run. Returns true if the spell must wait.
+// A free attack that hits the caster stops its spell (docs/RULES.md, B85).
+static bool WaitForFreeAttacks(Scriptable* Sender, int flags)
+{
+	if (!core->IsTurnBased() || !core->tbcManager.opportunity) return false;
+	if (core->tbcManager.opportunity == Sender->GetGlobalID() && Sender->CurrentActionState > 0 &&
+	    !(flags & SC_NOINTERRUPT) && Sender->InterruptCasting && InterruptSpellcasting(Sender)) {
+		Sender->ReleaseCurrentAction();
+	}
+	return true;
 }
 
 // shared spellcasting action code for casting on scriptables
@@ -2398,7 +2424,7 @@ void SpellCore(Scriptable* Sender, Action* parameters, int flags)
 	int level = 0;
 	static bool third = core->HasFeature(GFFlags::RULES_3ED);
 
-	if (core->IsTurnBased() && core->tbcManager.opportunity) {
+	if (WaitForFreeAttacks(Sender, flags)) {
 		return;
 	}
 
@@ -2585,6 +2611,7 @@ void SpellCore(Scriptable* Sender, Action* parameters, int flags)
 		duration = DecreaseCastingTime(Sender);
 	} else {
 		duration = Sender->CastSpell(tar, flags & SC_DEPLETE, flags & SC_INSTANT, flags & SC_NOINTERRUPT, level);
+		duration = ProvokeFreeAttacks(Sender, flags, duration);
 	}
 	if (Sender->Type == ST_DOOR) duration = 0;
 	if (duration == -1) {
@@ -2636,7 +2663,7 @@ void SpellPointCore(Scriptable* Sender, Action* parameters, int flags)
 	ResRef spellResRef;
 	int level = 0;
 
-	if (core->IsTurnBased() && core->tbcManager.opportunity) {
+	if (WaitForFreeAttacks(Sender, flags)) {
 		return;
 	}
 
@@ -2759,6 +2786,7 @@ void SpellPointCore(Scriptable* Sender, Action* parameters, int flags)
 		duration = DecreaseCastingTime(Sender);
 	} else {
 		duration = Sender->CastSpellPoint(parameters->pointParameter, flags & SC_DEPLETE, flags & SC_INSTANT, flags & SC_NOINTERRUPT, level);
+		duration = ProvokeFreeAttacks(Sender, flags, duration);
 	}
 	if (Sender->Type == ST_DOOR) duration = 0;
 	if (duration == -1) {

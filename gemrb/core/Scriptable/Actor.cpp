@@ -4215,6 +4215,11 @@ bool Actor::CheckSpellDisruption(int damage) const
 		return true;
 	}
 
+	// a hit of a free attack on the caster always stops the spell (docs/RULES.md, B85)
+	if (core->IsTurnBased() && core->tbcManager.opportunity == GetGlobalID() && CurrentActionState > 0 && !third) {
+		return true;
+	}
+
 	const Spell* spl = gamedata->GetSpell(SpellResRef, true);
 	if (!spl) return false;
 	int spellLevel = spl->SpellLevel;
