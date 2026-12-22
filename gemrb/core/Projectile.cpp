@@ -1656,6 +1656,9 @@ void Projectile::SpawnChild(size_t idx, bool firstExplosion, const Point& offset
 			//if(ExtFlags&PEF_FREEZE) {
 			delay += Extension->Delay;
 			//}
+		} else if (state == ProjectileState::EXPLODING_AGAIN) {
+			// TBC: the last explosion of a series (stinking cloud, web) stays visible for its round
+			delay += Extension->Delay;
 		}
 		pro->SetDelay(delay);
 	}
@@ -2034,7 +2037,8 @@ void Projectile::DrawTravel(const Region& viewport, BlitFlags flags)
 	if (TFlags & PTF_BLEND) {
 		flags |= BlitFlags::DST;
 	}
-	if (TFlags & PTF_TRANS_BLEND) {
+	// only a projectile with the two flags uses this mode, it makes dark tints invisible
+	if ((TFlags & PTF_TRANS_BLEND) == PTF_TRANS_BLEND) {
 		flags |= BlitFlags::SRC;
 	}
 
