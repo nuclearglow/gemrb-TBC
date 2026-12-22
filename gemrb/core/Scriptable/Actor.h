@@ -736,6 +736,8 @@ public:
 	void CommandActor(Action* action, bool clearPath = true);
 	/** handle panic and other involuntary actions that mess with scripting */
 	bool OverrideActions();
+	// Turn-based mode: gives a confused actor its action at the start of its turn
+	void StartConfusedTurn(bool attackOnly);
 	/** handle idle actions, that shouldn't mess with scripting */
 	void IdleActions(bool nonidle);
 	/* sets the actor in panic (turn/morale break) */

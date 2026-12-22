@@ -561,6 +561,9 @@ void TurnBasedCombatManager::InitTurnBasedSlot()
 	if (area && area == core->GetGame()->GetCurrentArea() && area->IsVisible(currentTurnBasedActor->Pos) && !IsHidden(currentTurnBasedActor)) {
 		gc->MoveViewportTo(currentTurnBasedActor->Pos, true);
 	}
+
+	// A later phase is an attack only
+	currentTurnBasedActor->StartConfusedTurn(currentTurnBasedList > 0);
 }
 
 void TurnBasedCombatManager::FirstRoundStart()

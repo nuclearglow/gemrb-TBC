@@ -3993,9 +3993,9 @@ void Actor::PlayExistenceSounds()
 	Timers.nextComment = time + RAND(delay * 1 / 4, delay * 7 / 4);
 }
 
-static void ForceOverrideAction(Actor* actor, std::string actionString)
+static void ForceOverrideAction(Actor* actor, std::string actionString, const Scriptable* target = nullptr)
 {
-	Action* action = GenerateAction(std::move(actionString));
+	Action* action = target ? GenerateActionDirect(std::move(actionString), target) : GenerateAction(std::move(actionString));
 	assert(action);
 	// the original was as aggressive, clearing the queue and stopping movement
 	actor->Stop();
@@ -4033,17 +4033,37 @@ static bool CheckCharmOverride(Actor* actor)
 	return false;
 }
 
-static bool CheckConfusionOverride(Actor* actor)
+// a confused actor attacks the nearest creature that it sees, friend or enemy
+static const Actor* NearestVisibleCreature(const Actor* actor)
+{
+	const Map* map = actor->GetCurrentArea();
+	if (!map) return nullptr;
+
+	constexpr int flags = GA_NO_SELF | GA_NO_DEAD | GA_NO_HIDDEN | GA_NO_UNSCHEDULED;
+	const Actor* nearest = nullptr;
+	for (const Actor* other : map->GetAllActors()) {
+		if (nearest && SquaredDistance(other->Pos, actor->Pos) >= SquaredDistance(nearest->Pos, actor->Pos)) continue;
+		if (other->ValidTarget(flags, actor) && CanSee(actor, other, true, 0)) {
+			nearest = other;
+		}
+	}
+	return nearest;
+}
+
+static bool CheckConfusionOverride(Actor* actor, bool attackOnly = false)
 {
 	if (!(actor->GetStat(IE_STATE_ID) & STATE_CONFUSED)) return false;
 
+	const Actor* target = nullptr;
 	std::string actionString;
 	actionString.reserve(35);
-	switch (RAND(1, 3)) {
+	switch (attackOnly ? 1 : RAND(1, 3)) {
 		case 1:
 			// ees, maybe vanilla, called "GroupAttack([ANYONE])"
 			// that's the same as Attack due to the param passed
-			actionString = "Attack([ANYONE])";
+			// but the parsed [ANYONE] matches no creature, so select the target here
+			target = NearestVisibleCreature(actor);
+			actionString = target ? "Attack([-1])" : "NoAction()";
 			break;
 		case 2:
 			if (core->HasFeature(GFFlags::HAS_EE_EFFECTS)) {
@@ -4056,9 +4076,20 @@ static bool CheckConfusionOverride(Actor* actor)
 			actionString = "NoAction()";
 			break;
 	}
-	ForceOverrideAction(actor, actionString);
+	ForceOverrideAction(actor, actionString, target);
 	Log(DEBUG, "Actor", "Confusion: added {} at {}", actionString, int(core->GetGame()->GetGameTime()));
 	return true;
+}
+
+void Actor::StartConfusedTurn(bool attackOnly)
+{
+	// A spell that the actor casts continues
+	if (CastingSpell || GetStance() == IE_ANI_CAST) return;
+	if (Immobile() || GetStat(IE_STATE_ID) & (STATE_CANTMOVE | STATE_PANIC)) return;
+
+	if (CheckConfusionOverride(this, attackOnly)) {
+		Timers.lastOverrideCheck = core->GetGame()->GetGameTime();
+	}
 }
 
 // forced actions that mess with scripting, eg. panic, confusion, berserking
@@ -4087,8 +4118,15 @@ bool Actor::OverrideActions()
 
 	// each round also re-confuse the actor
 	// use the combat round size as the original;  also skald song duration matches it
+	// TBC: StartConfusedTurn gives the action. An action from here comes out of the turn, and the
+	// start of the turn deletes it. In its turn, the actor does only this action: no script runs.
+	bool turnBased = core->IsTurnBased() && InInitiativeList();
+	bool confused = (GetStat(IE_STATE_ID) & (STATE_CONFUSED | STATE_FEEBLE)) == STATE_CONFUSED;
+	if (turnBased && confused && core->tbcManager.currentTurnBasedActor == this) {
+		return true;
+	}
 	bool roundPassed = game->GetGameTime() - Timers.lastOverrideCheck > GetAdjustedTime(core->Time.attack_round_size);
-	if (roundPassed && CheckConfusionOverride(this)) {
+	if (!turnBased && roundPassed && CheckConfusionOverride(this)) {
 		Timers.lastOverrideCheck = game->GetGameTime();
 		return true;
 	}

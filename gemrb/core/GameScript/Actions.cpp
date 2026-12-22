@@ -5838,6 +5838,20 @@ void GameScript::RandomWalk(Scriptable* Sender, Action* /*parameters*/)
 	if (core->IsTurnBased() && actor->InInitiativeList() && core->tbcManager.currentTurnBasedActor != actor) {
 		return;
 	}
+	// TBC: a confused actor walks until its movement is used up, with no wait
+	if (core->IsTurnBased() && actor->InInitiativeList() && actor->GetStat(IE_STATE_ID) & STATE_CONFUSED) {
+		const InitiativeSlot* slot = core->GetCurrentTurnBasedSlot();
+		if (!slot || slot->movesleft <= 0 || !actor->GetSpeed()) {
+			actor->ClearPath(true);
+			Sender->ReleaseCurrentAction();
+		} else if (actor->InMove()) {
+			// The turn stays open between two parts of the walk
+			actor->lastInit = core->GetGame()->GetGameTimeReal();
+		} else {
+			actor->RandomWalk(false, false);
+		}
+		return;
+	}
 	actor->RandomWalk(true, false);
 }
 

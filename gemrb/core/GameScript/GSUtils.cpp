@@ -1678,7 +1678,9 @@ void AttackCore(Scriptable* Sender, Scriptable* target, int flags)
 	    !WithinPersonalRange(attacker, target, weaponRange) ||
 	    !attacker->GetCurrentArea()->IsVisibleLOS(attacker->Pos, target->Pos, attacker) ||
 	    !CanSee(attacker, target, true, 0)) {
-		MoveNearerTo(attacker, target, Feet2Pixels(weaponRange, angle), MNT::TurnLimit);
+		// TBC: the turn limit is for an order of the player. A confused actor walks as far as possible.
+		MNT limit = attacker->GetStat(IE_STATE_ID) & STATE_CONFUSED ? MNT::None : MNT::TurnLimit;
+		MoveNearerTo(attacker, target, Feet2Pixels(weaponRange, angle), limit);
 		return;
 	} else if (target->Type == ST_DOOR || target->Type == ST_CONTAINER) {
 		// Forcing a lock does not launch the trap...
