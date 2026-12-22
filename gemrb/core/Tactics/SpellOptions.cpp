@@ -110,7 +110,8 @@ namespace {
 				loss += HarmValue(facts, resref, context, ally) + 40;
 			}
 		}
-		return gain - 2 * loss;
+		// only a clever caster counts the harm to its friends in full
+		return gain - (context.mind == Mind::High ? 2 * loss : loss);
 	}
 
 	// True if the caster can cast at the place in this turn
@@ -156,7 +157,8 @@ namespace {
 			if (TBXEnabled()) TBXLog(fmt::format("SPELL-UNKNOWN {}", resref));
 			return;
 		}
-		const int cost = facts.level * 3; // do not use a strong spell for a small gain
+		// a clever caster does not use a strong spell for a small gain
+		const int cost = context.mind >= Mind::Average ? facts.level * 3 : 0;
 		auto add = [&](StepKind kind, const Actor* target, const Point& point, int value) {
 			if (value <= cost) return;
 			Step step;
@@ -261,7 +263,7 @@ void AddItemOptions(const Context& context, std::vector<Option>& options)
 bool FindQuickStep(const Context& context, Step& step)
 {
 	Actor* actor = context.actor;
-	if (!core->tbcManager.HasFreeAction()) return false;
+	if (context.mind == Mind::Animal || !core->tbcManager.HasFreeAction()) return false;
 	const bool hurt = actor->GetStat(IE_HITPOINTS) * 2 <= actor->GetStat(IE_MAXHITPOINTS);
 	int best = 0;
 	ForEachItemUse(actor, [&](const ResRef& resref, int slot, int index, const ITMExtHeader& header, bool potion) {

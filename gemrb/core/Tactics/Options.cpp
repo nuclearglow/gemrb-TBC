@@ -24,8 +24,14 @@ namespace GemRB::Tactics {
 
 namespace {
 
-	// An enemy at or below this Intelligence is an animal. It attacks the nearest target.
-	constexpr int ANIMAL_INT = 3;
+	Mind MindOf(const Actor* actor)
+	{
+		const int intelligence = actor->GetStat(IE_INT);
+		if (intelligence <= 3) return Mind::Animal;
+		if (intelligence <= 7) return Mind::Low;
+		if (intelligence <= 11) return Mind::Average;
+		return Mind::High;
+	}
 	// A weapon with this range or more shoots
 	constexpr unsigned int RANGED = 100;
 
@@ -59,6 +65,7 @@ Context MakeContext(Actor* actor)
 	context.actor = actor;
 	context.area = actor->GetCurrentArea();
 	context.round = core->tbcManager.roundTurnBased;
+	context.mind = MindOf(actor);
 	if (!context.area) return context;
 
 	const InitiativeSlot* slot = core->tbcManager.GetCurrentTurnBasedSlot();
@@ -86,7 +93,7 @@ Context MakeContext(Actor* actor)
 void AddAttackOptions(const Context& context, std::vector<Option>& options)
 {
 	Actor* actor = context.actor;
-	const bool animal = static_cast<int>(actor->GetStat(IE_INT)) <= ANIMAL_INT;
+	const bool animal = context.mind == Mind::Animal;
 	const bool ranged = actor->GetWeaponRange(false) >= RANGED;
 
 	for (Actor* other : context.foes) {
@@ -100,7 +107,7 @@ void AddAttackOptions(const Context& context, std::vector<Option>& options)
 			if (Wounds(other) == 3 && damage >= 3) score += 50; // a chance to kill
 			if (LooksLikeCaster(other)) score += 30; // casters first
 			// a hit stops the spell of a target with the status "Casting" (docs/RULES.md, B19)
-			if (other->CastingSpell && other->CurrentActionState) score += static_cast<int>(HitChance(actor, other) * 120);
+			if (context.mind >= Mind::Average && other->CastingSpell && other->CurrentActionState) score += static_cast<int>(HitChance(actor, other) * 120);
 			if (other->GetGlobalID() == context.focus) score += 40; // the group shares one target
 			// a helpless target can wait while another one still fights
 			if (other->Immobile() && context.foes.size() > 1) score -= 30;

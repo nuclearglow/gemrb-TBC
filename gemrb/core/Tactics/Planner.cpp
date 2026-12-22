@@ -166,11 +166,19 @@ namespace {
 		plan.issued = false;
 	}
 
-	// The option that the actor takes: the best one. A mistake takes the second or third one.
-	size_t Choose(const std::vector<Option>& options)
+	// The option that the actor takes, out of a list with the best one first. Options near the best
+	// score are all good: the actor takes one of them, so fights go different ways. A clever actor
+	// takes only options that are very near. A mistake takes the second or third option.
+	size_t Choose(const std::vector<Option>& options, Mind mind)
 	{
-		if (options.size() < 2 || RAND(1, 100) > MISTAKE_PERCENT) return 0;
-		return RAND<size_t>(1, std::min<size_t>(2, options.size() - 1));
+		if (options.size() < 2) return 0;
+		if (RAND(1, 100) <= MISTAKE_PERCENT) return RAND<size_t>(1, std::min<size_t>(2, options.size() - 1));
+		if (mind == Mind::Animal) return 0;
+		const int share = mind == Mind::High ? 92 : mind == Mind::Average ? 88 :
+										    80;
+		size_t near = 1;
+		while (near < options.size() && options[near].score * 100 >= options[0].score * share) near++;
+		return RAND<size_t>(0, near - 1);
 	}
 
 	// A panicked actor runs away or stands still.
@@ -252,7 +260,7 @@ namespace {
 			return;
 		}
 
-		const size_t pick = Choose(options);
+		const size_t pick = Choose(options, context.mind);
 		const Option& option = options[pick];
 		Start(plan, option);
 		Step quick;
@@ -262,7 +270,7 @@ namespace {
 			if (TBXEnabled()) TBXLog(fmt::format("PLAN {} potion slot={}", TBXActor(actor), quick.slot));
 		}
 		if (TBXEnabled()) {
-			TBXLog(fmt::format("PLAN {} {} score={} mistake={} options={}", TBXActor(actor), option.label, option.score, pick ? 1 : 0, options.size()));
+			TBXLog(fmt::format("PLAN {} {} score={} pick={} mind={} options={}", TBXActor(actor), option.label, option.score, pick, static_cast<int>(context.mind), options.size()));
 		}
 		// other targets if the actor cannot get to the first one
 		for (const Option& other : options) {

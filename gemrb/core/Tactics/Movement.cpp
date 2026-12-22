@@ -82,7 +82,7 @@ namespace {
 void ChooseWeapon(const Context& context)
 {
 	Actor* actor = context.actor;
-	if (context.foes.empty() || !core->tbcManager.HasFreeAction()) return;
+	if (context.mind == Mind::Animal || context.foes.empty() || !core->tbcManager.HasFreeAction()) return;
 	int nearest = -1;
 	for (const Actor* foe : context.foes) {
 		const int distance = static_cast<int>(PersonalDistance(actor, foe));
@@ -103,7 +103,7 @@ void ChooseWeapon(const Context& context)
 void AdjustForMovement(const Context& context, std::vector<Option>& options)
 {
 	const std::vector<const Actor*> threats = Threats(context);
-	if (threats.empty()) return;
+	if (context.mind < Mind::Average || threats.empty()) return;
 	const bool punished = Punished(context, threats);
 	Step back;
 	back.kind = StepKind::Move;
@@ -135,10 +135,10 @@ bool FindRetreat(const Context& context, Step& step)
 	const Actor* actor = context.actor;
 	const int hp = actor->GetStat(IE_HITPOINTS);
 	const int maxHP = actor->GetStat(IE_MAXHITPOINTS);
-	// only a creature that is badly hurt and has friends to run to
-	if (hp * 4 > maxHP || context.allies.size() < 3) return false;
+	// Only a creature that is badly hurt and has friends to run to. An animal runs also alone.
+	if (hp * 4 > maxHP || (context.mind != Mind::Animal && context.allies.size() < 3)) return false;
 	const std::vector<const Actor*> threats = Threats(context);
-	if (threats.empty() && !Shoots(actor)) return false;
+	if (threats.empty() && (context.mind == Mind::Animal || !Shoots(actor))) return false;
 	step = Step();
 	step.kind = StepKind::Move;
 	return PlaceAway(context, RETREAT, step.point) || PlaceAway(context, STEP_BACK, step.point);

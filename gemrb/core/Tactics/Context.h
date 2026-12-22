@@ -25,6 +25,14 @@ class Map;
 
 namespace Tactics {
 
+	// What an actor can think about. It comes from its Intelligence.
+	enum class Mind {
+		Animal, // attacks what is near
+		Low, // also: shares a target, finishes a wounded foe, drinks potions
+		Average, // also: stops spells, avoids free attacks, saves strong spells
+		High // also: spares its friends, learns what does not work
+	};
+
 	struct Context {
 		Actor* actor = nullptr;
 		Map* area = nullptr;
@@ -32,7 +40,8 @@ namespace Tactics {
 		std::vector<Actor*> allies; // the side of the actor, with the actor
 		int round = 0;
 		float movement = 0; // movement left of the turn, in pixels
-		ScriptID focus = 0; // the shared target of the side in this round
+		ScriptID focus = 0; // the shared target of the side
+		Mind mind = Mind::Average;
 	};
 
 	Context MakeContext(Actor* actor);
