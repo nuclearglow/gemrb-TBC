@@ -51,6 +51,7 @@
 #include "Scriptable/Container.h"
 #include "Scriptable/Door.h"
 #include "Scriptable/InfoPoint.h"
+#include "Tactics/Planner.h"
 #include "Video/Video.h"
 
 #include <array>
@@ -755,7 +756,10 @@ void Map::UpdateScripts()
 				bool notAttackNow = !actor->InAttack();
 				// The free attack of a party member ends after the attack (docs/RULES.md, B70)
 				bool freeAttackDone = core->tbcManager.FreeAttackRuns() && !core->tbcManager.HasMainAction();
-				if ((notPlayerControl || freeAttackDone) && cantMove && notAttackNow) {
+				// The planner ends the turns of its actors. An enemy that waits to go round another one does not move.
+				if (Tactics::Handles(actor) && !core->tbcManager.opportunity && !actor->Immobile()) {
+					Tactics::Watch(actor);
+				} else if ((notPlayerControl || freeAttackDone) && cantMove && notAttackNow) {
 					if (actor->lastInit && game->GetGameTimeReal() - actor->lastInit > 20) {
 						if (TBXEnabled()) TBXLog("ENDCALL idle " + TBXActor(actor));
 						core->EndTurn();
