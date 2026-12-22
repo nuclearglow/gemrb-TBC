@@ -151,8 +151,11 @@ namespace {
 		return step.kind != StepKind::Move && step.kind != StepKind::Flee && !step.quick;
 	}
 
-	void Finish(const Actor* actor, const char* reason)
+	void Finish(Actor* actor, const char* reason)
 	{
+		// An attack that did not land must not go on at the start of the next turn: it runs before the
+		// planner decides. A long spell keeps its action.
+		if (!(actor->CurrentActionState && actor->CastingSpell)) actor->Stop();
 		if (TBXEnabled()) TBXLog(fmt::format("PLAN-END {} {}#{}", reason, actor->GetScriptName().c_str(), actor->GetGlobalID()));
 		core->EndTurn();
 	}
