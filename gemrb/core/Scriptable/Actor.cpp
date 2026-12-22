@@ -8229,6 +8229,12 @@ void Actor::AttackTurnBased()
 		return;
 	}
 
+	// A shot gives the enemies in reach a free attack first (docs/RULES.md, B115).
+	// The attack action stays and shoots after the free attacks.
+	if ((wi.wflags & WEAPON_RANGED) && core->tbcManager.ProvokeByAction(this)) {
+		return;
+	}
+
 	ClearPath(true);
 	SetStance(AttackStance);
 	core->resetFrame = true;

@@ -230,9 +230,10 @@ public:
 	// This does not examine the reach.
 	bool ReadyForOpportunityAttack(Actor* enemy, Actor* target) const;
 
-	// The current actor starts a spell: each enemy with the caster in its reach gets an opportunity
-	// attack (docs/RULES.md, B85). Returns true if there is one. The spell waits for the attacks.
-	bool ProvokeByCasting(Actor* caster);
+	// The current actor starts a spell or a shot: each enemy with the actor in its reach gets an
+	// opportunity attack (docs/RULES.md, B85, B115). Returns true if there is one. The spell or the
+	// shot waits for the attacks.
+	bool ProvokeByAction(Actor* actor);
 
 	// Give the opportunist back the attack and the action that it had before the opportunity attack
 	void RestoreOpportunist();

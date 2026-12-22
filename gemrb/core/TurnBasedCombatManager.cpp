@@ -269,22 +269,22 @@ bool TurnBasedCombatManager::ReadyForOpportunityAttack(Actor* enemy, Actor* targ
 	return CanMakeOpportunityAttack(enemy, target);
 }
 
-bool TurnBasedCombatManager::ProvokeByCasting(Actor* caster)
+bool TurnBasedCombatManager::ProvokeByAction(Actor* actor)
 {
-	if (!caster || caster != currentTurnBasedActor || FreeAttackRuns() || opportunity) {
+	if (!actor || actor != currentTurnBasedActor || FreeAttackRuns() || opportunity) {
 		return false;
 	}
 	opportunists.clear();
 	for (const InitiativeSlot& slot : initiatives[0]) {
 		Actor* enemy = slot.actor;
-		if (ReadyForOpportunityAttack(enemy, caster) && WithinPersonalRange(enemy, caster, enemy->GetWeaponRange(false))) {
+		if (ReadyForOpportunityAttack(enemy, actor) && WithinPersonalRange(enemy, actor, enemy->GetWeaponRange(false))) {
 			opportunists.push_back(enemy->GetGlobalID());
 		}
 	}
 	if (opportunists.empty()) {
 		return false;
 	}
-	opportunity = caster->GetGlobalID();
+	opportunity = actor->GetGlobalID();
 	return true;
 }
 

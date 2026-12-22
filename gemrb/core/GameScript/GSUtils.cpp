@@ -1581,6 +1581,10 @@ void AttackCore(Scriptable* Sender, Scriptable* target, int flags)
 	}
 
 	if (core->IsTurnBased() && core->tbcManager.opportunity) {
+		// the shot waits for the free attacks (docs/RULES.md, B115)
+		if (core->tbcManager.opportunity == attacker->GetGlobalID()) {
+			return;
+		}
 		Actor* optar = attacker->GetCurrentArea()->GetActorByGlobalID(core->tbcManager.opportunity);
 		if (optar) {
 			target = optar;
@@ -2401,7 +2405,7 @@ static int ProvokeFreeAttacks(Scriptable* Sender, int flags, int duration)
 	if (!act || duration < 0 || (flags & SC_NOINTERRUPT) || !core->IsTurnBased() || !act->InInitiativeList()) return duration;
 	bool wizardOrPriest = false;
 	SpellCastingTime(Sender, &wizardOrPriest);
-	if (!wizardOrPriest || !core->tbcManager.ProvokeByCasting(act)) return duration;
+	if (!wizardOrPriest || !core->tbcManager.ProvokeByAction(act)) return duration;
 	return std::max(duration, 1);
 }
 
