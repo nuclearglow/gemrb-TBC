@@ -83,17 +83,26 @@ def OpenHLAWindow (actor, numclasses, classes, levels):
 
 	print("Number of HLAs:",len (HLAAbilities))
 
+	# do not keep the scroll position of the previous character
+	GemRB.SetVar ("HLATopIndex", 0)
+
 	# create a scrollbar if need-be
 	if len (HLAAbilities) >= 25:
-		# setup extra 25th HLA slot:
-		HLAWindow.CreateButton (24, 231, 345, 42, 42)
+		# setup extra 25th HLA slot, some mods already add it to the window
+		if not HLAWindow.GetControl (24):
+			HLAWindow.CreateButton (24, 231, 345, 42, 42)
 		if ( len (HLAAbilities) > 25):
-			# setup scrollbar
-			ScrollBar = HLAWindow.CreateScrollBar (1000, {'x' : 290, 'y' : 142, 'w' : 16, 'h' : 252}, "GUISCRCW")
+			# setup scrollbar, the same mods already add it
+			ScrollBar = None
+			if not GameCheck.IsBG2EE ():
+				ScrollBar = HLAWindow.GetControl (30)
+			if not ScrollBar:
+				ScrollBar = HLAWindow.CreateScrollBar (1000, {'x' : 290, 'y' : 142, 'w' : 16, 'h' : 252}, "GUISCRCW")
 			ScrollBar.OnChange (HLAShowAbilities)
 			#with enhanced GUI we have 5 rows of 5 abilities (the last one is 'the extra slot')
-			count = GUICommon.ceildiv (len(HLAAbilities) - 25, 5) + 1
-			ScrollBar.SetVarAssoc ("HLATopIndex", count, 0, count)
+			count = GUICommon.ceildiv (len(HLAAbilities) - 25, 5)
+			# start at the first row
+			ScrollBar.SetVarAssoc ("HLATopIndex", 0, 0, count)
 			HLAWindow.SetEventProxy(ScrollBar)
 
 	# draw our HLAs and show the window
