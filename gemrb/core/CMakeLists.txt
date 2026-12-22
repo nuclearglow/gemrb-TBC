@@ -71,6 +71,8 @@ FILE(GLOB gemrb_core_LIB_SRCS
 	Tactics/Options.cpp
 	Tactics/Planner.cpp
 	Tactics/ScriptFilter.cpp
+	Tactics/SpellFacts.cpp
+	Tactics/SpellOptions.cpp
 	TurnBasedCombatManager.cpp
 	VEFObject.cpp
 	WorldMap.cpp

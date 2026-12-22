@@ -71,14 +71,15 @@ void AddAttackOptions(const Context& context, std::vector<Option>& options)
 
 	for (Actor* other : context.foes) {
 		const int distance = static_cast<int>(Distance(actor->Pos, other->Pos));
-		int score = 1000 - distance / 2;
+		int score = 100 - distance / 20;
+		if (distance > context.movement + 60 && actor->GetWeaponRange(false) < 100) score -= 40; // not this turn
 		if (!animal) {
 			const int hp = other->GetStat(IE_HITPOINTS);
 			const int maxHP = std::max<int>(1, other->GetStat(IE_MAXHITPOINTS));
-			score += (100 - 100 * hp / maxHP) * 3; // wounded targets first
-			if (IsCaster(other)) score += 150; // casters first
-			if (other->GetStat(IE_ARMORCLASS) > 5) score += 40; // weak armour: easy hit
-			if (other->GetGlobalID() == context.focus) score += 250; // the group shares one target
+			score += (100 - 100 * hp / maxHP) * 6 / 10; // wounded targets first
+			if (IsCaster(other)) score += 30; // casters first
+			if (other->GetStat(IE_ARMORCLASS) > 5) score += 10; // weak armour: easy hit
+			if (other->GetGlobalID() == context.focus) score += 50; // the group shares one target
 		}
 		Step step;
 		step.kind = StepKind::Attack;

@@ -16,6 +16,7 @@
 #include "Interface.h"
 #include "Map.h"
 #include "Narrator.h"
+#include "Projectile.h"
 #include "RNG.h"
 #include "TurnBasedCombatManager.h"
 
@@ -40,6 +41,7 @@ namespace {
 	constexpr int DONE_TICKS = 20; // nothing runs
 	constexpr int NO_PLAN_TICKS = 60; // the script of the actor did not run
 	constexpr int TURN_TICKS = 900; // a turn does not take longer
+	constexpr int MISSILE_TICKS = 200; // the longest wait for a missile
 
 	struct Plan {
 		uint64_t turnKey = 0;
@@ -204,6 +206,7 @@ namespace {
 
 		std::vector<Option> options;
 		AddAttackOptions(context, options);
+		AddSpellOptions(context, options);
 		if (options.empty()) {
 			if (TBXEnabled()) TBXLog("PLAN none " + TBXActor(actor));
 			return;
@@ -220,7 +223,7 @@ namespace {
 		for (const Option& other : options) {
 			if (other.steps[0].kind == StepKind::Attack) plan.targets.push_back(other.steps[0].target);
 		}
-		if (option.steps.back().kind == StepKind::Attack) focusOfRound[context.round] = option.steps.back().target;
+		if (option.steps.back().target && EARelation(actor, context.area->GetActorByGlobalID(option.steps.back().target)) == EAR_HOSTILE) focusOfRound[context.round] = option.steps.back().target;
 	}
 
 	// The attack does not get to its target: take the order again or the next target.
@@ -240,6 +243,27 @@ namespace {
 			plan.orderPos = actor->Pos;
 			plan.progress = Now();
 			return true;
+		}
+		return false;
+	}
+
+	// An attack or the spell of the actor on turn plays, or a missile flies. The engine also waits for
+	// the spells of all others. A caster that was stunned or killed keeps that state for all time.
+	bool Plays(Actor* actor)
+	{
+		// Some missiles stay in their first flight (Agannazar's Scorcher): wait for a missile only for
+		// a limited time.
+		const bool waitForMissiles = actor->lastInit && Now() - actor->lastInit <= MISSILE_TICKS;
+		if (actor->InAttack()) return true;
+		if (actor->CurrentActionState > 0 && !actor->CastingSpell && !actor->SpellResRef.IsEmpty() && !actor->Immobile()) return true;
+		if (actor->GetStance() == IE_ANI_CONJURE && !actor->GetCurrentStanceAnim().empty()) return true;
+		const Map* area = actor->GetCurrentArea();
+		if (!area || !waitForMissiles) return false;
+		proIterator iter;
+		size_t count = area->GetProjectileCount(iter);
+		while (count--) {
+			const Projectile* pro = area->GetNextProjectile(iter++);
+			if (pro && pro->InFirstFlight()) return true;
 		}
 		return false;
 	}
@@ -303,18 +327,25 @@ void Watch(Actor* actor)
 	}
 	Plan& plan = found->second;
 
+	const bool late = actor->lastInit && now - actor->lastInit > TURN_TICKS;
 	// an attack, a spell or a missile plays
-	if (tbc.ActionPlays() || actor->Pos != plan.lastPos) {
+	const bool plays = Plays(actor);
+	if (!late && (plays || actor->Pos != plan.lastPos)) {
 		plan.lastPos = actor->Pos;
 		plan.progress = now;
+		return;
+	}
+	// The limit is for a state that does not end. The turn must end also then.
+	if (late) {
+		if (TBXEnabled()) TBXLog(fmt::format("PLAN-LATE plays={} {}", plays ? 1 : 0, TBXActor(actor)));
+		Finish(actor, "late");
 		return;
 	}
 	const uint32_t idle = now - plan.progress;
 	const bool queued = actor->GetCurrentAction() || actor->GetNextAction();
 	const bool busy = queued || actor->InMove() || actor->GetRandomBackoff();
-	const bool late = actor->lastInit && now - actor->lastInit > TURN_TICKS;
 
-	if (plan.step < plan.steps.size() && !plan.issued && !late) {
+	if (plan.step < plan.steps.size() && !plan.issued) {
 		// a story action of the script runs first
 		if (busy && idle <= STALL_TICKS) return;
 		plan.issued = true;
@@ -326,9 +357,9 @@ void Watch(Actor* actor)
 		return;
 	}
 
-	if (idle <= (busy && !late ? STALL_TICKS : DONE_TICKS)) return;
+	if (idle <= (busy ? STALL_TICKS : DONE_TICKS)) return;
 
-	if (plan.step < plan.steps.size() && !late) {
+	if (plan.step < plan.steps.size()) {
 		const Step& step = plan.steps[plan.step];
 		if (step.kind == StepKind::Attack && tbc.HasMainAction() && Retarget(actor, plan)) return;
 		if (step.kind == StepKind::Flee && actor->Pos != plan.orderPos) {
@@ -352,6 +383,6 @@ void Watch(Actor* actor)
 			Say(actor, actor->Pos == plan.startPos ? u"cannot reach anyone." : u"moves, but cannot reach anyone.");
 		}
 	}
-	Finish(actor, late ? "late" : "done");
+	Finish(actor, "done");
 }
 }

@@ -39,7 +39,7 @@ namespace Tactics {
 
 	// Each function adds the options of one kind.
 	void AddAttackOptions(const Context& context, std::vector<Option>& options);
-
+	void AddSpellOptions(const Context& context, std::vector<Option>& options);
 }
 
 }

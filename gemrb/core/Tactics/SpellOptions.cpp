@@ -1,0 +1,217 @@
+/* GemRB - Infinity Engine Emulator
+ * Copyright (C) 2026 The GemRB Project
+ *
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License
+ * as published by the Free Software Foundation; either version 2
+ * of the License, or (at your option) any later version.
+ */
+
+#include "ie_stats.h"
+
+#include "Context.h"
+#include "GameData.h"
+#include "Interface.h"
+#include "Map.h"
+#include "Spell.h"
+#include "SpellFacts.h"
+
+#include "GameScript/GSUtils.h"
+#include "Scriptable/Actor.h"
+
+#include <algorithm>
+#include <cmath>
+#include <set>
+
+namespace GemRB::Tactics {
+
+namespace {
+
+	bool HasStatus(const Actor* actor)
+	{
+		return actor->Immobile() || (actor->GetStat(IE_STATE_ID) & (STATE_CANTMOVE | STATE_HELPLESS | STATE_SLEEP | STATE_STUNNED | STATE_PANIC | STATE_CONFUSED)) || actor->GetStat(IE_HELD);
+	}
+
+	// A magic effect that everybody can see on a creature
+	bool ShowsMagic(const Actor* actor)
+	{
+		return actor->GetStat(IE_STATE_ID) & (STATE_HASTED | STATE_BLUR | STATE_MIRROR | STATE_INVISIBLE | STATE_BLESS);
+	}
+
+	// True if the area of the spell on the point includes the creature
+	bool InArea(const SpellFacts& facts, const Point& caster, const Point& center, const Point& pos)
+	{
+		if (!facts.cone) return Distance(pos, center) <= facts.radius;
+		if (Distance(caster, pos) > facts.radius || pos == caster) return false;
+		const double aim = std::atan2(center.y - caster.y, center.x - caster.x);
+		const double at = std::atan2(pos.y - caster.y, pos.x - caster.x);
+		return std::fabs(std::remainder(at - aim, 2 * M_PI)) <= M_PI / 4;
+	}
+
+	// What the spell is worth on one creature of the other side
+	int HarmValue(const SpellFacts& facts, const ResRef& resref, const Context& context, const Actor* foe)
+	{
+		int value = 0;
+		if (foe->fxqueue.HasSource(resref)) return 0; // the spell is on the target
+		switch (facts.purpose) {
+			case Purpose::Damage:
+				value = facts.damage ? 40 + facts.damage * 10 : 40 + facts.level * 30;
+				break;
+			case Purpose::Disable:
+				if (HasStatus(foe)) return 0;
+				value = 110 + facts.level * 15;
+				break;
+			case Purpose::Debuff:
+				if (facts.dispels && !ShowsMagic(foe)) return 0;
+				value = 50 + facts.level * 15;
+				break;
+			default:
+				return 0;
+		}
+		if (foe->GetGlobalID() == context.focus) value += 20;
+		return value;
+	}
+
+	// What the spell is worth on one creature of the own side
+	int HelpValue(const SpellFacts& facts, const ResRef& resref, const Context& context, const Actor* ally)
+	{
+		if (facts.purpose == Purpose::Heal) {
+			const int hp = ally->GetStat(IE_HITPOINTS);
+			const int maxHP = ally->GetStat(IE_MAXHITPOINTS);
+			if (hp * 2 > maxHP) return 0;
+			const int healed = std::min(maxHP - hp, facts.damage ? facts.damage : 8 * facts.level);
+			return 60 + healed * 12;
+		}
+		if (facts.purpose != Purpose::Buff || ally->fxqueue.HasSource(resref)) return 0;
+		const int value = 50 + facts.level * 15;
+		// a protection has more worth at the start of a fight
+		return context.round <= 2 ? value + 30 : value / 2;
+	}
+
+	// The value of an area spell on a point: enemies gain, allies cost twice (docs/RULES.md, rule of the module)
+	int AreaValue(const SpellFacts& facts, const ResRef& resref, const Context& context, const Point& center)
+	{
+		int gain = 0;
+		int loss = 0;
+		const bool helps = facts.purpose == Purpose::Buff || facts.purpose == Purpose::Heal;
+		for (const Actor* foe : context.foes) {
+			if (helps || facts.alliesOnly || !InArea(facts, context.actor->Pos, center, foe->Pos)) continue;
+			gain += HarmValue(facts, resref, context, foe);
+		}
+		for (const Actor* ally : context.allies) {
+			if (ally == context.actor && facts.cone) continue;
+			if (!InArea(facts, context.actor->Pos, center, ally->Pos)) continue;
+			if (helps) {
+				if (!facts.sparesAllies) gain += HelpValue(facts, resref, context, ally);
+			} else if (!facts.sparesAllies && !facts.alliesOnly) {
+				loss += HarmValue(facts, resref, context, ally) + 40;
+			}
+		}
+		return gain - 2 * loss;
+	}
+
+	// True if the caster can cast at the place in this turn
+	bool Reaches(const Context& context, const ResRef& resref, const Point& place)
+	{
+		Actor* caster = context.actor;
+		if (Distance(caster->Pos, place) < 1) return true;
+		const float range = static_cast<float>(GetSpellDistance(resref, caster, place));
+		// the way around obstacles is longer than the straight line
+		return PersonalDistance(place, caster) <= range + context.movement * 0.7f;
+	}
+
+	// One line in the fight log for each spell: what the planner knows about it
+	void LogSpell(const ResRef& resref, const SpellFacts& facts)
+	{
+		static std::set<ResRef> logged;
+		if (!TBXEnabled() || !logged.insert(resref).second) return;
+		const Spell* spl = gamedata->GetSpell(resref, true);
+		if (!spl) return;
+		std::string opcodes;
+		for (const SPLExtHeader& header : spl->ext_headers) {
+			opcodes += fmt::format(" [{} {}:", header.Target, header.ProjectileAnimation);
+			for (const Effect& fx : header.features) opcodes += fmt::format(" {}>{}", fx.Opcode, fx.Target);
+			opcodes += "]";
+			break;
+		}
+		TBXLog(fmt::format("SPELL {} '{}' purpose={} damage={} radius={} spares={} allies={}{}", resref, fmt::WideToChar { core->GetString(spl->SpellName) }, static_cast<int>(facts.purpose), facts.damage, facts.radius, facts.sparesAllies, facts.alliesOnly, opcodes));
+		gamedata->FreeSpell(spl, resref, false);
+	}
+
+	void AddSpell(const Context& context, const ResRef& resref, std::vector<Option>& options)
+	{
+		Actor* caster = context.actor;
+		const Spell* spl = gamedata->GetSpell(resref, true);
+		if (!spl) return;
+		const bool silenced = (caster->GetStat(IE_STATE_ID) & STATE_SILENCED) && !(spl->Flags & SF_IGNORES_SILENCE) && spl->SpellType != IE_SPL_INNATE;
+		gamedata->FreeSpell(spl, resref, false);
+		if (silenced) return;
+
+		const SpellFacts facts = ReadSpell(caster, resref);
+		LogSpell(resref, facts);
+		if (facts.purpose == Purpose::Unknown) {
+			if (TBXEnabled()) TBXLog(fmt::format("SPELL-UNKNOWN {}", resref));
+			return;
+		}
+		const int cost = facts.level * 3; // do not use a strong spell for a small gain
+		auto add = [&](StepKind kind, const Actor* target, const Point& point, int value) {
+			if (value <= cost) return;
+			Step step;
+			step.kind = kind;
+			step.resref = resref;
+			if (kind == StepKind::Cast) step.target = target->GetGlobalID();
+			step.point = point;
+			options.push_back({ { step }, value - cost, fmt::format("cast {} on {}", resref, target ? target->GetScriptName().c_str() : "a place") });
+		};
+
+		if (facts.purpose == Purpose::Summon) {
+			const int value = (context.round <= 3 ? 150 : 90) + facts.level * 30;
+			if (facts.onPoint) {
+				add(StepKind::CastPoint, nullptr, caster->Pos, value);
+			} else {
+				add(StepKind::Cast, caster, Point(), value);
+			}
+			return;
+		}
+		if (facts.onSelf) {
+			const int value = facts.radius ? AreaValue(facts, resref, context, caster->Pos) : HelpValue(facts, resref, context, caster);
+			add(StepKind::Cast, caster, Point(), value);
+			return;
+		}
+		const bool helps = facts.purpose == Purpose::Buff || facts.purpose == Purpose::Heal;
+		const std::vector<Actor*>& targets = helps ? context.allies : context.foes;
+		for (const Actor* target : targets) {
+			if (!Reaches(context, resref, target->Pos)) continue;
+			if (target != caster && target->Untargetable(resref, caster)) continue;
+			const int value = facts.radius ? AreaValue(facts, resref, context, target->Pos) : (helps ? HelpValue(facts, resref, context, target) : HarmValue(facts, resref, context, target));
+			if (facts.onPoint) {
+				add(StepKind::CastPoint, nullptr, target->Pos, value);
+			} else {
+				add(StepKind::Cast, target, Point(), value);
+			}
+		}
+	}
+
+}
+
+void AddSpellOptions(const Context& context, std::vector<Option>& options)
+{
+	const Actor* caster = context.actor;
+	if (caster->GetStat(IE_CASTERHOLD) || (caster->GetStat(IE_STATE_ID) & STATE_PANIC)) return;
+
+	std::set<ResRef> seen;
+	const Spellbook& book = caster->spellbook;
+	for (int type = 0; type < NUM_SPELLTYPES; type++) {
+		for (unsigned int level = 0; level < book.GetSpellLevelCount(type); level++) {
+			const unsigned int count = book.GetMemorizedSpellsCount(type, level, false);
+			for (unsigned int index = 0; index < count; index++) {
+				const CREMemorizedSpell* spell = book.GetMemorizedSpell(type, level, index);
+				// flags 0: the spell is used
+				if (!spell || !spell->Flags || !seen.insert(spell->SpellResRef).second) continue;
+				AddSpell(context, spell->SpellResRef, options);
+			}
+		}
+	}
+}
+
+}
