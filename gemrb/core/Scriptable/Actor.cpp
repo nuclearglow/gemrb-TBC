@@ -12263,6 +12263,10 @@ void Actor::DisplayHeadHPRatio(bool showName)
 void Actor::ReleaseCurrentAction()
 {
 	disarmTrap = -1;
+	// Not in Scriptable: its destructor also releases the action, after the animations are deleted.
+	if (CastingSpell) {
+		HoldCastingGlow(false);
+	}
 	Scriptable::ReleaseCurrentAction();
 }
 
