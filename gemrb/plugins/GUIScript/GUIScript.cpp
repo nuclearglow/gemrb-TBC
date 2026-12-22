@@ -5739,6 +5739,36 @@ static PyObject* GemRB_GetPlayerStates(PyObject* /*self*/, PyObject* args)
 	return PyByteArray_FromStringAndSize(stats.c_str(), stats.length());
 }
 
+PyDoc_STRVAR(GemRB_GetCastingSpellIcon__doc,
+	     "===== GetCastingSpellIcon =====\n\
+\n\
+**Prototype:** GemRB.GetCastingSpellIcon (PartyID)\n\
+\n\
+**Description:** Returns the small icon of the spell that a character with \n\
+the status \"Casting\" (turn-based mode) casts. It has the size of a status icon.\n\
+\n\
+**Parameters:**\n\
+  * PartyID - the character's position in the party\n\
+\n\
+**Return value:** Sprite2D or None\n\
+\n\
+**See also:** [GetPlayerStates](GetPlayerStates.md)\n\
+");
+
+static PyObject* GemRB_GetCastingSpellIcon(PyObject* /*self*/, PyObject* args)
+{
+	int globalID;
+	PARSE_ARGS(args, "i", &globalID);
+	GET_GAME();
+	GET_ACTOR_GLOBAL();
+
+	Holder<Sprite2D> icon = TBCPanelControl::CastingSpellIcon(actor);
+	if (!icon) {
+		Py_RETURN_NONE;
+	}
+	return PyObject_FromHolder(std::move(icon));
+}
+
 PyDoc_STRVAR(GemRB_GetPlayerActionRow__doc,
 	     "===== GetPlayerActionRow =====\n\
 \n\
@@ -6768,6 +6798,34 @@ static PyObject* GemRB_HealPlayer(PyObject* /*self*/, PyObject* args)
 	// updates the stats. The base hit points must include this bonus too.
 	actor->RefreshEffects();
 	actor->Heal(0);
+	Py_RETURN_NONE;
+}
+
+PyDoc_STRVAR(GemRB_RefreshAfterLevelUp__doc,
+	     "===== RefreshAfterLevelUp =====\n\
+\n\
+**Prototype:** GemRB.RefreshAfterLevelUp (globalID)\n\
+\n\
+**Description:** Updates the stats of a player character after a level up. \n\
+It adds the constitution bonus of the new levels to the current and the \n\
+maximum hit points at once, also when the game is paused.\n\
+\n\
+**Parameters:**\n\
+  * globalID - party ID or global ID of the actor to use\n\
+\n\
+**Return value:** N/A\n\
+\n\
+**See also:** [GetConHPBonus](GetConHPBonus.md)\n\
+");
+
+static PyObject* GemRB_RefreshAfterLevelUp(PyObject* /*self*/, PyObject* args)
+{
+	int globalID;
+	PARSE_ARGS(args, "i", &globalID);
+	GET_GAME();
+	GET_ACTOR_GLOBAL();
+
+	actor->RefreshAfterLevelUp();
 	Py_RETURN_NONE;
 }
 
@@ -11688,6 +11746,28 @@ The above example makes the player start the turn undead action.\n\
 **See also:** [SetPlayerStat](SetPlayerStat.md), [SetPlayerName](SetPlayerName.md)\n\
 ");
 
+// Spend the action of the turn for a class button (Turn Undead, Stealth, Search, Bard Song).
+// If it is not possible, tell the player why and give false (B92).
+static bool TBCSpendModalAction(Actor* actor, bool freeAction)
+{
+	TurnBasedCombatManager& tbc = core->tbcManager;
+	if (freeAction ? tbc.SpendFreeAction(actor) : tbc.SpendMainAction(actor)) {
+		return true;
+	}
+	String msg;
+	if (actor != tbc.currentTurnBasedActor) {
+		msg = fmt::format(u"{} can do this only in its own turn.", actor->GetShortName());
+	} else if (freeAction) {
+		msg = fmt::format(u"{} has no quick action left in this turn.", actor->GetShortName());
+	} else if (tbc.currentTurnBasedList != 0) {
+		msg = fmt::format(u"{} can only attack in this turn.", actor->GetShortName());
+	} else {
+		msg = fmt::format(u"{} has no action left in this turn.", actor->GetShortName());
+	}
+	displaymsg->DisplayString(std::move(msg), GUIColors::WHITE, nullptr);
+	return false;
+}
+
 static PyObject* GemRB_SetModalState(PyObject* /*self*/, PyObject* args)
 {
 	int globalID;
@@ -11703,14 +11783,8 @@ static PyObject* GemRB_SetModalState(PyObject* /*self*/, PyObject* args)
 	bool leavingModal = (modal == Modal::None || togglingOff) && actor->Modal.State != Modal::None;
 	if ((enteringModal || leavingModal) && core->IsTurnBased() && actor->InInitiativeList()) {
 		bool thiefStealth = enteringModal && modal == Modal::Stealth && actor->GetThiefLevel() > 0;
-		if (thiefStealth || leavingModal) {
-			if (!core->tbcManager.SpendFreeAction(actor)) {
-				Py_RETURN_NONE;
-			}
-		} else {
-			if (!core->tbcManager.SpendMainAction(actor)) {
-				Py_RETURN_NONE;
-			}
+		if (!TBCSpendModalAction(actor, thiefStealth || leavingModal)) {
+			Py_RETURN_NONE;
 		}
 	}
 
@@ -13524,6 +13598,7 @@ static PyMethodDef GemRBMethods[] = {
 	METHOD(GetAbilityBonus, METH_VARARGS),
 	METHOD(GetAreaInfo, METH_NOARGS),
 	METHOD(GetAvatarsValue, METH_VARARGS),
+	METHOD(GetCastingSpellIcon, METH_VARARGS),
 	METHOD(GetCombatDetails, METH_VARARGS),
 	METHOD(GetConHPBonus, METH_VARARGS),
 	METHOD(GetContainer, METH_VARARGS),
@@ -13620,6 +13695,7 @@ static PyMethodDef GemRBMethods[] = {
 	METHOD(PrepareSpontaneousCast, METH_VARARGS),
 	METHOD(Quit, METH_NOARGS),
 	METHOD(QuitGame, METH_NOARGS),
+	METHOD(RefreshAfterLevelUp, METH_VARARGS),
 	METHOD(RemoveEffects, METH_VARARGS),
 	METHOD(RemoveItem, METH_VARARGS),
 	METHOD(RemoveScriptingRef, METH_VARARGS),

@@ -33,6 +33,10 @@ StatesFont = "STATES2"
 if GameCheck.IsIWD1() or GameCheck.IsIWD2():
 	StatesFont = "STATES"
 
+# the icon of the status "Casting" in the states font (PI_CASTING in Actor.cpp)
+CastingIcon = 180 + 66
+StateIconSize = 13
+
 ScreenHeight = GemRB.GetSystemVariable (SV_HEIGHT)
 
 def SetupDamageInfo (Button):
@@ -198,16 +202,39 @@ def GetPortraitButtons (Window, ExtraSlots=0, Mode="vertical"):
 
 	return list
 
+# the distance of the status icons from the lower left corner of the portrait button
+def GetStatesAnchor ():
+	if GameCheck.IsIWD1 ():
+		return 5, 5
+	elif GameCheck.IsIWD2 ():
+		return 2, 2
+	return 7, 7
+
+# Show the icon of the spell in a column of the lowest row of status icons. No icon: hide it.
+def SetCastingSpellIcon (Window, Button, icon, column):
+	controlID = 299 + Button.Value
+	SpellIcon = Window.GetControl (controlID)
+	if not icon:
+		if SpellIcon:
+			SpellIcon.SetVisible (False)
+		return
+
+	if not SpellIcon:
+		SpellIcon = Button.CreateButton (controlID)
+		SpellIcon.SetFlags (IE_GUI_BUTTON_PICTURE | IE_GUI_BUTTON_NO_IMAGE | IE_GUI_VIEW_IGNORE_EVENTS, OP_SET)
+		SpellIcon.SetState (IE_GUI_BUTTON_LOCKED)
+	xAnchor, yAnchor = GetStatesAnchor ()
+	position = { "x" : xAnchor + column * StateIconSize, "y" : Button.GetFrame ()["h"] - yAnchor - StateIconSize, "w" : StateIconSize, "h" : StateIconSize }
+	SpellIcon.SetFrame (position)
+	SpellIcon.SetPicture (icon)
+	SpellIcon.SetVisible (True)
+
 def SetupPortraitButton (Button, pcID, needControls = 0):
 	Button.SetVarAssoc ("portrait", pcID)
 	Button.SetFont (StatesFont)
 	Button.SetFlags (IE_GUI_BUTTON_PICTURE | IE_GUI_BUTTON_HORIZONTAL | IE_GUI_BUTTON_ALIGN_LEFT | IE_GUI_BUTTON_ALIGN_BOTTOM, OP_SET)
 	Button.SetState (IE_GUI_BUTTON_LOCKED)
-	xAnchor, yAnchor = 7, 7
-	if GameCheck.IsIWD1 ():
-		xAnchor, yAnchor = 5, 5
-	elif GameCheck.IsIWD2 ():
-		xAnchor, yAnchor = 2, 2
+	xAnchor, yAnchor = GetStatesAnchor ()
 	GUICommon.SetButtonAnchor (Button, xAnchor, yAnchor)
 
 	if needControls or GameCheck.IsIWD2 ():
@@ -373,11 +400,19 @@ def UpdatePortraitWindow ():
 		numCols = 4 if (GameCheck.IsIWD2 () or GameCheck.IsBG2EE ()) else 3
 		numEffects = len(effects)
 
+		# the icon of the spell is the last icon, next to the casting icon
+		spellIcon = GemRB.GetCastingSpellIcon (pcID) if CastingIcon in effects else None
+		if spellIcon:
+			effects.remove (CastingIcon)
+			effects.append (CastingIcon)
+			numEffects += 1
+		SetCastingSpellIcon (Window, Button, spellIcon, min (numEffects, numCols) - 1)
+
 		# calculate the partial row
 		idx = numEffects % numCols
 		states = bytearray(effects[0:idx])
 		# now do any rows that are full
-		for x in range(idx, numEffects):
+		for x in range(idx, len(effects)):
 			if (x - idx) % numCols == 0:
 				states.append(ord('\n'))
 			states.append(effects[x])

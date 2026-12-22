@@ -178,6 +178,34 @@ public:
 	// The enemy is unconscious and no party member attacked it in this round or in the round before
 	bool IsIdleUnconscious(const Actor* actor) const;
 
+	// -------------------------------------------------------------------------
+	// Search for the party (docs/RULES.md, B109)
+	// An enemy that saw the party and lost it goes to the place where it last saw the party.
+	// The fight stays turn-based until no enemy searches, or for SEARCH_ROUNDS full rounds.
+	// -------------------------------------------------------------------------
+
+	static constexpr int SEARCH_ROUNDS = 3;
+
+	struct Sighting {
+		Point pos; // the last known position of a party member
+		bool inView = false; // the enemy sees a party member now
+	};
+	std::map<ieDword, Sighting> partySeen; // key: global ID of the enemy
+	int roundPartyLost = 0; // the round in which the party went out of view, 0: an enemy is in view
+	bool searchOrdered = false; // the current actor got its search order in this turn
+	Action* searchAction = nullptr; // the walk that the search order gives
+	ieDword searchActorID = 0; // the enemy that got the order
+
+	// Record which enemies see the party. Returns true if an enemy sees it now.
+	bool UpdatePartySightings();
+	// An enemy that saw the party can search for it or attack it
+	bool PartySearched() const;
+	// The party is out of view, but the fight continues. enemyPresent: the party sees an enemy.
+	bool SearchContinues(bool enemyPresent);
+	// Let the current enemy search for the party if its script gives no order
+	void OrderSearch();
+	void ReleaseSearch();
+
 	// Global IDs of the creatures outside the turn order that walk in this environment phase,
 	// and of the creatures that ended their walk in this phase.
 	std::set<ieDword> envWalkers;
@@ -232,6 +260,15 @@ public:
 
 	// Check if attacker can make an opportunity attack against target in this round
 	bool CanMakeOpportunityAttack(const Actor* attacker, const Actor* target) const;
+
+	// Check if enemy is a hostile creature that can make an opportunity attack against target now.
+	// This does not examine the reach.
+	bool ReadyForOpportunityAttack(Actor* enemy, Actor* target) const;
+
+	// The current actor starts a spell or a shot: each enemy with the actor in its reach gets an
+	// opportunity attack (docs/RULES.md, B85, B115). Returns true if there is one. The spell or the
+	// shot waits for the attacks.
+	bool ProvokeByAction(Actor* actor);
 
 	// Give the opportunist back the attack and the action that it had before the opportunity attack
 	void RestoreOpportunist();

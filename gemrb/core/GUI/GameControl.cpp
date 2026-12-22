@@ -1499,7 +1499,8 @@ bool GameControl::OnMouseOver(const MouseEvent& /*me*/)
 		lastActor = area->GetActorBySprite(gameMousePos, GA_NO_DEAD | GA_NO_UNSCHEDULED);
 	}
 	if (lastActor && lastActor->Modified[IE_EA] >= EA_CONTROLLED) {
-		if (!lastActor->ValidTarget(targetTypes) || !area->IsVisible(gameMousePos)) {
+		// A creature is visible when its feet are visible (see Map::DrawMap). The point under the mouse can be in the fog.
+		if (!lastActor->ValidTarget(targetTypes) || !area->IsVisible(lastActor->Pos)) {
 			lastActor = nullptr;
 		}
 	}
@@ -2060,7 +2061,9 @@ void GameControl::TryToDisarm(Actor* source, const InfoPoint* tgt) const
 // In turn-based mode an extra turn (initiative list 1 or higher) gives only an attack (B30).
 // A spell also needs the main action of the turn (B73). Refuse a spell in these turns and
 // tell the player why. Without this, the spell action waits in the queue and nothing happens.
-static bool RefuseSpellInTurn(Actor* source)
+// The same rule applies to an item (B90, B91). A quick item needs the free action.
+// itemSlot: -1 for a spell
+static bool RefuseCastInTurn(Actor* source, int itemSlot, bool onPoint)
 {
 	if (!core->IsTurnBased() || !source->InInitiativeList()) {
 		return false;
@@ -2069,11 +2072,26 @@ static bool RefuseSpellInTurn(Actor* source)
 	if (source != tbc.currentTurnBasedActor) {
 		return false;
 	}
+	bool freeAction = false;
+	bool potion = false;
+	if (itemSlot >= 0) {
+		ResRef itemRef;
+		const Item* item = ResolveItemName(itemRef, source, itemSlot) ? gamedata->GetItem(itemRef, true) : nullptr;
+		if (!item) {
+			return false;
+		}
+		freeAction = ItemUsesFreeAction(source, itemSlot, item->ItemType);
+		potion = item->ItemType == 9; // 9 = IT_POTION
+		gamedata->FreeItem(item, itemRef, false);
+	}
 	String msg;
-	if (tbc.currentTurnBasedList != 0) {
+	// A character can drink a potion in an extra turn (B36), but not throw one.
+	if (tbc.currentTurnBasedList != 0 && (!potion || onPoint)) {
 		msg = fmt::format(u"{} can only attack in this turn.", source->GetShortName());
-	} else if (!tbc.HasMainAction()) {
-		msg = fmt::format(u"{} has no action left to cast a spell.", source->GetShortName());
+	} else if (freeAction && !tbc.HasFreeAction()) {
+		msg = fmt::format(u"{} has no quick action left in this turn.", source->GetShortName());
+	} else if (!freeAction && !tbc.HasMainAction()) {
+		msg = fmt::format(u"{} has no action left to {}.", source->GetShortName(), itemSlot >= 0 ? u"use this item" : u"cast a spell");
 	} else {
 		return false;
 	}
@@ -2096,7 +2114,7 @@ void GameControl::TryToCast(Actor* source, const Point& tgt)
 		ResetTargetMode();
 		return; // not casting or using an own item
 	}
-	if (spellOrItem >= 0 && RefuseSpellInTurn(source)) {
+	if (RefuseCastInTurn(source, spellOrItem < 0 ? spellSlot : -1, true)) {
 		ResetTargetMode();
 		return;
 	}
@@ -2164,7 +2182,7 @@ void GameControl::TryToCast(Actor* source, const Actor* tgt)
 		ResetTargetMode();
 		return; //not casting or using an own item
 	}
-	if (spellOrItem >= 0 && RefuseSpellInTurn(source)) {
+	if (RefuseCastInTurn(source, spellOrItem < 0 ? spellSlot : -1, false)) {
 		ResetTargetMode();
 		return;
 	}

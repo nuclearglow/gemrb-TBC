@@ -25,6 +25,7 @@
 #include "RNG.h"
 
 #include "GUI/GameControl.h"
+#include "GameScript/GSUtils.h"
 #include "GameScript/GameScript.h"
 #include "Logging/Logging.h"
 #include "Scriptable/Actor.h"
@@ -278,6 +279,68 @@ bool TurnBasedCombatManager::CanMakeOpportunityAttack(const Actor* attacker, con
 	return count < OpportunityAttackLimit(attacker);
 }
 
+bool TurnBasedCombatManager::ReadyForOpportunityAttack(Actor* enemy, Actor* target) const
+{
+	if (!enemy || enemy == target) {
+		return false;
+	}
+	if (target->IsPC() && enemy->IsPC()) {
+		return false;
+	}
+	// enemy?
+	if (EARelation(target, enemy) != EAR_HOSTILE) {
+		return false;
+	}
+	// can attack?
+	if (enemy->GetStance() == IE_ANI_DIE ||
+	    enemy->GetStance() == IE_ANI_TWITCH ||
+	    enemy->GetStance() == IE_ANI_SLEEP ||
+	    enemy->GetStance() == IE_ANI_CAST) {
+		return false;
+	}
+	// can move?
+	if (enemy->Immobile() ||
+	    (enemy->Modified[IE_STATE_ID] & (STATE_CANTMOVE | STATE_PANIC)) ||
+	    (enemy->GetBase(IE_STATE_ID) & (STATE_CANTMOVE | STATE_PANIC))) {
+		return false;
+	}
+	// current area?
+	if (enemy->GetCurrentArea() != target->GetCurrentArea()) {
+		return false;
+	}
+	// can see?
+	if (target->IsInvisibleTo(enemy) || !CanSee(enemy, target, true, 0)) {
+		return false;
+	}
+	// melee weapon only
+	const ITMExtHeader* header = enemy->GetWeapon(false);
+	if (header && header->AttackType != ITEM_AT_MELEE) {
+		return false;
+	}
+	// The attack is free: the enemy needs no attack of the round, only an opportunity attack
+	// that is left (docs/RULES.md, B33).
+	return CanMakeOpportunityAttack(enemy, target);
+}
+
+bool TurnBasedCombatManager::ProvokeByAction(Actor* actor)
+{
+	if (!actor || actor != currentTurnBasedActor || FreeAttackRuns() || opportunity) {
+		return false;
+	}
+	opportunists.clear();
+	for (const InitiativeSlot& slot : initiatives[0]) {
+		Actor* enemy = slot.actor;
+		if (ReadyForOpportunityAttack(enemy, actor) && WithinPersonalRange(enemy, actor, enemy->GetWeaponRange(false))) {
+			opportunists.push_back(enemy->GetGlobalID());
+		}
+	}
+	if (opportunists.empty()) {
+		return false;
+	}
+	opportunity = actor->GetGlobalID();
+	return true;
+}
+
 void TurnBasedCombatManager::OrderOpportunityAttack(Actor* opportunist)
 {
 	// The player gives the order to a character that the player controls.
@@ -342,11 +405,173 @@ void TurnBasedCombatManager::RestoreOpportunist()
 }
 
 // =============================================================================
+// Search for the party (docs/RULES.md, B109)
+// =============================================================================
+
+// A hostile creature that is awake, can move and is not afraid
+static bool CanSearch(const Actor* enemy)
+{
+	ieDword state = enemy->Modified[IE_STATE_ID] | enemy->GetBase(IE_STATE_ID);
+	return enemy->Modified[IE_EA] >= EA_EVILCUTOFF && !TurnBasedCombatManager::IsDead(enemy) && !enemy->Immobile() &&
+		!(state & (STATE_CANTMOVE | STATE_CANTSEE | STATE_PANIC));
+}
+
+bool TurnBasedCombatManager::UpdatePartySightings()
+{
+	Game* game = core->GetGame();
+	const Map* area = game->GetCurrentArea();
+	bool found = false;
+	for (const InitiativeSlot& slot : initiatives[0]) {
+		const Actor* enemy = slot.actor;
+		if (!enemy || enemy->Modified[IE_EA] < EA_EVILCUTOFF) continue;
+
+		// The party sees a bit farther than most enemies. An enemy that the party sees also knows
+		// where the party is. If not, a walk back at the start of a fight stops turn-based mode.
+		const Actor* seen = nullptr;
+		bool inView = false;
+		if (area && enemy->GetCurrentArea() == area && CanSearch(enemy)) {
+			bool visible = area->IsVisible(enemy->Pos) && !(enemy->Modified[IE_STATE_ID] & STATE_BLIND);
+			for (const Actor* pc : game->GetPCs()) {
+				if (pc->GetCurrentArea() != area || IsDead(pc) || pc->IsInvisibleTo(enemy)) continue;
+				if (CanSee(enemy, pc, true, 0)) {
+					seen = pc;
+					inView = true;
+					break;
+				}
+				if (visible && (!seen || SquaredDistance(enemy->Pos, pc->Pos) < SquaredDistance(enemy->Pos, seen->Pos))) {
+					seen = pc;
+				}
+			}
+		}
+		if (seen) {
+			partySeen[enemy->GetGlobalID()].pos = seen->Pos;
+		}
+		auto it = partySeen.find(enemy->GetGlobalID());
+		if (it != partySeen.end()) {
+			it->second.inView = inView;
+		}
+		found = found || inView;
+	}
+	return found;
+}
+
+bool TurnBasedCombatManager::PartySearched() const
+{
+	const Map* area = core->GetGame()->GetCurrentArea();
+	for (const InitiativeSlot& slot : initiatives[0]) {
+		const Actor* enemy = slot.actor;
+		if (enemy && area && enemy->GetCurrentArea() == area && CanSearch(enemy) && partySeen.count(enemy->GetGlobalID())) {
+			return true;
+		}
+	}
+	return false;
+}
+
+bool TurnBasedCombatManager::SearchContinues(bool enemyPresent)
+{
+	bool found = UpdatePartySightings();
+	// The search is a part of a fight. It does not start a fight.
+	if (!roundTurnBased) {
+		return false;
+	}
+	if (enemyPresent || found) {
+		roundPartyLost = 0;
+		return found;
+	}
+	if (!roundPartyLost) {
+		roundPartyLost = roundTurnBased;
+	}
+	// The round is complete when no actor has the turn and the clock is at the deadline
+	bool roundComplete = !currentTurnBasedActor && timeTurnBased >= timeTurnBasedNeed;
+	if (roundComplete && roundTurnBased >= roundPartyLost + SEARCH_ROUNDS) {
+		return false;
+	}
+	return PartySearched();
+}
+
+void TurnBasedCombatManager::OrderSearch()
+{
+	Actor* enemy = currentTurnBasedActor;
+	if (!enemy || currentTurnBasedList != 0 || FreeAttackRuns()) {
+		return;
+	}
+	auto seen = partySeen.find(enemy->GetGlobalID());
+	if (seen == partySeen.end() || !CanSearch(enemy)) {
+		return;
+	}
+	uint32_t now = core->GetGame()->GetGameTimeReal();
+	const Map* area = enemy->GetCurrentArea();
+	if (seen->second.inView) {
+		// The enemy found the party. Its script gets the time to give an order.
+		if (searchAction && enemy->GetCurrentAction() == searchAction) {
+			enemy->ClearPath(true);
+			enemy->lastInit = now;
+		}
+		ReleaseSearch();
+		return;
+	}
+	// The script of the enemy comes first: an attack continues to the target.
+	// The party can see an enemy that does not see the party. This enemy also searches.
+	if (searchOrdered || !area || now - enemy->lastInit < 8 || enemy->InMove() || enemy->InAttack() || enemy->CurrentActionState > 0) {
+		return;
+	}
+	searchOrdered = true;
+
+	// Go to the last known position. If the enemy is there, or if the way is blocked, look around it.
+	const Point& last = seen->second.pos;
+	int range = enemy->GetVisualRange() * 8;
+	for (int i = 0; i < 8; i++) {
+		Point dest = last;
+		if (i > 0) {
+			dest.x += RAND(-range, range);
+			dest.y += RAND(-range, range) * 3 / 4;
+		}
+		if (Distance(dest, enemy->Pos) < 48 || FindRoute(enemy, dest, 0).Empty()) {
+			continue;
+		}
+		Action* walk = GenerateAction("MoveToPoint([0.0])");
+		if (!walk) return;
+		walk->pointParameter = dest;
+		// The current action continues after the walk
+		Action* current = enemy->GetCurrentAction();
+		if (current) {
+			enemy->AddActionInFront(current);
+			enemy->ReleaseCurrentAction();
+		}
+		enemy->SetWait(0);
+		enemy->AddActionInFront(walk);
+		walk->IncRef();
+		searchAction = walk;
+		searchActorID = enemy->GetGlobalID();
+		enemy->lastInit = now;
+		return;
+	}
+}
+
+void TurnBasedCombatManager::ReleaseSearch()
+{
+	if (!searchAction) {
+		return;
+	}
+	Actor* enemy = core->GetGame() ? core->GetGame()->GetActorByGlobalID(searchActorID) : nullptr;
+	if (enemy && enemy->GetCurrentAction() == searchAction) {
+		enemy->ReleaseCurrentAction();
+	} else if (enemy && enemy->GetNextAction() == searchAction) {
+		enemy->PopNextAction();
+		searchAction->Release();
+	}
+	searchAction->Release();
+	searchAction = nullptr;
+}
+
+// =============================================================================
 // Turn Management
 // =============================================================================
 
 void TurnBasedCombatManager::InitTurnBasedSlot()
 {
+	ReleaseSearch();
+	searchOrdered = false;
 	InitiativeSlot* slot = GetCurrentTurnBasedSlot();
 	currentTurnBasedActor = slot ? slot->actor : nullptr;
 	lastTurnBasedTarget = 0;
@@ -957,17 +1182,21 @@ void TurnBasedCombatManager::UpdateTurnBased()
 			}
 		}
 
+		// An enemy that saw the party searches for it (docs/RULES.md, B109)
+		bool searched = SearchContinues(enemyPresent);
+		OrderSearch();
+
 		if (timeTurnBased >= timeTurnBasedNeed) {
 			// first round start. Do not wait for the countdown: the actors move in real time
 			// until the round starts.
-			if (enemyPresent && pcPresent && currentTurnBasedActor == nullptr) {
+			if ((enemyPresent || searched) && pcPresent && currentTurnBasedActor == nullptr) {
 				pause_before_fight = 0;
 				game->PartyAttack = true;
 				FirstRoundStart();
 			}
 
-			// end battle if no enemy present
-			if (!turnBasedEnable || !enemyPresent || !pcPresent) {
+			// end battle if no enemy present and no enemy searches for the party
+			if (!turnBasedEnable || !(enemyPresent || searched) || !pcPresent) {
 				resetTurnBased();
 			}
 		}
@@ -978,7 +1207,7 @@ void TurnBasedCombatManager::resetTurnBased()
 {
 	if (roundTurnBased > 0) TBXLog("COMBAT-END");
 	if (core->GetGame() && timeTurnBased) {
-		core->GetGame()->SetGameTime(timeTurnBased);
+		core->GetGame()->RewindGameTime(timeTurnBased);
 	}
 
 	for (int i = 0; i < MAX_ATTACK_LISTS; i++) {
@@ -999,6 +1228,10 @@ void TurnBasedCombatManager::resetTurnBased()
 	ReleaseOpportunityAttack();
 	opportunistID = 0;
 	unconsciousAttacked.clear();
+	ReleaseSearch();
+	searchOrdered = false;
+	partySeen.clear();
+	roundPartyLost = 0;
 	// Must be invalidated too: Movable::DoStep only re-checks for opportunity attacks
 	// when lasOpportunityPos != Pos, so a leftover value from a previous fight would
 	// suppress the check for that tile forever.
@@ -1048,7 +1281,14 @@ void TurnBasedCombatManager::ShiftSavedSlot(size_t list, ptrdiff_t idx)
 
 void TurnBasedCombatManager::NoteAttack(const Actor* attacker, const Actor* target)
 {
-	if (!attacker || !target || !attacker->InParty || target->Modified[IE_EA] < EA_EVILCUTOFF) {
+	if (!attacker || !target) {
+		return;
+	}
+	// An enemy that attacks a party member knows where it is (docs/RULES.md, B109)
+	if (roundTurnBased && target->InParty && attacker->Modified[IE_EA] >= EA_EVILCUTOFF) {
+		partySeen[attacker->GetGlobalID()].pos = target->Pos;
+	}
+	if (!attacker->InParty || target->Modified[IE_EA] < EA_EVILCUTOFF) {
 		return;
 	}
 	if (target->GetStat(IE_STATE_ID) & STATE_SLEEP) {
@@ -1144,6 +1384,8 @@ bool TurnBasedCombatManager::SpendMainAction(Actor* actor)
 	// No actor on turn (environment phase, or nobody has moved yet): charging is a
 	// no-op anyway, so only reject when someone else's turn is really being spent.
 	if (currentTurnBasedActor && actor != currentTurnBasedActor) return false;
+	// A later phase is an attack only (docs/RULES.md, B63)
+	if (currentTurnBasedActor && currentTurnBasedList != 0) return false;
 	return UseMainAction();
 }
 
@@ -1314,8 +1556,10 @@ bool TurnBasedCombatManager::ActionPlays() const
 			return true;
 		}
 		// A short spell counts down in the turn of the actor. A long spell (status "Casting") waits for
-		// the end of the round: nothing plays.
-		if (actor->CurrentActionState > 0 && !actor->CastingSpell && !actor->SpellResRef.IsEmpty()) {
+		// the end of the round: nothing plays. SpellResRef can be left from a spell that did not start (B99).
+		// A spell that waits for a free attack also plays nothing (docs/RULES.md, B85).
+		bool waits = FreeAttackRuns() && actor == currentTurnBasedActorOld;
+		if (!waits && actor->SpellCountdown && actor->CurrentActionState > 0 && !actor->CastingSpell) {
 			return true;
 		}
 		// The release of a spell

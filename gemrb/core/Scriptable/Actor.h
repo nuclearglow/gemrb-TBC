@@ -883,6 +883,8 @@ public:
 	/** The constitution bonus to the maximum hp, for the current levels or for other levels */
 	int GetConHPBonus() const;
 	int GetConHPBonus(ieDword level1, ieDword level2, ieDword level3);
+	/** Updates the stats and the hit points after a level up. No game time must pass */
+	void RefreshAfterLevelUp();
 	/* does all the housekeeping after loading the actor from file */
 	void InitStatsOnLoad();
 	/* sets a colour gradient stat, handles location */

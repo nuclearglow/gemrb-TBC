@@ -2632,6 +2632,12 @@ void Game::SetGameTime(uint32_t value)
 	GameTime = value;
 }
 
+void Game::RewindGameTime(uint32_t value)
+{
+	animationTimeOffset += GameTime - value;
+	GameTime = value;
+}
+
 bool Game::IsTargeted(ieDword gid) const
 {
 	for (const auto& pc : PCs) {

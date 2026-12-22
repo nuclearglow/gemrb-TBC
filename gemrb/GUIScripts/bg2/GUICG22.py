@@ -49,7 +49,8 @@ def OnLoad():
 
 	KitTable = GemRB.LoadTable("kittable")
 	KitTableName = KitTable.GetValue(ClassName, RaceName)
-	KitTable = GemRB.LoadTable(KitTableName,1)
+	# a class without kits has no kit table
+	KitTable = GemRB.LoadTable (KitTableName, 1, 1)
 
 	SchoolList = GemRB.LoadTable("magesch")
 

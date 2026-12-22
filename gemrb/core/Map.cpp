@@ -3896,6 +3896,12 @@ void Map::Sparkle(ieDword duration, ieDword color, ieDword type, const Point& po
 		Zpos = 30;
 	}
 
+	if (duration) {
+		// the duration is a game time, the particles use the animation clock
+		const Game* game = core->GetGame();
+		duration += game->GetAnimationTime() - game->GetGameTime();
+	}
+
 	int path = SP_PATH_FLIT;
 	int grow = SP_SPAWN_SOME;
 	int size = 100;
@@ -3915,14 +3921,14 @@ void Map::Sparkle(ieDword duration, ieDword color, ieDword type, const Point& po
 			grow = SP_SPAWN_SOME;
 			size = 40;
 			width = 40;
-			ttl = core->GetGame()->GetGameTimeReal() + Zpos;
+			ttl = core->GetGame()->GetAnimationTime() + Zpos;
 			break;
 		case SPARKLE_EXPLOSION: //this isn't in the original engine, but it is a nice effect to have
 			path = SP_PATH_EXPL;
 			grow = SP_SPAWN_SOME;
 			size = 10;
 			width = 40;
-			ttl = core->GetGame()->GetGameTimeReal() + Zpos;
+			ttl = core->GetGame()->GetAnimationTime() + Zpos;
 			break;
 		default:
 			break;

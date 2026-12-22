@@ -359,46 +359,8 @@ void Movable::DoStep(unsigned int walkScale, ieDword time)
 			core->tbcManager.opportunists.clear();
 			// check enemies for opportunity attack
 			for (size_t idx = 0; idx < core->tbcManager.initiatives[0].size(); idx++) {
-				if (core->tbcManager.initiatives[0][idx].actor == this) {
-					continue;
-				}
-				if (actor->IsPC() && core->tbcManager.initiatives[0][idx].actor->IsPC()) {
-					continue;
-				}
-				// enemy?
-				if (EARelation(actor, core->tbcManager.initiatives[0][idx].actor) != EAR_HOSTILE) {
-					continue;
-				}
 				Actor* enemy = core->tbcManager.initiatives[0][idx].actor;
-				// can attack?
-				if (enemy->GetStance() == IE_ANI_DIE ||
-				    enemy->GetStance() == IE_ANI_TWITCH ||
-				    enemy->GetStance() == IE_ANI_SLEEP ||
-				    enemy->GetStance() == IE_ANI_CAST) {
-					continue;
-				}
-				// can move?
-				if (enemy->Immobile() ||
-				    (enemy->Modified[IE_STATE_ID] & (STATE_CANTMOVE | STATE_PANIC)) ||
-				    (enemy->GetBase(IE_STATE_ID) & (STATE_CANTMOVE | STATE_PANIC))) {
-					continue;
-				}
-				// current area?
-				if (enemy->GetCurrentArea() != GetCurrentArea()) {
-					continue;
-				}
-				// can see?
-				if (actor->IsInvisibleTo(enemy) || !CanSee(enemy, this, true, 0)) {
-					continue;
-				}
-				const ITMExtHeader* header = enemy->GetWeapon(false);
-				// melee weapon only
-				if (header && (header->AttackType != ITEM_AT_MELEE)) {
-					continue;
-				}
-				// The attack is free: the enemy needs no attack of the round, only an opportunity attack
-				// that is left (docs/RULES.md, B33).
-				if (!core->tbcManager.CanMakeOpportunityAttack(enemy, actor)) {
+				if (!core->tbcManager.ReadyForOpportunityAttack(enemy, actor)) {
 					continue;
 				}
 				// The reach is the reach of an attack: count the personal space of the two actors.

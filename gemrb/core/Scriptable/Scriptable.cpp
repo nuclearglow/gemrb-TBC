@@ -541,11 +541,9 @@ void Scriptable::ReleaseCurrentAction()
 	}
 
 	CurrentActionState = 0;
+	SpellCountdown = false;
 	CurrentActionTarget = 0;
 	CurrentActionInterruptible = true;
-	if (CastingSpell && Type == ST_ACTOR) {
-		As<Actor>(this)->HoldCastingGlow(false);
-	}
 	CastingSpell = false;
 	CurrentActionTicks = 0;
 }

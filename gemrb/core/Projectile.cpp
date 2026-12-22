@@ -264,7 +264,7 @@ void Projectile::Setup()
 		}
 		NewOrientation = Orientation;
 		Pos = Destination;
-		duration = core->GetGame()->GameTime + Extension->Delay * Extension->ExplosionCount;
+		duration = core->GetGame()->GetAnimationTime() + Extension->Delay * Extension->ExplosionCount;
 		InitExplodingPhase1(); // draw immediately
 		// the wall area of effect is not circular
 		SetupWall();
@@ -1071,7 +1071,7 @@ void Projectile::LineTarget(Path::const_iterator beg, Path::const_iterator end)
 
 	Actor* original = area->GetActorByGlobalID(Caster);
 	int targetFlags = CalculateTargetFlag();
-	uint32_t time = core->GetGame()->GetGameTimeReal();
+	uint32_t time = core->GetGame()->GetAnimationTime();
 	auto iter = beg;
 
 	do {
@@ -1241,7 +1241,7 @@ void Projectile::SecondaryTarget()
 	if (ExtFlags & PEF_WALL) radius = std::max(Extension->ExplosionRadius, Extension->TriggerRadius) / 8;
 	std::vector<Actor*> actors = area->GetAllActorsInRadius(Pos, CalculateTargetFlag(), radius);
 	bool first = true;
-	uint32_t time = core->GetGame()->GameTime;
+	uint32_t time = core->GetGame()->GetAnimationTime();
 	for (const Actor* actor : actors) {
 		ieDword targetID = actor->GetGlobalID();
 
@@ -1556,7 +1556,7 @@ void Projectile::InitExplodingPhase1() const
 	vvc->SetPos(Pos);
 	// iwdee provides some womoon.vvc; if it doesn't work, perhaps limit the following modifications to only bam vefs
 	if (ExtFlags & PEF_WALL) {
-		vvc->SetDefaultDuration(duration - core->GetGame()->GameTime);
+		vvc->SetDefaultDuration(duration - core->GetGame()->GetAnimationTime());
 		vvc->SetSound(P_HOLD, Extension->AreaSound);
 	} else {
 		vvc->PlayOnce();
@@ -1835,7 +1835,7 @@ Projectile::ProjectileState Projectile::GetNextExplosionState()
 
 	if (ExtFlags & PEF_WALL) {
 		extensionDelay = 5; // check more often, the limiting is done per-actor
-		if (duration < core->GetGame()->GameTime) {
+		if (duration < core->GetGame()->GetAnimationTime()) {
 			nextState = ProjectileState::BURNING_DOWN;
 		}
 	} else if (extensionExplosionCount) {

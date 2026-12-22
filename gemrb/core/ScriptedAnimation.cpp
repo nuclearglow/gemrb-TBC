@@ -484,7 +484,7 @@ bool ScriptedAnimation::UpdatePhase()
 		}
 
 		if (Duration != 0xffffffff) {
-			Duration += core->GetGame()->GetGameTimeReal();
+			Duration += core->GetGame()->GetAnimationTime();
 		}
 
 		justCreated = false;
@@ -513,7 +513,7 @@ retry:
 	auto frame = anim->NextFrame();
 
 	//explicit duration
-	if (Phase == P_HOLD && game->GetGameTimeReal() > Duration) {
+	if (Phase == P_HOLD && game->GetAnimationTime() > Duration) {
 		IncrementPhase();
 		goto retry;
 	}

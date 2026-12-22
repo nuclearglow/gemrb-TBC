@@ -177,6 +177,8 @@ def OpenLevelUpWindow():
 	# get the next target levels and difference between levels
 	Level = LUCommon.GetNextLevels(pc, Classes)
 	LevelDiff = LUCommon.GetLevelDiff(pc, Level)
+	# more levels wait for the next push of the button
+	LUCommon.LimitToOneLevel (Level, LevelDiff, Classes)
 
 	# clear some globals, since we may get called multiple times with different classes
 	DeltaWSpells = 0
@@ -300,7 +302,7 @@ def OpenLevelUpWindow():
 
 	# if we have a sorcerer who can learn spells, we need to do spell selection
 	for c in range(NumClasses):
-		if Spellbook.HasSorcererBook (pc, Classes[c]) and DeltaWSpells > 0:
+		if Spellbook.HasSorcererBook (pc, Classes[c]):
 			ClassName = GUICommon.GetClassRowName (Classes[c], "class")
 			MageTable = CommonTables.ClassSkills.GetValue (ClassName, "MAGESPELL", GTV_STR)
 			LUSpellSelection.OpenSpellsWindow (pc, MageTable, Level[c], LevelDiff[c])
@@ -527,6 +529,9 @@ def LevelUpDonePress():
 		if (Level[0] - LevelDiff[0]) <= Level[1] and Level[0] > Level[1]: # our new classes now surpasses our old class
 			print("reactivating base class")
 			ReactivateBaseClass ()
+
+	# add the constitution bonus of the new levels now, not when the game time continues
+	GemRB.RefreshAfterLevelUp (pc)
 
 	if LevelUpWindow:
 		LevelUpWindow.Close()

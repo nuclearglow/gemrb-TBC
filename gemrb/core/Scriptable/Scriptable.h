@@ -316,6 +316,8 @@ public:
 	bool InterruptCasting = false;
 	// A wizard or priest spell is cast and is not active yet: status "Casting".
 	bool CastingSpell = false;
+	// CurrentActionState is the countdown of a spell, not of a different action
+	bool SpellCountdown = false;
 
 public:
 	template<class RETURN, class PARAM>

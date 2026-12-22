@@ -27,6 +27,8 @@
 
 namespace GemRB {
 
+class Actor;
+
 /**
  * @class TBCPanelControl
  *
@@ -67,6 +69,8 @@ class GEM_EXPORT TBCPanelControl : public Control {
 public:
 	// The layout of the lane as the next frame draws it.
 	static TBCLaneLayout CurrentLayout();
+	// The small icon of the spell that an actor with the status "Casting" casts, else nullptr.
+	static Holder<Sprite2D> CastingSpellIcon(const Actor* actor);
 	// Move a lane with arrows by a number of slots. Negative: show the slots at the left.
 	static void ScrollLane(int steps);
 

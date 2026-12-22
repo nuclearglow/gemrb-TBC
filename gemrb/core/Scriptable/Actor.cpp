@@ -3078,6 +3078,16 @@ void Actor::RefreshHP()
 	Timers.lastConBonus = bonus;
 }
 
+void Actor::RefreshAfterLevelUp()
+{
+	// If no game time passed since the load, RefreshHP does not add the new
+	// constitution bonus to the current hp. All effects are loaded now.
+	if (Timers.checkHP == 2) Timers.checkHP = 0;
+	RefreshEffects();
+	// RefreshHP changes only the base value of the current hp
+	if (!(BaseStats[IE_STATE_ID] & STATE_DEAD)) pcf_hitpoint(this, Modified[IE_HITPOINTS], BaseStats[IE_HITPOINTS]);
+}
+
 int Actor::GetStyleExtraAPR(ieDword& warriorLevel) const
 {
 	if (third) return 0;
@@ -4220,6 +4230,11 @@ bool Actor::CheckSpellDisruption(int damage) const
 
 	// status "Casting": a hit always stops the spell, with no roll
 	if (CastingSpell && !third) {
+		return true;
+	}
+
+	// a hit of a free attack on the caster always stops the spell (docs/RULES.md, B85)
+	if (core->IsTurnBased() && core->tbcManager.opportunity == GetGlobalID() && CurrentActionState > 0 && !third) {
 		return true;
 	}
 
@@ -8232,6 +8247,12 @@ void Actor::AttackTurnBased()
 	if (!WithinPersonalRange(this, target, GetWeaponRange(usedLeftHand)) || GetCurrentArea() != target->GetCurrentArea()) {
 		// this is a temporary double-check, remove when bugfixed
 		Log(ERROR, "Actor", "Attack action didn't bring us close enough!");
+		return;
+	}
+
+	// A shot gives the enemies in reach a free attack first (docs/RULES.md, B115).
+	// The attack action stays and shoots after the free attacks.
+	if ((wi.wflags & WEAPON_RANGED) && core->tbcManager.ProvokeByAction(this)) {
 		return;
 	}
 
@@ -12272,6 +12293,10 @@ void Actor::DisplayHeadHPRatio(bool showName)
 void Actor::ReleaseCurrentAction()
 {
 	disarmTrap = -1;
+	// Not in Scriptable: its destructor also releases the action, after the animations are deleted.
+	if (CastingSpell) {
+		HoldCastingGlow(false);
+	}
 	Scriptable::ReleaseCurrentAction();
 }
 

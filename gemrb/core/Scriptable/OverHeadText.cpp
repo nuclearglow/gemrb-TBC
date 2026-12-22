@@ -81,7 +81,7 @@ bool OverHeadText::Display(bool show, size_t idx)
 {
 	if (show) {
 		isDisplaying = true;
-		messages[idx].timeStartDisplaying = core->Time.Ticks2Ms(core->GetGame()->GetGameTimeReal());
+		messages[idx].timeStartDisplaying = core->Time.Ticks2Ms(core->GetGame()->GetAnimationTime());
 		return true;
 	} else if (isDisplaying) {
 		// is this the last displaying message?
@@ -159,7 +159,7 @@ bool OverHeadMsg::Draw(int heightOffset, const Point& fallbackPos, int ownerType
 		delay = 1800 * core->Time.ticksPerSec / core->Time.defaultTicksPerSec;
 	}
 
-	tick_t time = core->Time.Ticks2Ms(core->GetGame()->GetGameTimeReal());
+	tick_t time = core->Time.Ticks2Ms(core->GetGame()->GetAnimationTime());
 	Color& textColor = color;
 	if (color == ColorBlack) {
 		// use defaults

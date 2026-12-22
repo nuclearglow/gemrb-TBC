@@ -83,17 +83,26 @@ def OpenHLAWindow (actor, numclasses, classes, levels):
 
 	print("Number of HLAs:",len (HLAAbilities))
 
+	# do not keep the scroll position of the previous character
+	GemRB.SetVar ("HLATopIndex", 0)
+
 	# create a scrollbar if need-be
 	if len (HLAAbilities) >= 25:
-		# setup extra 25th HLA slot:
-		HLAWindow.CreateButton (24, 231, 345, 42, 42)
+		# setup extra 25th HLA slot, some mods already add it to the window
+		if not HLAWindow.GetControl (24):
+			HLAWindow.CreateButton (24, 231, 345, 42, 42)
 		if ( len (HLAAbilities) > 25):
-			# setup scrollbar
-			ScrollBar = HLAWindow.CreateScrollBar (1000, {'x' : 290, 'y' : 142, 'w' : 16, 'h' : 252}, "GUISCRCW")
+			# setup scrollbar, the same mods already add it
+			ScrollBar = None
+			if not GameCheck.IsBG2EE ():
+				ScrollBar = HLAWindow.GetControl (30)
+			if not ScrollBar:
+				ScrollBar = HLAWindow.CreateScrollBar (1000, {'x' : 290, 'y' : 142, 'w' : 16, 'h' : 252}, "GUISCRCW")
 			ScrollBar.OnChange (HLAShowAbilities)
 			#with enhanced GUI we have 5 rows of 5 abilities (the last one is 'the extra slot')
-			count = GUICommon.ceildiv (len(HLAAbilities) - 25, 5) + 1
-			ScrollBar.SetVarAssoc ("HLATopIndex", count, 0, count)
+			count = GUICommon.ceildiv (len(HLAAbilities) - 25, 5)
+			# start at the first row
+			ScrollBar.SetVarAssoc ("HLATopIndex", 0, 0, count)
 			HLAWindow.SetEventProxy(ScrollBar)
 
 	# draw our HLAs and show the window
@@ -301,6 +310,7 @@ def GetHLAs ():
 	IsDual = GUICommon.IsDualClassed (pc, 0)
 	IsDual = IsDual[0] > 0
 	MaxHLACount = 0
+	Morality = GemRB.GetPlayerStat (pc, IE_ALIGNMENT) % 16 # 1 good, 2 neutral, 3 evil
 
 	# reset the abilities
 	HLAAbilities = []
@@ -350,14 +360,15 @@ def GetHLAs ():
 				continue
 
 			# see if we're alignment restricted (we never get them)
+			# the table names the alignment that cannot get the ability
 			HLAAlign = HLAClassTable.GetValue (j, 8, GTV_STR)
-			if HLAAlign == "ALL_EVIL" and GemRB.GetPlayerStat (pc, IE_ALIGNMENT) < 6:
+			if HLAAlign == "ALL_EVIL" and Morality == 3:
 				# don't even save this one because we can never get it
-				print("\t\tNeeds ALL_EVIL")
+				print("\t\tNot for ALL_EVIL")
 				continue
-			elif HLAAlign == "ALL_GOOD" and GemRB.GetPlayerStat (pc, IE_ALIGNMENT) > 2:
+			elif HLAAlign == "ALL_GOOD" and Morality == 1:
 				# ditto
-				print("\t\tNeeds ALL_GOOD")
+				print("\t\tNot for ALL_GOOD")
 				continue
 
 			# make sure we haven't already surpassed the number of time memorizable
