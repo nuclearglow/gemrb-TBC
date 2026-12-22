@@ -376,6 +376,7 @@ void Movable::DoStep(unsigned int walkScale, ieDword time)
 				return;
 			}
 		}
+		core->tbcManager.DropLaterPhases(actor);
 	}
 
 	SetPos(NavmapPoint(Pos.x + dx, Pos.y + dy));

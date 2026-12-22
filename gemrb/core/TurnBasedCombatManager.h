@@ -256,6 +256,9 @@ public:
 	// Add the next phase of the actor when the phase in list ends with a melee attack
 	void AddNextPhase(int list, const InitiativeSlot& slot);
 
+	// The actor gets no later phase in this round
+	void DropLaterPhases(const Actor* actor);
+
 	// Check if attacker can make an opportunity attack against target in this round
 	bool CanMakeOpportunityAttack(const Actor* attacker, const Actor* target) const;
 

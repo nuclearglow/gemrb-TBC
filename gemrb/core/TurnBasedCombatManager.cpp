@@ -183,6 +183,16 @@ void TurnBasedCombatManager::AddNextPhase(int list, const InitiativeSlot& slot)
 	initiatives[next].insert(pos, phase);
 }
 
+// An actor that walks has no second attack in the round (docs/RULES.md, B114)
+void TurnBasedCombatManager::DropLaterPhases(const Actor* actor)
+{
+	for (auto& slot : initiatives[0]) {
+		if (slot.actor == actor) {
+			slot.laterPhases = 0;
+		}
+	}
+}
+
 bool TurnBasedCombatManager::ExtraPhaseAllowed(int list, const InitiativeSlot& slot) const
 {
 	if (list <= 0) {
