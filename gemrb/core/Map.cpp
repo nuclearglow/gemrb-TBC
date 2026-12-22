@@ -2215,16 +2215,20 @@ Actor* Map::GetActor(const Point& p, int flags, const Movable* checker) const
 	return nullptr;
 }
 
-// The actor in front that has a pixel of its picture at the point
+// The actor in front that has a pixel of its picture at the point. The picture that the player sees now wins.
+// If there is none, a different frame of the resting animations counts: an actor that stands does not lose the point.
 Actor* Map::GetActorBySprite(const Point& p, int flags) const
 {
-	Actor* found = nullptr;
-	for (auto actor : actors) {
-		if (found && actor->Pos.y <= found->Pos.y) continue;
-		if (!actor->IsOverSprite(p) || !actor->ValidTarget(flags)) continue;
-		found = actor;
+	for (bool anyFrame : { false, true }) {
+		Actor* found = nullptr;
+		for (auto actor : actors) {
+			if (found && actor->Pos.y <= found->Pos.y) continue;
+			if (!actor->IsOverSprite(p, anyFrame) || !actor->ValidTarget(flags)) continue;
+			found = actor;
+		}
+		if (found) return found;
 	}
-	return found;
+	return nullptr;
 }
 
 Actor* Map::GetActorInRadius(const Point& p, int flags, unsigned int radius, const Scriptable* checker) const

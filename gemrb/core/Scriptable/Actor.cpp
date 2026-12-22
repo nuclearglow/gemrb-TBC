@@ -9398,21 +9398,24 @@ Region Actor::DrawingRegion() const
 	return drawingRegion;
 }
 
-// True if the point is on a pixel of the current picture of the actor. The shadow is not part of it.
-bool Actor::IsOverSprite(const Point& p) const
+// True if the point is on a pixel of the picture of the actor. The shadow is not part of it.
+// Without anyFrame, only the current frame counts. With anyFrame, all frames of the resting animations count also:
+// the result does not change while the actor stands and moves its body.
+bool Actor::IsOverSprite(const Point& p, bool anyFrame) const
 {
 	if (!(InternalFlags & IF_VISIBLE) || Modified[IE_AVATARREMOVAL]) {
 		return false;
 	}
 
-	for (const auto& part : currentStance.anim) {
-		Holder<Sprite2D> frame = part.first->CurrentFrame();
-		if (!frame) continue;
+	// The same position as in UpdateDrawingRegion
+	Point offset = p - Pos;
+	offset.y += GetElevation();
 
-		// The same position as in UpdateDrawingRegion
-		Point local = p - Pos + frame->Frame.origin;
-		local.y += GetElevation();
-		if (!Region(Point(), frame->Frame.size).PointInside(local)) continue;
+	auto IsOverFrame = [&offset](const Holder<Sprite2D>& frame) {
+		if (!frame) return false;
+
+		Point local = offset + frame->Frame.origin;
+		if (!Region(Point(), frame->Frame.size).PointInside(local)) return false;
 
 		if (frame->renderFlags & BlitFlags::MIRRORX) {
 			local.x = frame->Frame.w - 1 - local.x;
@@ -9420,8 +9423,45 @@ bool Actor::IsOverSprite(const Point& p) const
 		if (frame->renderFlags & BlitFlags::MIRRORY) {
 			local.y = frame->Frame.h - 1 - local.y;
 		}
-		if (!frame->IsPixelTransparent(local)) {
-			return true;
+		return !frame->IsPixelTransparent(local);
+	};
+	auto IsOverAnyFrame = [&IsOverFrame](const Animation* anim) {
+		for (Animation::index_t i = 0; i < anim->GetFrameCount(); ++i) {
+			if (IsOverFrame(anim->GetFrame(i))) return true;
+		}
+		return false;
+	};
+
+	for (const auto& part : currentStance.anim) {
+		if (IsOverFrame(part.first->CurrentFrame())) return true;
+	}
+	if (!anyFrame || !anims) return false;
+
+	switch (GetStance()) {
+		// The actor does not stand: the pictures of a standing actor are at a different place
+		case IE_ANI_DIE:
+		case IE_ANI_TWITCH:
+		case IE_ANI_SLEEP:
+		case IE_ANI_GET_UP:
+		case IE_ANI_EMERGE:
+		case IE_ANI_HIDE:
+			return false;
+		// These animations repeat
+		case IE_ANI_READY:
+		case IE_ANI_CAST:
+			for (const auto& part : currentStance.anim) {
+				if (IsOverAnyFrame(part.first)) return true;
+			}
+			break;
+		default:
+			break;
+	}
+
+	for (unsigned char resting : { IE_ANI_AWAKE, IE_ANI_HEAD_TURN }) {
+		const auto* parts = anims->GetLoadedAnimation(resting, GetOrientation());
+		if (!parts) continue;
+		for (const auto& anim : *parts) {
+			if (anim && IsOverAnyFrame(anim.get())) return true;
 		}
 	}
 	return false;

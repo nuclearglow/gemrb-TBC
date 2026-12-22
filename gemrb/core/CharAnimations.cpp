@@ -831,6 +831,13 @@ WSW 003      |      013 ESE
 
 */
 
+const CharAnimations::PartAnim* CharAnimations::GetLoadedAnimation(unsigned char stance, orient_t orient) const
+{
+	if (stance >= MAX_ANIMS) return nullptr;
+	const PartAnim& parts = Anims[MaybeOverrideStance(stance)][orient];
+	return parts.empty() ? nullptr : &parts;
+}
+
 const CharAnimations::PartAnim* CharAnimations::GetAnimation(unsigned char Stance, orient_t Orient)
 {
 	if (Stance >= MAX_ANIMS) {

@@ -1463,7 +1463,7 @@ Holder<Sprite2D> GameControl::Cursor() const
 }
 
 /** Mouse Over Event */
-bool GameControl::OnMouseOver(const MouseEvent& /*me*/)
+bool GameControl::OnMouseOver(const MouseEvent& me)
 {
 	const Map* area = CurrentArea();
 	if (!area) {
@@ -1491,7 +1491,8 @@ bool GameControl::OnMouseOver(const MouseEvent& /*me*/)
 		PulsateBorder(false);
 	}
 
-	Point gameMousePos = GameMousePos();
+	// GameMousePos() has the position of the previous event here: OnGlobalMouseMove runs after this function
+	Point gameMousePos = viewport.origin + ConvertPointFromScreen(me.Pos());
 	// let us target party members even if they are invisible
 	lastActor = area->GetActor(gameMousePos, GA_NO_DEAD | GA_NO_UNSCHEDULED);
 	// In turn-based mode, the body of a creature is also a target, not only the circle at its feet

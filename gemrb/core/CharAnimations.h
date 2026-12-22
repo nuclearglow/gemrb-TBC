@@ -205,6 +205,8 @@ public:
 
 	// returns an array of animations of size GetTotalPartCount()
 	const PartAnim* GetAnimation(unsigned char Stance, orient_t Orient);
+	// the same, but only if it is loaded. It does not change the state of the animations.
+	const PartAnim* GetLoadedAnimation(unsigned char stance, orient_t orient) const;
 	int GetTotalPartCount() const;
 	const int* GetZOrder(unsigned char Orient) const;
 	const PartAnim* GetShadowAnimation(unsigned char Stance, orient_t OXrient);
