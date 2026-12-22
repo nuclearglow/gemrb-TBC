@@ -4845,6 +4845,8 @@ int fx_cast_spell(Scriptable* Owner, Actor* target, Effect* fx)
 		if (!target2) target2 = target;
 		if (!target2) return FX_NOT_APPLIED;
 		Action* forceSpellAction = GenerateActionDirect(std::move(tmp), target2);
+		if (!forceSpellAction) return FX_NOT_APPLIED;
+		forceSpellAction->flags |= ACF_EFFECT_CAST;
 		Owner->AddActionInFront(forceSpellAction);
 		Owner->ImmediateEvent();
 	} else if (fx->Parameter2 == 1) {
@@ -4880,6 +4882,8 @@ int fx_cast_spell_point(Scriptable* Owner, Actor* /*target*/, Effect* fx)
 		// no deplete, no interrupt, caster or provided level
 		std::string tmp = fmt::format("ForceSpellPointRES(\"{}\",[{}.{}],{})", fx->Resource, fx->Pos.x, fx->Pos.y, fx->Parameter1);
 		Action* forceSpellAction = GenerateAction(std::move(tmp));
+		if (!forceSpellAction) return FX_NOT_APPLIED;
+		forceSpellAction->flags |= ACF_EFFECT_CAST;
 		Owner->AddActionInFront(forceSpellAction);
 		Owner->ImmediateEvent();
 	} else if (fx->Parameter2 == 1) {

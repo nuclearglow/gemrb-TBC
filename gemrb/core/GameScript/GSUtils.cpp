@@ -2615,14 +2615,18 @@ void SpellCore(Scriptable* Sender, Action* parameters, int flags)
 	}
 
 	if (!Sender->CurrentActionState && core->IsTurnBased() && Sender->Type == ST_ACTOR && ((Actor*) Sender)->InInitiativeList()) {
-		if (Sender != core->tbcManager.currentTurnBasedActor || core->tbcManager.currentTurnBasedList != 0) {
-			return;
+		// The spell of an effect, for example of a scroll, is not an order: the use of the item already
+		// paid the action. It does not wait for a turn (B124).
+		if (!(parameters->flags & ACF_EFFECT_CAST)) {
+			if (Sender != core->tbcManager.currentTurnBasedActor || core->tbcManager.currentTurnBasedList != 0) {
+				return;
+			}
+			if (!core->tbcManager.HasMainAction()) {
+				return;
+			}
+			core->tbcManager.UseAllMainActions();
+			((Actor*) Sender)->RemoveFromAdditionInitiativeLists();
 		}
-		if (!core->tbcManager.HasMainAction()) {
-			return;
-		}
-		core->tbcManager.UseAllMainActions();
-		((Actor*) Sender)->RemoveFromAdditionInitiativeLists();
 		parameters->int2Parameter = 1;
 	}
 
@@ -2791,14 +2795,18 @@ void SpellPointCore(Scriptable* Sender, Action* parameters, int flags)
 	}
 
 	if (!Sender->CurrentActionState && core->IsTurnBased() && Sender->Type == ST_ACTOR && ((Actor*) Sender)->InInitiativeList()) {
-		if (Sender != core->tbcManager.currentTurnBasedActor || core->tbcManager.currentTurnBasedList != 0) {
-			return;
+		// The spell of an effect, for example of a scroll, is not an order: the use of the item already
+		// paid the action. It does not wait for a turn (B124).
+		if (!(parameters->flags & ACF_EFFECT_CAST)) {
+			if (Sender != core->tbcManager.currentTurnBasedActor || core->tbcManager.currentTurnBasedList != 0) {
+				return;
+			}
+			if (!core->tbcManager.HasMainAction()) {
+				return;
+			}
+			core->tbcManager.UseAllMainActions();
+			((Actor*) Sender)->RemoveFromAdditionInitiativeLists();
 		}
-		if (!core->tbcManager.HasMainAction()) {
-			return;
-		}
-		core->tbcManager.UseAllMainActions();
-		((Actor*) Sender)->RemoveFromAdditionInitiativeLists();
 		parameters->int2Parameter = 1;
 	}
 
