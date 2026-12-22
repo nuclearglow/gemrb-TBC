@@ -1117,6 +1117,8 @@ bool TurnBasedCombatManager::SpendMainAction(Actor* actor)
 	// No actor on turn (environment phase, or nobody has moved yet): charging is a
 	// no-op anyway, so only reject when someone else's turn is really being spent.
 	if (currentTurnBasedActor && actor != currentTurnBasedActor) return false;
+	// A later phase is an attack only (docs/RULES.md, B63)
+	if (currentTurnBasedActor && currentTurnBasedList != 0) return false;
 	return UseMainAction();
 }
 

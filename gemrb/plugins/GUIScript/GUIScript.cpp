@@ -11731,6 +11731,8 @@ static bool TBCSpendModalAction(Actor* actor, bool freeAction)
 		msg = fmt::format(u"{} can do this only in its own turn.", actor->GetShortName());
 	} else if (freeAction) {
 		msg = fmt::format(u"{} has no quick action left in this turn.", actor->GetShortName());
+	} else if (tbc.currentTurnBasedList != 0) {
+		msg = fmt::format(u"{} can only attack in this turn.", actor->GetShortName());
 	} else {
 		msg = fmt::format(u"{} has no action left in this turn.", actor->GetShortName());
 	}
