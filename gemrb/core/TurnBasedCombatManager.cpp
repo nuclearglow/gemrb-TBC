@@ -1576,8 +1576,8 @@ bool TurnBasedCombatManager::ActionPlays() const
 		if (!waits && actor->SpellCountdown && actor->CurrentActionState > 0 && !actor->CastingSpell) {
 			return true;
 		}
-		// The release of a spell
-		if (actor->GetStance() == IE_ANI_CONJURE && !actor->GetCurrentStanceAnim().empty()) {
+		// The release of a spell. The animation of an immobile actor stands still and does not end (B120).
+		if (actor->GetStance() == IE_ANI_CONJURE && !actor->Immobile() && !actor->GetCurrentStanceAnim().empty()) {
 			return true;
 		}
 	}
