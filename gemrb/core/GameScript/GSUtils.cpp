@@ -625,7 +625,9 @@ int CanSee(const Scriptable* Sender, const Scriptable* target, bool range, int s
 		}
 	}
 
-	return map->IsVisibleLOS(target->SMPos, Sender->SMPos, snd);
+	// Near a wall, the line can be free in one direction only. Use the direction of the object
+	// matching and of the attack. If not, an enemy finds a target that it cannot see (B109).
+	return map->IsVisibleLOS(Sender->SMPos, target->SMPos, snd);
 }
 
 //non actors can see too (reducing function to LOS)
