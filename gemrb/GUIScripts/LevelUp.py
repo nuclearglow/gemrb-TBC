@@ -35,6 +35,7 @@ import Actor
 
 LevelUpWindow = None
 DoneButton = 0
+CancelButton = None
 TextAreaControl = 0
 InfoCounter = 1
 NewProfPoints = 0
@@ -52,6 +53,7 @@ ClassName = 0
 actor = 0
 
 # old values (so we don't add too much)
+OldStats = []		# << (stat, base value) of the stats that change before ACCEPT
 OldHPMax = 0		# << old maximum hitpoints
 OldSaves = [0]*5	# << old saves
 OldThaco = 0		# << old thac0 value
@@ -68,7 +70,7 @@ def OpenLevelUpWindow():
 	import GUIREC
 
 	global LevelUpWindow, TextAreaControl, NewProfPoints, actor
-	global DoneButton
+	global DoneButton, OldStats
 	global NewSkillPoints, KitName, LevelDiff
 	global Level, Classes, NumClasses, DualSwap, IsMulti
 	global OldHPMax, OldSaves, OldLore, OldThaco, DeltaDSpells, DeltaWSpells
@@ -88,8 +90,15 @@ def OpenLevelUpWindow():
 	DoneButton.OnPress (LevelUpDonePress)
 	DoneButton.SetState (IE_GUI_BUTTON_DISABLED)
 	DoneButton.MakeDefault()
+	SetupCancelButton ()
 	# also disable closing by ESC, so we don't stack upgrades
-	DoneButton.MakeEscape ()
+	if not CancelButton:
+		DoneButton.MakeEscape ()
+
+	# forget the choices of a level up that was cancelled
+	LUSpellSelection.PendingSpells.clear ()
+	if GameCheck.HasTOB ():
+		LUHLASelection.ForgetHLAs ()
 
 	# name
 	pc = GemRB.GameGetSelectedPCSingle ()
@@ -103,6 +112,9 @@ def OpenLevelUpWindow():
 	OldLore = GemRB.GetPlayerStat (pc, IE_LORE, 1)
 	for i in range (5):
 		OldSaves[i] = GemRB.GetPlayerStat (pc, IE_SAVEVSDEATH+i, 1)
+	# restore the maximum hit points first, because they limit the hit points
+	OldStats = [(Stat, GemRB.GetPlayerStat (pc, Stat, 1)) for Stat in \
+		[IE_MAXHITPOINTS, IE_HITPOINTS, IE_TOHIT, IE_LORE] + [IE_SAVEVSDEATH+i for i in range (5)]]
 
 	# class
 	Label = LevelUpWindow.GetControl (0x10000000+106)
@@ -305,7 +317,35 @@ def OpenLevelUpWindow():
 		if Spellbook.HasSorcererBook (pc, Classes[c]):
 			ClassName = GUICommon.GetClassRowName (Classes[c], "class")
 			MageTable = CommonTables.ClassSkills.GetValue (ClassName, "MAGESPELL", GTV_STR)
-			LUSpellSelection.OpenSpellsWindow (pc, MageTable, Level[c], LevelDiff[c])
+			LUSpellSelection.OpenSpellsWindow (pc, MageTable, Level[c], LevelDiff[c], defer=True)
+
+def SetupCancelButton ():
+	"""Adds a button that closes the window without a level up."""
+
+	global CancelButton
+
+	CancelButton = None
+	Frame = DoneButton.GetFrame ()
+	if GameCheck.IsBG2 ():
+		# CANCEL gets the right place. The high-level abilities share the place of ACCEPT:
+		# ACCEPT is not available before the player selects them.
+		HLAButton = LevelUpWindow.GetControl (126)
+		CancelFrame = HLAButton.GetFrame ()
+		HLAButton.SetFrame (Frame)
+		HLAButton.SetSprites ("GUBOTC", 1, 0, 1, 0, 0)
+		CancelButton = LevelUpWindow.CreateButton (127, CancelFrame["x"], CancelFrame["y"], CancelFrame["w"], CancelFrame["h"])
+		CancelButton.SetSprites ("GUBOTC", 2, 0, 1, 0, 0)
+		CancelButton.SetFlags (IE_GUI_BUTTON_CAPS, OP_OR)
+	elif GameCheck.IsBG1 ():
+		# the only free place in the row of ACCEPT
+		CancelButton = LevelUpWindow.CreateButton (127, 40, Frame["y"], Frame["w"], Frame["h"])
+		CancelButton.SetSprites ("BIGBUTT", 0, 0, 1, 2, 2)
+	else:
+		return
+
+	CancelButton.SetText (13727)
+	CancelButton.OnPress (LevelUpCancelPress)
+	CancelButton.MakeEscape ()
 
 def HideSkills(i):
 	"""Hides the given skill label from view."""
@@ -336,6 +376,10 @@ def RedrawSkills():
 		# turn the HLA button off
 		HLAButton = LevelUpWindow.GetControl (126)
 		HLAButton.SetState(IE_GUI_BUTTON_DISABLED)
+	if GameCheck.IsBG2 ():
+		# the two buttons have the same place
+		LevelUpWindow.GetControl (126).SetVisible (HLACount > 0)
+		DoneButton.SetVisible (HLACount == 0)
 
 	# enable the done button if they've allocated all points
 	# sorcerer spell selection (if applicable) comes after hitting the done button
@@ -492,6 +536,16 @@ def LevelUpInfoPress():
 	InfoCounter += 1
 	return
 
+def LevelUpCancelPress ():
+	"""Closes the window. The PC does not level up."""
+	import PortraitWindow
+
+	for Stat, Value in OldStats:
+		GemRB.SetPlayerStat (pc, Stat, Value)
+
+	LevelUpWindow.Close ()
+	PortraitWindow.UpdatePortraitWindow ()
+
 # save the results
 def LevelUpDonePress():
 	"""Updates the PC with the new choices.
@@ -499,6 +553,11 @@ def LevelUpDonePress():
 	Closes the window when finished."""
 	import PortraitWindow
 	import GUIREC
+
+	# spells of a sorcerer and high-level abilities
+	LUSpellSelection.LearnPendingSpells ()
+	if GameCheck.HasTOB ():
+		LUHLASelection.SaveHLAs ()
 
 	# proficiencies
 	LUProfsSelection.ProfsSave (pc)
@@ -541,15 +600,8 @@ def LevelUpDonePress():
 def LevelUpHLAPress ():
 	"""Opens the HLA selection window."""
 
-	# we can turn the button off and temporarily set HLACount to 0
-	# because there is no cancel button on the HLA window; therefore,
-	# it's guaranteed to come back as 0
-	TmpCount = GemRB.GetVar ("HLACount") or 0
-	GemRB.SetVar ("HLACount", 0)
-	RedrawSkills ()
-	GemRB.SetVar ("HLACount", TmpCount)
-
-	LUHLASelection.OpenHLAWindow (pc, NumClasses, Classes, Level)
+	# ESC closes the HLA window without a selection, so only its DONE button makes ACCEPT available
+	LUHLASelection.OpenHLAWindow (pc, NumClasses, Classes, Level, RedrawSkills)
 	return
 
 def ReactivateBaseClass ():

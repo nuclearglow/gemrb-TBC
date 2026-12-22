@@ -46,6 +46,8 @@ SpellStart = 0			# << starting id of the spell list
 SpellPointsLeftLabel = 0	# << label indicating the number of points left
 EnhanceGUI = 0			# << scrollbars and extra spell slot for sorcs on LU
 BonusPoints = [0]*9		# bonus learning/memo points
+PendingSpells = []		# << (pc, spell) to learn when the level up is accepted
+DeferLearning = False		# << put the selected spells in PendingSpells
 
 # chargen only
 SpellsPickButton = None	# << button to select random spells
@@ -58,7 +60,7 @@ if GameCheck.IsIWD2():
 
 NewScrollBarID = 1000
 
-def OpenSpellsWindow (actor, table, level, diff, kit=0, gen=0, recommend=True, booktype=0):
+def OpenSpellsWindow (actor, table, level, diff, kit=0, gen=0, recommend=True, booktype=0, defer=False):
 	"""Opens the spells selection window.
 
 	table should refer to the name of the classes MXSPLxxx.2da.
@@ -66,11 +68,13 @@ def OpenSpellsWindow (actor, table, level, diff, kit=0, gen=0, recommend=True, b
 	diff contains the difference from the old level.
 	kit should always be GetKitIndex except when dualclassing.
 	gen is true if this is for character generation.
-	recommend is used in bg2 for spell recommendation / autopick."""
+	recommend is used in bg2 for spell recommendation / autopick.
+	defer is true if the caller learns the spells later with LearnPendingSpells."""
 
 	global SpellsWindow, DoneButton, SpellsSelectPointsLeft, Spells, chargen, SpellPointsLeftLabel
 	global SpellsTextArea, SpellTopIndex, SpellBook, SpellLevel, pc, SpellStart, BonusPoints
 	global KitMask, EnhanceGUI, Memorization, SpellBookType, SpellsPickButton, ButtonCount, Class
+	global DeferLearning
 
 	#enhance GUI?
 	if not IWD2:
@@ -79,6 +83,7 @@ def OpenSpellsWindow (actor, table, level, diff, kit=0, gen=0, recommend=True, b
 	# save our pc
 	pc = actor
 	chargen = gen
+	DeferLearning = defer
 
 	# this ensures compatibility with chargen, sorc, and dual-classing
 	if kit == 0:
@@ -300,7 +305,12 @@ def SpellsDonePress ():
 	if not Memorization:
 		sbt = SpellBookType if IWD2 else -1
 		for i in range (len (Spells[SpellLevel])):
-			if SpellBook[i]: # we need to learn this spell
+			if not SpellBook[i]:
+				continue
+			# we need to learn this spell
+			if DeferLearning:
+				PendingSpells.append ((pc, Spells[SpellLevel][i][0]))
+			else:
 				GemRB.LearnSpell (pc, Spells[SpellLevel][i][0], 0, sbt)
 
 		# check to see if we need to update again
@@ -359,6 +369,13 @@ def SpellsDonePress ():
 		GUIREC.FinishLevelUp ()
 
 	return
+
+def LearnPendingSpells ():
+	"""Learns the spells that were selected with defer."""
+
+	for actor, spell in PendingSpells:
+		GemRB.LearnSpell (actor, spell)
+	PendingSpells.clear ()
 
 def ShowKnownSpells ():
 	"""Shows the viewable 24 spells."""

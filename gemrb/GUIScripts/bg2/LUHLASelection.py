@@ -36,20 +36,25 @@ pc = 0			# << the pc
 NumClasses = 0		# << number of classes
 Classes = []		# << classes (ids)
 Level = []		# << levels for each class
+DoneCallback = None	# << called after the player confirms the selection
 
 # setup our scroll index
 GemRB.SetVar("HLATopIndex", 0)
 
-def OpenHLAWindow (actor, numclasses, classes, levels):
-	"""Opens the HLA selection window."""
+def OpenHLAWindow (actor, numclasses, classes, levels, callback):
+	"""Opens the HLA selection window.
+
+	callback is called after the player confirms the selection."""
 
 	global HLAWindow, HLADoneButton, HLATextArea, HLACount, NumClasses, pc, Classes, Level
+	global DoneCallback
 
 	# save our variables
 	pc = actor
 	NumClasses = numclasses
 	Classes = classes
 	Level = levels
+	DoneCallback = callback
 	HLACount = GemRB.GetVar ("HLACount")
 
 	# we use the same window as sorcerer spell selection
@@ -111,10 +116,16 @@ def OpenHLAWindow (actor, numclasses, classes, levels):
 
 	return
 
-def HLADonePress ():
-	"""Saves the new HLAs and closes the HLA selection window."""
+def ForgetHLAs ():
+	"""Removes the selection of a level up that was cancelled."""
 
-	# save all of our HLAs
+	global HLANewAbilities
+
+	HLANewAbilities = []
+
+def SaveHLAs ():
+	"""Gives the selected HLAs to the pc when the level up is accepted."""
+
 	for i in range (len (HLANewAbilities)):
 		# see if we're going to learn this ability
 		if HLANewAbilities[i] == 0:
@@ -143,12 +154,18 @@ def HLADonePress ():
 		#save the number of this HLA memorized
 		GemRB.ApplyEffect(pc, "HLA", HLAAbilities[i][2], 0, HLARef[3:])
 
+	ForgetHLAs ()
+
+def HLADonePress ():
+	"""Closes the HLA selection window. SaveHLAs saves the selection."""
+
 	# close the window
 	if HLAWindow:
 		HLAWindow.Close ()
 
 	# so redraw skills knows we're done
 	GemRB.SetVar ("HLACount", 0)
+	DoneCallback ()
 
 	return
 
