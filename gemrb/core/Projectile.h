@@ -311,6 +311,8 @@ private:
 	Holder<PlaybackHandle> travelHandle;
 	// time-based duration for walls, instead of tracking ExplosionCount
 	uint32_t duration = 0;
+	// TBC: a PEF_LINE projectile that burns in a turn-based fight
+	bool turnBasedLine = false;
 
 public:
 	void SetCaster(ieDword t, int level);
@@ -319,6 +321,10 @@ public:
 	bool IsWaitingForTrigger() const;
 	// The projectile flies, hits or explodes the first time (not a trap or a cloud that stays)
 	bool InFirstFlight() const;
+	// A flame of a turn-based fight that this actor cast
+	bool IsTurnBasedLineOf(ieDword caster) const { return turnBasedLine && Caster == caster; }
+	// End the hold that the spell of the flame put on its caster. The turn clock does not end it in a turn.
+	void ReleaseLineCaster() const;
 	void SetTarget(ieDword t, bool fake);
 	void SetTarget(const Point& p);
 	bool PointInRadius(const Point& p) const;
@@ -456,6 +462,7 @@ private:
 	Actor* GetTarget();
 	void NextTarget(const Point& p);
 	bool HasBeenHitRecently(ieDword targetID, uint32_t time) const;
+	int LineDelay(int delay) const;
 	void SetupPalette(const AnimArray&, Holder<Palette>& pal, const ieByte* gradients) const;
 
 	void Draw(const Holder<Sprite2D>& spr, const Point& p,

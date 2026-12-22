@@ -605,7 +605,7 @@ Projectile::ProjectileState Projectile::GetNextTravelState()
 	// as the projectile won't go away on its own
 	if (ExtFlags & PEF_FREEZE && extensionDelay) {
 		if (extensionDelay > 0) {
-			if (core->IsTurnBased()) {
+			if (core->IsTurnBased() && !turnBasedLine) {
 				if (timeTurnBasedExtencionDelay <= core->tbcManager.timeTurnBased) {
 					if (timeTurnBasedExtencionDelay) {
 						extensionDelay -= core->Time.round_sec * core->Time.defaultTicksPerSec;
@@ -754,7 +754,7 @@ Projectile::ProjectileState Projectile::DoStep()
 		} else {
 			if (!(ExtFlags & PEF_FREEZE) && travelAnim[0]) {
 				//switch to 'fading' phase
-				SetDelay(100);
+				SetDelay(LineDelay(100));
 			}
 			newState = GetNextTravelState();
 		}
@@ -1053,6 +1053,8 @@ bool Projectile::HasBeenHitRecently(ieDword targetID, uint32_t time) const
 		// not hit
 		return false;
 	}
+	// TBC: a flame hits each creature one time (docs/RULES.md, B121)
+	if (turnBasedLine) return true;
 	// hit recently?
 	uint32_t threshold = targeted->second + Extension->Delay;
 	if (ExtFlags & PEF_LINE) threshold /= 2;
@@ -1335,6 +1337,10 @@ void Projectile::Update()
 {
 	if (state == ProjectileState::EXPIRED) {
 		return;
+	}
+
+	if (ExtFlags & PEF_LINE && core->IsTurnBased()) {
+		turnBasedLine = true;
 	}
 
 	if (state == ProjectileState::NEW) {
@@ -1762,7 +1768,8 @@ Projectile::ProjectileState Projectile::GetNextExplosionState()
 
 	// delay explosion, it could even be revoked with PAF_DELAYED (see skull trap)
 	if (extensionDelay) {
-		if (core->IsTurnBased()) {
+		// TBC: the turn clock stands still in a turn, but a flame burns down
+		if (core->IsTurnBased() && !turnBasedLine) {
 			if (timeTurnBasedExtencionDelay <= core->tbcManager.timeTurnBased) {
 				if (timeTurnBasedExtencionDelay) {
 					extensionDelay -= 5 * core->Time.defaultTicksPerSec;
@@ -1849,7 +1856,7 @@ Projectile::ProjectileState Projectile::GetNextExplosionState()
 			nextState = ProjectileState::BURNING_DOWN;
 		}
 	} else if (extensionExplosionCount) {
-		extensionDelay = Extension->Delay;
+		extensionDelay = LineDelay(Extension->Delay);
 	} else {
 		nextState = ProjectileState::BURNING_DOWN;
 	}
@@ -2142,8 +2149,26 @@ bool Projectile::IsWaitingForTrigger() const
 
 bool Projectile::InFirstFlight() const
 {
+	// TBC: a flame plays until it is gone
+	if (turnBasedLine) return true;
 	return state == ProjectileState::NEW || state == ProjectileState::TRAVELLING || state == ProjectileState::HIT ||
 		state == ProjectileState::EXPLODING;
+}
+
+int Projectile::LineDelay(int delay) const
+{
+	return turnBasedLine ? std::min<int>(delay, 3 * core->Time.defaultTicksPerSec) : delay;
+}
+
+void Projectile::ReleaseLineCaster() const
+{
+	Actor* caster = turnBasedLine ? area->GetActorByGlobalID(Caster) : nullptr;
+	if (!caster) return;
+
+	static EffectRef pauseRef = { "PauseTarget", -1 };
+	if (!caster->fxqueue.HasEffect(pauseRef)) return;
+	caster->fxqueue.RemoveAllEffects(pauseRef);
+	caster->RefreshEffects();
 }
 
 void Projectile::Cleanup()

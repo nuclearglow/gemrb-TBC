@@ -681,7 +681,7 @@ void TurnBasedCombatManager::FirstRoundStart()
 void TurnBasedCombatManager::EndTurn()
 {
 	if (!currentTurnBasedActor ||
-	    currentTurnBasedActor->InAttack() || currentTurnBasedActor->BlowIsPending()) {
+	    currentTurnBasedActor->InAttack() || currentTurnBasedActor->BlowIsPending() || FlameBurns(currentTurnBasedActor)) {
 		return;
 	}
 
@@ -1577,6 +1577,23 @@ void TurnBasedCombatManager::KeepPotionBeforeFight(const Actor* actor)
 static void LogTurnBased(const String& text)
 {
 	displaymsg->DisplayMarkupString(fmt::format(u"[p][color={:08X}]{}[/color][/p]", displaymsg->GetColor(GUIColors::GOLD).Packed(), text));
+}
+
+bool TurnBasedCombatManager::FlameBurns(const Actor* actor)
+{
+	const Map* area = actor->GetCurrentArea();
+	if (!area || actor->GetInternalFlag() & (IF_JUSTDIED | IF_REALLYDIED | IF_CLEANUP)) {
+		return false;
+	}
+	proIterator iter;
+	size_t count = area->GetProjectileCount(iter);
+	while (count--) {
+		const Projectile* pro = area->GetNextProjectile(iter++);
+		if (pro && pro->IsTurnBasedLineOf(actor->GetGlobalID())) {
+			return true;
+		}
+	}
+	return false;
 }
 
 bool TurnBasedCombatManager::ActionPlays() const

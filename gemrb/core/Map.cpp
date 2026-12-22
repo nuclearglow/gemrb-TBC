@@ -1899,6 +1899,7 @@ void Map::UpdateProjectiles()
 		if ((*it)->IsStillIntact()) {
 			++it;
 		} else {
+			(*it)->ReleaseLineCaster();
 			delete *it;
 			it = projectiles.erase(it);
 		}

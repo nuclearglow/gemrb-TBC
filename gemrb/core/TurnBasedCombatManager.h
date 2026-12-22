@@ -376,6 +376,9 @@ public:
 	// An attack, a spell or an opportunity attack plays
 	bool ActionPlays() const;
 
+	// A flame (agannazar's scorcher) of this actor burns. The turn of the actor does not end before it.
+	static bool FlameBurns(const Actor* actor);
+
 	// Record the used actions of each actor in the initiative lists
 	void KeepSpentActions();
 
