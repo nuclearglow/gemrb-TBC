@@ -11718,6 +11718,26 @@ The above example makes the player start the turn undead action.\n\
 **See also:** [SetPlayerStat](SetPlayerStat.md), [SetPlayerName](SetPlayerName.md)\n\
 ");
 
+// Spend the action of the turn for a class button (Turn Undead, Stealth, Search, Bard Song).
+// If it is not possible, tell the player why and give false (B92).
+static bool TBCSpendModalAction(Actor* actor, bool freeAction)
+{
+	TurnBasedCombatManager& tbc = core->tbcManager;
+	if (freeAction ? tbc.SpendFreeAction(actor) : tbc.SpendMainAction(actor)) {
+		return true;
+	}
+	String msg;
+	if (actor != tbc.currentTurnBasedActor) {
+		msg = fmt::format(u"{} can do this only in its own turn.", actor->GetShortName());
+	} else if (freeAction) {
+		msg = fmt::format(u"{} has no quick action left in this turn.", actor->GetShortName());
+	} else {
+		msg = fmt::format(u"{} has no action left in this turn.", actor->GetShortName());
+	}
+	displaymsg->DisplayString(std::move(msg), GUIColors::WHITE, nullptr);
+	return false;
+}
+
 static PyObject* GemRB_SetModalState(PyObject* /*self*/, PyObject* args)
 {
 	int globalID;
@@ -11733,14 +11753,8 @@ static PyObject* GemRB_SetModalState(PyObject* /*self*/, PyObject* args)
 	bool leavingModal = (modal == Modal::None || togglingOff) && actor->Modal.State != Modal::None;
 	if ((enteringModal || leavingModal) && core->IsTurnBased() && actor->InInitiativeList()) {
 		bool thiefStealth = enteringModal && modal == Modal::Stealth && actor->GetThiefLevel() > 0;
-		if (thiefStealth || leavingModal) {
-			if (!core->tbcManager.SpendFreeAction(actor)) {
-				Py_RETURN_NONE;
-			}
-		} else {
-			if (!core->tbcManager.SpendMainAction(actor)) {
-				Py_RETURN_NONE;
-			}
+		if (!TBCSpendModalAction(actor, thiefStealth || leavingModal)) {
+			Py_RETURN_NONE;
 		}
 	}
 
