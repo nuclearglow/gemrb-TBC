@@ -321,9 +321,10 @@ public:
 	// Update TBC state (called each frame)
 	void UpdateTurnBased();
 
-	// Put each enemy that the party can see into the initiative list
+	// Put each enemy in the view of the party into the initiative list. An invisible enemy
+	// takes part in a fight, but it does not start one (docs/RULES.md, B119).
 	void AddVisibleEnemies() const;
-	void AddVisibleEnemies(const Map* area) const;
+	void AddVisibleEnemies(const Map* area, int flags) const;
 
 	// The party can be in more than one area in a fight (docs/RULES.md, B97).
 	// A living party member is in the area
@@ -332,6 +333,12 @@ public:
 	bool IsFightArea(const Map* area) const;
 	// The visible creature that has the turn in an area that is not in view. Null: no such creature.
 	const Actor* ActorInOtherArea() const;
+
+	// An invisible creature that the player must not see: no picture in the turn order (B119)
+	static bool IsHidden(const Actor* actor);
+
+	// An enemy in the view of the party that keeps the fight going
+	bool EnemyInView(const Actor* actor) const;
 
 	// The environment phase (B40). A creature outside the turn order does one walk in the phase.
 	// While a creature that the party can see walks, the phase runs at the normal speed.

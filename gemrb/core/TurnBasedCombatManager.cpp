@@ -129,7 +129,7 @@ bool TurnBasedCombatManager::EnemyInMeleeRange(const Actor* actor) const
 		if ((enemy->GetInternalFlag() & (IF_JUSTDIED | IF_REALLYDIED | IF_CLEANUP)) || (enemy->GetStat(IE_STATE_ID) & STATE_DEAD)) {
 			continue;
 		}
-		if (EARelation(actor, enemy) == EAR_HOSTILE && WithinPersonalRange(actor, enemy, reach)) {
+		if (EARelation(actor, enemy) == EAR_HOSTILE && !enemy->IsInvisibleTo(actor) && WithinPersonalRange(actor, enemy, reach)) {
 			return true;
 		}
 	}
@@ -368,7 +368,7 @@ bool TurnBasedCombatManager::UpdatePartySightings()
 	Game* game = core->GetGame();
 	bool found = false;
 	for (const InitiativeSlot& slot : initiatives[0]) {
-		const Actor* enemy = slot.actor;
+		Actor* enemy = slot.actor;
 		if (!enemy || enemy->Modified[IE_EA] < EA_EVILCUTOFF) continue;
 
 		// The party sees a bit farther than most enemies. An enemy that the party sees also knows
@@ -397,7 +397,9 @@ bool TurnBasedCombatManager::UpdatePartySightings()
 		if (it != partySeen.end()) {
 			it->second.inView = inView;
 		}
-		found = found || inView;
+		// An invisible enemy that sees the party must also act. If not, the fight does not end (B119).
+		bool acts = enemy->InMove() || enemy->InAttack() || enemy->CurrentActionState > 0;
+		found = found || (inView && (acts || !IsHidden(enemy)));
 	}
 	return found;
 }
@@ -556,7 +558,7 @@ void TurnBasedCombatManager::InitTurnBasedSlot()
 
 	GameControl* gc = core->GetGameControl();
 	Map* area = currentTurnBasedActor->GetCurrentArea();
-	if (area && area == core->GetGame()->GetCurrentArea() && area->IsVisible(currentTurnBasedActor->Pos)) {
+	if (area && area == core->GetGame()->GetCurrentArea() && area->IsVisible(currentTurnBasedActor->Pos) && !IsHidden(currentTurnBasedActor)) {
 		gc->MoveViewportTo(currentTurnBasedActor->Pos, true);
 	}
 }
@@ -650,8 +652,11 @@ void TurnBasedCombatManager::FirstRoundStart()
 			break;
 		}
 	}
-	String firstLog = fmt::format(u"{} has the first turn.", first->GetShortName());
-	displaymsg->DisplayString(std::move(firstLog), GUIColors::GOLD, 0);
+	// The turn of an invisible enemy is hidden (docs/RULES.md, B119)
+	if (!IsHidden(first)) {
+		String firstLog = fmt::format(u"{} has the first turn.", first->GetShortName());
+		displaymsg->DisplayString(std::move(firstLog), GUIColors::GOLD, 0);
+	}
 
 	core->GetGame()->SelectActor(nullptr, false, SELECT_REPLACE);
 	if (currentTurnBasedActor && currentTurnBasedActor->IsPartyMember()) {
@@ -846,7 +851,7 @@ const Actor* TurnBasedCombatManager::ActorInOtherArea() const
 {
 	const Actor* actor = currentTurnBasedActor;
 	const Game* game = core->GetGame();
-	if (!game || !actor || !IsTurnBased() || actor->IsPartyMember()) {
+	if (!game || !actor || !IsTurnBased() || actor->IsPartyMember() || IsHidden(actor)) {
 		return nullptr;
 	}
 	const Map* area = actor->GetCurrentArea();
@@ -869,25 +874,55 @@ void TurnBasedCombatManager::AddVisibleEnemies() const
 			area->UpdateFog();
 		}
 	}
-	for (const Map* area : areas) {
-		if (area) AddVisibleEnemies(area);
+	auto addEnemies = [this, &areas](int flags) {
+		for (const Map* area : areas) {
+			if (area) AddVisibleEnemies(area, flags);
+		}
+	};
+	addEnemies(GA_NO_DEAD | GA_NO_HIDDEN | GA_NO_UNSCHEDULED);
+
+	auto inView = [this](const InitiativeSlot& slot) { return EnemyInView(slot.actor); };
+	bool fight = roundTurnBased > 0 || std::any_of(initiatives[0].begin(), initiatives[0].end(), inView);
+	if (fight) {
+		addEnemies(GA_NO_DEAD | GA_NO_UNSCHEDULED);
 	}
 }
 
-void TurnBasedCombatManager::AddVisibleEnemies(const Map* area) const
+void TurnBasedCombatManager::AddVisibleEnemies(const Map* area, int flags) const
 {
 	for (Actor* actor : area->GetAllActors()) {
-		if (actor->InInitiativeList() || actor->Modified[IE_EA] < EA_EVILCUTOFF) {
+		if (actor->InInitiativeList() || actor->Modified[IE_EA] < EA_EVILCUTOFF || IsDead(actor)) {
 			continue;
 		}
-		if (actor->GetInternalFlag() & (IF_JUSTDIED | IF_REALLYDIED | IF_CLEANUP)) {
-			continue;
-		}
-		if (!actor->ValidTarget(GA_NO_DEAD | GA_NO_HIDDEN | GA_NO_UNSCHEDULED) || !area->IsVisible(actor->Pos)) {
+		if (!actor->ValidTarget(flags) || !area->IsVisible(actor->Pos)) {
 			continue;
 		}
 		actor->MoveToInitiativeList();
 	}
+}
+
+bool TurnBasedCombatManager::IsHidden(const Actor* actor)
+{
+	return actor && !actor->InParty && actor->Modified[IE_EA] > EA_GOODCUTOFF && actor->IsInvisibleTo(nullptr, 1);
+}
+
+bool TurnBasedCombatManager::EnemyInView(const Actor* actor) const
+{
+	if (!actor || IsDead(actor) || actor->Modified[IE_EA] < EA_EVILCUTOFF) {
+		return false;
+	}
+	const Map* area = actor->GetCurrentArea();
+	if (!HasParty(area) || !area->IsVisible(actor->Pos)) {
+		return false;
+	}
+	// The attack of an invisible enemy starts a fight. In a fight, it must search for the party or
+	// attack it (docs/RULES.md, B119).
+	if (roundTurnBased && IsHidden(actor)) {
+		return false;
+	}
+	// an unconscious enemy does not keep the fight going (docs/RULES.md, B25),
+	// but an attack of a party member on it does (B64)
+	return !IsIdleUnconscious(actor);
 }
 
 // A creature that walks, or that waits before it walks on.
@@ -1126,9 +1161,7 @@ void TurnBasedCombatManager::UpdateTurnBased()
 			if (!actor) continue;
 			Map* area = actor->GetCurrentArea();
 			if (HasParty(area)) {
-				// an unconscious enemy does not keep the fight going (docs/RULES.md, B25),
-				// but an attack of a party member on it does (B64)
-				if (actor->Modified[IE_EA] >= EA_EVILCUTOFF && area->IsVisible(actor->Pos) && !IsIdleUnconscious(actor)) {
+				if (EnemyInView(actor)) {
 					enemyPresent = true;
 				}
 				if (actor->IsPC() == true) {

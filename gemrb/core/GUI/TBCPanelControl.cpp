@@ -168,6 +168,19 @@ namespace {
 		VideoDriver->BlitSprite(icon, Point(pic.x + STATE_ICON_SIZE, pic.y + pic.h - STATE_ICON_SIZE));
 	}
 
+	// The slots of a list that the lane shows. An invisible enemy has no picture (docs/RULES.md, B119).
+	std::vector<size_t> ShownSlots(size_t list)
+	{
+		std::vector<size_t> shown;
+		const auto& slots = core->tbcManager.initiatives[list];
+		for (size_t idx = 0; idx < slots.size(); idx++) {
+			if (slots[idx].actor && !TurnBasedCombatManager::IsHidden(slots[idx].actor)) {
+				shown.push_back(idx);
+			}
+		}
+		return shown;
+	}
+
 	size_t InitiativeListCount()
 	{
 		size_t count = 0;
@@ -300,7 +313,7 @@ namespace {
 		totalWidth = 0;
 		for (size_t list = 0; list < TurnBasedCombatManager::MAX_ATTACK_LISTS; list++) {
 			if (core->tbcManager.initiatives[list].empty()) break;
-			totalWidth += static_cast<int>(core->tbcManager.initiatives[list].size()) * SLOT_WIDTH + LIST_SEPARATOR;
+			totalWidth += static_cast<int>(ShownSlots(list).size()) * SLOT_WIDTH + LIST_SEPARATOR;
 		}
 
 		int screenMargin = screenWidth / SCREEN_MARGIN_DIVISOR;
@@ -310,14 +323,13 @@ namespace {
 		for (size_t list = 0; list < TurnBasedCombatManager::MAX_ATTACK_LISTS; list++) {
 			if (core->tbcManager.initiatives[list].empty()) break;
 
-			for (size_t idx = 0; idx < core->tbcManager.initiatives[list].size(); idx++) {
-				Actor* actor = core->tbcManager.initiatives[list][idx].actor;
-				if (!actor) continue;
-
+			const auto shown = ShownSlots(list);
+			for (size_t pos = 0; pos < shown.size(); pos++) {
+				const Actor* actor = core->tbcManager.initiatives[list][shown[pos]].actor;
 				bool isCurrentActor = (actor == core->tbcManager.currentTurnBasedActor &&
 						       core->tbcManager.currentTurnBasedList == static_cast<int>(list));
 				if (isCurrentActor) {
-					int actorPosX = testOffset + static_cast<int>(idx) * SLOT_WIDTH;
+					int actorPosX = testOffset + static_cast<int>(pos) * SLOT_WIDTH;
 					if (actorPosX < screenMargin) {
 						xOffset += screenMargin - actorPosX;
 					} else if (actorPosX + SLOT_WIDTH + 10 > screenWidth - screenMargin) {
@@ -326,7 +338,7 @@ namespace {
 					break;
 				}
 			}
-			testOffset += static_cast<int>(core->tbcManager.initiatives[list].size()) * SLOT_WIDTH + LIST_SEPARATOR;
+			testOffset += static_cast<int>(ShownSlots(list).size()) * SLOT_WIDTH + LIST_SEPARATOR;
 		}
 	}
 
@@ -1024,7 +1036,7 @@ namespace {
 		// moves. The other slots of the opportunist are not on turn (B70).
 		const TurnBasedCombatManager& tbc = core->tbcManager;
 		const InitiativeSlot* opportunistSlot = core->GetCurrentTurnBasedSlot();
-		bool freeAttack = tbc.FreeAttackRuns() && opportunistSlot && opportunistSlot->actor == tbc.currentTurnBasedActor;
+		bool freeAttack = tbc.FreeAttackRuns() && opportunistSlot && opportunistSlot->actor == tbc.currentTurnBasedActor && !TurnBasedCombatManager::IsHidden(opportunistSlot->actor);
 		bool freeShown = false;
 		auto addFreeAttack = [&]() {
 			LaneItem item;
@@ -1046,8 +1058,7 @@ namespace {
 			}
 			const auto& slots = core->tbcManager.initiatives[list];
 			bool moverList = freeAttack && static_cast<int>(list) == tbc.currentTurnBasedListOld;
-			for (size_t idx = 0; idx < slots.size(); idx++) {
-				if (!slots[idx].actor) continue;
+			for (size_t idx : ShownSlots(list)) {
 				bool mover = slots[idx].actor == tbc.currentTurnBasedActorOld;
 				// The actor that moves is gone: the free attack is before the next slot.
 				if (moverList && !freeShown && !mover && static_cast<int>(idx) >= tbc.currentTurnBasedSlotOld) {
@@ -1511,7 +1522,8 @@ void TBCPanelControl::DrawSelf(const Region& /*drawFrame*/, const Region& /*clip
 	xOffset = ApplyScrollAndReset(screenWidth, totalWidth, xOffset, gc);
 
 	for (size_t list = 0; list < InitiativeListCount(); list++) {
-		int listSize = static_cast<int>(core->tbcManager.initiatives[list].size());
+		const auto shown = ShownSlots(list);
+		int listSize = static_cast<int>(shown.size());
 
 		if (list > 0) {
 			Region separator(Point(xOffset - PANEL_PADDING - 6, PANEL_TOP - PANEL_PADDING + 15),
@@ -1523,14 +1535,14 @@ void TBCPanelControl::DrawSelf(const Region& /*drawFrame*/, const Region& /*clip
 				  Size(listSize * SLOT_WIDTH + PANEL_PADDING, SLOT_HEIGHT + PANEL_PADDING * 2));
 		VideoDriver->DrawRect(listBorder, COLOR_PANEL_BORDER, false, BlitFlags::BLENDED);
 
-		for (size_t idx = 0; idx < core->tbcManager.initiatives[list].size(); idx++) {
+		for (size_t pos = 0; pos < shown.size(); pos++) {
+			size_t idx = shown[pos];
 			Actor* actor = core->tbcManager.initiatives[list][idx].actor;
-			if (!actor) continue;
 
 			bool isCurrentActor = IsCurrentActorSlot(actor, list);
 			bool isAlive = !(actor->GetInternalFlag() & (IF_JUSTDIED | IF_REALLYDIED | IF_CLEANUP));
 
-			int slotX = SlotX(xOffset, idx);
+			int slotX = SlotX(xOffset, pos);
 			int slotY = SlotY(isCurrentActor);
 			Point slotPos(slotX, slotY);
 			Region slotRegion(slotPos, Size(PORTRAIT_WIDTH, SLOT_HEIGHT));
@@ -1678,11 +1690,11 @@ bool TBCPanelControl::OnMouseDown(const MouseEvent& me, unsigned short /*mod*/)
 	xOffset = ApplyScrollOffset(screenWidth, totalWidth, xOffset);
 
 	for (size_t list = 0; list < InitiativeListCount(); list++) {
-		for (size_t idx = 0; idx < core->tbcManager.initiatives[list].size(); idx++) {
-			Actor* actor = core->tbcManager.initiatives[list][idx].actor;
-			if (!actor) continue;
+		const auto shown = ShownSlots(list);
+		for (size_t slot = 0; slot < shown.size(); slot++) {
+			Actor* actor = core->tbcManager.initiatives[list][shown[slot]].actor;
 
-			int slotX = SlotX(xOffset, idx);
+			int slotX = SlotX(xOffset, slot);
 			int slotY = SlotY(IsCurrentActorSlot(actor, list));
 			Region slotRegion(Point(slotX, slotY), Size(PORTRAIT_WIDTH, SLOT_HEIGHT));
 
@@ -1698,7 +1710,7 @@ bool TBCPanelControl::OnMouseDown(const MouseEvent& me, unsigned short /*mod*/)
 				return true; // consume the click so GameControl doesn't also act on the map
 			}
 		}
-		xOffset += static_cast<int>(core->tbcManager.initiatives[list].size()) * SLOT_WIDTH + LIST_SEPARATOR;
+		xOffset += static_cast<int>(ShownSlots(list).size()) * SLOT_WIDTH + LIST_SEPARATOR;
 	}
 
 	// Click outside any slot: let GameControl handle it (normal map interaction).
@@ -1836,15 +1848,15 @@ String TBCPanelControl::TooltipText() const
 	ComputeBaseLayout(screenWidth, totalWidth, xOffset);
 	xOffset = ApplyScrollOffset(screenWidth, totalWidth, xOffset);
 	for (size_t list = 0; list < InitiativeListCount(); list++) {
-		for (size_t idx = 0; idx < core->tbcManager.initiatives[list].size(); idx++) {
-			Actor* actor = core->tbcManager.initiatives[list][idx].actor;
-			if (!actor) continue;
-			Region slotRegion(Point(SlotX(xOffset, idx), SlotY(IsCurrentActorSlot(actor, list))), Size(PORTRAIT_WIDTH, SLOT_HEIGHT));
+		const auto shown = ShownSlots(list);
+		for (size_t slot = 0; slot < shown.size(); slot++) {
+			Actor* actor = core->tbcManager.initiatives[list][shown[slot]].actor;
+			Region slotRegion(Point(SlotX(xOffset, slot), SlotY(IsCurrentActorSlot(actor, list))), Size(PORTRAIT_WIDTH, SLOT_HEIGHT));
 			if (slotRegion.PointInside(pos)) {
 				return GameControl::ActorTooltipText(actor);
 			}
 		}
-		xOffset += static_cast<int>(core->tbcManager.initiatives[list].size()) * SLOT_WIDTH + LIST_SEPARATOR;
+		xOffset += static_cast<int>(ShownSlots(list).size()) * SLOT_WIDTH + LIST_SEPARATOR;
 	}
 	return gc->TooltipText();
 }
