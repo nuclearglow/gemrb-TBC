@@ -2265,9 +2265,7 @@ int fx_set_unconscious_state(Scriptable* Owner, Actor* target, Effect* fx)
 
 	if (fx->FirstApply) {
 		target->ApplyEffectCopy(fx, fx_animation_stance_ref, Owner, 0, IE_ANI_SLEEP);
-		Effect* standUp = EffectQueue::CreateEffect(fx_animation_stance_ref, 0, IE_ANI_GET_UP, FX_DURATION_DELAY_LIMITED);
-		standUp->Duration = (fx->Duration - core->GetGame()->GetGameTime()) / core->Time.defaultTicksPerSec;
-		core->ApplyEffect(standUp, target, target);
+		// pcf_state lets the target get up when this state ends
 	}
 
 	if (fx->TimingMode == FX_DURATION_INSTANT_PERMANENT) {

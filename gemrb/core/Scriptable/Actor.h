@@ -533,6 +533,9 @@ private:
 	struct {
 		std::vector<AnimationPart> anim;
 		std::vector<AnimationPart> shadow;
+		unsigned char stance = 0; // the stance of the last frame
+		bool missing = false; // the creature has no animation for the stance
+		bool lies = false; // the fall of the unconscious creature is at its end
 	} currentStance;
 
 	SaveInfo lastSave;

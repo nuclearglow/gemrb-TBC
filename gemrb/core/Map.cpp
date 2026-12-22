@@ -785,6 +785,10 @@ void Map::UpdateScripts()
 						actor->SetStance(IE_ANI_READY);
 					}
 				}
+				// a creature that dies while it is helpless ends its death animation
+				if (actor->GetInternalFlag() & IF_REALLYDIED) {
+					actor->UpdateActorState();
+				}
 				continue;
 			}
 		}

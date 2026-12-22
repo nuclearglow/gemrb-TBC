@@ -1162,8 +1162,14 @@ static const ieDword fullwhite[7] = { ICE_GRADIENT, ICE_GRADIENT, ICE_GRADIENT, 
 
 static const ieDword fullstone[7] = { STONE_GRADIENT, STONE_GRADIENT, STONE_GRADIENT, STONE_GRADIENT, STONE_GRADIENT, STONE_GRADIENT, STONE_GRADIENT };
 
-static void pcf_state(Actor* actor, ieDword /*oldValue*/, ieDword State)
+static void pcf_state(Actor* actor, ieDword oldValue, ieDword State)
 {
+	// a creature gets up when the last effect that keeps it unconscious ends
+	bool wakesUp = (oldValue & STATE_SLEEP) && !(State & (STATE_SLEEP | STATE_DEAD)) && !(actor->GetInternalFlag() & IF_REALLYDIED);
+	if (wakesUp && (actor->GetStance() == IE_ANI_SLEEP || actor->GetStance() == IE_ANI_TWITCH)) {
+		actor->SetStance(IE_ANI_GET_UP);
+	}
+
 	if (actor->InParty) core->SetEventFlag(EF_PORTRAIT);
 	if (State & STATE_PETRIFIED) {
 		actor->SetLockedPalette(fullstone);
@@ -6329,6 +6335,7 @@ void Actor::InitStatsOnLoad()
 	} else {
 		if (BaseStats[IE_STATE_ID] & STATE_SLEEP) {
 			SetStance(IE_ANI_SLEEP);
+			currentStance.lies = true;
 		} else if (anims && anims->GetAnimType() == IE_ANI_TWO_PIECE) {
 			SetStance(IE_ANI_EMERGE);
 			SetWait(15); // wait for it to play out
@@ -8604,6 +8611,12 @@ void Actor::UpdateActorState()
 	}
 
 	if (anim.empty()) {
+		// The drop of the items or a weapon change removed the animation. The next frame shows it.
+		// A change of the stance here skips the death or the fall (B113).
+		if (!currentStance.missing && (GetStance() == IE_ANI_DIE || GetStance() == IE_ANI_SLEEP)) {
+			UpdateModalState(game->GetGameTime());
+			return;
+		}
 		// try auto-switching to a valid stance or a fall back instead of staying invisible
 		const CharAnimations* ca = GetAnims();
 		if (ca && ca->autoSwitchOnEnd) {
@@ -8619,7 +8632,8 @@ void Actor::UpdateActorState()
 
 	if (first->endReached) {
 		// possible stance change
-		if (HandleActorStance()) {
+		// The stance can be newer than the animation: then only the animation ends (B113)
+		if (currentStance.stance != GetStance() || HandleActorStance()) {
 			// restart animation for next time it is needed
 			first->endReached = false;
 			first->SetFrame(0);
@@ -9088,6 +9102,7 @@ bool Actor::AdvanceAnimations()
 	orient_t face = GetNextFace();
 	const auto* stanceAnim = anims->GetAnimation(stanceID, face);
 
+	currentStance.missing = stanceAnim == nullptr;
 	if (stanceAnim == nullptr) {
 		SetStance(IE_ANI_READY);
 		return false;
@@ -9118,6 +9133,29 @@ bool Actor::AdvanceAnimations()
 	Animation* first = currentStance.anim[0].first;
 	Animation* firstShadow = currentStance.shadow.empty() ? nullptr : currentStance.shadow[0].first;
 
+	// The animations keep the frame of their last use. A fall, a death and a rise start at the first frame.
+	bool newStance = currentStance.stance != stanceID;
+	currentStance.stance = stanceID;
+	bool restart = stanceID == IE_ANI_SLEEP || stanceID == IE_ANI_DIE || stanceID == IE_ANI_GET_UP ||
+		(stanceID == IE_ANI_TWITCH && first->endReached);
+	if (newStance && restart) {
+		first->SetFrame(0);
+		if (firstShadow) {
+			firstShadow->SetFrame(0);
+		}
+	}
+
+	// A creature that lies on the ground does not fall again, also when its animation is new.
+	auto lastFrame = [](Animation* fall) {
+		if (fall && fall->GetCurrentFrameIndex() + 1 < fall->GetFrameCount()) {
+			fall->SetFrame(fall->GetFrameCount() - 1);
+		}
+	};
+	if (stanceID == IE_ANI_SLEEP && currentStance.lies) {
+		lastFrame(first);
+		lastFrame(firstShadow);
+	}
+
 	if (core->IsTurnBased() && core->tbcManager.currentTurnBasedActor == this && core->resetFrame) {
 		core->resetFrame = false;
 		first->SetFrame(0);
@@ -9139,6 +9177,12 @@ bool Actor::AdvanceAnimations()
 		if (firstShadow) {
 			firstShadow->NextFrame();
 		}
+	}
+
+	if (stanceID == IE_ANI_SLEEP) {
+		currentStance.lies = currentStance.lies || first->endReached;
+	} else if (stanceID != IE_ANI_TWITCH) {
+		currentStance.lies = false;
 	}
 
 	// update all other animation parts, in sync with the first part

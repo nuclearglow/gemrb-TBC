@@ -910,6 +910,12 @@ const CharAnimations::PartAnim* CharAnimations::GetAnimation(unsigned char Stanc
 		autoSwitchOnEnd = true;
 	}
 
+	// The SLEEP cycle of most types shows only the body on the ground. The fall is the DIE cycle.
+	bool ownFall = AnimType == IE_ANI_TWO_FILES_3 || AnimType == IE_ANI_TWO_FILES_3B || AnimType == IE_ANI_TWO_FILES_3C;
+	if (stanceID == IE_ANI_SLEEP && !ownFall) {
+		stanceID = IE_ANI_DIE;
+	}
+
 	stanceID = MaybeOverrideStance(stanceID);
 
 	bool lastFrameOnly = false;
@@ -1176,7 +1182,7 @@ const CharAnimations::PartAnim* CharAnimations::GetShadowAnimation(unsigned char
 		return nullptr;
 	}
 
-	unsigned char newStanceID = MaybeOverrideStance(stance);
+	unsigned char newStanceID = MaybeOverrideStance(stance == IE_ANI_SLEEP ? IE_ANI_DIE : stance);
 
 	switch (newStanceID) {
 		case IE_ANI_WALK:
