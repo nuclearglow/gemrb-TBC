@@ -3047,7 +3047,11 @@ int Actor::GetConHPBonus(ieDword level1, ieDword level2, ieDword level3)
 		BaseStats[levelStats[i]] = newLevels[i];
 		Modified[levelStats[i]] = newLevels[i];
 	}
+	// GetHpAdjustment must not limit the penalty: the current hp are not those of the new levels
+	stat_t hp = BaseStats[IE_HITPOINTS];
+	BaseStats[IE_HITPOINTS] = 0x7fff;
 	int bonus = GetConHPBonus();
+	BaseStats[IE_HITPOINTS] = hp;
 	for (size_t i = 0; i < levelStats.size(); i++) {
 		BaseStats[levelStats[i]] = baseLevels[i];
 		Modified[levelStats[i]] = modifiedLevels[i];
