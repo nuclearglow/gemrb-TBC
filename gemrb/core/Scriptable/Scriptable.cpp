@@ -515,6 +515,7 @@ void Scriptable::ReleaseCurrentAction()
 	}
 
 	CurrentActionState = 0;
+	SpellCountdown = false;
 	CurrentActionTarget = 0;
 	CurrentActionInterruptible = true;
 	CastingSpell = false;

@@ -2650,6 +2650,7 @@ void SpellCore(Scriptable* Sender, Action* parameters, int flags)
 	} else if (duration > 0) {
 		if (parameters->int2Parameter) {
 			Sender->CurrentActionState = duration;
+			Sender->SpellCountdown = true;
 			Sender->CastingSpell = UsesCastingRule(Sender, flags);
 			if (Sender->CastingSpell) {
 				Scriptable::As<Actor>(Sender)->HoldCastingGlow(true);
@@ -2824,6 +2825,7 @@ void SpellPointCore(Scriptable* Sender, Action* parameters, int flags)
 	} else if (duration > 0) {
 		if (parameters->int2Parameter) {
 			Sender->CurrentActionState = duration;
+			Sender->SpellCountdown = true;
 			Sender->CastingSpell = UsesCastingRule(Sender, flags);
 			if (Sender->CastingSpell) {
 				Scriptable::As<Actor>(Sender)->HoldCastingGlow(true);
