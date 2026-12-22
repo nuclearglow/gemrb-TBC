@@ -207,6 +207,7 @@ namespace {
 		std::vector<Option> options;
 		AddAttackOptions(context, options);
 		AddSpellOptions(context, options);
+		AddItemOptions(context, options);
 		if (options.empty()) {
 			if (TBXEnabled()) TBXLog("PLAN none " + TBXActor(actor));
 			return;
@@ -216,6 +217,12 @@ namespace {
 		const size_t pick = Choose(options);
 		const Option& option = options[pick];
 		Start(plan, option);
+		Step quick;
+		if (FindQuickStep(context, quick)) {
+			plan.steps.insert(plan.steps.begin(), quick);
+			Say(actor, u"drinks a potion.");
+			if (TBXEnabled()) TBXLog(fmt::format("PLAN {} potion slot={}", TBXActor(actor), quick.slot));
+		}
 		if (TBXEnabled()) {
 			TBXLog(fmt::format("PLAN {} {} score={} mistake={} options={}", TBXActor(actor), option.label, option.score, pick ? 1 : 0, options.size()));
 		}

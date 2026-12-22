@@ -12,9 +12,12 @@
 #include "Context.h"
 #include "GameData.h"
 #include "Interface.h"
+#include "Inventory.h"
+#include "Item.h"
 #include "Map.h"
 #include "Spell.h"
 #include "SpellFacts.h"
+#include "TurnBasedCombatManager.h"
 
 #include "GameScript/GSUtils.h"
 #include "Scriptable/Actor.h"
@@ -192,6 +195,94 @@ namespace {
 		}
 	}
 
+}
+
+namespace {
+
+	constexpr ieWord POTION = 9; // item type
+
+	// Calls use for each ability of an item that has a charge: items in the bag and worn items
+	template<typename F>
+	void ForEachItemUse(const Actor* actor, F use)
+	{
+		const Inventory& inventory = actor->inventory;
+		for (int slot = 0; slot < inventory.GetSlotCount(); slot++) {
+			const CREItem* item = inventory.GetSlotItem(slot);
+			if (!item) continue;
+			const Item* itm = gamedata->GetItem(item->ItemResRef, true);
+			if (!itm) continue;
+			for (size_t index = 0; index < itm->ext_headers.size(); index++) {
+				const ITMExtHeader& header = itm->ext_headers[index];
+				if (header.Location != ITEM_LOC_EQUIPMENT) continue;
+				if (header.Charges && index < CHARGE_COUNTERS && !item->Usages[index]) continue;
+				use(item->ItemResRef, slot, static_cast<int>(index), header, itm->ItemType == POTION);
+			}
+			gamedata->FreeItem(itm, item->ItemResRef, false);
+		}
+	}
+
+}
+
+void AddItemOptions(const Context& context, std::vector<Option>& options)
+{
+	Actor* actor = context.actor;
+	ForEachItemUse(actor, [&](const ResRef& resref, int slot, int index, const ITMExtHeader& header, bool potion) {
+		if (potion) return; // a potion is a quick action
+		const SpellFacts facts = ReadItemUse(header, false);
+		const bool helps = facts.purpose == Purpose::Buff || facts.purpose == Purpose::Heal;
+		auto add = [&](StepKind kind, const Actor* target, const Point& point, int value) {
+			if (value <= 10) return; // keep the charge
+			Step step;
+			step.kind = kind;
+			step.slot = slot;
+			step.header = index;
+			if (target) step.target = target->GetGlobalID();
+			step.point = point;
+			options.push_back({ { step }, value - 10, fmt::format("use {} on {}", resref, target ? target->GetScriptName().c_str() : "a place") });
+		};
+		if (facts.purpose == Purpose::Unknown) return;
+		if (facts.purpose == Purpose::Summon) {
+			add(facts.onPoint ? StepKind::ItemPoint : StepKind::Item, facts.onPoint ? nullptr : actor, actor->Pos, context.round <= 3 ? 240 : 180);
+			return;
+		}
+		if (facts.onSelf) {
+			add(StepKind::Item, actor, Point(), facts.radius ? AreaValue(facts, resref, context, actor->Pos) : HelpValue(facts, resref, context, actor));
+			return;
+		}
+		for (const Actor* target : helps ? context.allies : context.foes) {
+			const float range = static_cast<float>(GetItemDistance(resref, index, AngleFromPoints(actor->Pos, target->Pos)));
+			if (PersonalDistance(target->Pos, actor) > range + context.movement * 0.7f) continue;
+			const int value = facts.radius ? AreaValue(facts, resref, context, target->Pos) : (helps ? HelpValue(facts, resref, context, target) : HarmValue(facts, resref, context, target));
+			add(facts.onPoint ? StepKind::ItemPoint : StepKind::Item, facts.onPoint ? nullptr : target, target->Pos, value);
+		}
+	});
+}
+
+bool FindQuickStep(const Context& context, Step& step)
+{
+	Actor* actor = context.actor;
+	if (!core->tbcManager.HasFreeAction()) return false;
+	const bool hurt = actor->GetStat(IE_HITPOINTS) * 2 <= actor->GetStat(IE_MAXHITPOINTS);
+	int best = 0;
+	ForEachItemUse(actor, [&](const ResRef& resref, int slot, int index, const ITMExtHeader& header, bool potion) {
+		if (!potion) return;
+		const SpellFacts facts = ReadItemUse(header, true);
+		int value = 0;
+		if (facts.purpose == Purpose::Heal && hurt) {
+			value = 200 + facts.damage;
+		} else if (facts.purpose == Purpose::Buff && context.round <= 2 && !context.foes.empty() && !actor->fxqueue.HasSource(resref)) {
+			value = 100;
+		}
+		if (value <= best) return;
+		best = value;
+		step = Step();
+		step.kind = StepKind::Item;
+		step.target = actor->GetGlobalID();
+		step.slot = slot;
+		step.header = index;
+		step.quick = true;
+	});
+	return best > 0;
 }
 
 void AddSpellOptions(const Context& context, std::vector<Option>& options)

@@ -11,6 +11,7 @@
 
 #include "GameData.h"
 #include "Interface.h"
+#include "Item.h"
 #include "Projectile.h"
 #include "ProjectileServer.h"
 #include "Spell.h"
@@ -124,12 +125,27 @@ namespace {
 
 }
 
-void ReadHeader(const SPLExtHeader& header, SpellFacts& facts, int depth)
-{
-	for (const Effect& fx : header.features) {
-		Purpose purpose = PurposeOfEffect(fx);
+namespace {
+
+	void ReadArea(ieWord projectile, SpellFacts& facts)
+	{
+		Projectile* pro = core->GetProjectileServer()->GetProjectileByIndex(projectile);
+		if (!pro) return;
+		if (pro->Extension && pro->Extension->ExplosionRadius) {
+			facts.radius = pro->Extension->ExplosionRadius;
+			const ieDword side = pro->Extension->AFlags & PAF_TARGET;
+			facts.sparesAllies = side == PAF_ENEMY;
+			facts.alliesOnly = side && side != PAF_ENEMY;
+			facts.cone = pro->Extension->AFlags & PAF_CONE;
+		}
+		delete pro;
+	}
+
+	void ReadEffect(const Effect& fx, bool forSelf, SpellFacts& facts, int depth)
+	{
 		// an effect on the caster in a spell for others is a side effect
-		if (header.Target != TARGET_SELF && header.Target != TARGET_NONE && fx.Target == FX_TARGET_SELF) continue;
+		if (!forSelf && fx.Target == FX_TARGET_SELF) return;
+		const Purpose purpose = PurposeOfEffect(fx);
 		if (purpose == Purpose::Damage || purpose == Purpose::Heal) {
 			const int dice = fx.DiceThrown * (fx.DiceSides + 1) / 2 + static_cast<int>(fx.Parameter1);
 			facts.damage = std::max(facts.damage, dice);
@@ -137,30 +153,30 @@ void ReadHeader(const SPLExtHeader& header, SpellFacts& facts, int depth)
 		if (Rank(purpose) > Rank(facts.purpose)) facts.purpose = purpose;
 		if (fx.Opcode == 58) facts.dispels = true;
 		// a spell that casts another spell
-		if ((fx.Opcode == 146 || fx.Opcode == 148) && depth < 2 && !fx.Resource.IsEmpty()) {
-			const Spell* sub = gamedata->GetSpell(fx.Resource, true);
-			if (!sub) continue;
-			if (!sub->ext_headers.empty()) {
-				ReadHeader(sub->ext_headers[0], facts, depth + 1);
-				if (!facts.radius) ReadArea(sub->ext_headers[0].ProjectileAnimation, facts);
-			}
-			gamedata->FreeSpell(sub, fx.Resource, false);
+		if ((fx.Opcode != 146 && fx.Opcode != 148) || depth >= 2 || fx.Resource.IsEmpty()) return;
+		const Spell* sub = gamedata->GetSpell(fx.Resource, true);
+		if (!sub) return;
+		if (!sub->ext_headers.empty()) {
+			const SPLExtHeader& header = sub->ext_headers[0];
+			const bool self = header.Target == TARGET_SELF || header.Target == TARGET_NONE;
+			for (const Effect& other : header.features) ReadEffect(other, self, facts, depth + 1);
+			if (!facts.radius) ReadArea(header.ProjectileAnimation, facts);
 		}
+		gamedata->FreeSpell(sub, fx.Resource, false);
 	}
+
 }
 
-void ReadArea(ieWord projectile, SpellFacts& facts)
+SpellFacts ReadItemUse(const ITMExtHeader& header, bool potion)
 {
-	Projectile* pro = core->GetProjectileServer()->GetProjectileByIndex(projectile);
-	if (!pro) return;
-	if (pro->Extension && pro->Extension->ExplosionRadius) {
-		facts.radius = pro->Extension->ExplosionRadius;
-		const ieDword side = pro->Extension->AFlags & PAF_TARGET;
-		facts.sparesAllies = side == PAF_ENEMY;
-		facts.alliesOnly = side && side != PAF_ENEMY;
-		facts.cone = pro->Extension->AFlags & PAF_CONE;
-	}
-	delete pro;
+	SpellFacts facts;
+	facts.onSelf = potion || header.Target == TARGET_SELF || header.Target == TARGET_NONE;
+	facts.onPoint = header.Target == TARGET_AREA;
+	facts.level = 3; // an item has no level
+	for (const Effect* fx : header.features) ReadEffect(*fx, facts.onSelf, facts, 0);
+	ReadArea(header.ProjectileAnimation, facts);
+	if (facts.alliesOnly) facts.purpose = Purpose::Buff;
+	return facts;
 }
 
 SpellFacts ReadSpell(Actor* caster, const ResRef& resref)
@@ -174,7 +190,7 @@ SpellFacts ReadSpell(Actor* caster, const ResRef& resref)
 		facts.level = std::max<int>(1, spl->SpellLevel);
 		facts.onSelf = header->Target == TARGET_SELF || header->Target == TARGET_NONE;
 		facts.onPoint = header->Target == TARGET_AREA;
-		ReadHeader(*header, facts);
+		for (const Effect& fx : header->features) ReadEffect(fx, facts.onSelf, facts, 0);
 		ReadArea(header->ProjectileAnimation, facts);
 		if (facts.alliesOnly) facts.purpose = Purpose::Buff;
 	}

@@ -40,6 +40,9 @@ namespace Tactics {
 	// Each function adds the options of one kind.
 	void AddAttackOptions(const Context& context, std::vector<Option>& options);
 	void AddSpellOptions(const Context& context, std::vector<Option>& options);
+	void AddItemOptions(const Context& context, std::vector<Option>& options);
+	// A potion for the quick action of the turn
+	bool FindQuickStep(const Context& context, Step& step);
 }
 
 }

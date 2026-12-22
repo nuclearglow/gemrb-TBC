@@ -19,7 +19,7 @@
 namespace GemRB {
 
 class Actor;
-struct SPLExtHeader;
+class ITMExtHeader;
 
 namespace Tactics {
 
@@ -48,12 +48,8 @@ namespace Tactics {
 
 	SpellFacts ReadSpell(Actor* caster, const ResRef& resref);
 
-	// Facts from one header of a spell or an item
-	void ReadHeader(const SPLExtHeader& header, SpellFacts& facts, int depth = 0);
-
-	// Area of the projectile of a spell or an item
-	void ReadArea(ieWord projectile, SpellFacts& facts);
-
+	// Facts from one use of an item. A potion has its effects on the drinker.
+	SpellFacts ReadItemUse(const ITMExtHeader& header, bool potion);
 }
 
 }
