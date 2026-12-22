@@ -59,8 +59,6 @@ namespace {
 	};
 
 	std::map<ScriptID, Plan> plans;
-	// The focus target of the enemy side in a round: round -> global ID
-	std::map<int, ScriptID> focusOfRound;
 
 	uint64_t TurnKey(const Actor* actor)
 	{
@@ -232,8 +230,7 @@ namespace {
 		}
 		Context context = MakeContext(actor);
 		if (!context.area) return;
-		const auto focus = focusOfRound.find(context.round);
-		if (focus != focusOfRound.end()) context.focus = focus->second;
+		context.focus = FocusTarget(context);
 
 		ChooseWeapon(context);
 		std::vector<Option> options;
@@ -241,6 +238,7 @@ namespace {
 		AddSpellOptions(context, options);
 		AddItemOptions(context, options);
 		AdjustForMovement(context, options);
+		AdjustForGroup(context, options);
 		if (options.empty()) {
 			PlanSearch(context, plan);
 			return;
@@ -276,7 +274,6 @@ namespace {
 		for (const Option& other : options) {
 			if (other.steps[0].kind == StepKind::Attack) plan.targets.push_back(other.steps[0].target);
 		}
-		if (option.steps.back().target && EARelation(actor, context.area->GetActorByGlobalID(option.steps.back().target)) == EAR_HOSTILE) focusOfRound[context.round] = option.steps.back().target;
 	}
 
 	// The attack does not get to its target: take the order again or the next target.

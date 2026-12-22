@@ -50,6 +50,10 @@ namespace Tactics {
 	void AddAttackOptions(const Context& context, std::vector<Option>& options);
 	void AddSpellOptions(const Context& context, std::vector<Option>& options);
 	void AddItemOptions(const Context& context, std::vector<Option>& options);
+	// Protect the casters of the side and keep one shared target
+	void AdjustForGroup(const Context& context, std::vector<Option>& options);
+	// The shared target of the side. It stays until it is down or out of sight.
+	ScriptID FocusTarget(const Context& context);
 	// Change between melee and ranged weapon when the other one is better
 	void ChooseWeapon(const Context& context);
 	// Step away before a shot or a spell, and count the free attacks of the foes
