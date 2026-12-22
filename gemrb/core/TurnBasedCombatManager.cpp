@@ -366,7 +366,6 @@ static bool CanSearch(const Actor* enemy)
 bool TurnBasedCombatManager::UpdatePartySightings()
 {
 	Game* game = core->GetGame();
-	const Map* area = game->GetCurrentArea();
 	bool found = false;
 	for (const InitiativeSlot& slot : initiatives[0]) {
 		const Actor* enemy = slot.actor;
@@ -376,7 +375,8 @@ bool TurnBasedCombatManager::UpdatePartySightings()
 		// where the party is. If not, a walk back at the start of a fight stops turn-based mode.
 		const Actor* seen = nullptr;
 		bool inView = false;
-		if (area && enemy->GetCurrentArea() == area && CanSearch(enemy)) {
+		const Map* area = enemy->GetCurrentArea();
+		if (area && CanSearch(enemy)) {
 			bool visible = area->IsVisible(enemy->Pos) && !(enemy->Modified[IE_STATE_ID] & STATE_BLIND);
 			for (const Actor* pc : game->GetPCs()) {
 				if (pc->GetCurrentArea() != area || IsDead(pc) || pc->IsInvisibleTo(enemy)) continue;
@@ -404,10 +404,9 @@ bool TurnBasedCombatManager::UpdatePartySightings()
 
 bool TurnBasedCombatManager::PartySearched() const
 {
-	const Map* area = core->GetGame()->GetCurrentArea();
 	for (const InitiativeSlot& slot : initiatives[0]) {
 		const Actor* enemy = slot.actor;
-		if (enemy && area && enemy->GetCurrentArea() == area && CanSearch(enemy) && partySeen.count(enemy->GetGlobalID())) {
+		if (enemy && HasParty(enemy->GetCurrentArea()) && CanSearch(enemy) && partySeen.count(enemy->GetGlobalID())) {
 			return true;
 		}
 	}
@@ -557,7 +556,7 @@ void TurnBasedCombatManager::InitTurnBasedSlot()
 
 	GameControl* gc = core->GetGameControl();
 	Map* area = currentTurnBasedActor->GetCurrentArea();
-	if (area && area->IsVisible(currentTurnBasedActor->Pos)) {
+	if (area && area == core->GetGame()->GetCurrentArea() && area->IsVisible(currentTurnBasedActor->Pos)) {
 		gc->MoveViewportTo(currentTurnBasedActor->Pos, true);
 	}
 }
@@ -825,15 +824,58 @@ void TurnBasedCombatManager::EndTurn()
 	}
 }
 
-void TurnBasedCombatManager::AddVisibleEnemies() const
+bool TurnBasedCombatManager::HasParty(const Map* area)
+{
+	Game* game = core->GetGame();
+	if (!area || !game) {
+		return false;
+	}
+	const auto& pcs = game->GetPCs();
+	return std::any_of(pcs.begin(), pcs.end(), [area](const Actor* pc) {
+		return pc->GetCurrentArea() == area && !IsDead(pc);
+	});
+}
+
+bool TurnBasedCombatManager::IsFightArea(const Map* area) const
 {
 	const Game* game = core->GetGame();
-	const Map* area = game ? game->GetCurrentArea() : nullptr;
+	return area && game && (area == game->GetCurrentArea() || (roundTurnBased && HasParty(area)));
+}
+
+const Actor* TurnBasedCombatManager::ActorInOtherArea() const
+{
+	const Actor* actor = currentTurnBasedActor;
+	const Game* game = core->GetGame();
+	if (!game || !actor || !IsTurnBased() || actor->IsPartyMember()) {
+		return nullptr;
+	}
+	const Map* area = actor->GetCurrentArea();
+	return area != game->GetCurrentArea() && IsFightArea(area) && area->IsVisible(actor->Pos) ? actor : nullptr;
+}
+
+void TurnBasedCombatManager::AddVisibleEnemies() const
+{
+	Game* game = core->GetGame();
 	const GameControl* gc = core->GetGameControl();
-	if (!area || !core->IsTurnBasedEnabled() || (gc && gc->InDialog())) {
+	if (!game || !core->IsTurnBasedEnabled() || (gc && gc->InDialog())) {
 		return;
 	}
 
+	std::set<const Map*> areas { game->GetCurrentArea() };
+	for (const Actor* pc : game->GetPCs()) {
+		Map* area = pc->GetCurrentArea();
+		// The game updates the fog only in the area in view
+		if (IsFightArea(area) && areas.insert(area).second) {
+			area->UpdateFog();
+		}
+	}
+	for (const Map* area : areas) {
+		if (area) AddVisibleEnemies(area);
+	}
+}
+
+void TurnBasedCombatManager::AddVisibleEnemies(const Map* area) const
+{
 	for (Actor* actor : area->GetAllActors()) {
 		if (actor->InInitiativeList() || actor->Modified[IE_EA] < EA_EVILCUTOFF) {
 			continue;
@@ -1071,7 +1113,7 @@ void TurnBasedCombatManager::UpdateTurnBased()
 
 		// move all party members in initiative list
 		for (size_t idx = 0; idx < game->GetPCs().size(); idx++) {
-			if (game->GetPCs()[idx]->InInitiativeList() == false) {
+			if (game->GetPCs()[idx]->InInitiativeList() == false && game->GetPCs()[idx]->GetCurrentArea() == game->GetCurrentArea()) {
 				game->GetPCs()[idx]->MoveToInitiativeList();
 			}
 		}
@@ -1083,7 +1125,7 @@ void TurnBasedCombatManager::UpdateTurnBased()
 			Actor* actor = initiatives[0][idx].actor;
 			if (!actor) continue;
 			Map* area = actor->GetCurrentArea();
-			if (area && area == game->GetCurrentArea()) {
+			if (HasParty(area)) {
 				// an unconscious enemy does not keep the fight going (docs/RULES.md, B25),
 				// but an attack of a party member on it does (B64)
 				if (actor->Modified[IE_EA] >= EA_EVILCUTOFF && area->IsVisible(actor->Pos) && !IsIdleUnconscious(actor)) {

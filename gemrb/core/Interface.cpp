@@ -1956,7 +1956,12 @@ void Interface::GameLoop(void)
 	bool do_update = GSUpdate(update_scripts);
 
 	if (game) {
-		if (gc && !game->selected.empty()) {
+		const Actor* actor = gc && !gc->InDialog() && !InCutSceneMode() ? tbcManager.ActorInOtherArea() : nullptr;
+		if (actor) {
+			// Show the turn of a creature in the other area of the fight (docs/RULES.md, B97)
+			game->SelectActor(nullptr, false, SELECT_REPLACE);
+			gc->ChangeMap(actor, false);
+		} else if (gc && !game->selected.empty()) {
 			gc->ChangeMap(GetFirstSelectedPC(true), false);
 		}
 		//in multi player (if we ever get to it), only the server must call this

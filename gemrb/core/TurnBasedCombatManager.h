@@ -31,6 +31,7 @@ namespace GemRB {
 
 class Action;
 class Actor;
+class Map;
 
 // =============================================================================
 // Initiative Slot - represents one actor's turn in the initiative order
@@ -317,6 +318,15 @@ public:
 
 	// Put each enemy that the party can see into the initiative list
 	void AddVisibleEnemies() const;
+	void AddVisibleEnemies(const Map* area) const;
+
+	// The party can be in more than one area in a fight (docs/RULES.md, B97).
+	// A living party member is in the area
+	static bool HasParty(const Map* area);
+	// The area in view. In a fight also each other area with a living party member.
+	bool IsFightArea(const Map* area) const;
+	// The visible creature that has the turn in an area that is not in view. Null: no such creature.
+	const Actor* ActorInOtherArea() const;
 
 	// The environment phase (B40). A creature outside the turn order does one walk in the phase.
 	// While a creature that the party can see walks, the phase runs at the normal speed.

@@ -6997,7 +6997,7 @@ void Actor::MoveToInitiativeList()
 	// turnBasedEnable alone: with EnableTurnBased=0 this used to still populate the
 	// initiative lists, which drove the whole TBC state machine on vanilla settings.
 	Map* currentArea = GetCurrentArea();
-	if (!core->IsTurnBasedEnabled() || core->InCutSceneMode() || InInitiativeList() || !currentArea || currentArea != core->GetGame()->GetCurrentArea() || !GetCurrentStanceAnim().size() || !GetCurrentStanceAnim()[0].first->GetFrame(0)) {
+	if (!core->IsTurnBasedEnabled() || core->InCutSceneMode() || InInitiativeList() || !core->tbcManager.IsFightArea(currentArea) || !GetCurrentStanceAnim().size() || !GetCurrentStanceAnim()[0].first->GetFrame(0)) {
 		return;
 	}
 
