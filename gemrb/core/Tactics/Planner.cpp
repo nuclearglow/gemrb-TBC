@@ -19,6 +19,7 @@
 #include "Narrator.h"
 #include "Projectile.h"
 #include "RNG.h"
+#include "ScriptFilter.h"
 #include "TurnBasedCombatManager.h"
 
 #include "GameScript/GameScript.h"
@@ -335,6 +336,15 @@ bool Enabled()
 		return value && *value == '1';
 	}();
 	return enabled;
+}
+
+void Reset()
+{
+	plans.clear();
+	ForgetScripts();
+	ForgetKnowledge();
+	ForgetFocus();
+	ForgetConditions();
 }
 
 bool Handles(const Actor* actor)

@@ -29,6 +29,8 @@ namespace Tactics {
 	// True if this action must not go into the queue.
 	GEM_EXPORT bool DropsAction(const Scriptable* sender, const Action* action);
 
+	// A new fight: the scripts run again from round 1
+	void ForgetScripts();
 }
 
 }

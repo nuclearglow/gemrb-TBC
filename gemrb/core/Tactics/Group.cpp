@@ -43,6 +43,11 @@ namespace {
 
 }
 
+void ForgetFocus()
+{
+	focus = 0;
+}
+
 ScriptID FocusTarget(const Context& context)
 {
 	const Actor* current = nullptr;

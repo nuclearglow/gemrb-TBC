@@ -54,6 +54,8 @@ namespace Tactics {
 	void AdjustForGroup(const Context& context, std::vector<Option>& options);
 	// The shared target of the side. It stays until it is down or out of sight.
 	ScriptID FocusTarget(const Context& context);
+	// A new fight has no shared target
+	void ForgetFocus();
 	// Change between melee and ranged weapon when the other one is better
 	void ChooseWeapon(const Context& context);
 	// Step away before a shot or a spell, and count the free attacks of the foes

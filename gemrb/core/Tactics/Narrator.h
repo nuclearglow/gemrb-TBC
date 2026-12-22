@@ -35,6 +35,9 @@ namespace Tactics {
 	// Tells that the actor on turn cannot act.
 	GEM_EXPORT void TurnStart(Actor* actor);
 
+	// A new fight tells each condition again
+	void ForgetConditions();
+
 	// The line of a saving throw.
 	GEM_EXPORT void SavingThrow(Actor* actor, const String& name, int roll, int needed);
 

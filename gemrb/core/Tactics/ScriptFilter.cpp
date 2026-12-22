@@ -35,6 +35,11 @@ namespace {
 
 }
 
+void ForgetScripts()
+{
+	ran.clear();
+}
+
 bool StartScript(Actor* actor)
 {
 	const TurnBasedCombatManager& tbc = core->tbcManager;

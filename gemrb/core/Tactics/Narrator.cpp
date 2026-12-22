@@ -62,6 +62,11 @@ namespace {
 
 }
 
+void ForgetConditions()
+{
+	seen.clear();
+}
+
 bool Narrates()
 {
 	return Enabled() && core->IsTurnBased() && core->tbcManager.roundTurnBased > 0;

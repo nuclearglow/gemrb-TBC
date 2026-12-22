@@ -43,8 +43,16 @@ namespace {
 	std::map<ScriptID, int> resisted;
 	std::map<ScriptID, Sight> lastSeen;
 	std::set<ScriptID> casters;
-	int newestRound = 0;
 
+}
+
+void ForgetKnowledge()
+{
+	lastSeen.clear();
+	casters.clear();
+	uselessWeapons.clear();
+	uselessDamage.clear();
+	resisted.clear();
 }
 
 bool Sees(const Actor* observer, const Actor* target)
@@ -58,14 +66,6 @@ bool Sees(const Actor* observer, const Actor* target)
 
 void RememberPlace(const Actor* target, int round)
 {
-	if (round < newestRound) {
-		lastSeen.clear();
-		casters.clear();
-		uselessWeapons.clear();
-		uselessDamage.clear();
-		resisted.clear();
-	}
-	newestRound = round;
 	lastSeen[target->GetGlobalID()] = { target->Pos, round };
 }
 

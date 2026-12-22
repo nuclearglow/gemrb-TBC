@@ -29,6 +29,9 @@ namespace Tactics {
 
 	// Ends the turn when nothing is left to do. Call it each tick for the actor on turn.
 	GEM_EXPORT void Watch(Actor* actor);
+
+	// Drops all memory of the fight. Call it when a fight ends.
+	GEM_EXPORT void Reset();
 }
 
 }

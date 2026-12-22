@@ -22,10 +22,13 @@ class Actor;
 
 namespace Tactics {
 
+	// Drops the places and the results of the fight
+	void ForgetKnowledge();
+
 	// True if the observer sees the target now
 	bool Sees(const Actor* observer, const Actor* target);
 
-	// Keep the place where a creature was seen. A new fight drops all memory.
+	// Keep the place where a creature was seen
 	void RememberPlace(const Actor* target, int round);
 	// The nearest place where a lost creature was seen. False: no place.
 	bool LastSeenPlace(const Actor* actor, int round, Point& place);

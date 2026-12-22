@@ -30,6 +30,7 @@
 #include "Logging/Logging.h"
 #include "Scriptable/Actor.h"
 #include "Tactics/Narrator.h"
+#include "Tactics/Planner.h"
 
 #include <algorithm>
 #include <cmath>
@@ -1229,6 +1230,7 @@ void TurnBasedCombatManager::resetTurnBased()
 	opportunistID = 0;
 	unconsciousAttacked.clear();
 	ReleaseSearch();
+	Tactics::Reset();
 	searchOrdered = false;
 	partySeen.clear();
 	roundPartyLost = 0;
