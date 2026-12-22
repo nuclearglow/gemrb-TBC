@@ -6968,11 +6968,56 @@ void GameScript::SelectWeaponAbility(Scriptable* Sender, Action* parameters)
 	}
 }
 
+// Turn-based mode: the states of an action that uses a wand or a rod (CurrentActionState)
+static constexpr int WAND_PROVOKED = 1; // the opponents in reach got their free attacks
+static constexpr int WAND_HIT = 2; // a free attack hit the user
+
+// Turn-based mode: the use of an item waits while free attacks on the user run.
+static bool ItemWaitsForFreeAttacks(Actor* act)
+{
+	if (!core->IsTurnBased()) return false;
+	if (act->CurrentActionState == WAND_PROVOKED && act->InterruptCasting) {
+		act->CurrentActionState = WAND_HIT;
+	}
+	return core->tbcManager.opportunity == act->GetGlobalID();
+}
+
+// Turn-based mode: a wand or a rod gives the opponents in reach a free attack before it works. If the
+// free attack hits, the use fails and the action and one charge are lost (docs/RULES.md, B125).
+// Returns true if the item must not work now.
+static bool FreeAttackStopsItem(Actor* act, ieWord itemType, int slot, int header, ieDword flags)
+{
+	if (itemType != 35) return false; // 35 = IT_WAND
+	if (act->CurrentActionState == 0 && core->tbcManager.ProvokeByAction(act)) {
+		act->CurrentActionState = WAND_PROVOKED;
+		return true;
+	}
+	if (act->CurrentActionState != WAND_HIT) return false;
+
+	String msg = fmt::format(u"{} is hit and cannot use the item.", act->GetShortName());
+	displaymsg->DisplayString(std::move(msg), GUIColors::WHITE, nullptr);
+	act->ReleaseCurrentAction();
+	CREItem* item = act->inventory.GetSlotItem(slot);
+	const Item* itm = item ? gamedata->GetItem(item->ItemResRef, true) : nullptr;
+	if (itm) {
+		// ChargeItem can remove the item
+		ResRef itemRef = item->ItemResRef;
+		act->ChargeItem(slot, header, item, itm, true, !(flags & UI_NOCHARGE));
+		gamedata->FreeItem(itm, itemRef, false);
+	}
+	core->tbcManager.UseMainAction();
+	act->RemoveFromAdditionInitiativeLists();
+	return true;
+}
+
 void GameScript::UseItem(Scriptable* Sender, Action* parameters)
 {
 	Actor* act = Scriptable::As<Actor>(Sender);
 	if (!act) {
 		Sender->ReleaseCurrentAction();
+		return;
+	}
+	if (ItemWaitsForFreeAttacks(act)) {
 		return;
 	}
 	const Scriptable* tar = GetStoredActorFromObject(Sender, parameters);
@@ -7089,6 +7134,9 @@ void GameScript::UseItem(Scriptable* Sender, Action* parameters)
 			}
 			return;
 		}
+		if (FreeAttackStopsItem(act, itemType, Slot, header, flags)) {
+			return;
+		}
 	}
 
 	Sender->ReleaseCurrentAction();
@@ -7113,6 +7161,9 @@ void GameScript::UseItemPoint(Scriptable* Sender, Action* parameters)
 	Actor* act = Scriptable::As<Actor>(Sender);
 	if (!act) {
 		Sender->ReleaseCurrentAction();
+		return;
+	}
+	if (ItemWaitsForFreeAttacks(act)) {
 		return;
 	}
 	int Slot;
@@ -7167,6 +7218,9 @@ void GameScript::UseItemPoint(Scriptable* Sender, Action* parameters)
 
 		tbcFreeAction = ItemUsesFreeAction(act, Slot, itemType);
 		if (tbcFreeAction ? !core->tbcManager.HasFreeAction() : !core->tbcManager.HasMainAction()) {
+			return;
+		}
+		if (FreeAttackStopsItem(act, itemType, Slot, header, flags)) {
 			return;
 		}
 	}

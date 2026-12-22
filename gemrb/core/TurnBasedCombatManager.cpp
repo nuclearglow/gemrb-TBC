@@ -671,7 +671,7 @@ void TurnBasedCombatManager::FirstRoundStart()
 void TurnBasedCombatManager::EndTurn()
 {
 	if (!currentTurnBasedActor ||
-	    currentTurnBasedActor->InAttack()) {
+	    currentTurnBasedActor->InAttack() || currentTurnBasedActor->BlowIsPending()) {
 		return;
 	}
 

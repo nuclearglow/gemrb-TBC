@@ -4257,6 +4257,11 @@ void Actor::GetHit(int damage, bool killingBlow)
 // - concentration is checked when casting is taking place <= 5' from an enemy
 bool Actor::CheckSpellDisruption(int damage) const
 {
+	// a hit of a free attack always stops the spell or the use of a wand (docs/RULES.md, B85, B125)
+	if (core->IsTurnBased() && core->tbcManager.opportunity == GetGlobalID() && CurrentActionState > 0 && !third) {
+		return true;
+	}
+
 	if (!objects.LastSpellTarget && objects.LastTargetPos.IsInvalid()) {
 		// not casting, nothing to do
 		return false;
@@ -4264,11 +4269,6 @@ bool Actor::CheckSpellDisruption(int damage) const
 
 	// status "Casting": a hit always stops the spell, with no roll
 	if (CastingSpell && !third) {
-		return true;
-	}
-
-	// a hit of a free attack on the caster always stops the spell (docs/RULES.md, B85)
-	if (core->IsTurnBased() && core->tbcManager.opportunity == GetGlobalID() && CurrentActionState > 0 && !third) {
 		return true;
 	}
 
@@ -8585,7 +8585,13 @@ void Actor::UpdateActorState()
 
 		//IN BG1 and BG2, this is at the ninth frame... (depends on the combat bitmap, which we don't handle yet)
 		// however some critters don't have that long animations (eg. squirrel 0xC400)
-		if ((frameCount > 8 && currentFrame == 8) || (frameCount <= 8 && currentFrame == frameCount / 2)) {
+		// Turn-based mode: slow drawing can skip this frame. The blow lands at the end of the attack
+		// animation, and the turn stays open for it (B125).
+		bool frameSkipped = core->IsTurnBased() && BlowIsPending() && !InAttack();
+		if (frameSkipped) {
+			lastInit = game->GetGameTimeReal();
+		}
+		if (frameSkipped || (frameCount > 8 && currentFrame == 8) || (frameCount <= 8 && currentFrame == frameCount / 2)) {
 			// using LastTarget so multiattack actors do stop if scripts instruct them to
 			// LastTargetPersistent fixed the fact that you could get an "x: (critical) hit" combat message, but then
 			// no damage if the target was gone or reset. However at the same time it means we could continue

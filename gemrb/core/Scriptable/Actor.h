@@ -716,6 +716,11 @@ public:
 		return attackProjectile;
 	}
 	void ResetAttackProjectile() { attackProjectile = nullptr; }
+	/** True if an attack started and its blow did not land yet */
+	bool BlowIsPending() const
+	{
+		return attackProjectile && !Immobile() && !(InternalFlags & (IF_JUSTDIED | IF_REALLYDIED | IF_CLEANUP));
+	}
 	void SetName(String str, unsigned char type);
 	void SetName(ieStrRef strref, unsigned char type);
 	/* Returns by how much movement speed should be divided to account for loot weight */
