@@ -11,6 +11,7 @@
 
 #include "Context.h"
 #include "Interface.h"
+#include "Item.h"
 #include "Knowledge.h"
 #include "Map.h"
 #include "TurnBasedCombatManager.h"
@@ -25,7 +26,31 @@ namespace {
 
 	// An enemy at or below this Intelligence is an animal. It attacks the nearest target.
 	constexpr int ANIMAL_INT = 3;
+	// A weapon with this range or more shoots
+	constexpr unsigned int RANGED = 100;
 
+	// The chance to hit as a player can estimate it: own THAC0 and the armour that shows
+	float HitChance(const Actor* actor, const Actor* target)
+	{
+		static constexpr int ARMOUR_CLASS[] = { 10, 8, 5, 3 };
+		const ITMExtHeader* weapon = actor->weaponInfo[0].extHeader;
+		int thac0 = actor->GetStat(IE_TOHIT);
+		if (weapon) thac0 -= weapon->THAC0Bonus + actor->weaponInfo[0].launcherTHAC0Bonus;
+		const int needed = thac0 - ARMOUR_CLASS[Armour(target)];
+		return std::min(0.95f, std::max(0.05f, (21 - needed) / 20.0f));
+	}
+
+	// The damage that the weapon does in a turn, on average
+	float ExpectedDamage(const Actor* actor, const Actor* target)
+	{
+		const WeaponInfo& info = actor->weaponInfo[0];
+		float damage = 3; // bare hands and natural weapons without data
+		if (info.extHeader) {
+			damage = info.extHeader->DiceThrown * (info.extHeader->DiceSides + 1) / 2.0f + info.extHeader->DamageBonus + info.launcherDmgBonus;
+		}
+		const float attacks = std::max(1.0f, actor->GetStat(IE_NUMBEROFATTACKS) / 2.0f);
+		return HitChance(actor, target) * damage * attacks;
+	}
 }
 
 Context MakeContext(Actor* actor)
@@ -60,23 +85,30 @@ Context MakeContext(Actor* actor)
 
 void AddAttackOptions(const Context& context, std::vector<Option>& options)
 {
-	const Actor* actor = context.actor;
+	Actor* actor = context.actor;
 	const bool animal = static_cast<int>(actor->GetStat(IE_INT)) <= ANIMAL_INT;
+	const bool ranged = actor->GetWeaponRange(false) >= RANGED;
 
 	for (Actor* other : context.foes) {
 		const int distance = static_cast<int>(Distance(actor->Pos, other->Pos));
 		int score = 100 - distance / 20;
-		if (distance > context.movement + 60 && actor->GetWeaponRange(false) < 100) score -= 40; // not this turn
+		if (!ranged && distance > context.movement + 60) score -= 40; // not this turn
 		if (!animal) {
-			score += Wounds(other) * 20; // wounded targets first
+			const float damage = ExpectedDamage(actor, other);
+			score += static_cast<int>(damage * 8);
+			score += Wounds(other) * 15; // wounded targets first
+			if (Wounds(other) == 3 && damage >= 3) score += 50; // a chance to kill
 			if (LooksLikeCaster(other)) score += 30; // casters first
-			score += (3 - Armour(other)) * 5; // weak armour: easy hit
-			if (other->GetGlobalID() == context.focus) score += 50; // the group shares one target
+			// a hit stops the spell of a target with the status "Casting" (docs/RULES.md, B19)
+			if (other->CastingSpell && other->CurrentActionState) score += static_cast<int>(HitChance(actor, other) * 120);
+			if (other->GetGlobalID() == context.focus) score += 40; // the group shares one target
+			// a helpless target can wait while another one still fights
+			if (other->Immobile() && context.foes.size() > 1) score -= 30;
 		}
 		Step step;
 		step.kind = StepKind::Attack;
 		step.target = other->GetGlobalID();
-		options.push_back({ { step }, score, fmt::format("attack {}#{}", other->GetScriptName().c_str(), other->GetGlobalID()) });
+		options.push_back({ { step }, std::max(1, score), fmt::format("attack {}#{}", other->GetScriptName().c_str(), other->GetGlobalID()) });
 	}
 }
 
