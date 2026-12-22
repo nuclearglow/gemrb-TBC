@@ -156,7 +156,7 @@ namespace {
 	{
 		// An attack that did not land must not go on at the start of the next turn: it runs before the
 		// planner decides. A long spell keeps its action.
-		if (!(actor->CurrentActionState && actor->CastingSpell)) actor->Stop();
+		if (!(actor->CurrentActionState && actor->CastingSpell)) StopCombatOrder(actor);
 		if (TBXEnabled()) TBXLog(fmt::format("PLAN-END {} {}#{}", reason, actor->GetScriptName().c_str(), actor->GetGlobalID()));
 		core->EndTurn();
 	}
@@ -227,7 +227,6 @@ namespace {
 
 	void MakePlan(Actor* actor, Plan& plan)
 	{
-		actor->Stop();
 		if (actor->GetStat(IE_STATE_ID) & STATE_PANIC) {
 			PlanPanic(actor, plan);
 			return;

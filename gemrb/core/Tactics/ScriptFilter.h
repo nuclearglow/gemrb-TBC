@@ -29,6 +29,9 @@ namespace Tactics {
 	// True if this action must not go into the queue.
 	GEM_EXPORT bool DropsAction(const Scriptable* sender, const Action* action);
 
+	// Stops the actor, but keeps a story action that still runs or waits
+	void StopCombatOrder(Actor* actor);
+
 	// A new fight: the scripts run again from round 1
 	void ForgetScripts();
 }
