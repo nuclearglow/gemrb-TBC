@@ -14,6 +14,7 @@
 #include "DisplayMessage.h"
 #include "Game.h"
 #include "Interface.h"
+#include "Knowledge.h"
 #include "Map.h"
 #include "Planner.h"
 #include "TurnBasedCombatManager.h"
@@ -78,6 +79,8 @@ void Say(Actor* actor, const String& text)
 void Observe(Actor* actor)
 {
 	if (!Narrates()) return;
+	const unsigned char stance = actor->GetStance();
+	if (stance == IE_ANI_CONJURE || stance == IE_ANI_CAST) NoteCasting(actor);
 	const int round = core->tbcManager.roundTurnBased;
 	Seen& last = seen[actor->GetGlobalID()];
 	if (last.round > round) last = Seen(); // a new fight

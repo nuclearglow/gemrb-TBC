@@ -1,0 +1,46 @@
+/* GemRB - Infinity Engine Emulator
+ * Copyright (C) 2026 The GemRB Project
+ *
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License
+ * as published by the Free Software Foundation; either version 2
+ * of the License, or (at your option) any later version.
+ */
+
+// What a side knows about the other side. The planner reads only what a creature can see.
+
+#ifndef TACTICS_KNOWLEDGE_H
+#define TACTICS_KNOWLEDGE_H
+
+#include "Geometry.h"
+
+namespace GemRB {
+
+class Actor;
+
+namespace Tactics {
+
+	// True if the observer sees the target now
+	bool Sees(const Actor* observer, const Actor* target);
+
+	// Keep the place where a creature was seen. A new fight drops all memory.
+	void RememberPlace(const Actor* target, int round);
+	// The nearest place where a lost creature was seen. False: no place.
+	bool LastSeenPlace(const Actor* actor, int round, Point& place);
+
+	// The health that a player can see: 0 (no damage) to 3 (near death)
+	int Wounds(const Actor* target);
+
+	// The armour that a player can see: 0 (none), 1 (leather), 2 (mail), 3 (plate)
+	int Armour(const Actor* target);
+
+	// Note a creature that casts now
+	void NoteCasting(const Actor* actor);
+	// True if the creature was seen to cast, or has no armour and no animal mind
+	bool LooksLikeCaster(const Actor* target);
+
+}
+
+}
+
+#endif

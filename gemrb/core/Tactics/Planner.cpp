@@ -14,6 +14,7 @@
 #include "Context.h"
 #include "Game.h"
 #include "Interface.h"
+#include "Knowledge.h"
 #include "Map.h"
 #include "Narrator.h"
 #include "Projectile.h"
@@ -192,6 +193,27 @@ namespace {
 		}
 	}
 
+	// Nothing to do to a foe: walk to the place where one was last seen. Without such a place, walk
+	// to the noise of the fight.
+	void PlanSearch(const Context& context, Plan& plan)
+	{
+		Actor* actor = context.actor;
+		Step step;
+		step.kind = StepKind::Move;
+		if (!context.foes.empty() || !LastSeenPlace(actor, context.round, step.point)) {
+			const Actor* nearest = nullptr;
+			for (const Actor* other : context.area->GetAllActors()) {
+				if (EARelation(actor, other) != EAR_HOSTILE || !other->ValidTarget(GA_NO_DEAD | GA_NO_HIDDEN, actor)) continue;
+				if (!nearest || Distance(actor->Pos, other->Pos) < Distance(actor->Pos, nearest->Pos)) nearest = other;
+			}
+			if (!nearest) return;
+			step.point = nearest->Pos;
+		}
+		plan.steps = { step };
+		Say(actor, u"looks for the enemy.");
+		if (TBXEnabled()) TBXLog("PLAN search " + TBXActor(actor));
+	}
+
 	void MakePlan(Actor* actor, Plan& plan)
 	{
 		actor->Stop();
@@ -209,7 +231,7 @@ namespace {
 		AddSpellOptions(context, options);
 		AddItemOptions(context, options);
 		if (options.empty()) {
-			if (TBXEnabled()) TBXLog("PLAN none " + TBXActor(actor));
+			PlanSearch(context, plan);
 			return;
 		}
 		std::stable_sort(options.begin(), options.end(), [](const Option& a, const Option& b) { return a.score > b.score; });
