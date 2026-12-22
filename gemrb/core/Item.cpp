@@ -84,6 +84,16 @@ static void StartPotionDelayNow(Effect* fx)
 	}
 }
 
+// In turn-based mode the Wand of Lightning fires one bolt for each use, not six. The bolt does
+// 6d6 damage, not 3d6 (B96). The saving throw stays as it is.
+static bool IsStrongBolt(const Item* item, int usage, Actor* user)
+{
+	if (usage < 0 || !user || !core->IsTurnBased() || !user->InInitiativeList()) {
+		return false;
+	}
+	return item->Name == "WAND07" && item->ext_headers[usage].TargetNumber > 1;
+}
+
 //-1 will return equipping feature block
 //otherwise returns the n'th feature block
 EffectQueue Item::GetEffectBlock(Scriptable* self, const Point& pos, int usage, ieDwordSigned invslot, ieDword pro) const
@@ -108,6 +118,9 @@ EffectQueue Item::GetEffectBlock(Scriptable* self, const Point& pos, int usage, 
 	Actor* target = Scriptable::As<Actor>(self);
 	static int casterLevel = gamedata->GetMiscRule("ITEM_CASTERLEVEL");
 	bool potionNow = usage >= 0 && ItemType == 9 && core->IsTurnBased(); // 9: IT_POTION
+	bool strongBolt = IsStrongBolt(this, usage, target);
+	static EffectRef damageRef = { "Damage", -1 };
+	const ieDword damageOpcode = EffectQueue::ResolveEffect(damageRef);
 
 	for (size_t i = 0; i < count; ++i) {
 		Effect* fx = features[i];
@@ -138,6 +151,7 @@ EffectQueue Item::GetEffectBlock(Scriptable* self, const Point& pos, int usage, 
 			fx->Projectile = pro;
 			Effect* copy = new Effect(*fx);
 			if (potionNow) StartPotionDelayNow(copy);
+			if (strongBolt && copy->Opcode == damageOpcode) copy->DiceThrown *= 2;
 			fxqueue.AddEffect(copy);
 		}
 	}

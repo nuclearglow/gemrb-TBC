@@ -2099,6 +2099,13 @@ static bool RefuseCastInTurn(Actor* source, int itemSlot, bool onPoint)
 	return true;
 }
 
+// In turn-based mode one use of an item gives one shot, also if the item has more targets (B96).
+// The other shots have no action, so the last shot, the one that uses the charge, never comes.
+static bool ItemGivesOneShot(Actor* source)
+{
+	return core->IsTurnBased() && source->InInitiativeList();
+}
+
 //generate action code for source actor to use item/cast spell on a point
 void GameControl::TryToCast(Actor* source, const Point& tgt)
 {
@@ -2121,6 +2128,9 @@ void GameControl::TryToCast(Actor* source, const Point& tgt)
 	source->Stop();
 
 	spellCount--;
+	if (spellOrItem < 0 && ItemGivesOneShot(source)) {
+		spellCount = 0;
+	}
 	std::string tmp;
 	tmp.reserve(30);
 	if (spellOrItem >= 0) {
@@ -2197,6 +2207,9 @@ void GameControl::TryToCast(Actor* source, const Actor* tgt)
 	}
 
 	spellCount--;
+	if (spellOrItem < 0 && ItemGivesOneShot(source)) {
+		spellCount = 0;
+	}
 	std::string tmp;
 	tmp.reserve(20);
 	if (spellOrItem >= 0) {
