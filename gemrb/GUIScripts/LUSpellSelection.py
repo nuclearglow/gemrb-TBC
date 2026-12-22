@@ -106,6 +106,17 @@ def OpenSpellsWindow (actor, table, level, diff, kit=0, gen=0, recommend=True, b
 				GemRB.SetNextScript ("CharGen7")
 		return
 
+	# the amount of spells available for learning for free
+	SpellLearnTable = Spellbook.GetSpellLearningTable (table)
+	SpellLearnTable = GemRB.LoadTable (SpellLearnTable)
+
+	# sorcerers do not learn new spells on each level
+	if not chargen and not IWD2:
+		NewSpells = [SpellLearnTable.GetValue (str(level), str(i + 1), GTV_INT) - \
+			SpellLearnTable.GetValue (str(level - diff), str(i + 1), GTV_INT) for i in range (9)]
+		if max(NewSpells) <= 0:
+			return
+
 	# load our window
 	if chargen:
 		SpellsWindow = GemRB.LoadWindow (7, "GUICG")
@@ -149,11 +160,17 @@ def OpenSpellsWindow (actor, table, level, diff, kit=0, gen=0, recommend=True, b
 			DoneButton = SpellsWindow.GetControl (28)
 			SpellsTextArea = SpellsWindow.GetControl(26)
 			SpellPointsLeftLabel = SpellsWindow.GetControl (0x10000018)
+			# disable closing by ESC, so the new spells are not lost
+			# the unused button takes the key, because the done button already has ENTER
+			UnusedButton = SpellsWindow.GetControl (29)
+			if UnusedButton:
+				UnusedButton.MakeEscape ()
 		if(EnhanceGUI):
 			sb = SpellsWindow.CreateScrollBar (NewScrollBarID, {'x' : 290, 'y' : 142, 'w' : 16, 'h' : 252})
 			sb.SetVisible(False)
-			#25th spell button for sorcerers
-			SpellsWindow.CreateButton (24, 231, 345, 42, 42)
+			#25th spell button for sorcerers, some mods already add it to the window
+			if not SpellsWindow.GetControl (24):
+				SpellsWindow.CreateButton (24, 231, 345, 42, 42)
 
 		SpellStart = 0
 
@@ -173,10 +190,6 @@ def OpenSpellsWindow (actor, table, level, diff, kit=0, gen=0, recommend=True, b
 	DoneButton.SetText(11973)
 	DoneButton.MakeDefault()
 
-	# adjust the table for the amount of spells available for learning for free
-	SpellLearnTable = Spellbook.GetSpellLearningTable (table)
-	SpellLearnTable = GemRB.LoadTable (SpellLearnTable)
-
 	CastingStatValue = 0
 	if IWD2:
 		# mxsplbon.2da is handled in core, but does also affect learning, at least in chargen
@@ -192,7 +205,8 @@ def OpenSpellsWindow (actor, table, level, diff, kit=0, gen=0, recommend=True, b
 
 		# make sure we get more spells of each class before continuing
 		SpellsSelectPointsLeft[i] = SpellsToMemoTable.GetValue (str(level), str(i + 1), GTV_INT) - PreviousPoints
-		if SpellsSelectPointsLeft[i] <= 0:
+		# sorcerers can learn spells without a new spell slot
+		if SpellsSelectPointsLeft[i] <= 0 and not Spellbook.HasSorcererBook (pc, Class):
 			continue
 
 		# also make sure we don't learn too many, which is important for sorcerers
