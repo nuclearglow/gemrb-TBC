@@ -200,6 +200,10 @@ public:
 	void OrderSearch();
 	void ReleaseSearch();
 
+	// Global IDs of the creatures that a spell summoned in this round. Their first turn is in the next round (B108).
+	std::set<ieDword> summonedInRound;
+	void NoteSummon(const Actor* actor);
+
 	// Global IDs of the creatures outside the turn order that walk in this environment phase,
 	// and of the creatures that ended their walk in this phase.
 	std::set<ieDword> envWalkers;

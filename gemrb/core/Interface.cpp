@@ -1837,6 +1837,9 @@ Actor* Interface::SummonCreature(const ResRef& resource, const ResRef& animRes, 
 		map->AddActor(ab, true);
 		ab->SetPosition(position, true, Size(), ab->circleSize);
 		ab->RefreshEffects();
+		if (sexmod) {
+			tbcManager.NoteSummon(ab);
+		}
 
 		// guessing, since this trigger was unused in the originals — likely duplicating LastSummoner
 		if (Owner) {
@@ -1853,7 +1856,8 @@ Actor* Interface::SummonCreature(const ResRef& resource, const ResRef& animRes, 
 			map->AddVVCell(vvc);
 
 			// set up the summon disable effect
-			Effect* newfx = EffectQueue::CreateEffect(fx_summon_disable_ref, 0, 1, FX_DURATION_ABSOLUTE);
+			// Turn-based mode: the game time stops in a turn, so the effect does not expire. Show the creature at once.
+			Effect* newfx = IsTurnBased() ? nullptr : EffectQueue::CreateEffect(fx_summon_disable_ref, 0, 1, FX_DURATION_ABSOLUTE);
 			if (newfx) {
 				// Duration is in the GetGameTime() domain (EffectQueue compares it against that
 				// clock), so it must not be built on the raw clock.

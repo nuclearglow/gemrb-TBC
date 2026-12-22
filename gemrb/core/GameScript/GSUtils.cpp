@@ -1747,6 +1747,8 @@ void MoveNearerTo(Scriptable* Sender, const Scriptable* target, int distance, MN
 void ShowTurnBasedMessage(Actor* actor, const String& text)
 {
 	if (!actor || !actor->IsPC()) return;
+	// The script of a summoned creature also gives orders out of its turn: this is no order of the player
+	if (!actor->InParty && core->IsTurnBased() && actor != core->tbcManager.currentTurnBasedActor) return;
 	actor->overHead.SetText(text, true, false, Color(255, 100, 100, 255));
 	// The text over the head shows only for a short time: the message log keeps it
 	displaymsg->DisplayStringName(text, GUIColors::RED, actor);

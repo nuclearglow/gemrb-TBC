@@ -573,6 +573,7 @@ void TurnBasedCombatManager::FirstRoundStart()
 	opportunity = 0;
 	opportunityAttacks.clear();
 	opportunistID = 0;
+	summonedInRound.clear();
 	roundTurnBased++;
 
 	if (roundTurnBased == 1) {
@@ -812,6 +813,11 @@ void TurnBasedCombatManager::EndTurn()
 		InitiativeSlot& next = initiatives[currentTurnBasedList][currentTurnBasedSlot];
 		// A dead party member keeps its slot but gets no turn (B59)
 		if (currentTurnBasedList == 0 && KeepsDeadSlot(next.actor)) {
+			currentTurnBasedSlot++;
+			continue;
+		}
+		// A creature that was summoned in this round gets its first turn in the next round (B108)
+		if (currentTurnBasedList == 0 && summonedInRound.count(next.actor->GetGlobalID())) {
 			currentTurnBasedSlot++;
 			continue;
 		}
@@ -1218,6 +1224,7 @@ void TurnBasedCombatManager::resetTurnBased()
 	ReleaseOpportunityAttack();
 	opportunistID = 0;
 	unconsciousAttacked.clear();
+	summonedInRound.clear();
 	ReleaseSearch();
 	searchOrdered = false;
 	partySeen.clear();
@@ -1266,6 +1273,13 @@ void TurnBasedCombatManager::ShiftSavedSlot(size_t list, ptrdiff_t idx)
 {
 	if (currentTurnBasedSaved && static_cast<int>(list) == currentTurnBasedListOld && idx < currentTurnBasedSlotOld) {
 		currentTurnBasedSlotOld--;
+	}
+}
+
+void TurnBasedCombatManager::NoteSummon(const Actor* actor)
+{
+	if (IsTurnBased()) {
+		summonedInRound.insert(actor->GetGlobalID());
 	}
 }
 
