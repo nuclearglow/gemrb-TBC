@@ -2061,7 +2061,8 @@ void GameControl::TryToDisarm(Actor* source, const InfoPoint* tgt) const
 // In turn-based mode an extra turn (initiative list 1 or higher) gives only an attack (B30).
 // A spell also needs the main action of the turn (B73). Refuse a spell in these turns and
 // tell the player why. Without this, the spell action waits in the queue and nothing happens.
-static bool RefuseSpellInTurn(Actor* source)
+// The same rule applies to a wand or a rod (B91).
+static bool RefuseSpellInTurn(Actor* source, bool item)
 {
 	if (!core->IsTurnBased() || !source->InInitiativeList()) {
 		return false;
@@ -2074,12 +2075,28 @@ static bool RefuseSpellInTurn(Actor* source)
 	if (tbc.currentTurnBasedList != 0) {
 		msg = fmt::format(u"{} can only attack in this turn.", source->GetShortName());
 	} else if (!tbc.HasMainAction()) {
-		msg = fmt::format(u"{} has no action left to cast a spell.", source->GetShortName());
+		msg = fmt::format(u"{} has no action left to {}.", source->GetShortName(), item ? u"use this item" : u"cast a spell");
 	} else {
 		return false;
 	}
 	displaymsg->DisplayString(std::move(msg), GUIColors::WHITE, nullptr);
 	return true;
+}
+
+// a wand or a rod
+static bool IsWand(const Actor* source, int slot)
+{
+	ResRef itemRef;
+	if (!ResolveItemName(itemRef, source, slot)) {
+		return false;
+	}
+	const Item* item = gamedata->GetItem(itemRef, true);
+	if (!item) {
+		return false;
+	}
+	bool wand = item->ItemType == 35; // 35 = IT_WAND
+	gamedata->FreeItem(item, itemRef, false);
+	return wand;
 }
 
 //generate action code for source actor to use item/cast spell on a point
@@ -2097,7 +2114,8 @@ void GameControl::TryToCast(Actor* source, const Point& tgt)
 		ResetTargetMode();
 		return; // not casting or using an own item
 	}
-	if (spellOrItem >= 0 && RefuseSpellInTurn(source)) {
+	bool item = spellOrItem < 0;
+	if ((!item || IsWand(source, spellSlot)) && RefuseSpellInTurn(source, item)) {
 		ResetTargetMode();
 		return;
 	}
@@ -2165,7 +2183,8 @@ void GameControl::TryToCast(Actor* source, const Actor* tgt)
 		ResetTargetMode();
 		return; //not casting or using an own item
 	}
-	if (spellOrItem >= 0 && RefuseSpellInTurn(source)) {
+	bool item = spellOrItem < 0;
+	if ((!item || IsWand(source, spellSlot)) && RefuseSpellInTurn(source, item)) {
 		ResetTargetMode();
 		return;
 	}

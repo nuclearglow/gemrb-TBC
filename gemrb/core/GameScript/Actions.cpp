@@ -7072,9 +7072,9 @@ void GameScript::UseItem(Scriptable* Sender, Action* parameters)
 				}
 			}
 		}
-		// Scrolls use main action (like casting a spell), other quick items use free action.
+		// Scrolls, wands and rods use main action (like casting a spell), other quick items use free action (B91).
 		// A potion uses the free action also from the inventory.
-		tbcFreeAction = (isQuickSlot && itemType != 11) || itemType == 9; // 11 = IT_SCROLL, 9 = IT_POTION
+		tbcFreeAction = (isQuickSlot && itemType != 11 && itemType != 35) || itemType == 9; // 11 = IT_SCROLL, 35 = IT_WAND, 9 = IT_POTION
 		if (tbcFreeAction ? !core->tbcManager.HasFreeAction() : !core->tbcManager.HasMainAction()) {
 			// The free action is used. Tell the player, and do not keep the action.
 			if (tbcFreeAction) {
@@ -7170,8 +7170,8 @@ void GameScript::UseItemPoint(Scriptable* Sender, Action* parameters)
 				}
 			}
 		}
-		// Scrolls use main action (like casting a spell), other quick items use free action
-		tbcFreeAction = isQuickSlot && itemType != 11; // 11 = IT_SCROLL
+		// Scrolls, wands and rods use main action (like casting a spell), other quick items use free action (B91)
+		tbcFreeAction = isQuickSlot && itemType != 11 && itemType != 35; // 11 = IT_SCROLL, 35 = IT_WAND
 		if (tbcFreeAction ? !core->tbcManager.HasFreeAction() : !core->tbcManager.HasMainAction()) {
 			return;
 		}
