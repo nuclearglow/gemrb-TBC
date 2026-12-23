@@ -1432,7 +1432,6 @@ bool AREImporter::GetTrap(DataStream* str, int idx, Map* map) const
 	ieByte owner;
 	Point pos;
 	// currently unused:
-	Point point;
 	ieDword ticks;
 	ieByte targetType;
 
@@ -1446,7 +1445,7 @@ bool AREImporter::GetTrap(DataStream* str, int idx, Map* map) const
 	}
 	str->ReadWord(proID);
 	str->ReadDword(ticks); // actually, delaycount/repetitioncount
-	str->ReadPoint(point);
+	str->ReadPoint(pos);
 	str->Seek(2, GEM_CURRENT_POS); // unknown/unused 'Z'
 	str->Read(&targetType, 1); // according to dev info, this is 'targettype'; "Enemy-ally targeting" on IESDP
 	str->Read(&owner, 1); // party member index that created this projectile (0-5)
