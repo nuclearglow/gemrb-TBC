@@ -11820,8 +11820,13 @@ static PyObject* GemRB_SetModalState(PyObject* /*self*/, PyObject* args)
 
 	actor->SetModal((Modal) state, false);
 	actor->SetModalSpell((Modal) state, ResRefFromPy(spell));
-	if (actor->ModalSpellSkillCheck()) {
+	bool passed = actor->ModalSpellSkillCheck();
+	if (passed) {
 		actor->ApplyModal(actor->Modal.Spell); // force immediate effect
+	}
+	// Turn-based mode: the next check is at the end of the round. Show the result of Stealth now.
+	if (enteringModal && modal == Modal::Stealth && core->IsTurnBased() && actor->InInitiativeList()) {
+		actor->FinishModalCheck(passed);
 	}
 
 	Py_RETURN_NONE;

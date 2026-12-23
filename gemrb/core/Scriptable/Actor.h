@@ -600,6 +600,8 @@ public:
 	bool AdvanceAnimations();
 	/* applies modal spell etc, if needed */
 	void UpdateModalState(ieDword gameTime);
+	/* shows the result of a modal skill check; a failure ends the modal state */
+	void FinishModalCheck(bool passed);
 
 private:
 	int CalculateSpeedFromRate(bool feedback) const;

@@ -8725,27 +8725,32 @@ void Actor::UpdateModalState(ieDword gameTime)
 			Log(WARNING, "Actor", "Modal Spell Effect was not set!");
 			Modal.Spell = "*";
 		} else if (!IsStar(Modal.Spell)) {
-			if (ModalSpellSkillCheck()) {
+			bool passed = ModalSpellSkillCheck();
+			if (passed) {
 				ApplyModal(Modal.Spell);
-
-				// some modals notify each round, some only initially
-				bool feedback = ModalStates[Modal.State].repeat_msg || Modal.FirstApply;
-				Modal.FirstApply = false;
-				if (IsPartyMember() && feedback && core->HasFeedback(FT_MISC)) {
-					ieStrRef entering = PersonalizePSTString(ModalStates[Modal.State].entering_str, this);
-					displaymsg->DisplayStringName(entering, GUIColors::WHITE, this, STRING_FLAGS::SOUND | STRING_FLAGS::SPEECH);
-				}
-			} else {
-				if (IsPartyMember() && core->HasFeedback(FT_MISC)) {
-					ieStrRef failed = PersonalizePSTString(ModalStates[Modal.State].failed_str, this);
-					displaymsg->DisplayStringName(failed, GUIColors::WHITE, this, STRING_FLAGS::SOUND | STRING_FLAGS::SPEECH);
-				}
-				Modal.State = Modal::None;
 			}
+			FinishModalCheck(passed);
 		}
 
 		// shut everyone up, so they don't whine if the actor is on a long hiding-in-shadows recon mission
 		game->ResetPartyCommentTimes();
+	}
+}
+
+void Actor::FinishModalCheck(bool passed)
+{
+	const auto& modal = ModalStates[Modal.State];
+	// some modals notify each round, some only initially
+	bool feedback = !passed || modal.repeat_msg || Modal.FirstApply;
+	if (IsPartyMember() && feedback && core->HasFeedback(FT_MISC)) {
+		ieStrRef result = PersonalizePSTString(passed ? modal.entering_str : modal.failed_str, this);
+		displaymsg->DisplayStringName(result, GUIColors::WHITE, this, STRING_FLAGS::SOUND | STRING_FLAGS::SPEECH);
+	}
+
+	if (passed) {
+		Modal.FirstApply = false;
+	} else {
+		Modal.State = Modal::None;
 	}
 }
 
