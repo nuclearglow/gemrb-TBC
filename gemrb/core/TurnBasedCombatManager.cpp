@@ -572,6 +572,7 @@ void TurnBasedCombatManager::InitTurnBasedSlot()
 	currentTurnBasedActor = slot ? slot->actor : nullptr;
 	lastTurnBasedTarget = 0;
 	equipmentPaidBy = nullptr;
+	scriptMessageShown = false;
 
 	if (slot && !slot->delayaction) {
 		if (currentTurnBasedList == 0) {

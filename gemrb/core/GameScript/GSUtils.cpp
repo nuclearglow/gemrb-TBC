@@ -1781,15 +1781,21 @@ void MoveNearerTo(Scriptable* Sender, const Scriptable* target, int distance, MN
 	MoveNearerTo(Sender, p, distance, flags, target == goal ? range : GoalRange());
 }
 
-// TBC: a message over a party member, for an order that it cannot do
-void ShowTurnBasedMessage(Actor* actor, const String& text)
+// TBC: a message over a party member, for an order that it cannot do. Call it before the release of the order.
+void ShowTurnBasedMessage(Actor* actor, const String& text, bool refused)
 {
 	if (!actor || !actor->IsPC()) return;
 	// The script of a summoned creature also gives orders out of its turn: this is no order of the player
 	if (!actor->InParty && core->IsTurnBased() && actor != core->tbcManager.currentTurnBasedActor) return;
-	actor->overHead.SetText(text, true, false, Color(255, 100, 100, 255));
+	// An AI script gives the same order again and again: one message in each turn
+	const Action* order = actor->GetCurrentAction();
+	if (core->IsTurnBased() && !(order && order->flags & ACF_PLAYER)) {
+		if (actor != core->tbcManager.currentTurnBasedActor || core->tbcManager.scriptMessageShown) return;
+		core->tbcManager.scriptMessageShown = true;
+	}
+	actor->overHead.SetText(text, true, false, refused ? Color(255, 100, 100, 255) : Color(255, 220, 120, 255));
 	// The text over the head shows only for a short time: the message log keeps it
-	displaymsg->DisplayStringName(text, GUIColors::RED, actor);
+	displaymsg->DisplayStringName(text, refused ? GUIColors::RED : GUIColors::WHITE, actor);
 }
 
 bool SpellTakesRound(const ResRef& spellRes, Actor* caster)
@@ -1836,13 +1842,11 @@ bool WalkInsteadOfCast(Actor* actor, const Point& p, int distance, bool takesRou
 	if (actor->GetStance() == IE_ANI_CAST) {
 		actor->SetStance(IE_ANI_READY);
 	}
+	ShowTurnBasedMessage(actor, canWalk ? u"Too far to cast in this round: only walks" : u"Too far to cast in this round", false);
 	actor->ReleaseCurrentAction();
 	if (canWalk) {
 		actor->AddAction(fmt::format("MoveToPoint([{}.{}])", end.x, end.y));
 	}
-	String msg = canWalk ? u"Too far to cast in this round: only walks" : u"Too far to cast in this round";
-	actor->overHead.SetText(msg, true, false, Color(255, 220, 120, 255));
-	displaymsg->DisplayStringName(msg, GUIColors::WHITE, actor);
 	return true;
 }
 
@@ -2504,13 +2508,11 @@ static bool RefuseRoundSpellAfterWalk(Scriptable* Sender, int flags)
 	Actor* act = Scriptable::As<Actor>(Sender);
 	// not UsesCastingRule: it knows the spell only after CastSpell
 	if ((flags & SC_NOINTERRUPT) || !HasWalkedInTurn(act) || !SpellTakesRound(Sender->SpellResRef, act)) return false;
+	ShowTurnBasedMessage(act, u"Already walked: this spell needs the full round", false);
 	Sender->ReleaseCurrentAction();
 	if (act->GetStance() == IE_ANI_CAST) {
 		act->SetStance(IE_ANI_READY);
 	}
-	String msg = u"Already walked: this spell needs the full round";
-	act->overHead.SetText(msg, true, false, Color(255, 220, 120, 255));
-	displaymsg->DisplayStringName(msg, GUIColors::WHITE, act);
 	return true;
 }
 

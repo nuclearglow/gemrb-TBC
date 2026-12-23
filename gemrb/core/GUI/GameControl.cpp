@@ -2413,6 +2413,7 @@ void GameControl::TryToCast(Actor* source, const Point& tgt)
 			action->int2Parameter |= UI_NOAURA | UI_NOCHARGE;
 		}
 	}
+	action->flags |= ACF_PLAYER;
 	source->AddAction(action);
 	if (!spellCount) {
 		ResetTargetMode();
@@ -2498,6 +2499,7 @@ void GameControl::TryToCast(Actor* source, const Actor* tgt)
 			action->int2Parameter |= UI_NOAURA | UI_NOCHARGE;
 		}
 	}
+	action->flags |= ACF_PLAYER;
 	source->AddAction(action);
 	if (!spellCount) {
 		ResetTargetMode();

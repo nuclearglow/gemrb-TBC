@@ -137,6 +137,8 @@ public:
 	// The actor that used its main action for a change of its equipment in this turn.
 	// Each other change of its equipment in the same turn is free.
 	Actor* equipmentPaidBy = nullptr;
+	// A message for an order of an AI script showed in this turn. The script repeats the order: show no more.
+	bool scriptMessageShown = false;
 
 	// -------------------------------------------------------------------------
 	// UI State

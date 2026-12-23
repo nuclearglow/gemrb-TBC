@@ -3896,6 +3896,7 @@ void Actor::CommandActor(Action* action, bool clearPath)
 	}
 	ClearActions(); // stop what you were doing
 	if (clearPath) ClearPath(true);
+	if (action) action->flags |= ACF_PLAYER;
 	AddAction(action); // now do this new thing
 
 	// pst uses a slider in lieu of buttons, so the frequency value is off by 1
