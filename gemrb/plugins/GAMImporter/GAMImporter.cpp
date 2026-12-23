@@ -503,6 +503,18 @@ Actor* GAMImporter::GetActor(const std::shared_ptr<ActorMgr>& aM, bool is_in_par
 	actor->Modal.State = pcInfo.ModalState;
 	actor->SetModalSpell(actor->Modal.State, {});
 
+	// Only IWD2 saves the spellbook of a quick spell. The action bar needs it to count the ready spells.
+	if (version != GAMVersion::IWD2) {
+		for (int i = 0; i < MAX_QSLOTS; i++) {
+			if (ps.QuickSpells[i].IsEmpty()) continue;
+			for (int type = 0; type < NUM_SPELLTYPES; type++) {
+				if (!actor->spellbook.KnowSpell(ps.QuickSpells[i], type) && !actor->spellbook.GetMemorizedSpellsCount(ps.QuickSpells[i], type, false)) continue;
+				ps.QuickSpellBookType[i] = static_cast<ieByte>(1 << type);
+				break;
+			}
+		}
+	}
+
 	actor->PCStats = std::make_unique<PCStatsStruct>(std::move(ps));
 	actor->SetPersistent(slot);
 	actor->Selected = pcInfo.Selected;
