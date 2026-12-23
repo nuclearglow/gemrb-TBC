@@ -27,7 +27,11 @@ namespace GemRB {
 
 SaveGameAREExtractor::SaveGameAREExtractor(Holder<SaveGame> saveGame)
 	: saveGame(std::move(saveGame))
-{}
+{
+	if (this->saveGame) {
+		saveGameStream.reset(this->saveGame->GetSave());
+	}
+}
 
 int32_t SaveGameAREExtractor::copyRetainedAREs(DataStream* destStream, bool trackLocations)
 {
@@ -35,7 +39,6 @@ int32_t SaveGameAREExtractor::copyRetainedAREs(DataStream* destStream, bool trac
 		return GEM_OK;
 	}
 
-	auto saveGameStream = saveGame->GetSave();
 	if (saveGameStream == nullptr) {
 		return GEM_ERROR;
 	}
@@ -79,8 +82,6 @@ int32_t SaveGameAREExtractor::copyRetainedAREs(DataStream* destStream, bool trac
 		}
 	}
 
-	delete saveGameStream;
-
 	return i;
 }
 
@@ -117,7 +118,6 @@ int32_t SaveGameAREExtractor::extractARE(const ResRef& key)
 
 int32_t SaveGameAREExtractor::extractByEntry(const ResRef& key, RegistryT::const_iterator it)
 {
-	auto saveGameStream = saveGame->GetSave();
 	if (saveGameStream == nullptr) {
 		return GEM_ERROR;
 	}
@@ -128,7 +128,7 @@ int32_t SaveGameAREExtractor::extractByEntry(const ResRef& key, RegistryT::const
 	saveGameStream->ReadDword(complen);
 
 	std::string fname = key.c_str();
-	DataStream* cached = CacheCompressedStream(saveGameStream, fname + ".are", complen, true);
+	DataStream* cached = CacheCompressedStream(saveGameStream.get(), fname + ".are", complen, true);
 
 	int32_t returnValue = GEM_OK;
 	if (cached != nullptr) {
@@ -137,7 +137,6 @@ int32_t SaveGameAREExtractor::extractByEntry(const ResRef& key, RegistryT::const
 		returnValue = GEM_ERROR;
 	}
 
-	delete saveGameStream;
 	areLocations.erase(it);
 
 	return returnValue;
@@ -170,4 +169,8 @@ void SaveGameAREExtractor::updateSaveGame(size_t offset)
 	}
 }
 
+void SaveGameAREExtractor::openSaveGame(const path_t& path)
+{
+	saveGameStream.reset(FileStream::OpenFile(path));
+}
 }

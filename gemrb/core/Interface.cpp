@@ -4017,6 +4017,12 @@ int Interface::CompressSave(const path_t& folder, bool overrideRunning)
 		}
 	}
 
+	if (overrideRunning) {
+		// the ARE locations are now those of the new file
+		str.Close();
+		saveGameAREExtractor.openSaveGame(str.originalfile);
+	}
+
 	tick_t endTime = GetMilliseconds();
 	Log(WARNING, "Core", "{} ms (compressing SAV file)", endTime - startTime);
 	return GEM_OK;
