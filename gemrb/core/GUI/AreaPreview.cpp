@@ -597,6 +597,28 @@ void AreaPreview::DrawMark(const Mark& mark, const Point& viewport) const
 	mesh.Draw();
 }
 
+// the caster stands here when the spell starts
+void AreaPreview::DrawCastPlace(const Point& pos) const
+{
+	const float feet = place.caster->CircleSize2Radius();
+	Color color = place.later ? colorLater : Color(40, 224, 40, 255);
+	Triangles mesh;
+	constexpr int PARTS = 24;
+	for (int i = 0; i < PARTS; ++i) {
+		float a = 2 * M_PI * i / PARTS;
+		float b = 2 * M_PI * (i + 1) / PARTS;
+		float ax = pos.x + feet * 4 * std::cos(a);
+		float ay = pos.y + feet * 3 * std::sin(a);
+		float bx = pos.x + feet * 4 * std::cos(b);
+		float by = pos.y + feet * 3 * std::sin(b);
+		mesh.Add(pos.x, pos.y, WithAlpha(color, 90));
+		mesh.Add(ax, ay, WithAlpha(color, 90));
+		mesh.Add(bx, by, WithAlpha(color, 90));
+		mesh.Line(ax, ay, bx, by, 2, 1.5F, WithAlpha(color, 255));
+	}
+	mesh.Draw();
+}
+
 void AreaPreview::Draw(const Point& viewport) const
 {
 	if (!IsVisible()) return;
@@ -611,6 +633,7 @@ void AreaPreview::Draw(const Point& viewport) const
 	for (const Mark& mark : marks) {
 		DrawMark(mark, viewport);
 	}
+	if (place.caster && place.from != place.caster->Pos) DrawCastPlace(place.from - viewport);
 }
 
 void AreaPreview::DrawText(const Point& mouse) const

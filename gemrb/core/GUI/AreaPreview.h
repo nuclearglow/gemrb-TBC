@@ -103,6 +103,7 @@ private:
 	void FindMarks();
 	void DrawFill(const Area& area, const Point& viewport, const Color& color) const;
 	void DrawBorder(const Area& area, const Point& viewport, const Color& color) const;
+	void DrawCastPlace(const Point& pos) const;
 	void DrawMark(const Mark& mark, const Point& viewport) const;
 };
 

@@ -880,7 +880,7 @@ void GameControl::DrawTurnBasedRoute() const
 {
 	const TurnBasedRoute& tbcRoute = castRoute.points.empty() ? this->tbcRoute : castRoute;
 	const std::vector<Point>& points = tbcRoute.points;
-	if (points.size() < 2) return;
+	if (points.size() < 2 || buttonPreview.IsVisible()) return;
 
 	static const Color routeGreen(40, 224, 40, 255);
 	static const Color routeRed(224, 40, 40, 255);

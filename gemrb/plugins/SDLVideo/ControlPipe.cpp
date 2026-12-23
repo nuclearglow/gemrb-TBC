@@ -138,6 +138,15 @@ void ControlPipe::Parse(const std::string& line, Uint32 windowID, const ShotFn& 
 		steps.emplace_back([=] { Key(windowID, code, false); });
 		// the engine reads the modifier state when it processes the event
 		steps.emplace_back([] { SDL_SetModState(KMOD_NONE); });
+	} else if (command == "shift") {
+		// the Shift key stays down until "shift off"
+		std::string state;
+		in >> state;
+		const bool down = state != "off";
+		steps.emplace_back([=] {
+			SDL_SetModState(down ? KMOD_LSHIFT : KMOD_NONE);
+			Key(windowID, SDLK_LSHIFT, down);
+		});
 	} else if (command == "text") {
 		std::string text;
 		std::getline(in >> std::ws, text);
