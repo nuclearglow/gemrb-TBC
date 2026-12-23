@@ -2892,6 +2892,14 @@ void Actor::RefreshEffects(bool first, const stats_t& previous)
 		Modified[IE_NUMBEROFATTACKS] = apr;
 	}
 
+	// A loaded creature with a timed unconscious effect is on the ground already.
+	// InitStatsOnLoad sees only the permanent state (B133).
+	bool unconscious = (Modified[IE_STATE_ID] & STATE_SLEEP) && !(Modified[IE_STATE_ID] & STATE_DEAD);
+	if (first && unconscious && GetStance() != IE_ANI_SLEEP) {
+		SetStance(IE_ANI_SLEEP);
+		currentStance.lies = true;
+	}
+
 	for (int i = 0; i < MAX_STATS; ++i) {
 		if (first || Modified[i] != previous[i]) {
 			PostChangeFunctionType f = post_change_functions[i];
