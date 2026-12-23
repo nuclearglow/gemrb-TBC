@@ -119,6 +119,10 @@ GoalRange GetSpellGoalRange(const ResRef& spellRes, Scriptable* caster, const Sc
 // The range of an item for the path finder
 GoalRange GetItemGoalRange(const ResRef& itemRes, int header, const Scriptable* user, const Scriptable* target);
 void ShowTurnBasedMessage(Actor* actor, const String& text);
+/** TBC: walk now, cast in the next turn. False if it is not necessary or not possible. */
+bool PlanCastNextTurn(Actor* actor, Action* order, const Point& p, int distance, bool takesRound);
+/** TBC: true if the spell takes the full round. Then the caster cannot walk and cast in the same round. */
+GEM_EXPORT bool SpellTakesRound(const ResRef& spellRes, Actor* caster);
 
 GEM_EXPORT GroupType GetGroup(const Actor* actor);
 GEM_EXPORT Actor* GetNearestOf(const Map* map, const Actor* origin, int whoseeswho);

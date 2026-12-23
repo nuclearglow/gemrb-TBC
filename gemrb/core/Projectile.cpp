@@ -889,8 +889,23 @@ void Projectile::PlaceForPreview(Map* map, const Point& from, const Point& to, b
 	}
 
 	if (!(ExtFlags & (PEF_LINE | PEF_CONTINUE))) {
-		Pos = to;
-		Destination = to;
+		// the same steps as the flight: the last step can be one pixel beside the target
+		if (ExtFlags & PEF_NO_TRAVEL) {
+			Pos = to;
+		} else if (ExtFlags & (PEF_FALLING | PEF_INCOMING)) {
+			Pos = to;
+			if (ExtFlags & PEF_INCOMING) Pos.x += ExtFlags & PEF_FALLING ? -200 : 200;
+			Pos.y -= 200;
+			NextTarget(to);
+		} else if (caster) {
+			Pos += to == from ? GetStartOffset(caster) : GetStartOffset(caster, GetOrient(from, to));
+			if (to != from) NextTarget(to);
+		} else {
+			Pos = to;
+		}
+		if (path) Pos = path.nodes.back().point;
+		path.Clear();
+		Destination = Pos;
 		return;
 	}
 
@@ -932,6 +947,13 @@ std::vector<Actor*> Projectile::PreviewTargets() const
 		}
 	}
 	return targets;
+}
+
+int Projectile::PreviewRounds() const
+{
+	if (!Extension || ExtFlags & PEF_WALL) return 1;
+	// a cloud acts one time in each round
+	return CalculateExplosionCount();
 }
 
 void Projectile::RecordTestHit(ieDword target) const

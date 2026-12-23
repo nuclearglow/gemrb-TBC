@@ -35,6 +35,7 @@
 #include "TurnBasedCombatManager.h"
 #include "View.h"
 
+#include "GUI/AreaPreview.h"
 #include "GUI/EventMgr.h"
 #include "GUI/GameControlDefs.h"
 
@@ -115,6 +116,17 @@ private:
 	TurnBasedRouteKey tbcRouteKey;
 	TurnBasedRoute tbcRoute;
 
+	// the area of the selected spell or item at the mouse, and of the button below the mouse
+	AreaPreview areaPreview;
+	AreaPreview buttonPreview;
+	ieDword buttonCaster = 0;
+	// outside turn-based mode: the walk to the place of the cast
+	TurnBasedRouteKey castRouteKey;
+	TurnBasedRoute castRoute;
+	std::vector<Point> castRoutePoints;
+	bool mouseInside = true;
+	std::vector<int> warnedPortraits;
+
 	EventMgr::TapMonitorId eventMonitors[2];
 
 public:
@@ -167,6 +179,13 @@ private:
 	void DrawTrackingArrows();
 	void UpdateTurnBasedRoute();
 	void DrawTurnBasedRoute() const;
+	/** The target of a cast at the mouse. Shift: the exact point, not the creature. */
+	Actor* GetCastTarget() const;
+	/** True if the caster must walk before the cast. walk: the distance to the target where the walk ends. */
+	bool CasterMustWalk(Actor* caster, const Actor* target, const Point& dest, int& walk) const;
+	void StartAreaPreview();
+	void UpdateAreaPreview();
+	void WarnPortraits();
 	void ScaleViewport(unsigned int);
 
 	bool CanLockFocus() const override { return true; };
@@ -185,6 +204,12 @@ public:
 	// GameControl always needs to redraw unless we arent in a game (disabled)
 	bool IsAnimated() const override { return !IsDisabled(); }
 	void DrawTargetReticles() const;
+	const AreaPreview& GetAreaPreview() const { return buttonPreview.IsActive() ? buttonPreview : areaPreview; }
+	/** Shows the area of a spell or an item that starts at once: the mouse is on its button. */
+	void ShowButtonArea(Actor* caster, const ResRef& name, int itemHeader);
+	void HideButtonArea() { buttonPreview.Stop(); }
+	void OnMouseEnter(const MouseEvent& me, const DragOp* op) override;
+	void OnMouseLeave(const MouseEvent& me, const DragOp* op) override;
 	/** TBC: the route of the current party member to the target under the pointer. No points: no route. */
 	const TurnBasedRoute& GetTurnBasedRoute() const { return tbcRoute; }
 	void DrawTargetReticle(uint16_t size, const Color& color, const Point& p, int offset = 0) const;

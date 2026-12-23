@@ -1791,6 +1791,47 @@ void ShowTurnBasedMessage(Actor* actor, const String& text)
 	displaymsg->DisplayStringName(text, GUIColors::RED, actor);
 }
 
+bool SpellTakesRound(const ResRef& spellRes, Actor* caster)
+{
+	const Spell* spl = gamedata->GetSpell(spellRes, true);
+	if (!spl) return false;
+	int level = std::max<int>(1, caster->GetCasterLevel(spl->SpellType));
+	const SPLExtHeader* header = spl->GetExtHeader(spl->GetHeaderIndexFromLevel(level));
+	bool takesRound = header && header->CastingTime >= 9 && (spl->SpellType == IE_SPL_WIZARD || spl->SpellType == IE_SPL_PRIEST);
+	gamedata->FreeSpell(spl, spellRes, false);
+	return takesRound;
+}
+
+// TBC: The target is too far for a cast in this turn. A party member walks now, and the order starts again in its next turn.
+// Returns false if the caster can walk and cast in this turn, or if there is no way.
+bool PlanCastNextTurn(Actor* actor, Action* order, const Point& p, int distance, bool takesRound)
+{
+	const TurnBasedCombatManager& tbc = core->tbcManager;
+	if (!actor || !actor->IsPC() || !core->IsTurnBased() || !actor->InInitiativeList() || order->flags & ACF_EFFECT_CAST) return false;
+	if (actor != tbc.currentTurnBasedActor || tbc.currentTurnBasedList != 0 || tbc.currentTurnBasedActorOld) return false;
+	if (actor->InMove()) return false;
+
+	Path path = TurnBasedCombatManager::FindRoute(actor, p, distance);
+	if (path.Empty()) return false;
+	const InitiativeSlot* slot = core->GetTurnBasedSlot(actor);
+	bool canWalk = slot && slot->movesleft > 0;
+	if (canWalk && !takesRound && tbc.MeasureRoute(actor, path).complete) return false;
+
+	Point end = path.nodes.back().point;
+	core->tbcManager.PlanCast(actor, order);
+	if (actor->GetStance() == IE_ANI_CAST) {
+		actor->SetStance(IE_ANI_READY);
+	}
+	actor->ReleaseCurrentAction();
+	if (canWalk) {
+		actor->AddAction(fmt::format("MoveToPoint([{}.{}])", end.x, end.y));
+	}
+	String msg = canWalk ? u"Walks now, casts in the next turn" : u"Casts in the next turn";
+	actor->overHead.SetText(msg, true, false, Color(255, 220, 120, 255));
+	displaymsg->DisplayStringName(msg, GUIColors::WHITE, actor);
+	return true;
+}
+
 //It is not always good to release the current action if target is unreachable
 //we should also raise the trigger TargetUnreachable (if this is an Attack, at least)
 //i hacked only this low level function, didn't need the higher ones so far
@@ -2602,6 +2643,10 @@ void SpellCore(Scriptable* Sender, Action* parameters, int flags)
 		//move near to target
 		if ((flags & SC_RANGE_CHECK) && dist != 0x7fffffff) {
 			if (PersonalDistance(tar, Sender) > dist) {
+				if (PlanCastNextTurn(act, parameters, tar->Pos, dist, SpellTakesRound(spellResRef, act))) {
+					gamedata->FreeSpell(spl, Sender->SpellResRef, false);
+					return;
+				}
 				const InitiativeSlot* tslot = core->GetTurnBasedSlot(act);
 				if (core->IsTurnBased() && (core->tbcManager.currentTurnBasedActor != act || (tslot && tslot->movesleft <= 0))) {
 					// a party member out of reach in its turn
@@ -2619,6 +2664,7 @@ void SpellCore(Scriptable* Sender, Action* parameters, int flags)
 			if (!Sender->GetCurrentArea()->IsVisibleLOS(Sender->SMPos, tar->SMPos, act)) {
 				if (!(spl->Flags & SF_NO_LOS)) {
 					gamedata->FreeSpell(spl, Sender->SpellResRef, false);
+					if (PlanCastNextTurn(act, parameters, tar->Pos, dist, SpellTakesRound(spellResRef, act))) return;
 					const InitiativeSlot* tslot = core->GetTurnBasedSlot(act);
 					if (core->IsTurnBased() && (core->tbcManager.currentTurnBasedActor != act || (tslot && tslot->movesleft <= 0))) {
 						// a party member out of reach in its turn
@@ -2786,6 +2832,7 @@ void SpellPointCore(Scriptable* Sender, Action* parameters, int flags)
 		if (flags & SC_RANGE_CHECK) {
 			unsigned int dist = GetSpellDistance(spellResRef, Sender, parameters->pointParameter);
 			if (PersonalDistance(parameters->pointParameter, Sender) > dist) {
+				if (PlanCastNextTurn(act, parameters, parameters->pointParameter, dist, SpellTakesRound(spellResRef, act))) return;
 				// TBC: check if actor can move (is current actor and has movement left)
 				const InitiativeSlot* tslot = core->GetTurnBasedSlot(act);
 				if (core->IsTurnBased() && (core->tbcManager.currentTurnBasedActor != act || (tslot && tslot->movesleft <= 0))) {
@@ -2804,6 +2851,7 @@ void SpellPointCore(Scriptable* Sender, Action* parameters, int flags)
 				const Spell* spl = gamedata->GetSpell(Sender->SpellResRef, true);
 				if (!(spl->Flags & SF_NO_LOS)) {
 					gamedata->FreeSpell(spl, Sender->SpellResRef, false);
+					if (PlanCastNextTurn(act, parameters, parameters->pointParameter, dist, SpellTakesRound(spellResRef, act))) return;
 					// TBC: check if actor can move
 					const InitiativeSlot* tslot = core->GetTurnBasedSlot(act);
 					if (core->IsTurnBased() && (core->tbcManager.currentTurnBasedActor != act || (tslot && tslot->movesleft <= 0))) {

@@ -80,6 +80,7 @@ FILE(GLOB gemrb_core_LIB_SRCS
 	GameScript/Targets.cpp
 	GameScript/Triggers.cpp
 	GUI/GUIScriptInterface.cpp
+	GUI/AreaPreview.cpp
 	GUI/Button.cpp
 	GUI/Console.cpp
 	GUI/Control.cpp

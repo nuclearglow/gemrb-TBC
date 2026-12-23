@@ -36,6 +36,7 @@
 #include "PathFinder.h"
 #include "RNG.h"
 #include "ScriptEngine.h"
+#include "Spell.h"
 #include "TileMap.h"
 
 #include "GUI/Button.h"
@@ -281,6 +282,7 @@ void GameControl::CreateMovement(Actor* actor, const Point& p, bool append, bool
 	Action* action = nullptr;
 	tryToRun = tryToRun || AlwaysRun;
 
+	core->tbcManager.CancelPlannedCast(actor);
 	if (append) {
 		action = GenerateAction(fmt::format("AddWayPoint([{}.{}])", p.x, p.y));
 		assert(action);
@@ -437,6 +439,7 @@ void GameControl::WillDraw(const Region& /*drawFrame*/, const Region& /*clip*/)
 
 	UpdateCursor();
 	UpdateTurnBasedRoute();
+	UpdateAreaPreview();
 
 	bool update_scripts = !(DialogueFlags & DF_FREEZE_SCRIPTS);
 
@@ -616,6 +619,7 @@ void GameControl::DrawSelf(const Region& screen, const Region& /*clip*/)
 	area->DrawMap(viewport, core->GetFogRenderer(), tmpflags);
 
 	DrawTrackingArrows();
+	GetAreaPreview().DrawText(ConvertPointFromScreen(screenMousePos));
 
 	if (lastActorID && !(DialogueFlags & DF_FREEZE_SCRIPTS)) {
 		const Actor* actor = GetLastActor();
@@ -665,15 +669,11 @@ void GameControl::UpdateTurnBasedRoute()
 	if (show) {
 		const Actor* target = lastActorID ? area->GetActorByGlobalID(lastActorID) : nullptr;
 		if (targetMode == TargetMode::Cast) {
-			// the distance of SpellCore and SpellPointCore
-			show = !spellName.IsEmpty() && (target || (targetTypes & GA_POINT));
+			target = GetCastTarget();
+			show = target || (targetTypes & GA_POINT);
 			if (show) {
 				dest = target ? target->Pos : GameMousePos();
-				unsigned int range = GetSpellDistance(spellName, actor, dest);
-				unsigned int now = target ? PersonalDistance(target, actor) : PersonalDistance(dest, actor);
-				show = range != 0x7fffffff && now > range;
-				if (show && target) goalRange = GetSpellGoalRange(spellName, actor, target);
-				distance = static_cast<int>(range);
+				show = CasterMustWalk(actor, target, dest, distance);
 			}
 		} else if (target && (lastCursor & ~IE_CURSOR_GRAY) == IE_CURSOR_ATTACK && (targetMode == TargetMode::None || targetMode == TargetMode::Attack)) {
 			// the distance of AttackCore and MoveNearerTo
@@ -728,9 +728,157 @@ void GameControl::UpdateTurnBasedRoute()
 	tbcRoute = path ? core->tbcManager.MeasureRoute(actor, path) : TurnBasedRoute();
 }
 
+Actor* GameControl::GetCastTarget() const
+{
+	const Map* area = CurrentArea();
+	if (!area || !lastActorID) return nullptr;
+	if (targetTypes & GA_POINT && EventMgr::ModState(GEM_MOD_SHIFT)) return nullptr;
+	return area->GetActorByGlobalID(lastActorID);
+}
+
+// the distances of SpellCore, SpellPointCore, UseItem and UseItemPoint
+bool GameControl::CasterMustWalk(Actor* caster, const Actor* target, const Point& dest, int& walk) const
+{
+	unsigned int range = 0;
+	bool needsSight = false;
+	if (spellOrItem < 0) {
+		ResRef item;
+		if (!ResolveItemName(item, caster, spellSlot)) return false;
+		range = GetItemDistance(item, spellIndex, AngleFromPoints(caster->Pos, dest));
+	} else {
+		if (spellName.IsEmpty()) return false;
+		range = GetSpellDistance(spellName, caster, dest);
+		const Spell* spell = gamedata->GetSpell(spellName, true);
+		if (!spell) return false;
+		needsSight = !(spell->Flags & SF_NO_LOS);
+		gamedata->FreeSpell(spell, spellName, false);
+	}
+	if (range == 0x7fffffff || target == caster) return false;
+	walk = static_cast<int>(range);
+	if (spellOrItem < 0 && target) {
+		walk += caster->CircleSize2Radius() * 3 + target->CircleSize2Radius() * 3;
+	}
+	unsigned int now = target ? PersonalDistance(target, caster) : PersonalDistance(dest, caster);
+	return now > range || (needsSight && !CurrentArea()->IsVisibleLOS(caster->SMPos, SearchmapPoint(dest), caster));
+}
+
+void GameControl::OnMouseEnter(const MouseEvent& me, const DragOp* op)
+{
+	View::OnMouseEnter(me, op);
+	mouseInside = true;
+	HideButtonArea();
+}
+
+void GameControl::OnMouseLeave(const MouseEvent& me, const DragOp* op)
+{
+	View::OnMouseLeave(me, op);
+	mouseInside = false;
+}
+
+void GameControl::ShowButtonArea(Actor* caster, const ResRef& name, int itemHeader)
+{
+	buttonCaster = caster->GetGlobalID();
+	if (itemHeader < 0) {
+		buttonPreview.StartSpell(name, caster);
+	} else {
+		buttonPreview.StartItem(name, itemHeader, caster);
+	}
+}
+
+void GameControl::UpdateAreaPreview()
+{
+	Map* area = CurrentArea();
+	bool hidden = !area || InDialog() || screenFlags.Test(ScreenFlags::Cutscene);
+	areaPreview.Hide();
+	buttonPreview.Hide();
+	castRoute.points.clear();
+
+	Actor* starter = area && buttonPreview.IsActive() ? area->GetActorByGlobalID(buttonCaster) : nullptr;
+	if (starter && !hidden) {
+		AreaPreview::Place place;
+		place.map = area;
+		place.caster = starter;
+		place.from = starter->Pos;
+		place.at = starter->Pos;
+		place.atCreature = true;
+		buttonPreview.Update(place);
+	}
+
+	// the caster of PerformActionOn
+	const Game* game = core->GetGame();
+	Actor* caster = game->selected.size() == 1 ? core->GetFirstSelectedActor() : game->GetSelectedPCSingle(true);
+	if (!hidden && !buttonPreview.IsVisible() && targetMode == TargetMode::Cast && areaPreview.IsActive() &&
+	    caster && caster->GetCurrentArea() == area && (mouseInside || lastActorID)) {
+		const Actor* target = GetCastTarget();
+		AreaPreview::Place place;
+		place.map = area;
+		place.caster = caster;
+		place.from = caster->Pos;
+		place.at = target ? target->Pos : GameMousePos();
+		// a spell for a creature: a cone or a line shows the direction, the other shapes need the creature
+		bool noTarget = !target && !(targetTypes & GA_POINT);
+		place.atCreature = target || noTarget;
+		place.blocked = noTarget || (!target && (lastCursor == IE_CURSOR_BLOCKED || lastCursor & IE_CURSOR_GRAY));
+		int walk = 0;
+		if (!place.blocked && CasterMustWalk(caster, target, place.at, walk)) {
+			const TurnBasedRoute* route = &tbcRoute;
+			if (!core->IsTurnBased()) {
+				TurnBasedRouteKey key { caster->GetGlobalID(), caster->Pos, target ? place.at : Point(SearchmapPoint(place.at).x, SearchmapPoint(place.at).y), walk, 0 };
+				if (!(key == castRouteKey)) {
+					castRouteKey = key;
+					Path path = TurnBasedCombatManager::FindRoute(caster, place.at, walk);
+					castRoute = path ? core->tbcManager.MeasureRoute(caster, path) : TurnBasedRoute();
+				} else {
+					castRoute.points = castRoutePoints;
+				}
+				castRoutePoints = castRoute.points;
+				castRoute.complete = true;
+				route = &castRoute;
+			}
+			if (route->points.size() > 1) {
+				place.from = route->points.back();
+				place.later = !route->complete || (core->IsTurnBased() && spellOrItem >= 0 && SpellTakesRound(spellName, caster));
+			} else {
+				place.later = true;
+			}
+		}
+		if (!noTarget || areaPreview.StartsAtCaster()) areaPreview.Update(place);
+	}
+	WarnPortraits();
+}
+
+// the portraits of the party members in the area of a harmful spell blink
+void GameControl::WarnPortraits()
+{
+	constexpr int WARNING_BORDER = 2; // PortraitWindow.py uses 0 and 1
+	const AreaPreview& preview = GetAreaPreview();
+	std::vector<int> warned;
+	if (preview.IsVisible() && GetMilliseconds() % 800 < 500) {
+		for (const auto& mark : preview.GetMarks()) {
+			if (!mark.danger) continue;
+			const Actor* actor = core->GetGame()->GetActorByGlobalID(mark.id);
+			if (actor && actor->InParty) warned.push_back(actor->InParty);
+		}
+		std::sort(warned.begin(), warned.end());
+	}
+	if (warned == warnedPortraits) return;
+	const Window* win = GemRB::GetWindow(0, "PORTWIN");
+	if (win) {
+		for (int pc = 1; pc <= core->GetGame()->GetPartySize(false); ++pc) {
+			Button* btn = GetControl<Button>(pc - 1, win);
+			if (!btn) continue;
+			bool on = std::find(warned.begin(), warned.end(), pc) != warned.end();
+			Size size = btn->Dimensions();
+			btn->SetBorder(WARNING_BORDER, Region(1, 1, size.w - 2, size.h - 2), Color(255, 32, 24, 120), on, true);
+		}
+	}
+	warnedPortraits = warned;
+}
+
 // TBC: green for the part of the route in the movement of this turn, red for the part after it
 void GameControl::DrawTurnBasedRoute() const
 {
+	const TurnBasedRoute& tbcRoute = castRoute.points.empty() ? this->tbcRoute : castRoute;
 	const std::vector<Point>& points = tbcRoute.points;
 	if (points.size() < 2) return;
 
@@ -755,6 +903,7 @@ void GameControl::DrawTurnBasedRoute() const
 
 void GameControl::DrawTargetReticles() const
 {
+	GetAreaPreview().Draw(viewport.origin);
 	DrawTurnBasedRoute();
 
 	const Point& gameMousePos = GameMousePos();
@@ -2009,12 +2158,14 @@ Region GameControl::Viewport() const
 void GameControl::TryToAttack(Actor* source, const Actor* tgt) const
 {
 	if (source->GetStat(IE_SEX) == SEX_ILLUSION) return;
+	core->tbcManager.CancelPlannedCast(source);
 	source->CommandActor(GenerateActionDirect("NIDSpecial3()", tgt));
 }
 
 //generate action code for source actor to try to defend a target
 void GameControl::TryToDefend(Actor* source, const Actor* tgt) const
 {
+	core->tbcManager.CancelPlannedCast(source);
 	source->SetModal(Modal::None);
 	source->CommandActor(GenerateActionDirect("NIDSpecial4()", tgt));
 }
@@ -2173,6 +2324,7 @@ void GameControl::TryToCast(Actor* source, const Point& tgt)
 		ResetTargetMode();
 		return;
 	}
+	core->tbcManager.CancelPlannedCast(source);
 	source->Stop();
 
 	spellCount--;
@@ -2244,6 +2396,7 @@ void GameControl::TryToCast(Actor* source, const Actor* tgt)
 		ResetTargetMode();
 		return;
 	}
+	core->tbcManager.CancelPlannedCast(source);
 	source->Stop();
 
 	// cannot target spells on invisible or sanctuaried creatures
@@ -2677,6 +2830,14 @@ bool GameControl::OnMouseUp(const MouseEvent& me, unsigned short Mod)
 			}
 		}
 
+		// Shift: the exact point, not the creature
+		if (targetMode == TargetMode::Cast && Mod & GEM_MOD_SHIFT && targetTypes & GA_POINT && !(lastCursor & IE_CURSOR_GRAY)) {
+			Actor* caster = GetMainSelectedActor();
+			if (caster) TryToCast(caster, p);
+			ClearMouseState();
+			return true;
+		}
+
 		if (targetMode != TargetMode::None || (overMe && overMe->Type != ST_ACTOR)) {
 			if (core->IsTurnBased() && GetLastActor()) {
 				PerformSelectedAction(GetLastActor()->Pos);
@@ -3041,6 +3202,7 @@ void GameControl::PerformActionOn(Actor* actor)
 void GameControl::SetTargetMode(TargetMode mode)
 {
 	targetMode = mode;
+	if (mode != TargetMode::Cast) areaPreview.Stop();
 	Window* win = GemRB::GetWindow(0, "PORTWIN");
 	if (win) {
 		win->SetCursor(GetTargetActionCursor(mode));
@@ -3251,6 +3413,22 @@ void GameControl::SetupItemUse(int slot, size_t header, int targettype, int cnt)
 	SetTargetMode(TargetMode::Cast);
 	targetTypes = targettype;
 	spellCount = cnt;
+	StartAreaPreview();
+}
+
+// the area of the item or the spell that now needs a target
+void GameControl::StartAreaPreview()
+{
+	areaPreview.Stop();
+	const Game* game = core->GetGame();
+	Actor* caster = game->selected.size() == 1 ? core->GetFirstSelectedActor() : game->GetSelectedPCSingle(true);
+	if (!caster) return;
+	if (spellOrItem >= 0) {
+		areaPreview.StartSpell(spellName, caster);
+		return;
+	}
+	ResRef item;
+	if (ResolveItemName(item, caster, spellSlot)) areaPreview.StartItem(item, spellIndex, caster);
 }
 
 //Set up spell casting which needs targeting
@@ -3269,6 +3447,7 @@ void GameControl::SetupCasting(const ResRef& spellname, int type, int level, int
 	SetTargetMode(TargetMode::Cast);
 	targetTypes = targettype;
 	spellCount = cnt;
+	StartAreaPreview();
 }
 
 void GameControl::SetDisplayText(const String& text, unsigned int time)

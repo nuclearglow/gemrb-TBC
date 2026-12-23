@@ -1,0 +1,111 @@
+/* GemRB - Infinity Engine Emulator
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ *
+ * bgturn: shows the area of a spell or an item before the cast.
+ */
+
+#ifndef AREAPREVIEW_H
+#define AREAPREVIEW_H
+
+#include "RGBAColor.h"
+#include "exports.h"
+#include "ie_types.h"
+
+#include "Projectile.h"
+#include "Region.h"
+
+#include <memory>
+#include <vector>
+
+namespace GemRB {
+
+class Actor;
+class Map;
+class Spell;
+
+/** The areas of one spell or item. The projectile gives the shape and the creatures: the hit uses the same functions. */
+class GEM_EXPORT AreaPreview {
+public:
+	enum class Kind { Circle,
+			  Cone,
+			  Line,
+			  Wall,
+			  Trap };
+
+	struct Area {
+		std::shared_ptr<Projectile> projectile;
+		Kind kind = Kind::Circle;
+		bool aroundCaster = false; // the centre is the caster, not the target
+		bool aura = false; // it stays on the caster
+		bool help = false; // it hits only friends, or it does no harm
+		int radius = 0; // feet
+		int trigger = 0; // feet
+		int rounds = 1; // more than 1: a cloud that stays
+		Color color;
+		// the geometry in map coordinates, for the last place
+		std::vector<Point> border; // the full shape
+		std::vector<Point> fill; // border, but cut at walls
+		Point centre;
+	};
+
+	struct Mark {
+		ieDword id = 0;
+		bool friendly = false;
+		bool danger = false;
+		Color color;
+	};
+
+	struct Place {
+		Map* map = nullptr;
+		Actor* caster = nullptr;
+		Point from; // the caster stands here when it casts
+		Point at; // the target point
+		bool atCreature = false;
+		bool later = false; // the caster cannot cast in this round
+		bool blocked = false; // a click does nothing here
+	};
+
+	AreaPreview();
+	/** False if the spell or the item has no area, or if the areas are not shown. */
+	bool StartSpell(const ResRef& spell, Actor* caster);
+	bool StartItem(const ResRef& item, int header, Actor* caster);
+	void Stop();
+	bool IsActive() const { return !areas.empty() || unknown; }
+	/** The place for this frame. The preview is hidden until the next call. */
+	void Update(const Place& place);
+	void Hide() { visible = false; }
+	bool IsVisible() const { return visible && IsActive(); }
+	/** Below the creatures */
+	void Draw(const Point& viewport) const;
+	/** The number of enemies and friends, at the mouse */
+	void DrawText(const Point& mouse) const;
+
+	const std::vector<Area>& GetAreas() const { return areas; }
+	const std::vector<Mark>& GetMarks() const { return marks; }
+	const Place& GetPlace() const { return place; }
+	bool StartsAtCaster() const;
+	bool IsUnknown() const { return unknown; }
+
+private:
+	std::vector<Area> areas;
+	std::vector<Mark> marks;
+	Place place;
+	bool visible = false;
+	bool unknown = false; // a random spell
+	bool slow = false; // the spell takes effect at the end of the round
+	int look = 0;
+
+	bool Start(const ResRef& name);
+	template<typename Effects>
+	void Collect(int projectile, const Effects& effects, unsigned int range, int level, Actor* caster, bool aroundCaster, bool aura, int depth);
+	void CollectSpell(const ResRef& name, Actor* caster, int level, bool aroundCaster, bool aura, int depth);
+	void BuildShape(Area& area) const;
+	void FindMarks();
+	void DrawFill(const Area& area, const Point& viewport, const Color& color) const;
+	void DrawBorder(const Area& area, const Point& viewport, const Color& color) const;
+	void DrawMark(const Mark& mark, const Point& viewport) const;
+};
+
+}
+
+#endif

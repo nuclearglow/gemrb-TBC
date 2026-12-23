@@ -574,6 +574,34 @@ void TurnBasedCombatManager::InitTurnBasedSlot()
 
 	// A later phase is an attack only
 	currentTurnBasedActor->StartConfusedTurn(currentTurnBasedList > 0);
+	if (currentTurnBasedList == 0) StartPlannedCast(currentTurnBasedActor);
+}
+
+void TurnBasedCombatManager::PlanCast(const Actor* actor, const Action* order)
+{
+	CancelPlannedCast(actor);
+	Action* copy = ParamCopy(order);
+	copy->IncRef();
+	plannedCasts[actor->GetGlobalID()] = copy;
+}
+
+void TurnBasedCombatManager::CancelPlannedCast(const Actor* actor)
+{
+	auto it = plannedCasts.find(actor->GetGlobalID());
+	if (it == plannedCasts.end()) return;
+	it->second->Release();
+	plannedCasts.erase(it);
+}
+
+void TurnBasedCombatManager::StartPlannedCast(Actor* actor)
+{
+	auto it = plannedCasts.find(actor->GetGlobalID());
+	if (it == plannedCasts.end()) return;
+	Action* order = it->second;
+	plannedCasts.erase(it);
+	// a confused character does something else
+	if (!actor->GetCurrentAction() && !actor->GetNextAction()) actor->AddAction(order);
+	order->Release();
 }
 
 void TurnBasedCombatManager::FirstRoundStart()
@@ -1256,6 +1284,10 @@ void TurnBasedCombatManager::resetTurnBased()
 	opportunistID = 0;
 	unconsciousAttacked.clear();
 	summonedInRound.clear();
+	for (auto& planned : plannedCasts) {
+		planned.second->Release();
+	}
+	plannedCasts.clear();
 	ReleaseSearch();
 	searchOrdered = false;
 	partySeen.clear();

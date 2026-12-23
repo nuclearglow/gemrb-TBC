@@ -340,6 +340,8 @@ public:
 	void PlaceForPreview(Map* map, const Point& from, const Point& to, bool atCreature);
 	/** The creatures that the area hits now. It does not examine immunity. */
 	std::vector<Actor*> PreviewTargets() const;
+	/** The number of rounds in which the area acts in turn-based mode. */
+	int PreviewRounds() const;
 	/** The creatures in the area. For a wall: the creatures near it. */
 	std::vector<Actor*> FindAreaTargets() const;
 	static std::vector<AreaHit> testHits;

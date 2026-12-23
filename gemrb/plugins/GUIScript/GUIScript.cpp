@@ -3614,6 +3614,133 @@ static PyObject* GemRB_GetAreaHits(PyObject* /*self*/, PyObject* /*args*/)
 	return list;
 }
 
+static PyObject* AreaPreviewState(const AreaPreview& preview)
+{
+	static const char* const kinds[] = { "circle", "cone", "line", "wall", "trap" };
+	PyObject* areas = PyList_New(0);
+	for (const auto& area : preview.GetAreas()) {
+		const Projectile& pro = *area.projectile;
+		PyObject* item = Py_BuildValue("{s:s,s:s,s:i,s:i,s:(ii),s:i,s:O,s:O,s:O,s:(iii),s:f,s:f}",
+					       "projectile", pro.GetName().c_str(), "kind", kinds[int(area.kind)], "radius", area.radius,
+					       "trigger", area.trigger, "centre", pro.GetPos().x, pro.GetPos().y, "rounds", area.rounds,
+					       "caster", area.aroundCaster ? Py_True : Py_False, "aura", area.aura ? Py_True : Py_False,
+					       "help", area.help ? Py_True : Py_False, "color", area.color.r, area.color.g, area.color.b,
+					       "axis", pro.IsCone() ? pro.GetCone().axis * 180 / M_PI : 0.0,
+					       "width", pro.IsCone() ? pro.GetCone().halfWidth * 360 / M_PI : 0.0);
+		PyList_Append(areas, item);
+		Py_DECREF(item);
+	}
+	PyObject* marks = PyList_New(0);
+	for (const auto& mark : preview.GetMarks()) {
+		PyObject* item = Py_BuildValue("(isO)", mark.id, mark.friendly ? "friend" : "enemy", mark.danger ? Py_True : Py_False);
+		PyList_Append(marks, item);
+		Py_DECREF(item);
+	}
+	const auto& place = preview.GetPlace();
+	return Py_BuildValue("{s:O,s:O,s:N,s:N,s:(ii),s:(ii),s:O,s:O}",
+			     "visible", preview.IsVisible() ? Py_True : Py_False, "unknown", preview.IsUnknown() ? Py_True : Py_False,
+			     "areas", areas, "marks", marks, "from", place.from.x, place.from.y, "at", place.at.x, place.at.y,
+			     "later", place.later ? Py_True : Py_False, "blocked", place.blocked ? Py_True : Py_False);
+}
+
+PyDoc_STRVAR(GemRB_GetAreaPreview__doc,
+	     "===== GetAreaPreview =====\n\
+\n\
+**Prototype:** GemRB.GetAreaPreview ([globalID, resref, header, x, y])\n\
+\n\
+**Description:** Returns the area that the game shows now for the selected spell or item. Tests use this.\n\
+With parameters: the area of this spell or item for a cast to this point. The screen does not change.\n\
+\n\
+**Parameters:**\n\
+  * globalID - the party position or the global ID of the caster\n\
+  * resref - the spell or the item\n\
+  * header - the ability of the item, -1 for a spell\n\
+  * x, y - the target point\n\
+\n\
+**Return value:** a dictionary\n\
+");
+
+static PyObject* GemRB_GetAreaPreview(PyObject* /*self*/, PyObject* args)
+{
+	int globalID = 0;
+	const char* name = nullptr;
+	int header = -1;
+	Point at;
+	PARSE_ARGS(args, "|isiii", &globalID, &name, &header, &at.x, &at.y);
+	GET_GAMECONTROL();
+	if (!name) return AreaPreviewState(gc->GetAreaPreview());
+
+	GET_GAME();
+	GET_ACTOR_GLOBAL();
+	AreaPreview preview;
+	if (header < 0) {
+		preview.StartSpell(ResRef(name), actor);
+	} else {
+		preview.StartItem(ResRef(name), header, actor);
+	}
+	AreaPreview::Place place;
+	place.map = actor->GetCurrentArea();
+	place.caster = actor;
+	place.from = actor->Pos;
+	place.at = at;
+	if (preview.IsActive() && place.map) preview.Update(place);
+	return AreaPreviewState(preview);
+}
+
+PyDoc_STRVAR(GemRB_ShowButtonArea__doc,
+	     "===== ShowButtonArea =====\n\
+\n\
+**Prototype:** GemRB.ShowButtonArea ([globalID, type, index])\n\
+\n\
+**Description:** Shows the area of a spell or an item that starts at once around its user. The mouse is on\n\
+the button. Spells and items that need a target show nothing. Without parameters: hides the area.\n\
+\n\
+**Parameters:**\n\
+  * globalID - the party position or the global ID of the user\n\
+  * type - 0 for a spell, 1 for a quick item, 2 for the equipment list\n\
+  * index - the resref of the spell, the quick slot or the place in the equipment list\n\
+\n\
+**Return value:** N/A\n\
+");
+
+static PyObject* GemRB_ShowButtonArea(PyObject* /*self*/, PyObject* args)
+{
+	int globalID = 0;
+	int type = 0;
+	PyObject* index = nullptr;
+	PARSE_ARGS(args, "|iiO", &globalID, &type, &index);
+	GET_GAMECONTROL();
+	gc->HideButtonArea();
+	if (!index) Py_RETURN_NONE;
+
+	GET_GAME();
+	GET_ACTOR_GLOBAL();
+	if (type == 0) {
+		ResRef name = ResRefFromPy(index);
+		const Spell* spell = gamedata->GetSpell(name, true);
+		if (!spell) Py_RETURN_NONE;
+		int level = std::max<int>(1, actor->GetCasterLevel(spell->SpellType));
+		const SPLExtHeader* head = spell->GetExtHeader(spell->GetHeaderIndexFromLevel(level));
+		bool atOnce = head && (head->Target == TARGET_SELF || head->Target == TARGET_NONE);
+		gamedata->FreeSpell(spell, name, false);
+		if (atOnce) gc->ShowButtonArea(actor, name, -1);
+		Py_RETURN_NONE;
+	}
+	ItemExtHeader item;
+	int place = static_cast<int>(PyLong_AsLong(index));
+	if (type == 1) {
+		actor->GetItemSlotInfo(&item, place, -1);
+	} else {
+		std::vector<ItemExtHeader> list(1);
+		actor->inventory.GetEquipmentInfo(list, place, 1);
+		item = list[0];
+	}
+	if (!item.itemName.IsEmpty() && (item.Target == TARGET_SELF || item.Target == TARGET_NONE)) {
+		gc->ShowButtonArea(actor, item.itemName, static_cast<int>(item.headerindex));
+	}
+	Py_RETURN_NONE;
+}
+
 PyDoc_STRVAR(GemRB_GetTooltipState__doc,
 	     "===== GetTooltipState =====\n\
 \n\
@@ -13848,6 +13975,8 @@ static PyMethodDef GemRBMethods[] = {
 	METHOD(GetTurnBasedState, METH_NOARGS),
 	METHOD(SetTestAttackRolls, METH_VARARGS),
 	METHOD(GetAreaHits, METH_NOARGS),
+	METHOD(GetAreaPreview, METH_VARARGS),
+	METHOD(ShowButtonArea, METH_VARARGS),
 	METHOD(SetTurnBasedScrollOffset, METH_VARARGS),
 	METHOD(GetMouseScrollSpeed, METH_NOARGS),
 	// terminating entry
