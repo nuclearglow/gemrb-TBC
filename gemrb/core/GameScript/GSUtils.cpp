@@ -3098,6 +3098,14 @@ unsigned int NumImmuneToSpellLevelCore(Scriptable* Sender, const Trigger* parame
 // A free attack stops the walk. After it, the actor runs on.
 static void RunAwayInTurn(Actor* actor, const Point& source)
 {
+	// A held actor keeps its path but makes no step: the flight ends, so that the turn can end (B195)
+	if (actor->Immobile() || !actor->GetSpeed() || actor->GetStat(IE_STATE_ID) & STATE_CANTMOVE) {
+		actor->ClearPath(true);
+		actor->CurrentActionState = 0;
+		actor->ReleaseCurrentAction();
+		return;
+	}
+
 	if (actor->InMove()) {
 		// The turn stays open between two parts of the flight
 		actor->lastInit = core->GetGame()->GetGameTimeReal();
