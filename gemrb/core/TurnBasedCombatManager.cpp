@@ -1347,6 +1347,11 @@ bool TurnBasedCombatManager::IsIdleUnconscious(const Actor* actor) const
 	if (roundTurnBased && actor->fxqueue.HasEffectWithAnySource(fx_sleep_ref)) {
 		return false;
 	}
+	// When the last effect ends, the state stays until the next refresh. The enemy wakes, it is not idle.
+	bool permanent = actor->GetBase(IE_STATE_ID) & STATE_SLEEP;
+	if (roundTurnBased && !permanent && !actor->fxqueue.HasEffect(fx_sleep_ref)) {
+		return false;
+	}
 	auto it = unconsciousAttacked.find(actor->GetGlobalID());
 	return it == unconsciousAttacked.end() || roundTurnBased > it->second + 1;
 }
