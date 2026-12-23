@@ -2199,9 +2199,11 @@ void GameControl::TryToPick(Actor* source, const Scriptable* tgt) const
 
 // In turn-based mode a caster with the status "Casting" keeps the spell to the end of the round (B19).
 // Refuse a new order and tell the player why. Without this, the order stops the spell (B80, B168, B172).
-bool GameControl::RefuseWhileCasting(const Actor* source)
+// shortSpell: also refuse while the cast animation of a short spell plays (B174)
+bool GameControl::RefuseWhileCasting(const Actor* source, bool shortSpell)
 {
-	if (!core->IsTurnBased() || !source->CastingSpell) {
+	bool casting = source->CastingSpell || (shortSpell && source->SpellCountdown && source->CurrentActionState > 0);
+	if (!core->IsTurnBased() || !casting) {
 		return false;
 	}
 	String msg = fmt::format(u"{} is casting a spell.", source->GetShortName());
