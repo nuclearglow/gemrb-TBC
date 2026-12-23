@@ -5930,6 +5930,11 @@ void GameScript::UseContainer(Scriptable* Sender, Action* parameters)
 		return;
 	}
 
+	// TBC: the actor cannot walk during a free attack against it. The order waits, this is no retry (B161).
+	if (core->IsTurnBased() && core->tbcManager.opportunity == actor->GetGlobalID()) {
+		return;
+	}
+
 	Container* container = core->GetCurrentContainer();
 	if (!container) {
 		Log(WARNING, "GameScript", "No container selected!");
