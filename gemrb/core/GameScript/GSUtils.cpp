@@ -1682,7 +1682,10 @@ void AttackCore(Scriptable* Sender, Scriptable* target, int flags)
 		// TBC: the turn limit is for an order of the player. A confused or berserk actor walks as far as possible.
 		bool actsAlone = attacker->GetStat(IE_STATE_ID) & STATE_CONFUSED || attacker->IsBerserkInFight();
 		MNT limit = actsAlone ? MNT::None : MNT::TurnLimit;
-		MoveNearerTo(attacker, target, Feet2Pixels(weaponRange, angle), limit);
+		// TBC: walk to a point from which the attack is possible. Else each new route can end out of reach, and the
+		// attacker walks to and fro until its turn ends (B169).
+		GoalRange range = core->IsTurnBased() && tar ? GetAttackGoalRange(weaponRange, attacker, tar) : GoalRange();
+		MoveNearerTo(attacker, target, Feet2Pixels(weaponRange, angle), limit, range);
 		return;
 	} else if (target->Type == ST_DOOR || target->Type == ST_CONTAINER) {
 		// Forcing a lock does not launch the trap...
@@ -1724,6 +1727,14 @@ GoalRange GetSpellGoalRange(const ResRef& spellRes, Scriptable* caster, const Sc
 	range.sight = !(spl->Flags & SF_NO_LOS);
 	gamedata->FreeSpell(spl, spellRes, false);
 	range.circles = GetGoalCircles(caster, target);
+	return range;
+}
+
+GoalRange GetAttackGoalRange(unsigned int weaponRange, const Scriptable* attacker, const Scriptable* target)
+{
+	GoalRange range;
+	range.feet = static_cast<int>(weaponRange);
+	range.circles = GetGoalCircles(attacker, target);
 	return range;
 }
 

@@ -683,6 +683,7 @@ void GameControl::UpdateTurnBasedRoute()
 				dest = target->Pos;
 				distance = static_cast<int>(Feet2Pixels(weaponRange, AngleFromPoints(actor->Pos, target->Pos)));
 				distance += actor->CircleSize2Radius() * 3 + target->CircleSize2Radius() * 3;
+				goalRange = GetAttackGoalRange(weaponRange, actor, target);
 			}
 		} else if (target && (lastCursor & ~IE_CURSOR_GRAY) == IE_CURSOR_TALK && (targetMode == TargetMode::None || targetMode == TargetMode::Talk)) {
 			// the distance of BeginDialog

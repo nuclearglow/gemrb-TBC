@@ -118,6 +118,8 @@ MNT MoveNearerTo(Scriptable* Sender, const Point& p, int distance, MNT flags = M
 GoalRange GetSpellGoalRange(const ResRef& spellRes, Scriptable* caster, const Scriptable* target);
 // The range of an item for the path finder
 GoalRange GetItemGoalRange(const ResRef& itemRes, int header, const Scriptable* user, const Scriptable* target);
+// The reach of a weapon for the path finder
+GoalRange GetAttackGoalRange(unsigned int weaponRange, const Scriptable* attacker, const Scriptable* target);
 void ShowTurnBasedMessage(Actor* actor, const String& text, bool refused = true);
 /** TBC: the cast is not possible in this turn: only walk. False if the caster can walk and cast, or if there is no way. */
 bool WalkInsteadOfCast(Actor* actor, const Point& p, int distance, bool takesRound, const GoalRange& range = GoalRange());
