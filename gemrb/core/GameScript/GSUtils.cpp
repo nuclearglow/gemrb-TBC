@@ -1703,6 +1703,17 @@ void AttackCore(Scriptable* Sender, Scriptable* target, int flags)
 	attacker->PerformAttack(core->GetGame()->GetGameTime());
 }
 
+// The part of the distance in the feet circles, as in PersonalDistance
+static int GetGoalCircles(const Scriptable* user, const Scriptable* target)
+{
+	int circles = 0;
+	for (const Scriptable* scr : { user, target }) {
+		const Actor* actor = Scriptable::As<const Actor>(scr);
+		if (actor) circles += actor->CircleSize2Radius() * 4;
+	}
+	return circles;
+}
+
 GoalRange GetSpellGoalRange(const ResRef& spellRes, Scriptable* caster, const Scriptable* target)
 {
 	GoalRange range;
@@ -1711,10 +1722,18 @@ GoalRange GetSpellGoalRange(const ResRef& spellRes, Scriptable* caster, const Sc
 	range.feet = static_cast<int>(spl->GetCastingDistance(caster));
 	range.sight = !(spl->Flags & SF_NO_LOS);
 	gamedata->FreeSpell(spl, spellRes, false);
-	for (const Scriptable* scr : { static_cast<const Scriptable*>(caster), target }) {
-		const Actor* actor = Scriptable::As<const Actor>(scr);
-		if (actor) range.circles += actor->CircleSize2Radius() * 4; // as in PersonalDistance
-	}
+	range.circles = GetGoalCircles(caster, target);
+	return range;
+}
+
+GoalRange GetItemGoalRange(const ResRef& itemRes, int header, const Scriptable* user, const Scriptable* target)
+{
+	GoalRange range;
+	const Item* itm = gamedata->GetItem(itemRes);
+	if (!itm) return range;
+	range.feet = static_cast<int>(itm->GetCastingDistance(header));
+	gamedata->FreeItem(itm, itemRes, false);
+	range.circles = GetGoalCircles(user, target);
 	return range;
 }
 

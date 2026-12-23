@@ -7104,7 +7104,7 @@ void GameScript::UseItem(Scriptable* Sender, Action* parameters)
 	float_t angle = AngleFromPoints(Sender->Pos, tar->Pos);
 	unsigned int dist = GetItemDistance(itemres, header, angle);
 	if (PersonalDistance(Sender, tar) > dist) {
-		MoveNearerTo(Sender, tar, dist);
+		MoveNearerTo(Sender, tar, dist, MNT::None, GetItemGoalRange(itemres, header, Sender, tar));
 		return;
 	}
 

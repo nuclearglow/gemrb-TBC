@@ -116,6 +116,8 @@ void MoveNearerTo(Scriptable* Sender, const Scriptable* target, int distance, MN
 MNT MoveNearerTo(Scriptable* Sender, const Point& p, int distance, MNT flags = MNT::None, const GoalRange& range = GoalRange());
 // The range of a spell for the path finder
 GoalRange GetSpellGoalRange(const ResRef& spellRes, Scriptable* caster, const Scriptable* target);
+// The range of an item for the path finder
+GoalRange GetItemGoalRange(const ResRef& itemRes, int header, const Scriptable* user, const Scriptable* target);
 void ShowTurnBasedMessage(Actor* actor, const String& text);
 
 GEM_EXPORT GroupType GetGroup(const Actor* actor);
