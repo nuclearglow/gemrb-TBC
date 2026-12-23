@@ -124,7 +124,6 @@ private:
 	TurnBasedRouteKey castRouteKey;
 	TurnBasedRoute castRoute;
 	std::vector<Point> castRoutePoints;
-	bool mouseInside = true;
 	std::vector<int> warnedPortraits;
 
 	EventMgr::TapMonitorId eventMonitors[2];
@@ -208,8 +207,6 @@ public:
 	/** Shows the area of a spell or an item that starts at once: the mouse is on its button. */
 	void ShowButtonArea(Actor* caster, const ResRef& name, int itemHeader);
 	void HideButtonArea() { buttonPreview.Stop(); }
-	void OnMouseEnter(const MouseEvent& me, const DragOp* op) override;
-	void OnMouseLeave(const MouseEvent& me, const DragOp* op) override;
 	/** TBC: the route of the current party member to the target under the pointer. No points: no route. */
 	const TurnBasedRoute& GetTurnBasedRoute() const { return tbcRoute; }
 	void DrawTargetReticle(uint16_t size, const Color& color, const Point& p, int offset = 0) const;

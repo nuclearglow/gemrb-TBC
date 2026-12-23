@@ -456,11 +456,11 @@ void AreaPreview::DrawFill(const Area& area, const Point& viewport, const Color&
 			// slow waves from the centre to the border
 			float turn = 2 * M_PI * ray / RAYS;
 			float wave = std::sin(part * 13 - time * 3 + std::sin(turn * 3 + time) * 0.9F) * std::sin(turn * 5 - time * 0.7F + part * 4);
-			alpha += 38 * wave * std::min(1.0F, part * 2);
+			alpha += 30 + 85 * wave * std::min(1.0F, part * 2);
 		} else {
 			alpha += 7 * std::sin(time * 2.2F) * part;
 		}
-		return alpha * strength;
+		return std::max(alpha, 12.0F) * strength;
 	};
 
 	for (size_t i = 0; i < count; ++i) {

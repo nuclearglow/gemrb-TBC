@@ -158,6 +158,8 @@ public:
 
 	Holder<Sprite2D> GetScreenshot(Window* win);
 	Window* GetGameWindow() const { return gameWin; }
+	/** the window under the mouse */
+	Window* GetHoverWindow() const { return hoverWin; }
 	Window* GetFocusWindow() const;
 
 	static void SetTooltipDelay(int);

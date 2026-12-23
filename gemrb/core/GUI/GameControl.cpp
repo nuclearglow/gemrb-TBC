@@ -762,19 +762,6 @@ bool GameControl::CasterMustWalk(Actor* caster, const Actor* target, const Point
 	return now > range || (needsSight && !CurrentArea()->IsVisibleLOS(caster->SMPos, SearchmapPoint(dest), caster));
 }
 
-void GameControl::OnMouseEnter(const MouseEvent& me, const DragOp* op)
-{
-	View::OnMouseEnter(me, op);
-	mouseInside = true;
-	HideButtonArea();
-}
-
-void GameControl::OnMouseLeave(const MouseEvent& me, const DragOp* op)
-{
-	View::OnMouseLeave(me, op);
-	mouseInside = false;
-}
-
 void GameControl::ShowButtonArea(Actor* caster, const ResRef& name, int itemHeader)
 {
 	buttonCaster = caster->GetGlobalID();
@@ -792,6 +779,9 @@ void GameControl::UpdateAreaPreview()
 	areaPreview.Hide();
 	buttonPreview.Hide();
 	castRoute.points.clear();
+	// false: the mouse is on a panel
+	bool mouseInside = core->GetWindowManager()->GetHoverWindow() == GetWindow();
+	if (mouseInside) HideButtonArea();
 
 	Actor* starter = area && buttonPreview.IsActive() ? area->GetActorByGlobalID(buttonCaster) : nullptr;
 	if (starter && !hidden) {

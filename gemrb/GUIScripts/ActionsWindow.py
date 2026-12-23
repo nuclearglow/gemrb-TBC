@@ -1408,7 +1408,7 @@ def SetupActionButton (pc, action, btn, i, pcStats, invInfo):
 			return IE_GUI_BUTTON_LOCKED
 
 	def SetQSlotBtn (btn, pc, tmp, action):
-		ShowAreaOnHover (btn, pc, AREA_QUICK_ITEM, tmp)
+		ShowAreaOnHover (btn, pc, AREA_QUICK_ITEM, action)
 		btn.SetBAM ("stonitem", 0, 0)
 		if not pcStats:
 			return IE_GUI_BUTTON_DISABLED
