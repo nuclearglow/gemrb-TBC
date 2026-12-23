@@ -1181,6 +1181,15 @@ static int CheckResistances(Effect* fx, Actor* target)
 	return saved;
 }
 
+// F181: a creature of the party caused the effect, or the message log showed the cast of its spell
+static bool PartyKnowsCast(const Effect& fx)
+{
+	const Actor* caster = core->GetGame()->GetActorByGlobalID(fx.CasterID);
+	if (!caster) return false;
+	if (caster->GetSafeStat(IE_EA) <= EA_CONTROLLABLE) return true;
+	return !fx.SourceRef.IsEmpty() && caster->loggedSpell == fx.SourceRef;
+}
+
 // this function is called two different ways
 // when FirstApply is set, then the effect isn't stuck on the target
 // this happens when a new effect comes in contact with the target.
@@ -1305,13 +1314,17 @@ int EffectQueue::ApplyEffect(Actor* target, Effect* fx, ieDword first_apply, ieD
 		return FX_NOT_APPLIED;
 	}
 
+	const Effect* outer = target ? target->BeginEffect(*fx) : nullptr;
 	if (target && fx->FirstApply) {
 		if (!target->fxqueue.HasEffectWithParamPair(fx_protection_from_display_string_ref, fx->Parameter1, 0)) {
 			displaymsg->DisplayStringName(ed.Strref, GUIColors::WHITE, target, STRING_FLAGS::SOUND);
+			if (ed.Strref != ieStrRef::INVALID) target->LearnEffect(*fx);
 		}
+		if (PartyKnowsCast(*fx)) target->LearnEffect(*fx);
 	}
 
 	res = ed(Owner, target, fx);
+	if (target) target->EndEffect(outer);
 	fx->FirstApply = 0;
 
 	switch (res) {

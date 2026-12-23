@@ -2653,20 +2653,105 @@ bool Actor::SetBaseBit(unsigned int StatIndex, stat_t Value, bool setreset)
 	return true;
 }
 
-void Actor::AddPortraitIcon(ieByte icon) const
+void Actor::AddPortraitIcon(ieByte icon)
 {
+	if (!InParty && applyingEffect && KnowsEffect(*applyingEffect)) {
+		PCStatsStruct::state_t state = icon;
+		if (std::find(knownStates.begin(), knownStates.end(), state) == knownStates.end() && knownStates.size() < MAX_PORTRAIT_ICONS) {
+			knownStates.push_back(state);
+		}
+	}
 	if (!PCStats) {
 		return;
 	}
 	PCStats->EnableState(icon);
 }
 
-void Actor::DisablePortraitIcon(ieByte icon) const
+void Actor::DisablePortraitIcon(ieByte icon)
 {
+	PCStatsStruct::state_t state = icon;
+	knownStates.erase(std::remove(knownStates.begin(), knownStates.end(), state), knownStates.end());
 	if (!PCStats) {
 		return;
 	}
 	PCStats->DisableState(icon);
+}
+
+std::string Actor::GetStateString() const
+{
+	if (InParty) {
+		return PCStats ? PCStats->GetStateString() : std::string();
+	}
+	std::string str;
+	for (PCStatsStruct::state_t state : knownStates) {
+		str.push_back(state + 66);
+	}
+	return str;
+}
+
+void Actor::LearnEffect(const Effect& fx)
+{
+	// the members of the party show all their icons
+	if (InParty || KnowsEffect(fx)) return;
+	const Effect& origin = GetOriginEffect(fx);
+	KnownSource known;
+	known.source = origin.SourceRef;
+	known.casterID = origin.CasterID;
+	known.opcode = origin.Opcode;
+	known.time = core->GetGame()->GetGameTime();
+	knownSources.push_back(known);
+}
+
+bool Actor::KnowsEffect(const Effect& fx) const
+{
+	const Effect& origin = GetOriginEffect(fx);
+	return std::any_of(knownSources.begin(), knownSources.end(), [&origin](const KnownSource& known) {
+		return known.Matches(origin);
+	});
+}
+
+bool Actor::KnownSource::Matches(const Effect& fx) const
+{
+	if (source != fx.SourceRef || casterID != fx.CasterID) return false;
+	return !source.IsEmpty() || opcode == fx.Opcode;
+}
+
+// An effect from an EFF file has no source. It belongs to the effect that applies the file.
+const Effect& Actor::GetOriginEffect(const Effect& fx) const
+{
+	return fx.SourceRef.IsEmpty() && applyingEffect ? *applyingEffect : fx;
+}
+
+const Effect* Actor::BeginEffect(const Effect& fx)
+{
+	const Effect* outer = applyingEffect;
+	applyingEffect = &GetOriginEffect(fx);
+	return outer;
+}
+
+void Actor::EndEffect(const Effect* outer)
+{
+	applyingEffect = outer;
+}
+
+// Without this, the same spell of the same caster shows later, when the party does not know about it.
+void Actor::ForgetEndedEffects()
+{
+	if (knownSources.empty()) return;
+	// the other effects of a new source can come after the first one
+	ieDword now = core->GetGame()->GetGameTime();
+	const EffectQueue& queue = fxqueue;
+	auto ended = [&queue, now](const KnownSource& known) {
+		if (known.time == now) return false;
+		auto f = queue.GetFirstEffect();
+		const Effect* fx = queue.GetNextEffect(f);
+		while (fx) {
+			if (known.Matches(*fx)) return false;
+			fx = queue.GetNextEffect(f);
+		}
+		return true;
+	};
+	knownSources.erase(std::remove_if(knownSources.begin(), knownSources.end(), ended), knownSources.end());
 }
 
 
@@ -2725,6 +2810,8 @@ Actor::stats_t Actor::ResetStats(bool init)
 	if (PCStats) {
 		PCStats->States = PCStatsStruct::StateArray();
 	}
+	knownStates.clear();
+	ForgetEndedEffects();
 	if (SpellStatesSize) {
 		memset(spellStates, 0, sizeof(ieDword) * SpellStatesSize);
 	}

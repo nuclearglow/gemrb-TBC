@@ -156,16 +156,17 @@ namespace {
 		return VideoDriver->CreateSprite(Region(0, 0, STATE_ICON_SIZE, STATE_ICON_SIZE), pixels, fmt);
 	}
 
-	// B138: the status icons of a party member at the lower left corner of a lane picture. The rows are the
-	// same as on the portrait at the side of the screen (SetIcons in PortraitWindow.py).
+	// B138: the status icons at the lower left corner of a lane picture. The rows are the same as on the
+	// portrait at the side of the screen (SetIcons in PortraitWindow.py).
+	// F181: a creature that is not in the party has only the icons of the effects that the party knows.
 	void DrawStatusIcons(const Actor* actor, const Region& pic)
 	{
-		if (!actor->InParty || !actor->PCStats) return;
+		if (!actor) return;
 		Holder<Font> states = core->GetFont(ResRef("STATES2"));
 		if (!states) return;
 
 		String icons;
-		for (char icon : actor->PCStats->GetStateString()) {
+		for (char icon : actor->GetStateString()) {
 			icons.push_back(static_cast<unsigned char>(icon));
 		}
 		if (icons.empty()) return;
