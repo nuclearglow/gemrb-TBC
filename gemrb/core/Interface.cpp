@@ -3632,8 +3632,17 @@ ieStrRef Interface::GetRumour(const ResRef& dlgref)
 	return ret;
 }
 
+Actor* Interface::GetSelectedTurnBasedActor() const
+{
+	Actor* current = IsTurnBased() ? tbcManager.currentTurnBasedActor : nullptr;
+	return current && current->IsSelected() ? current : nullptr;
+}
+
 Actor* Interface::GetFirstSelectedPC(bool forced)
 {
+	Actor* current = GetSelectedTurnBasedActor();
+	if (current && current->InParty) return current;
+
 	Actor* ret = nullptr;
 	int slot = 0;
 	int partySize = game->GetPartySize(false);

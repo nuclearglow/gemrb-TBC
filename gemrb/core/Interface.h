@@ -568,8 +568,10 @@ public:
 	void SetMouseScrollSpeed(int speed);
 	int GetMouseScrollSpeed() const;
 
+	/** returns the actor with the turn if it is selected, nullptr when turn-based mode is off */
+	Actor* GetSelectedTurnBasedActor() const;
 	/** returns the first selected PC, if forced is set, then it returns
-	first PC if none was selected */
+	first PC if none was selected. In turn-based mode, a selected PC with the turn is the first */
 	Actor* GetFirstSelectedPC(bool forced);
 	Actor* GetFirstSelectedActor();
 	/** is an area loaded? (prefer Game::GetCurrentArea if including Game.h makes sense) */

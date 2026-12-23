@@ -97,7 +97,10 @@ uint8_t GameControl::DebugPropVal = 0;
 
 static Actor* GetMainSelectedActor()
 {
-	auto actor = core->GetFirstSelectedPC(false);
+	// in turn-based mode, an order is for the actor with the turn, also when it is not a party member
+	auto actor = core->GetSelectedTurnBasedActor();
+	if (actor) return actor;
+	actor = core->GetFirstSelectedPC(false);
 	if (actor) return actor;
 	return core->GetFirstSelectedActor();
 }
@@ -754,7 +757,9 @@ void GameControl::DrawTargetReticles() const
 	const Game* game = core->GetGame();
 	if (isFormationRotation) {
 		float_t angle = AngleFromPoints(gameMousePos, gameClickPoint);
-		DrawFormation(game->selected, gameClickPoint, angle);
+		// in turn-based mode, only the actor with the turn moves (see CommandSelectedMovement)
+		Actor* current = core->GetSelectedTurnBasedActor();
+		DrawFormation(current ? std::vector<Actor*> { current } : game->selected, gameClickPoint, angle);
 		return;
 	}
 
@@ -2746,11 +2751,9 @@ void GameControl::CommandSelectedMovement(const Point& p, bool formation, bool a
 		return;
 
 	// in turn-based mode, a move order is only for the actor with the turn: it goes to the point, not to a place in the formation
-	if (core->IsTurnBased()) {
-		Actor* current = core->tbcManager.currentTurnBasedActor;
-		if (current && current->IsSelected()) {
-			party.assign(1, current);
-		}
+	Actor* current = core->GetSelectedTurnBasedActor();
+	if (current) {
+		party.assign(1, current);
 	}
 
 	float_t angle = isFormationRotation ? AngleFromPoints(GameMousePos(), p) : formationBaseAngle;
