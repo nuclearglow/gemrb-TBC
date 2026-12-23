@@ -11531,8 +11531,17 @@ static PyObject* GemRB_ClearActions(PyObject* /*self*/, PyObject* args)
 		Log(MESSAGE, "GuiScript", "No breakable action!");
 		Py_RETURN_NONE;
 	}
+	bool losesSpell = actor->CastingSpell;
 	actor->Stop(); //stop pending action involved walking
 	actor->SetModal(Modal::None); // stop modal actions
+	// The Stop button stops a spell with the status "Casting" (docs/RULES.md, B180). Tell the player.
+	if (losesSpell) {
+		if (actor->GetStance() == IE_ANI_CAST) {
+			actor->SetStance(IE_ANI_READY);
+		}
+		String msg = fmt::format(u"{} stops casting. The spell is lost.", actor->GetShortName());
+		displaymsg->DisplayString(std::move(msg), GUIColors::WHITE, nullptr);
+	}
 	Py_RETURN_NONE;
 }
 
