@@ -781,9 +781,9 @@ void GameControl::UpdateAreaPreview()
 	areaPreview.Hide();
 	buttonPreview.Hide();
 	castRoute.points.clear();
-	// false: the mouse is on a panel
+	// false: the mouse is on a panel or on the turn order lane
 	const Window* hoverWindow = core->GetWindowManager()->GetHoverWindow();
-	bool mouseInside = hoverWindow == GetWindow();
+	bool mouseInside = hoverWindow == GetWindow() && !SubviewAt(ConvertPointFromScreen(screenMousePos));
 	// a portrait is also a target
 	bool overPortrait = !mouseInside && lastActorID && hoverWindow == GemRB::GetWindow(0, "PORTWIN");
 	if (mouseInside) HideButtonArea();
