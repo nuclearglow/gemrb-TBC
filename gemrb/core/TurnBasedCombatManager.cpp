@@ -624,6 +624,7 @@ void TurnBasedCombatManager::InitTurnBasedSlot()
 
 	// A later phase is an attack only
 	currentTurnBasedActor->StartConfusedTurn(currentTurnBasedList > 0);
+	currentTurnBasedActor->StartPanickedTurn();
 }
 
 void TurnBasedCombatManager::FirstRoundStart()
@@ -1825,6 +1826,40 @@ TurnBasedRoute TurnBasedCombatManager::MeasureRoute(const Actor* actor, const Pa
 	route.stop = pos;
 	route.complete = true;
 	return route;
+}
+
+Point TurnBasedCombatManager::FindFleePoint(Actor* actor, const Point& source) const
+{
+	const InitiativeSlot* slot = actor == currentTurnBasedActor ? GetCurrentTurnBasedSlot() : nullptr;
+	const Map* area = actor->GetCurrentArea();
+	if (!slot || !area || slot->movesleft <= 0 || !actor->GetSpeed()) return actor->Pos;
+
+	constexpr int directions = 16;
+	const Point& pos = actor->Pos;
+	const Size mapSize = area->tileProps.GetSize();
+	const Point corner((mapSize.w - 1) * 16, (mapSize.h - 1) * 12);
+	float_t reach = slot->movesleft * gamedata->GetStepTime() / actor->GetSpeed() * core->Time.defaultTicksPerSec * core->Time.round_sec;
+	float_t away = pos == source ? 0 : std::atan2(pos.y - source.y, pos.x - source.x);
+	float_t start = Distance(pos, source);
+
+	// Straight away from the source first, then more and more to the sides
+	Point best = pos;
+	float_t bestGain = 16; // a shorter way is not a flight
+	for (int i = 0; i < directions; i++) {
+		int side = i % 2 ? (i + 1) / 2 : -i / 2;
+		float_t angle = away + side * 2 * M_PI / directions;
+		Point dest(pos.x + std::lround(reach * std::cos(angle)), pos.y + std::lround(reach * std::sin(angle)));
+		dest = Clamp(dest, Point(1, 1), corner);
+		Path path = FindRoute(actor, dest, 0);
+		if (!path) continue;
+		Point stop = MeasureRoute(actor, path).stop;
+		float_t gain = Distance(stop, source) - start;
+		if (gain <= bestGain) continue;
+		best = path.nodes.back().point;
+		bestGain = gain;
+		if (gain > reach * 0.9) break;
+	}
+	return best;
 }
 
 } // namespace GemRB

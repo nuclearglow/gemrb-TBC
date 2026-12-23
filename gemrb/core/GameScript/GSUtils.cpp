@@ -3080,6 +3080,29 @@ unsigned int NumImmuneToSpellLevelCore(Scriptable* Sender, const Trigger* parame
 	return bounceCount;
 }
 
+// TBC: an actor in panic runs away until its movement is used up or there is no better point.
+// A free attack stops the walk. After it, the actor runs on.
+static void RunAwayInTurn(Actor* actor, const Point& source)
+{
+	if (actor->InMove()) {
+		// The turn stays open between two parts of the flight
+		actor->lastInit = core->GetGame()->GetGameTimeReal();
+		return;
+	}
+
+	// CurrentActionState counts the walks: a way that stays blocked must not keep the turn open
+	constexpr int maxWalks = 10;
+	Point dest = actor->CurrentActionState < maxWalks ? core->tbcManager.FindFleePoint(actor, source) : actor->Pos;
+	if (dest == actor->Pos) {
+		actor->ClearPath(true);
+		actor->CurrentActionState = 0;
+		actor->ReleaseCurrentAction();
+		return;
+	}
+	actor->CurrentActionState++;
+	actor->WalkTo(dest, IF_NORETICLE);
+}
+
 void RunAwayFromCore(Scriptable* Sender, const Action* parameters, int flags)
 {
 	Actor* actor = Scriptable::As<Actor>(Sender);
@@ -3093,6 +3116,12 @@ void RunAwayFromCore(Scriptable* Sender, const Action* parameters, int flags)
 	// Avenger: I believe being dead still interrupts RunAwayFromNoInterrupt
 	if (Sender->GetInternalFlag() & IF_STOPATTACK) {
 		Sender->ReleaseCurrentAction();
+		return;
+	}
+
+	if (core->IsTurnBased() && actor->InInitiativeList() && actor->GetStat(IE_STATE_ID) & STATE_PANIC) {
+		const Scriptable* source = flags & RunAwayFlags::UsePoint ? nullptr : GetStoredActorFromObject(Sender, parameters);
+		RunAwayInTurn(actor, source ? source->Pos : parameters->pointParameter);
 		return;
 	}
 

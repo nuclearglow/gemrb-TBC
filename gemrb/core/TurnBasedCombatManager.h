@@ -416,6 +416,10 @@ public:
 
 	// Walk the path as Movable::DoStep does, and find where the movement of this turn ends.
 	TurnBasedRoute MeasureRoute(const Actor* actor, const Path& path) const;
+
+	// The current actor is in panic: find the point that is far from the source of the fear and that
+	// the movement of this turn reaches. The position of the actor: there is no better point.
+	Point FindFleePoint(Actor* actor, const Point& source) const;
 };
 
 } // namespace GemRB

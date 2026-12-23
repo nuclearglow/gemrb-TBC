@@ -751,6 +751,8 @@ public:
 	bool OverrideActions();
 	// Turn-based mode: gives a confused actor its action at the start of its turn
 	void StartConfusedTurn(bool attackOnly);
+	// Turn-based mode: an actor in panic runs away from the source of the fear in its turn
+	void StartPanickedTurn();
 	/** handle idle actions, that shouldn't mess with scripting */
 	void IdleActions(bool nonidle);
 	/* sets the actor in panic (turn/morale break) */

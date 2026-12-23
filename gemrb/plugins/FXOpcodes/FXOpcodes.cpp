@@ -1935,7 +1935,11 @@ int fx_set_panic_state(Scriptable* /*Owner*/, Actor* target, Effect* fx)
 
 	// run away and reevaluate every round, so expiry can take effect
 	// a simplified Actor::Panic that does too much and too little for reuse here
-	if (fx->FirstApply || target->Ticks % core->Time.round_size == 0) {
+	// TBC: out of its turn, the target gets no action. StartPanickedTurn gives it at the start of the turn.
+	bool waits = core->IsTurnBased() && target->InInitiativeList() && core->tbcManager.currentTurnBasedActor != target;
+	if (waits && fx->FirstApply) {
+		target->VerbalConstant(Verbal::Panic, gamedata->GetVBData("SPECIAL_COUNT"));
+	} else if (!waits && (fx->FirstApply || target->Ticks % core->Time.round_size == 0)) {
 		if (target->InParty) core->GetGame()->SelectActor(target, false, SELECT_NORMAL);
 		target->VerbalConstant(Verbal::Panic, gamedata->GetVBData("SPECIAL_COUNT"));
 

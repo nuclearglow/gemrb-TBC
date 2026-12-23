@@ -5838,8 +5838,8 @@ void GameScript::RandomWalk(Scriptable* Sender, Action* /*parameters*/)
 	if (core->IsTurnBased() && actor->InInitiativeList() && core->tbcManager.currentTurnBasedActor != actor) {
 		return;
 	}
-	// TBC: a confused actor walks until its movement is used up, with no wait
-	if (core->IsTurnBased() && actor->InInitiativeList() && actor->GetStat(IE_STATE_ID) & STATE_CONFUSED) {
+	// TBC: an actor that is confused or in panic walks until its movement is used up, with no wait
+	if (core->IsTurnBased() && actor->InInitiativeList() && actor->GetStat(IE_STATE_ID) & (STATE_CONFUSED | STATE_PANIC)) {
 		const InitiativeSlot* slot = core->GetCurrentTurnBasedSlot();
 		if (!slot || slot->movesleft <= 0 || !actor->GetSpeed()) {
 			actor->ClearPath(true);

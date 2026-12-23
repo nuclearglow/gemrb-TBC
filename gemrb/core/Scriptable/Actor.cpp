@@ -277,6 +277,7 @@ static EffectRef fx_damage_bonus_modifier1_ref = { "DamageBonusModifier", -1 };
 static EffectRef fx_damage_bonus_modifier_ref = { "DamageBonusModifier2", -1 };
 static EffectRef fx_display_portrait_icon_ref = { "Icon:Display", -1 };
 static EffectRef fx_set_stun_state_ref = { "State:Stun", -1 };
+static EffectRef fx_set_panic_state_ref = { "State:Panic", -1 };
 //bg2 and iwd1
 static EffectRef control_creature_ref = { "ControlCreature", -1 };
 //iwd1 and iwd2
@@ -4108,6 +4109,38 @@ void Actor::StartConfusedTurn(bool attackOnly)
 	}
 }
 
+// The creature that an actor in panic runs away from: the caster of the fear, the last attacker, or the nearest enemy
+static const Actor* FindFearSource(const Actor* actor)
+{
+	const Map* map = actor->GetCurrentArea();
+	if (!map) return nullptr;
+
+	const Effect* fear = actor->fxqueue.HasEffect(fx_set_panic_state_ref);
+	for (ieDword id : { fear ? fear->CasterID : 0, actor->objects.LastAttacker }) {
+		const Actor* source = id ? map->GetActorByGlobalID(id) : nullptr;
+		if (source && source != actor && !TurnBasedCombatManager::IsDead(source)) return source;
+	}
+
+	const Actor* nearest = nullptr;
+	for (const Actor* other : map->GetAllActors()) {
+		if (nearest && SquaredDistance(other->Pos, actor->Pos) >= SquaredDistance(nearest->Pos, actor->Pos)) continue;
+		if (EARelation(actor, other) == EAR_HOSTILE && other->ValidTarget(GA_NO_SELF | GA_NO_DEAD | GA_NO_HIDDEN | GA_NO_UNSCHEDULED, actor)) {
+			nearest = other;
+		}
+	}
+	return nearest;
+}
+
+void Actor::StartPanickedTurn()
+{
+	// A spell that the actor casts continues
+	if (CastingSpell || GetStance() == IE_ANI_CAST) return;
+	if (!(GetStat(IE_STATE_ID) & STATE_PANIC) || Immobile() || GetStat(IE_STATE_ID) & STATE_CANTMOVE) return;
+
+	const Actor* source = FindFearSource(this);
+	ForceOverrideAction(this, source ? "RunAwayFromNoInterruptNoLeaveArea([-1],300)" : "RandomWalk()", source);
+}
+
 // forced actions that mess with scripting, eg. panic, confusion, berserking
 bool Actor::OverrideActions()
 {
@@ -4116,6 +4149,12 @@ bool Actor::OverrideActions()
 	// the original didn't check this, but it can be considered a bug
 	const Game* game = core->GetGame();
 	if (game->StateOverrideFlag && game->StateOverrideTime) return false;
+
+	// TBC: in its turn, an actor in panic only runs away (StartPanickedTurn). No script runs.
+	bool turnBased = core->IsTurnBased() && InInitiativeList();
+	if (turnBased && GetStat(IE_STATE_ID) & STATE_PANIC && core->tbcManager.currentTurnBasedActor == this) {
+		return true;
+	}
 
 	// domination and dire charm: force the actors to be useful (trivial ai)
 	if (CheckCharmOverride(this)) return true;
@@ -4136,7 +4175,6 @@ bool Actor::OverrideActions()
 	// use the combat round size as the original;  also skald song duration matches it
 	// TBC: StartConfusedTurn gives the action. An action from here comes out of the turn, and the
 	// start of the turn deletes it. In its turn, the actor does only this action: no script runs.
-	bool turnBased = core->IsTurnBased() && InInitiativeList();
 	bool confused = (GetStat(IE_STATE_ID) & (STATE_CONFUSED | STATE_FEEBLE)) == STATE_CONFUSED;
 	if (turnBased && confused && core->tbcManager.currentTurnBasedActor == this) {
 		return true;
