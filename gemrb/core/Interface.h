@@ -773,6 +773,8 @@ public:
 	// decisions (populating the lists, purging stale slots on load, toggling the mode) must
 	// use this one; behaviour gating uses IsTurnBased().
 	bool IsTurnBasedEnabled() const { return config.EnableTurnBased && tbcManager.turnBasedEnable; }
+	// A turn-based fight runs or starts: the turn order is not empty
+	bool IsTurnBasedFight() const { return IsTurnBasedEnabled() && !tbcManager.initiatives[0].empty(); }
 	int GetCurrentTurnBasedSlotNum() { return tbcManager.currentTurnBasedSlot; }
 	int GetCurrentTurnBasedListNum() { return tbcManager.currentTurnBasedList; }
 	InitiativeSlot* GetCurrentTurnBasedSlot();
