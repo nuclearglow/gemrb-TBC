@@ -2071,7 +2071,7 @@ bool GameControl::RefuseSpellOutOfTurn(Actor* source)
 	return true;
 }
 
-// In a turn-based fight a character acts only in its own turn. Refuse a move or attack order when no
+// In a turn-based fight a character acts only in its own turn. Refuse an order when no
 // selected actor has the turn and tell the player why. Without this, the order waits in the queue and
 // the start of the next turn clears it (B145).
 static bool RefuseOrderOutOfTurn()
@@ -2098,7 +2098,7 @@ static bool RefuseOrderOutOfTurn()
 //generate action code for source actor to try to disable trap (only trap type active regions)
 void GameControl::TryToDisarm(Actor* source, const InfoPoint* tgt) const
 {
-	if (tgt->Type != ST_PROXIMITY) return;
+	if (tgt->Type != ST_PROXIMITY || RefuseOrderOutOfTurn()) return;
 
 	source->SetModal(Modal::None);
 	source->CommandActor(GenerateActionDirect("RemoveTraps([-1])", tgt));
@@ -2981,6 +2981,9 @@ void GameControl::PerformActionOn(Actor* actor)
 				return;
 			}
 
+			if (RefuseOrderOutOfTurn()) {
+				break;
+			}
 			// talk (first selected talks)
 			if (!game->selected.empty()) {
 				source = GetTalkInitiator();
@@ -3009,11 +3012,17 @@ void GameControl::PerformActionOn(Actor* actor)
 			}
 			break;
 		case ACT_DEFEND:
+			if (RefuseOrderOutOfTurn()) {
+				break;
+			}
 			for (Actor* selectee : game->selected) {
 				TryToDefend(selectee, actor);
 			}
 			break;
 		case ACT_THIEVING:
+			if (RefuseOrderOutOfTurn()) {
+				break;
+			}
 			if (game->selected.size() == 1) {
 				source = core->GetFirstSelectedActor();
 			} else {
