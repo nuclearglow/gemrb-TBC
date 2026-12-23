@@ -4157,7 +4157,7 @@ PauseState Interface::TogglePause() const
 			// A turn-based fight has no pause. Space ends a pause that is on, for example from a script.
 			SetPause(PauseState::Off, PF_QUIET);
 			bool notPlayerControl = actor->Immobile() || (actor->GetStat(IE_EA) != EA_PC && actor->GetStat(IE_EA) != EA_FAMILIAR) || (actor->Modified[IE_STATE_ID] & (STATE_MINDLESS | STATE_BERSERK));
-			if (actor->lastInit && game->GetGameTimeReal() - actor->lastInit > 4 && !notPlayerControl && !actor->InMove() && !actor->InAttack()) {
+			if (actor->lastInit && game->GetGameTimeReal() - actor->lastInit > 4 && !notPlayerControl && !actor->InMove() && !actor->InAttack() && !core->tbcManager.ShortSpellPlays(actor)) {
 				core->EndTurn();
 			}
 			return PauseState::Off;

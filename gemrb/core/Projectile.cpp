@@ -1475,6 +1475,7 @@ void Projectile::Update()
 		SetTarget(Target, false);
 	}
 
+	bool exploding = state == ProjectileState::EXPLODING;
 	switch (state) {
 		case ProjectileState::TRAVELLING:
 		case ProjectileState::HIT:
@@ -1490,6 +1491,10 @@ void Projectile::Update()
 			// may have been revoked
 			if (state == ProjectileState::EXPLODING || state == ProjectileState::EXPLODING_AGAIN) {
 				state = GetNextExplosionState();
+			}
+			// TBC: the flame of a cone is gone. The turn of a held caster would end with no Space (B196).
+			if (exploding && !InFirstFlight() && IsCone() && core->IsTurnBased()) {
+				ReleaseCaster();
 			}
 			break;
 		case ProjectileState::BURNING_DOWN:
@@ -2349,15 +2354,19 @@ bool Projectile::InFirstFlight() const
 		state == ProjectileState::EXPLODING;
 }
 
+bool Projectile::FliesFrom(ieDword caster) const
+{
+	const Game* game = core->GetGame();
+	bool stopped = game && game->IsTimestopActive() && !(TFlags & PTF_TIMELESS);
+	return Caster == caster && InFirstFlight() && !stopped;
+}
+
 // The turn of the caster does not end before this flame is gone
 bool Projectile::IsFlameOf(ieDword caster) const
 {
 	if (Caster != caster) return false;
-	if (turnBasedLine) return true;
-	// TBC: a cone does its damage when its flame ends (burning hands). A time stop holds the flame.
-	const Game* game = core->GetGame();
-	bool stopped = game && game->IsTimestopActive() && !(TFlags & PTF_TIMELESS);
-	return IsCone() && InFirstFlight() && !stopped;
+	// TBC: a cone does its damage when its flame ends (burning hands)
+	return turnBasedLine || (IsCone() && FliesFrom(caster));
 }
 
 int Projectile::LineDelay(int delay) const
@@ -2367,7 +2376,12 @@ int Projectile::LineDelay(int delay) const
 
 void Projectile::ReleaseLineCaster() const
 {
-	Actor* caster = turnBasedLine ? area->GetActorByGlobalID(Caster) : nullptr;
+	if (turnBasedLine) ReleaseCaster();
+}
+
+void Projectile::ReleaseCaster() const
+{
+	Actor* caster = area->GetActorByGlobalID(Caster);
 	if (!caster) return;
 
 	static EffectRef pauseRef = { "PauseTarget", -1 };

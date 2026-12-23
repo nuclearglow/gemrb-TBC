@@ -156,6 +156,8 @@ GEM_EXPORT unsigned int GetSpellDistance(const ResRef& spellRes, Scriptable* Sen
 unsigned int GetItemDistance(const ResRef& itemres, int header, float_t angle);
 void SetupWishCore(Scriptable* Sender, TableMgr::index_t column, int picks);
 void AmbientActivateCore(const Scriptable* Sender, const Action* parameters, bool flag);
+// TBC: the casting time of the current spell runs in the turn of the actor
+bool SpellCountsDownInTurn(const Scriptable* Sender);
 void SpellCore(Scriptable* Sender, Action* parameters, int flags);
 void SpellPointCore(Scriptable* Sender, Action* parameters, int flags);
 Gem_Polygon* GetPolygon2DA(ieDword index);

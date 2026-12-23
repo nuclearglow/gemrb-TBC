@@ -141,6 +141,9 @@ public:
 	Actor* lootPaidBy = nullptr;
 	// A message for an order of an AI script showed in this turn. The script repeats the order: show no more.
 	bool scriptMessageShown = false;
+	// Global ID of the actor that got a cast order in this turn, and the time of the order
+	ieDword castOrderID = 0;
+	uint32_t castOrderTime = 0;
 
 	// The actor or a creature of its side sees the target. A blind actor has no help (docs/RULES.md, B183)
 	bool SideSees(const Actor* actor, const Scriptable* target) const;
@@ -365,6 +368,11 @@ public:
 
 	// End current actor's turn
 	void EndTurn();
+
+	// The player gave the order to cast a spell or to use an item
+	void NoteCastOrder(const Actor* actor);
+	// A short spell of this actor starts, counts down or flies. Space does not end the turn (B196).
+	bool ShortSpellPlays(const Actor* caster) const;
 
 	// Update TBC state (called each frame)
 	void UpdateTurnBased();

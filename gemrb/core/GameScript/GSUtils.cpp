@@ -2533,6 +2533,14 @@ static bool RefuseRoundSpellAfterWalk(Scriptable* Sender, int flags)
 	return true;
 }
 
+bool SpellCountsDownInTurn(const Scriptable* Sender)
+{
+	if (!Sender->SpellCountdown || Sender->CastingSpell || Sender->CurrentActionState <= 0) return false;
+	int castingTime = SpellCastingTime(Sender);
+	// The last tick is also for a spell with no casting time that waited for a free attack (B85)
+	return (castingTime >= 1 && castingTime <= 8) || Sender->CurrentActionState == 1;
+}
+
 // Turn-based mode: a short spell (casting time 1 to 8) of the actor on its turn counts down
 // in real time, as in real-time mode. The spell takes effect in the same turn and the animation
 // runs to the end. The countdown keeps the turn open (lastInit), as an attack does.
@@ -2540,13 +2548,9 @@ static int DecreaseCastingTime(Scriptable* Sender)
 {
 	int duration = Sender->DecreaseActionState();
 	Actor* act = Scriptable::As<Actor>(Sender);
-	if (duration > 0 && act && !Sender->CastingSpell && core->IsTurnBased() && act == core->tbcManager.currentTurnBasedActor) {
-		int castingTime = SpellCastingTime(Sender);
-		// The last tick is also for a spell with no casting time that waited for a free attack (B85)
-		if ((castingTime >= 1 && castingTime <= 8) || duration == 1) {
-			act->lastInit = core->GetGame()->GetGameTimeReal();
-			duration = --Sender->CurrentActionState;
-		}
+	if (act && core->IsTurnBased() && act == core->tbcManager.currentTurnBasedActor && SpellCountsDownInTurn(Sender)) {
+		act->lastInit = core->GetGame()->GetGameTimeReal();
+		duration = --Sender->CurrentActionState;
 	}
 	return duration;
 }

@@ -352,10 +352,13 @@ public:
 	bool IsWaitingForTrigger() const;
 	// The projectile flies, hits or explodes the first time (not a trap or a cloud that stays)
 	bool InFirstFlight() const;
+	// This actor made the projectile, and it did not take effect yet. A time stop holds the projectile.
+	bool FliesFrom(ieDword caster) const;
 	// A flame of a turn-based fight that this actor cast
 	bool IsFlameOf(ieDword caster) const;
 	// End the hold that the spell of the flame put on its caster. The turn clock does not end it in a turn.
 	void ReleaseLineCaster() const;
+	void ReleaseCaster() const;
 	void SetTarget(ieDword t, bool fake);
 	void SetTarget(const Point& p);
 	bool PointInRadius(const Point& p) const;

@@ -611,6 +611,7 @@ void TurnBasedCombatManager::InitTurnBasedSlot()
 	equipmentPaidBy = nullptr;
 	lootPaidBy = nullptr;
 	scriptMessageShown = false;
+	castOrderID = 0;
 
 	if (slot && !slot->delayaction) {
 		if (currentTurnBasedList == 0) {
@@ -757,6 +758,37 @@ void TurnBasedCombatManager::FirstRoundStart()
 	if (currentTurnBasedActor && currentTurnBasedActor->IsPartyMember()) {
 		core->GetGame()->SelectActor(currentTurnBasedActor, true, SELECT_REPLACE);
 	}
+}
+
+void TurnBasedCombatManager::NoteCastOrder(const Actor* actor)
+{
+	castOrderID = actor->GetGlobalID();
+	castOrderTime = core->GetGame()->GetGameTimeReal();
+}
+
+bool TurnBasedCombatManager::ShortSpellPlays(const Actor* caster) const
+{
+	if (SpellCountsDownInTurn(caster) || FlameBurns(caster)) {
+		return true;
+	}
+	const Map* area = caster->GetCurrentArea();
+	if (caster->CastingSpell || castOrderID != caster->GetGlobalID() || !area) {
+		return false;
+	}
+	// The action starts a moment after the order. An action that cannot start must not hold the turn.
+	bool ordered = caster->GetCurrentAction() || caster->GetNextAction();
+	if (ordered && core->GetGame()->GetGameTimeReal() - castOrderTime <= 8) {
+		return true;
+	}
+	proIterator iter;
+	size_t count = area->GetProjectileCount(iter);
+	while (count--) {
+		const Projectile* pro = area->GetNextProjectile(iter++);
+		if (pro && pro->FliesFrom(castOrderID)) {
+			return true;
+		}
+	}
+	return false;
 }
 
 void TurnBasedCombatManager::EndTurn()
@@ -1359,6 +1391,7 @@ void TurnBasedCombatManager::resetTurnBased()
 	currentTurnBasedActorOld = nullptr;
 	equipmentPaidBy = nullptr;
 	lootPaidBy = nullptr;
+	castOrderID = 0;
 	currentTurnBasedSaved = false;
 	opportunity = 0;
 	opportunists.clear();

@@ -2513,6 +2513,7 @@ void GameControl::TryToCast(Actor* source, const Point& tgt)
 	}
 	action->flags |= ACF_PLAYER;
 	source->AddAction(action);
+	core->tbcManager.NoteCastOrder(source);
 	if (!spellCount) {
 		ResetTargetMode();
 	}
@@ -2599,6 +2600,7 @@ void GameControl::TryToCast(Actor* source, const Actor* tgt)
 	}
 	action->flags |= ACF_PLAYER;
 	source->AddAction(action);
+	core->tbcManager.NoteCastOrder(source);
 	if (!spellCount) {
 		ResetTargetMode();
 	}
