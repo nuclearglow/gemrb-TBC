@@ -8995,7 +8995,8 @@ void Actor::NewPath()
 	}
 	// A new path keeps the distance that the walk asked for (0 for a plain walk), not pathfindingDistance.
 	unsigned int requested = requestedGoalDistance;
-	WalkTo(savedDest, InternalFlags, pathfindingDistance);
+	GoalRange range = goalRange;
+	WalkTo(savedDest, InternalFlags, pathfindingDistance, range);
 	if (!GetPath()) {
 		IncrementPathTries();
 	} else {
@@ -9004,7 +9005,7 @@ void Actor::NewPath()
 }
 
 
-void Actor::WalkTo(const Point& Des, ieDword flags, int MinDistance)
+void Actor::WalkTo(const Point& Des, ieDword flags, int MinDistance, const GoalRange& range)
 {
 	ResetPathTries();
 	if (InternalFlags & IF_REALLYDIED || walkScale == 0) {
@@ -9012,7 +9013,7 @@ void Actor::WalkTo(const Point& Des, ieDword flags, int MinDistance)
 	}
 	SetRunFlags(flags);
 	ResetCommentTime();
-	Movable::WalkTo(Des, MinDistance);
+	Movable::WalkTo(Des, MinDistance, range);
 }
 
 void Actor::DrawActorSprite(const Point& p, BlitFlags flags,

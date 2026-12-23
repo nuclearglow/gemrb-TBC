@@ -1703,9 +1703,25 @@ void AttackCore(Scriptable* Sender, Scriptable* target, int flags)
 	attacker->PerformAttack(core->GetGame()->GetGameTime());
 }
 
-void MoveNearerTo(Scriptable* Sender, const Scriptable* target, int distance, MNT flags)
+GoalRange GetSpellGoalRange(const ResRef& spellRes, Scriptable* caster, const Scriptable* target)
+{
+	GoalRange range;
+	const Spell* spl = gamedata->GetSpell(spellRes);
+	if (!spl) return range;
+	range.feet = static_cast<int>(spl->GetCastingDistance(caster));
+	range.sight = !(spl->Flags & SF_NO_LOS);
+	gamedata->FreeSpell(spl, spellRes, false);
+	for (const Scriptable* scr : { static_cast<const Scriptable*>(caster), target }) {
+		const Actor* actor = Scriptable::As<const Actor>(scr);
+		if (actor) range.circles += actor->CircleSize2Radius() * 4; // as in PersonalDistance
+	}
+	return range;
+}
+
+void MoveNearerTo(Scriptable* Sender, const Scriptable* target, int distance, MNT flags, const GoalRange& range)
 {
 	Point p;
+	const Scriptable* goal = target;
 
 	Actor* mover = Scriptable::As<Actor>(Sender);
 	if (!mover) {
@@ -1741,7 +1757,8 @@ void MoveNearerTo(Scriptable* Sender, const Scriptable* target, int distance, MN
 		}
 	}
 
-	MoveNearerTo(Sender, p, distance, flags);
+	// an exit to the area of the target is no target for the spell
+	MoveNearerTo(Sender, p, distance, flags, target == goal ? range : GoalRange());
 }
 
 // TBC: a message over a party member, for an order that it cannot do
@@ -1758,7 +1775,7 @@ void ShowTurnBasedMessage(Actor* actor, const String& text)
 //It is not always good to release the current action if target is unreachable
 //we should also raise the trigger TargetUnreachable (if this is an Attack, at least)
 //i hacked only this low level function, didn't need the higher ones so far
-MNT MoveNearerTo(Scriptable* Sender, const Point& p, int distance, MNT flags)
+MNT MoveNearerTo(Scriptable* Sender, const Point& p, int distance, MNT flags, const GoalRange& range)
 {
 	Actor* actor = Scriptable::As<Actor>(Sender);
 	if (!actor) {
@@ -1777,7 +1794,7 @@ MNT MoveNearerTo(Scriptable* Sender, const Point& p, int distance, MNT flags)
 		}
 		// Examine the route before the actor starts to move
 		if (actor->GetCurrentArea() && !actor->InMove()) {
-			Path testPath = TurnBasedCombatManager::FindRoute(actor, p, distance);
+			Path testPath = TurnBasedCombatManager::FindRoute(actor, p, distance, range);
 			if (testPath.Empty()) {
 				ShowTurnBasedMessage(actor, u"Way blocked");
 				Sender->ReleaseCurrentAction();
@@ -1804,7 +1821,7 @@ MNT MoveNearerTo(Scriptable* Sender, const Point& p, int distance, MNT flags)
 	if (!actor->InMove() || actor->Destination != p) {
 		ieDword flags2 = core->GetGameControl()->ShouldRun(actor) ? IF_RUNNING : 0;
 		flags2 |= IF_NORETICLE;
-		actor->WalkTo(p, flags2, distance);
+		actor->WalkTo(p, flags2, distance, range);
 	}
 
 	if (!actor->InMove()) {
@@ -2575,7 +2592,7 @@ void SpellCore(Scriptable* Sender, Action* parameters, int flags)
 					Sender->ReleaseCurrentAction();
 					act->SetStance(IE_ANI_READY);
 				} else {
-					MoveNearerTo(Sender, tar, dist, MNT::FinalDistance | MNT::TurnLimit);
+					MoveNearerTo(Sender, tar, dist, MNT::FinalDistance | MNT::TurnLimit, GetSpellGoalRange(spellResRef, Sender, tar));
 				}
 				gamedata->FreeSpell(spl, Sender->SpellResRef, false);
 				return;
@@ -2592,7 +2609,7 @@ void SpellCore(Scriptable* Sender, Action* parameters, int flags)
 						Sender->ReleaseCurrentAction();
 						act->SetStance(IE_ANI_READY);
 					} else {
-						MoveNearerTo(Sender, tar, dist, MNT::FinalDistance | MNT::TurnLimit);
+						MoveNearerTo(Sender, tar, dist, MNT::FinalDistance | MNT::TurnLimit, GetSpellGoalRange(spellResRef, Sender, tar));
 					}
 					return;
 				}

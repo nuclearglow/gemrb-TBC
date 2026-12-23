@@ -1666,15 +1666,16 @@ float TurnBasedCombatManager::StepCost(const Actor* actor, const Point& from, co
 	return dist / (speed * core->Time.defaultTicksPerSec * core->Time.round_sec);
 }
 
-Path TurnBasedCombatManager::FindRoute(Actor* actor, const Point& dest, int distance)
+Path TurnBasedCombatManager::FindRoute(Actor* actor, const Point& dest, int distance, const GoalRange& range)
 {
 	Map* area = actor->GetCurrentArea();
 	if (!area) return {};
 	// The own circle of the actor must not block the route. WalkTo also removes it.
 	bool blocks = actor->BlocksSearchMap();
 	if (blocks) area->ClearSearchMapFor(actor);
-	Path path = area->FindPath(actor->Pos, dest, actor->circleSize, distance, PF_SIGHT | PF_ACTORS_ARE_BLOCKING | PF_PRECISE, actor);
+	Path path = area->FindPathInRange(actor->Pos, dest, actor->circleSize, distance, PF_SIGHT | PF_ACTORS_ARE_BLOCKING | PF_PRECISE, actor, range);
 	if (blocks) area->BlockSearchMapFor(actor);
+	if (range && path && actor->IsPC() && !area->IsInGoalRange(path.nodes.back().point, dest, range, actor)) return {};
 	return path;
 }
 

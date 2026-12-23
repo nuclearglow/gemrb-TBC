@@ -41,6 +41,8 @@ private: // these seem to be sensitive, so get protection
 protected:
 	// The distance to the destination that the caller of WalkTo asked for. 0: no distance.
 	unsigned int requestedGoalDistance = 0;
+	// The range of the spell that the walk is for
+	GoalRange goalRange;
 	ieDword timeStartStep = 0;
 	// the # of previous tries to pick up a new walkpath
 	int pathTries = 0;
@@ -112,7 +114,7 @@ public:
 	void RandomWalk(bool can_stop, bool run);
 	int GetRandomWalkCounter() const { return randomWalkCounter; };
 	void MoveLine(int steps, orient_t Orient);
-	void WalkTo(const Point& Des, int MinDistance = 0);
+	void WalkTo(const Point& Des, int MinDistance = 0, const GoalRange& range = GoalRange());
 	void MoveTo(const Point& Des);
 	void Stop(int flags = 0) override;
 	void ClearPath(bool resetDestination = true);

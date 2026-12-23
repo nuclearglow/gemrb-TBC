@@ -112,8 +112,10 @@ bool ResolveItemName(ResRef& itemres, const Actor* act, ieDword Slot);
 bool ItemUsesFreeAction(const Actor* act, ieDword slot, ieWord itemType);
 void EscapeAreaCore(Scriptable* Sender, const Point& p, const ResRef& area, const Point& enter, EscapeArea flags, int wait);
 void GoNear(Scriptable* Sender, const Point& p);
-void MoveNearerTo(Scriptable* Sender, const Scriptable* target, int distance, MNT flags = MNT::None);
-MNT MoveNearerTo(Scriptable* Sender, const Point& p, int distance, MNT flags = MNT::None);
+void MoveNearerTo(Scriptable* Sender, const Scriptable* target, int distance, MNT flags = MNT::None, const GoalRange& range = GoalRange());
+MNT MoveNearerTo(Scriptable* Sender, const Point& p, int distance, MNT flags = MNT::None, const GoalRange& range = GoalRange());
+// The range of a spell for the path finder
+GoalRange GetSpellGoalRange(const ResRef& spellRes, Scriptable* caster, const Scriptable* target);
 void ShowTurnBasedMessage(Actor* actor, const String& text);
 
 GEM_EXPORT GroupType GetGroup(const Actor* actor);

@@ -394,8 +394,9 @@ public:
 	static float StepCost(const Actor* actor, const Point& from, const Point& to);
 
 	// Find the route of an actor to a point. The other actors block the route.
-	// An empty path: there is no route.
-	static Path FindRoute(Actor* actor, const Point& dest, int distance);
+	// An empty path: there is no route. With the range of a spell, a party member has a route only
+	// to a point in this range.
+	static Path FindRoute(Actor* actor, const Point& dest, int distance, const GoalRange& range = GoalRange());
 
 	// Walk the path as Movable::DoStep does, and find where the movement of this turn ends.
 	TurnBasedRoute MeasureRoute(const Actor* actor, const Path& path) const;

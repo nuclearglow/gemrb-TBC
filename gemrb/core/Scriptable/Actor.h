@@ -907,7 +907,7 @@ public:
 	bool Schedule(ieDword gametime, bool checkhide) const;
 	void NewPath();
 	/* overridden method, won't walk if dead */
-	void WalkTo(const Point& Des, ieDword flags, int MinDistance = 0);
+	void WalkTo(const Point& Des, ieDword flags, int MinDistance = 0, const GoalRange& range = GoalRange());
 	/* resolve string constant (sound will be altered) */
 	void GetVerbalConstantSound(ResRef& sound, Verbal index, bool resolved = false) const;
 	bool GetSoundFromFile(ResRef& sound, Verbal index) const;

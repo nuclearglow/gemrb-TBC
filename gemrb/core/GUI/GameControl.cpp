@@ -659,6 +659,7 @@ void GameControl::UpdateTurnBasedRoute()
 	Point dest;
 	Point keyDest;
 	int distance = 0;
+	GoalRange goalRange;
 	if (show) {
 		const Actor* target = lastActorID ? area->GetActorByGlobalID(lastActorID) : nullptr;
 		if (targetMode == TargetMode::Cast) {
@@ -669,6 +670,7 @@ void GameControl::UpdateTurnBasedRoute()
 				unsigned int range = GetSpellDistance(spellName, actor, dest);
 				unsigned int now = target ? PersonalDistance(target, actor) : PersonalDistance(dest, actor);
 				show = range != 0x7fffffff && now > range;
+				if (show && target) goalRange = GetSpellGoalRange(spellName, actor, target);
 				distance = static_cast<int>(range);
 			}
 		} else if (target && (lastCursor & ~IE_CURSOR_GRAY) == IE_CURSOR_ATTACK && (targetMode == TargetMode::None || targetMode == TargetMode::Attack)) {
@@ -720,7 +722,7 @@ void GameControl::UpdateTurnBasedRoute()
 	if (key == tbcRouteKey) return;
 	tbcRouteKey = key;
 
-	Path path = TurnBasedCombatManager::FindRoute(actor, dest, distance);
+	Path path = TurnBasedCombatManager::FindRoute(actor, dest, distance, goalRange);
 	tbcRoute = path ? core->tbcManager.MeasureRoute(actor, path) : TurnBasedRoute();
 }
 

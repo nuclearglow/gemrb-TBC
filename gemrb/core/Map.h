@@ -572,7 +572,10 @@ public:
 	Path GetLinePath(const Point& start, int Steps, orient_t Orientation, int flags) const;
 	Path GetLinePath(const Point& start, const Point& dest, int speed, orient_t Orientation, int flags) const;
 	/* Finds the path which leads to near d */
-	Path FindPath(const Point& s, const Point& d, unsigned int size, unsigned int minDistance = 0, int flags = PF_SIGHT, const Actor* caller = nullptr);
+	Path FindPath(const Point& s, const Point& d, unsigned int size, unsigned int minDistance = 0, int flags = PF_SIGHT, const Actor* caller = nullptr, const GoalRange& range = GoalRange());
+	/* As FindPath. If that path ends out of the range, finds a path that ends in the range */
+	Path FindPathInRange(const Point& s, const Point& d, unsigned int size, unsigned int minDistance, int flags, const Actor* caller, const GoalRange& range);
+	bool IsInGoalRange(const Point& p, const Point& d, const GoalRange& range, const Actor* caller) const;
 
 	bool IsVisible(const Point& p) const;
 	bool IsExplored(const Point& p) const;
