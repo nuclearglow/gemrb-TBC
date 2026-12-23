@@ -392,6 +392,17 @@ def SaveActionButton (actionIdx):
 	SetActionLevel (UAW_STANDARD)
 	UpdateActionsWindow ()
 
+# The types of GemRB.ShowButtonArea
+AREA_SPELL, AREA_QUICK_ITEM, AREA_EQUIPMENT = range (3)
+
+def ShowAreaOnHover (Button, pc, kind, index):
+	"""A spell or an item that starts at once shows its area while the mouse is on the button."""
+
+	if not Button:
+		return
+	Button.OnMouseEnter (lambda: GemRB.ShowButtonArea (pc, kind, index))
+	Button.OnMouseLeave (lambda: GemRB.ShowButtonArea ())
+
 def UpdateActionsWindow ():
 	"""Redraws the actions section of the window."""
 
@@ -442,6 +453,9 @@ def UpdateActionsWindow ():
 		Button.SetText ("")
 		Button.SetTooltip("")
 		Button.SetDisabled (False)
+		Button.OnMouseEnter (None)
+		Button.OnMouseLeave (None)
+	GemRB.ShowButtonArea ()
 
 	if Selected == 0:
 		EmptyControls ()
@@ -471,6 +485,9 @@ def UpdateActionsWindow ():
 		SetupControls (CurrentWindow, pc, ActionBarControlOffset)
 	elif level == UAW_EQUIPMENT:
 		CurrentWindow.SetupEquipmentIcons(globals(), pc, TopIndex, ActionBarControlOffset)
+		scroll = 1 if TopIndex else 0
+		for i in range (GUIBT_COUNT - 1):
+			ShowAreaOnHover (CurrentWindow.GetControl (i + ActionBarControlOffset + scroll), pc, AREA_EQUIPMENT, TopIndex + i)
 	elif level == UAW_SPELLS or level == UAW_SPELLS_DIRECT: # spells
 		if GameCheck.IsIWD2():
 			if level == UAW_SPELLS:
@@ -1347,6 +1364,8 @@ def SetupActionButton (pc, action, btn, i, pcStats, invInfo):
 			return IE_GUI_BUTTON_DISABLED
 
 		poi = pcStats["QuickSpells"][tmp].lower()
+		if poi:
+			ShowAreaOnHover (btn, pc, AREA_SPELL, poi)
 		if poi == "":
 			# unset quick spell slot, just waiting to be used
 			return IE_GUI_BUTTON_LOCKED
@@ -1389,6 +1408,7 @@ def SetupActionButton (pc, action, btn, i, pcStats, invInfo):
 			return IE_GUI_BUTTON_LOCKED
 
 	def SetQSlotBtn (btn, pc, tmp, action):
+		ShowAreaOnHover (btn, pc, AREA_QUICK_ITEM, action)
 		btn.SetBAM ("stonitem", 0, 0)
 		if not pcStats:
 			return IE_GUI_BUTTON_DISABLED

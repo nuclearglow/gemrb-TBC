@@ -53,7 +53,14 @@ Targets* GameScript::Myself(const Scriptable* Sender, Targets* parameters, int g
 		snd = core->GetGame()->GetActorByGlobalID(Sender->GetGlobalID());
 	}
 	// you are always visible to yourself
-	parameters->AddTarget(snd, 0, ga_flags & ~GA_NO_UNSCHEDULED);
+	ga_flags &= ~GA_NO_UNSCHEDULED;
+	// Without this, an invisible enemy does not find NearestEnemyOf(Myself). A hidden party member
+	// must not start an attack from its script (B119).
+	const Actor* self = Scriptable::As<const Actor>(snd);
+	if (self && !self->InParty && self->GetStat(IE_EA) >= EA_EVILCUTOFF) {
+		ga_flags &= ~GA_NO_HIDDEN;
+	}
+	parameters->AddTarget(snd, 0, ga_flags);
 	return parameters;
 }
 

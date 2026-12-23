@@ -223,9 +223,35 @@ PathNode Map::GetLineEnd(const Point& p, int steps, orient_t orient) const
 	return lineEnd;
 }
 
+// The same conditions as in SpellCore, for a caster at the point p
+bool Map::IsInGoalRange(const Point& p, const Point& d, const GoalRange& range, const Actor* caller) const
+{
+	auto distance = std::max<float_t>(0, std::hypot(p.x - d.x, p.y - d.y) - range.circles);
+	if (static_cast<unsigned int>(distance) > static_cast<unsigned int>(Feet2Pixels(range.feet, AngleFromPoints(p, d)))) return false;
+	return !range.sight || IsVisibleLOS(SearchmapPoint(p), SearchmapPoint(d), caller);
+}
+
+Path Map::FindPathInRange(const Point& s, const Point& d, unsigned int size, unsigned int minDistance, int flags, const Actor* caller, const GoalRange& range)
+{
+	Path path = FindPath(s, d, size, minDistance, flags, caller);
+	if (!range || (path && IsInGoalRange(path.nodes.back().point, d, range, caller))) return path;
+
+	Path inRange = FindPath(s, d, size, minDistance, flags, caller, range);
+	// not in turn-based mode: walk to a point that a bumpable actor blocks
+	if (!inRange && !core->IsTurnBased() && caller && caller->ValidTarget(GA_CAN_BUMP)) {
+		inRange = FindPath(s, d, size, minDistance, flags & ~PF_ACTORS_ARE_BLOCKING, caller, range);
+	}
+	if (inRange) return inRange;
+
+	// No point is in range. Go as near as possible, but do not walk again and again in the same place.
+	if (path && SearchmapPoint(path.nodes.back().point) == SearchmapPoint(s)) return {};
+	return path;
+}
+
 // Find a path from start to goal, ending at the specified distance from the
 // target (the goal must be in sight of the end, if PF_SIGHT is specified)
-Path Map::FindPath(const Point& s, const Point& d, const unsigned int size, unsigned int minDistance, int flags, const Actor* caller)
+// With a range, the path ends only at a point in this range of the target.
+Path Map::FindPath(const Point& s, const Point& d, const unsigned int size, unsigned int minDistance, int flags, const Actor* caller, const GoalRange& range)
 {
 	TRACY(ZoneScoped);
 
@@ -243,7 +269,7 @@ Path Map::FindPath(const Point& s, const Point& d, const unsigned int size, unsi
 	SearchmapPoint smptDest0 { d };
 	NavmapPoint nmptDest = d;
 	NavmapPoint nmptSource = s;
-	if (!(GetBlockedInRadiusTile(smptDest0, size) & PathMapFlags::PASSABLE)) {
+	if (!range && !(GetBlockedInRadiusTile(smptDest0, size) & PathMapFlags::PASSABLE)) {
 		// If the desired target is blocked, find the path
 		// to the nearest reachable point.
 		// Also avoid bumping a still actor out of its position,
@@ -257,7 +283,7 @@ Path Map::FindPath(const Point& s, const Point& d, const unsigned int size, unsi
 	SearchmapPoint smptSource { nmptSource };
 	SearchmapPoint smptDest { nmptDest };
 
-	if (minDistance < size && !(GetBlockedInRadiusTile(smptDest, size) & (PathMapFlags::PASSABLE | PathMapFlags::ACTOR))) {
+	if (!range && minDistance < size && !(GetBlockedInRadiusTile(smptDest, size) & (PathMapFlags::PASSABLE | PathMapFlags::ACTOR))) {
 		Log(DEBUG, "FindPath", "{} can't fit in destination", fmt::WideToChar { caller ? caller->GetShortName() : u"nullptr" });
 		return {};
 	}
@@ -327,13 +353,20 @@ Path Map::FindPath(const Point& s, const Point& d, const unsigned int size, unsi
 			continue;
 		}
 
-		if (smptCurrent == smptDest) {
+		if (range) {
+			if (parents[smptCurrentIdx] != nmptCurrent && IsInGoalRange(nmptCurrent, d, range, caller)) {
+				smptDest = smptCurrent;
+				nmptDest = nmptCurrent;
+				foundPath = true;
+				break;
+			}
+		} else if (smptCurrent == smptDest) {
 			nmptDest = nmptCurrent;
 			foundPath = true;
 			break;
 		}
 
-		if (minDistance &&
+		if (!range && minDistance &&
 		    parents[smptCurrentIdx] != nmptCurrent &&
 		    SquaredDistance(nmptCurrent, nmptDest) < squaredMinDist &&
 		    (!(flags & PF_SIGHT) || IsVisibleLOS(smptCurrent, smptDest0, caller))) { // FIXME: should probably be smptDest

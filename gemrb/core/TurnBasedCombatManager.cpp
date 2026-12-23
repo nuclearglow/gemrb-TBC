@@ -183,7 +183,7 @@ bool TurnBasedCombatManager::EnemyInMeleeRange(const Actor* actor) const
 		if ((enemy->GetInternalFlag() & (IF_JUSTDIED | IF_REALLYDIED | IF_CLEANUP)) || (enemy->GetStat(IE_STATE_ID) & STATE_DEAD)) {
 			continue;
 		}
-		if (EARelation(actor, enemy) == EAR_HOSTILE && WithinPersonalRange(actor, enemy, reach)) {
+		if (EARelation(actor, enemy) == EAR_HOSTILE && !enemy->IsInvisibleTo(actor) && WithinPersonalRange(actor, enemy, reach)) {
 			return true;
 		}
 	}
@@ -235,6 +235,16 @@ void TurnBasedCombatManager::AddNextPhase(int list, const InitiativeSlot& slot)
 		return order(other.actor) > first;
 	});
 	initiatives[next].insert(pos, phase);
+}
+
+// An actor that walks has no second attack in the round (docs/RULES.md, B114)
+void TurnBasedCombatManager::DropLaterPhases(const Actor* actor)
+{
+	for (auto& slot : initiatives[0]) {
+		if (slot.actor == actor) {
+			slot.laterPhases = 0;
+		}
+	}
 }
 
 bool TurnBasedCombatManager::ExtraPhaseAllowed(int list, const InitiativeSlot& slot) const
@@ -328,28 +338,72 @@ bool TurnBasedCombatManager::ProvokeByAction(Actor* actor)
 	if (!actor || actor != currentTurnBasedActor || FreeAttackRuns() || opportunity) {
 		return false;
 	}
-	opportunists.clear();
-	for (const InitiativeSlot& slot : initiatives[0]) {
-		Actor* enemy = slot.actor;
-		if (ReadyForOpportunityAttack(enemy, actor) && WithinPersonalRange(enemy, actor, enemy->GetWeaponRange(false))) {
-			opportunists.push_back(enemy->GetGlobalID());
-		}
-	}
-	if (opportunists.empty()) {
+	std::vector<ieDword> enemies = EnemiesInReach(actor);
+	if (enemies.empty()) {
 		return false;
 	}
+	opportunists = std::move(enemies);
 	opportunity = actor->GetGlobalID();
 	return true;
 }
 
+std::vector<ieDword> TurnBasedCombatManager::EnemiesInReach(Actor* target) const
+{
+	std::vector<ieDword> enemies;
+	for (const InitiativeSlot& slot : initiatives[0]) {
+		Actor* enemy = slot.actor;
+		if (ReadyForOpportunityAttack(enemy, target) && WithinPersonalRange(enemy, target, enemy->GetWeaponRange(false))) {
+			enemies.push_back(enemy->GetGlobalID());
+		}
+	}
+	return enemies;
+}
+
+bool TurnBasedCombatManager::ExitWaits(Actor* actor, std::vector<Actor*> travellers)
+{
+	if (!IsTurnBased() || !actor->InInitiativeList()) {
+		return false;
+	}
+	if (IsDead(actor)) {
+		actor->UseExit(0);
+		return true;
+	}
+	// a free attack can kill or hold a traveller. A held traveller stays, and the others stay with it.
+	for (const Actor* traveller : travellers) {
+		ieDword state = traveller->Modified[IE_STATE_ID] | traveller->GetBase(IE_STATE_ID);
+		if (!IsDead(traveller) && (traveller->Immobile() || (state & STATE_CANTMOVE))) {
+			actor->UseExit(0);
+			return true;
+		}
+	}
+	if (opportunity || FreeAttackRuns()) {
+		return true;
+	}
+	// The free attacks are against one traveller at a time. The exit asks again after them.
+	std::stable_partition(travellers.begin(), travellers.end(), [actor](const Actor* traveller) {
+		return traveller == actor;
+	});
+	for (Actor* traveller : travellers) {
+		std::vector<ieDword> enemies;
+		if (!IsDead(traveller)) {
+			enemies = EnemiesInReach(traveller);
+		}
+		if (enemies.empty()) {
+			continue;
+		}
+		// Free attacks interrupt the turn of a party member. If there is no such turn, the exit waits for it.
+		if (currentTurnBasedActor && currentTurnBasedActor->IsPC()) {
+			opportunists = std::move(enemies);
+			opportunity = traveller->GetGlobalID();
+			actor->ClearPath(true);
+		}
+		return true;
+	}
+	return false;
+}
+
 void TurnBasedCombatManager::OrderOpportunityAttack(Actor* opportunist)
 {
-	// The player gives the order to a character that the player controls.
-	ieDword ea = opportunist->GetStat(IE_EA);
-	ieDword state = opportunist->Modified[IE_STATE_ID] | opportunist->GetBase(IE_STATE_ID);
-	if ((ea == EA_PC || ea == EA_FAMILIAR) && !(state & (STATE_MINDLESS | STATE_BERSERK))) {
-		return;
-	}
 	const Actor* target = core->GetGame()->GetActorByGlobalID(opportunity);
 	Action* attack = target ? GenerateActionDirect("Attack([-1])", target) : nullptr;
 	if (!attack) {
@@ -387,8 +441,6 @@ void TurnBasedCombatManager::RestoreOpportunist()
 	if (!opportunistID) {
 		return;
 	}
-	// The player gave the attack order of the free attack. It must not continue in the next turn (B70).
-	bool playerOrder = !opportunistAction;
 	ReleaseOpportunityAttack();
 	if (currentTurnBasedActor && currentTurnBasedActor->GetGlobalID() == opportunistID) {
 		InitiativeSlot* slot = GetCurrentTurnBasedSlot();
@@ -397,10 +449,6 @@ void TurnBasedCombatManager::RestoreOpportunist()
 			slot->movesleft = opportunistMovesLeft;
 		}
 		currentTurnBasedActor->attackcount = opportunistAttackCount;
-		if (playerOrder) {
-			currentTurnBasedActor->ClearPath(true);
-			currentTurnBasedActor->ReleaseCurrentAction();
-		}
 	}
 	opportunistID = 0;
 }
@@ -420,17 +468,17 @@ static bool CanSearch(const Actor* enemy)
 bool TurnBasedCombatManager::UpdatePartySightings()
 {
 	Game* game = core->GetGame();
-	const Map* area = game->GetCurrentArea();
 	bool found = false;
 	for (const InitiativeSlot& slot : initiatives[0]) {
-		const Actor* enemy = slot.actor;
+		Actor* enemy = slot.actor;
 		if (!enemy || enemy->Modified[IE_EA] < EA_EVILCUTOFF) continue;
 
 		// The party sees a bit farther than most enemies. An enemy that the party sees also knows
 		// where the party is. If not, a walk back at the start of a fight stops turn-based mode.
 		const Actor* seen = nullptr;
 		bool inView = false;
-		if (area && enemy->GetCurrentArea() == area && CanSearch(enemy)) {
+		const Map* area = enemy->GetCurrentArea();
+		if (area && CanSearch(enemy)) {
 			bool visible = area->IsVisible(enemy->Pos) && !(enemy->Modified[IE_STATE_ID] & STATE_BLIND);
 			for (const Actor* pc : game->GetPCs()) {
 				if (pc->GetCurrentArea() != area || IsDead(pc) || pc->IsInvisibleTo(enemy)) continue;
@@ -451,17 +499,18 @@ bool TurnBasedCombatManager::UpdatePartySightings()
 		if (it != partySeen.end()) {
 			it->second.inView = inView;
 		}
-		found = found || inView;
+		// An invisible enemy that sees the party must also act. If not, the fight does not end (B119).
+		bool acts = enemy->InMove() || enemy->InAttack() || enemy->CurrentActionState > 0;
+		found = found || (inView && (acts || !IsHidden(enemy)));
 	}
 	return found;
 }
 
 bool TurnBasedCombatManager::PartySearched() const
 {
-	const Map* area = core->GetGame()->GetCurrentArea();
 	for (const InitiativeSlot& slot : initiatives[0]) {
 		const Actor* enemy = slot.actor;
-		if (enemy && area && enemy->GetCurrentArea() == area && CanSearch(enemy) && partySeen.count(enemy->GetGlobalID())) {
+		if (enemy && HasParty(enemy->GetCurrentArea()) && CanSearch(enemy) && partySeen.count(enemy->GetGlobalID())) {
 			return true;
 		}
 	}
@@ -577,6 +626,8 @@ void TurnBasedCombatManager::InitTurnBasedSlot()
 	currentTurnBasedActor = slot ? slot->actor : nullptr;
 	lastTurnBasedTarget = 0;
 	equipmentPaidBy = nullptr;
+	lootPaidBy = nullptr;
+	scriptMessageShown = false;
 	if (currentTurnBasedActor) {
 		RNG::getInstance().reseedRules((3ULL << 60) | (static_cast<uint64_t>(roundTurnBased) << 40) | (static_cast<uint64_t>(currentTurnBasedList) << 32) | currentTurnBasedActor->GetGlobalID());
 	}
@@ -616,9 +667,14 @@ void TurnBasedCombatManager::InitTurnBasedSlot()
 
 	GameControl* gc = core->GetGameControl();
 	Map* area = currentTurnBasedActor->GetCurrentArea();
-	if (area && area->IsVisible(currentTurnBasedActor->Pos)) {
+	if (area && area == core->GetGame()->GetCurrentArea() && area->IsVisible(currentTurnBasedActor->Pos) && !IsHidden(currentTurnBasedActor)) {
 		gc->MoveViewportTo(currentTurnBasedActor->Pos, true);
 	}
+
+	// A later phase is an attack only
+	currentTurnBasedActor->StartConfusedTurn(currentTurnBasedList > 0);
+	currentTurnBasedActor->StartPanickedTurn();
+	currentTurnBasedActor->StartBerserkTurn();
 }
 
 void TurnBasedCombatManager::FirstRoundStart()
@@ -628,6 +684,8 @@ void TurnBasedCombatManager::FirstRoundStart()
 	opportunity = 0;
 	opportunityAttacks.clear();
 	opportunistID = 0;
+	summonedInRound.clear();
+	leftInRound.clear();
 	roundTurnBased++;
 	RNG::getInstance().reseedRules((2ULL << 60) | static_cast<uint64_t>(roundTurnBased));
 
@@ -716,8 +774,11 @@ void TurnBasedCombatManager::FirstRoundStart()
 			break;
 		}
 	}
-	String firstLog = fmt::format(u"{} has the first turn.", first->GetShortName());
-	displaymsg->DisplayString(std::move(firstLog), GUIColors::GOLD, 0);
+	// The turn of an invisible enemy is hidden (docs/RULES.md, B119)
+	if (!IsHidden(first)) {
+		String firstLog = fmt::format(u"{} has the first turn.", first->GetShortName());
+		displaymsg->DisplayString(std::move(firstLog), GUIColors::GOLD, 0);
+	}
 
 	core->GetGame()->SelectActor(nullptr, false, SELECT_REPLACE);
 	if (currentTurnBasedActor && currentTurnBasedActor->IsPartyMember()) {
@@ -728,7 +789,7 @@ void TurnBasedCombatManager::FirstRoundStart()
 void TurnBasedCombatManager::EndTurn()
 {
 	if (!currentTurnBasedActor ||
-	    currentTurnBasedActor->InAttack()) {
+	    currentTurnBasedActor->InAttack() || currentTurnBasedActor->BlowIsPending() || FlameBurns(currentTurnBasedActor)) {
 		return;
 	}
 
@@ -761,12 +822,27 @@ void TurnBasedCombatManager::EndTurn()
 
 		if (currentTurnBasedActor->IsPC()) {
 			core->GetGame()->SelectActor(currentTurnBasedActor, true, SELECT_REPLACE);
+			// The selected characters can have one order together, for example to an exit (B159)
+			for (ieDword id : selectedOld) {
+				Actor* selectee = core->GetGame()->GetActorByGlobalID(id);
+				if (selectee && !IsDead(selectee)) {
+					core->GetGame()->SelectActor(selectee, true, SELECT_NORMAL);
+				}
+			}
+			selectedOld.clear();
 		}
 
 		return;
 	}
 
 	Actor* actor = currentTurnBasedActor;
+
+	// A target mode (spell, item, Guard, Thieving, Attack, Talk) belongs to the turn that ends.
+	// The next character must not use it (B135, B173).
+	GameControl* gc = core->GetGameControl();
+	if (gc) {
+		gc->ResetTargetMode();
+	}
 
 	if (currentTurnBasedSaved) {
 		// The opportunity attack killed the saved actor (B59). Continue with the slot after
@@ -883,6 +959,13 @@ void TurnBasedCombatManager::EndTurn()
 			currentTurnBasedSlot++;
 			continue;
 		}
+		// A creature that was summoned in this round gets its first turn in the next round (B108).
+		// A character that left the party after its turn and came back has no second turn (B167).
+		ieDword nextID = next.actor->GetGlobalID();
+		if (currentTurnBasedList == 0 && (summonedInRound.count(nextID) || leftInRound.count(nextID))) {
+			currentTurnBasedSlot++;
+			continue;
+		}
 		if (ExtraPhaseAllowed(currentTurnBasedList, next)) {
 			break;
 		}
@@ -900,27 +983,100 @@ void TurnBasedCombatManager::EndTurn()
 	}
 }
 
-void TurnBasedCombatManager::AddVisibleEnemies() const
+bool TurnBasedCombatManager::HasParty(const Map* area)
+{
+	Game* game = core->GetGame();
+	if (!area || !game) {
+		return false;
+	}
+	const auto& pcs = game->GetPCs();
+	return std::any_of(pcs.begin(), pcs.end(), [area](const Actor* pc) {
+		return pc->GetCurrentArea() == area && !IsDead(pc);
+	});
+}
+
+bool TurnBasedCombatManager::IsFightArea(const Map* area) const
 {
 	const Game* game = core->GetGame();
-	const Map* area = game ? game->GetCurrentArea() : nullptr;
+	return area && game && (area == game->GetCurrentArea() || (roundTurnBased && HasParty(area)));
+}
+
+const Actor* TurnBasedCombatManager::ActorInOtherArea() const
+{
+	const Actor* actor = currentTurnBasedActor;
+	const Game* game = core->GetGame();
+	if (!game || !actor || !IsTurnBased() || actor->IsPartyMember() || IsHidden(actor)) {
+		return nullptr;
+	}
+	const Map* area = actor->GetCurrentArea();
+	return area != game->GetCurrentArea() && IsFightArea(area) && area->IsVisible(actor->Pos) ? actor : nullptr;
+}
+
+void TurnBasedCombatManager::AddVisibleEnemies() const
+{
+	Game* game = core->GetGame();
 	const GameControl* gc = core->GetGameControl();
-	if (!area || !core->IsTurnBasedEnabled() || (gc && gc->InDialog())) {
+	if (!game || !core->IsTurnBasedEnabled() || (gc && gc->InDialog())) {
 		return;
 	}
 
+	std::set<const Map*> areas { game->GetCurrentArea() };
+	for (const Actor* pc : game->GetPCs()) {
+		Map* area = pc->GetCurrentArea();
+		// The game updates the fog only in the area in view
+		if (IsFightArea(area) && areas.insert(area).second) {
+			area->UpdateFog();
+		}
+	}
+	auto addEnemies = [this, &areas](int flags) {
+		for (const Map* area : areas) {
+			if (area) AddVisibleEnemies(area, flags);
+		}
+	};
+	addEnemies(GA_NO_DEAD | GA_NO_HIDDEN | GA_NO_UNSCHEDULED);
+
+	auto inView = [this](const InitiativeSlot& slot) { return EnemyInView(slot.actor); };
+	bool fight = roundTurnBased > 0 || std::any_of(initiatives[0].begin(), initiatives[0].end(), inView);
+	if (fight) {
+		addEnemies(GA_NO_DEAD | GA_NO_UNSCHEDULED);
+	}
+}
+
+void TurnBasedCombatManager::AddVisibleEnemies(const Map* area, int flags) const
+{
 	for (Actor* actor : area->GetAllActors()) {
-		if (actor->InInitiativeList() || actor->Modified[IE_EA] < EA_EVILCUTOFF) {
+		if (actor->InInitiativeList() || actor->Modified[IE_EA] < EA_EVILCUTOFF || IsDead(actor)) {
 			continue;
 		}
-		if (actor->GetInternalFlag() & (IF_JUSTDIED | IF_REALLYDIED | IF_CLEANUP)) {
-			continue;
-		}
-		if (!actor->ValidTarget(GA_NO_DEAD | GA_NO_HIDDEN | GA_NO_UNSCHEDULED) || !area->IsVisible(actor->Pos)) {
+		if (!actor->ValidTarget(flags) || !area->IsVisible(actor->Pos)) {
 			continue;
 		}
 		actor->MoveToInitiativeList();
 	}
+}
+
+bool TurnBasedCombatManager::IsHidden(const Actor* actor)
+{
+	return actor && !actor->InParty && actor->Modified[IE_EA] > EA_GOODCUTOFF && actor->IsInvisibleTo(nullptr, 1);
+}
+
+bool TurnBasedCombatManager::EnemyInView(const Actor* actor) const
+{
+	if (!actor || IsDead(actor) || actor->Modified[IE_EA] < EA_EVILCUTOFF) {
+		return false;
+	}
+	const Map* area = actor->GetCurrentArea();
+	if (!HasParty(area) || !area->IsVisible(actor->Pos)) {
+		return false;
+	}
+	// The attack of an invisible enemy starts a fight. In a fight, it must search for the party or
+	// attack it (docs/RULES.md, B119).
+	if (roundTurnBased && IsHidden(actor)) {
+		return false;
+	}
+	// an unconscious enemy does not keep the fight going (docs/RULES.md, B25),
+	// but an attack of a party member on it does (B64)
+	return !IsIdleUnconscious(actor);
 }
 
 // A creature that walks, or that waits before it walks on.
@@ -1032,6 +1188,8 @@ void TurnBasedCombatManager::UpdateTurnBased()
 			timeTurnBasedNeed = 0;
 		}
 
+		UpdateLeavers();
+
 		// remove dead actors
 		if (currentTurnBasedActor && (currentTurnBasedActor->GetInternalFlag() & (IF_JUSTDIED | IF_REALLYDIED | IF_CLEANUP))) {
 			EndTurn();
@@ -1116,7 +1274,15 @@ void TurnBasedCombatManager::UpdateTurnBased()
 					}
 					if (opportunistSlot != -1) {
 						if (currentTurnBasedActor->IsPC()) {
-							game->SelectActor(currentTurnBasedActor, false, SELECT_REPLACE);
+							selectedOld.clear();
+							for (const Actor* selectee : game->selected) {
+								selectedOld.push_back(selectee->GetGlobalID());
+							}
+							// A character that walks stays selected: a new order waits and replaces the walk
+							// after the free attack (B156). lasOpportunityPos is set only for a walk. An order
+							// must not stop a spell or a shot that waits for the free attack.
+							bool walks = !lasOpportunityPos.IsInvalid();
+							game->SelectActor(currentTurnBasedActor, walks, SELECT_REPLACE);
 						}
 						currentTurnBasedActorOld = currentTurnBasedActor;
 						currentTurnBasedListOld = currentTurnBasedList;
@@ -1138,12 +1304,14 @@ void TurnBasedCombatManager::UpdateTurnBased()
 						slot.movesleft = 0.0f;
 						opportunist->attackcount = 1;
 						opportunityAttacks.emplace_back(opportunistID, opportunity);
-						OrderOpportunityAttack(opportunist);
 						if (currentTurnBasedActor->IsPC()) {
 							game->SelectActor(currentTurnBasedActor, true, SELECT_REPLACE);
+							// An order that waits must not run in the free attack. The start of the
+							// own turn also removes it.
 							currentTurnBasedActor->ClearPath(true);
-							currentTurnBasedActor->ReleaseCurrentAction();
+							currentTurnBasedActor->ClearActions();
 						}
+						OrderOpportunityAttack(opportunist);
 						break;
 					}
 				}
@@ -1159,7 +1327,7 @@ void TurnBasedCombatManager::UpdateTurnBased()
 
 		// move all party members in initiative list
 		for (size_t idx = 0; idx < game->GetPCs().size(); idx++) {
-			if (game->GetPCs()[idx]->InInitiativeList() == false) {
+			if (game->GetPCs()[idx]->InInitiativeList() == false && game->GetPCs()[idx]->GetCurrentArea() == game->GetCurrentArea()) {
 				game->GetPCs()[idx]->MoveToInitiativeList();
 			}
 		}
@@ -1171,10 +1339,8 @@ void TurnBasedCombatManager::UpdateTurnBased()
 			Actor* actor = initiatives[0][idx].actor;
 			if (!actor) continue;
 			Map* area = actor->GetCurrentArea();
-			if (area && area == game->GetCurrentArea()) {
-				// an unconscious enemy does not keep the fight going (docs/RULES.md, B25),
-				// but an attack of a party member on it does (B64)
-				if (actor->Modified[IE_EA] >= EA_EVILCUTOFF && area->IsVisible(actor->Pos) && !IsIdleUnconscious(actor)) {
+			if (HasParty(area)) {
+				if (EnemyInView(actor)) {
 					enemyPresent = true;
 				}
 				if (actor->IsPC() == true) {
@@ -1204,6 +1370,17 @@ void TurnBasedCombatManager::UpdateTurnBased()
 	}
 }
 
+void TurnBasedCombatManager::RefreshLanePictures()
+{
+	for (auto& list : initiatives) {
+		for (auto& slot : list) {
+			if (slot.actor) {
+				slot.image = slot.actor->LanePicture();
+			}
+		}
+	}
+}
+
 void TurnBasedCombatManager::resetTurnBased()
 {
 	if (roundTurnBased > 0) TBXLog("COMBAT-END");
@@ -1222,6 +1399,7 @@ void TurnBasedCombatManager::resetTurnBased()
 	currentTurnBasedActor = nullptr;
 	currentTurnBasedActorOld = nullptr;
 	equipmentPaidBy = nullptr;
+	lootPaidBy = nullptr;
 	currentTurnBasedSaved = false;
 	opportunity = 0;
 	opportunists.clear();
@@ -1229,6 +1407,9 @@ void TurnBasedCombatManager::resetTurnBased()
 	ReleaseOpportunityAttack();
 	opportunistID = 0;
 	unconsciousAttacked.clear();
+	summonedInRound.clear();
+	leavers.clear();
+	leftInRound.clear();
 	ReleaseSearch();
 	Tactics::Reset();
 	searchOrdered = false;
@@ -1281,6 +1462,77 @@ void TurnBasedCombatManager::ShiftSavedSlot(size_t list, ptrdiff_t idx)
 	}
 }
 
+void TurnBasedCombatManager::NoteSummon(const Actor* actor)
+{
+	if (IsTurnBased()) {
+		summonedInRound.insert(actor->GetGlobalID());
+	}
+}
+
+bool TurnBasedCombatManager::IsLivingSummon(const Actor* actor) const
+{
+	if (!actor || actor->InParty || IsDead(actor)) {
+		return false;
+	}
+	ieDword sex = actor->GetBase(IE_SEX);
+	return sex == SEX_SUMMON || sex == SEX_SUMMON_DEMON || summonedInRound.count(actor->GetGlobalID());
+}
+
+void TurnBasedCombatManager::NoteLeave(const Actor* actor)
+{
+	if (!initiatives[0].empty()) {
+		leavers.insert(actor->GetGlobalID());
+	}
+}
+
+// A creature that left the party has no slot (B167). It can also be in a different area, where its turn
+// cannot end.
+void TurnBasedCombatManager::UpdateLeavers()
+{
+	for (auto it = leavers.begin(); it != leavers.end();) {
+		ieDword id = *it;
+		auto slot = std::find_if(initiatives[0].begin(), initiatives[0].end(), [id](const InitiativeSlot& other) {
+			return other.actor && other.actor->GetGlobalID() == id;
+		});
+		// The dialog can bring the character back into the party. UpdateDeadSlots removes the dead.
+		if (slot == initiatives[0].end() || slot->actor->InParty || IsDead(slot->actor)) {
+			it = leavers.erase(it);
+			continue;
+		}
+
+		Actor* actor = slot->actor;
+		int list = currentTurnBasedSaved ? currentTurnBasedListOld : currentTurnBasedList;
+		int current = currentTurnBasedSaved ? currentTurnBasedSlotOld : currentTurnBasedSlot;
+		bool hadTurn = list > 0 || slot - initiatives[0].begin() <= current;
+		slot->laterPhases = 0;
+
+		if (opportunity == id) {
+			opportunists.clear();
+			opportunity = 0;
+			lasOpportunityPos.Invalidate();
+		}
+
+		if (currentTurnBasedActor == actor) {
+			// The animation of an attack does not end in an area without the party
+			if (!IsFightArea(actor->GetCurrentArea())) {
+				actor->SetStance(IE_ANI_READY);
+			}
+			EndTurn();
+			if (currentTurnBasedActor == actor && IsFightArea(actor->GetCurrentArea())) {
+				// An attack plays. Try again after it.
+				++it;
+				continue;
+			}
+		}
+
+		if (hadTurn) {
+			leftInRound.insert(id);
+		}
+		RemoveActor(actor);
+		it = leavers.erase(it);
+	}
+}
+
 void TurnBasedCombatManager::NoteAttack(const Actor* attacker, const Actor* target)
 {
 	if (!attacker || !target) {
@@ -1301,6 +1553,17 @@ void TurnBasedCombatManager::NoteAttack(const Actor* attacker, const Actor* targ
 bool TurnBasedCombatManager::IsIdleUnconscious(const Actor* actor) const
 {
 	if (!(actor->GetStat(IE_STATE_ID) & STATE_SLEEP)) {
+		return false;
+	}
+	// In a fight, an enemy that a spell keeps unconscious is not idle (docs/RULES.md, B142).
+	// The knockout by fists has no source.
+	static EffectRef fx_sleep_ref = { "State:Helpless", -1 };
+	if (roundTurnBased && actor->fxqueue.HasEffectWithAnySource(fx_sleep_ref)) {
+		return false;
+	}
+	// When the last effect ends, the state stays until the next refresh. The enemy wakes, it is not idle.
+	bool permanent = actor->GetBase(IE_STATE_ID) & STATE_SLEEP;
+	if (roundTurnBased && !permanent && !actor->fxqueue.HasEffect(fx_sleep_ref)) {
 		return false;
 	}
 	auto it = unconsciousAttacked.find(actor->GetGlobalID());
@@ -1330,6 +1593,9 @@ void TurnBasedCombatManager::RemoveActor(Actor* actor)
 	}
 	if (equipmentPaidBy == actor) {
 		equipmentPaidBy = nullptr;
+	}
+	if (lootPaidBy == actor) {
+		lootPaidBy = nullptr;
 	}
 	// opportunists holds global IDs, not pointers, so there is nothing to purge there.
 }
@@ -1388,6 +1654,8 @@ bool TurnBasedCombatManager::SpendMainAction(Actor* actor)
 	if (currentTurnBasedActor && actor != currentTurnBasedActor) return false;
 	// A later phase is an attack only (docs/RULES.md, B63)
 	if (currentTurnBasedActor && currentTurnBasedList != 0) return false;
+	// A free attack is an attack only (docs/RULES.md, B70)
+	if (currentTurnBasedActor && FreeAttackRuns()) return false;
 	return UseMainAction();
 }
 
@@ -1395,13 +1663,15 @@ bool TurnBasedCombatManager::SpendFreeAction(Actor* actor)
 {
 	if (!core->IsTurnBased()) return true;
 	if (currentTurnBasedActor && actor != currentTurnBasedActor) return false;
+	// A free attack is an attack only (docs/RULES.md, B70)
+	if (currentTurnBasedActor && FreeAttackRuns()) return false;
 	return UseFreeAction();
 }
 
 bool TurnBasedCombatManager::CanChangeEquipment(Actor* actor) const
 {
 	if (!core->IsTurnBased() || !actor->InInitiativeList()) return true;
-	if (actor != currentTurnBasedActor) return false;
+	if (actor != currentTurnBasedActor || FreeAttackRuns()) return false;
 	return equipmentPaidBy == actor || HasMainAction();
 }
 
@@ -1411,6 +1681,35 @@ void TurnBasedCombatManager::PayEquipmentChange(Actor* actor)
 	if (actor != currentTurnBasedActor) return;
 	UseMainAction();
 	equipmentPaidBy = actor;
+}
+
+bool TurnBasedCombatManager::CanLoot(const Actor* actor) const
+{
+	if (!core->IsTurnBased() || !actor->InInitiativeList()) return true;
+	// A free attack and a later phase are an attack only (docs/RULES.md, B63, B70)
+	if (actor != currentTurnBasedActor || FreeAttackRuns() || currentTurnBasedList != 0) return false;
+	return lootPaidBy == actor || HasMainAction();
+}
+
+void TurnBasedCombatManager::PayLoot(Actor* actor)
+{
+	if (!core->IsTurnBased() || !actor->InInitiativeList() || lootPaidBy == actor) return;
+	if (actor != currentTurnBasedActor) return;
+	UseMainAction();
+	lootPaidBy = actor;
+}
+
+bool TurnBasedCombatManager::CanChangeWeapon(const Actor* actor) const
+{
+	return actor == currentTurnBasedActor && !FreeAttackRuns() && (HasFreeAction() || HasMainAction());
+}
+
+void TurnBasedCombatManager::PayWeaponChange(const Actor* actor)
+{
+	if (actor != currentTurnBasedActor) return;
+	if (!UseFreeAction()) {
+		UseMainAction();
+	}
 }
 
 bool TurnBasedCombatManager::UseAllMainActions()
@@ -1538,10 +1837,26 @@ static void LogTurnBased(const String& text)
 	displaymsg->DisplayMarkupString(fmt::format(u"[p][color={:08X}]{}[/color][/p]", displaymsg->GetColor(GUIColors::GOLD).Packed(), text));
 }
 
+bool TurnBasedCombatManager::FlameBurns(const Actor* actor)
+{
+	const Map* area = actor->GetCurrentArea();
+	if (!area || actor->GetInternalFlag() & (IF_JUSTDIED | IF_REALLYDIED | IF_CLEANUP)) {
+		return false;
+	}
+	proIterator iter;
+	size_t count = area->GetProjectileCount(iter);
+	while (count--) {
+		const Projectile* pro = area->GetNextProjectile(iter++);
+		if (pro && pro->IsTurnBasedLineOf(actor->GetGlobalID())) {
+			return true;
+		}
+	}
+	return false;
+}
+
 bool TurnBasedCombatManager::ActionPlays() const
 {
-	// An opportunity attack plays while the opportunist has the order of the attack. An opportunity
-	// turn that waits for the order of the player plays nothing (docs/RULES.md, B74).
+	// An opportunity attack plays while the opportunist has the order of the attack (docs/RULES.md, B44).
 	if (opportunity && currentTurnBasedActorOld && currentTurnBasedActor && opportunistAction) {
 		const Actor* opportunist = currentTurnBasedActor;
 		if (opportunist->GetCurrentAction() == opportunistAction || opportunist->GetNextAction() == opportunistAction) {
@@ -1564,8 +1879,8 @@ bool TurnBasedCombatManager::ActionPlays() const
 		if (!waits && actor->SpellCountdown && actor->CurrentActionState > 0 && !actor->CastingSpell) {
 			return true;
 		}
-		// The release of a spell
-		if (actor->GetStance() == IE_ANI_CONJURE && !actor->GetCurrentStanceAnim().empty()) {
+		// The release of a spell. The animation of an immobile actor stands still and does not end (B120).
+		if (actor->GetStance() == IE_ANI_CONJURE && !actor->Immobile() && !actor->GetCurrentStanceAnim().empty()) {
 			return true;
 		}
 	}
@@ -1625,15 +1940,16 @@ float TurnBasedCombatManager::StepCost(const Actor* actor, const Point& from, co
 	return dist / (speed * core->Time.defaultTicksPerSec * core->Time.round_sec);
 }
 
-Path TurnBasedCombatManager::FindRoute(Actor* actor, const Point& dest, int distance)
+Path TurnBasedCombatManager::FindRoute(Actor* actor, const Point& dest, int distance, const GoalRange& range)
 {
 	Map* area = actor->GetCurrentArea();
 	if (!area) return {};
 	// The own circle of the actor must not block the route. WalkTo also removes it.
 	bool blocks = actor->BlocksSearchMap();
 	if (blocks) area->ClearSearchMapFor(actor);
-	Path path = area->FindPath(actor->Pos, dest, actor->circleSize, distance, PF_SIGHT | PF_ACTORS_ARE_BLOCKING | PF_PRECISE, actor);
+	Path path = area->FindPathInRange(actor->Pos, dest, actor->circleSize, distance, PF_SIGHT | PF_ACTORS_ARE_BLOCKING | PF_PRECISE, actor, range);
 	if (blocks) area->BlockSearchMapFor(actor);
+	if (range && path && actor->IsPC() && !area->IsInGoalRange(path.nodes.back().point, dest, range, actor)) return {};
 	return path;
 }
 
@@ -1678,6 +1994,40 @@ TurnBasedRoute TurnBasedCombatManager::MeasureRoute(const Actor* actor, const Pa
 	route.stop = pos;
 	route.complete = true;
 	return route;
+}
+
+Point TurnBasedCombatManager::FindFleePoint(Actor* actor, const Point& source) const
+{
+	const InitiativeSlot* slot = actor == currentTurnBasedActor ? GetCurrentTurnBasedSlot() : nullptr;
+	const Map* area = actor->GetCurrentArea();
+	if (!slot || !area || slot->movesleft <= 0 || !actor->GetSpeed()) return actor->Pos;
+
+	constexpr int directions = 16;
+	const Point& pos = actor->Pos;
+	const Size mapSize = area->tileProps.GetSize();
+	const Point corner((mapSize.w - 1) * 16, (mapSize.h - 1) * 12);
+	float_t reach = slot->movesleft * gamedata->GetStepTime() / actor->GetSpeed() * core->Time.defaultTicksPerSec * core->Time.round_sec;
+	float_t away = pos == source ? 0 : std::atan2(pos.y - source.y, pos.x - source.x);
+	float_t start = Distance(pos, source);
+
+	// Straight away from the source first, then more and more to the sides
+	Point best = pos;
+	float_t bestGain = 16; // a shorter way is not a flight
+	for (int i = 0; i < directions; i++) {
+		int side = i % 2 ? (i + 1) / 2 : -i / 2;
+		float_t angle = away + side * 2 * M_PI / directions;
+		Point dest(pos.x + std::lround(reach * std::cos(angle)), pos.y + std::lround(reach * std::sin(angle)));
+		dest = Clamp(dest, Point(1, 1), corner);
+		Path path = FindRoute(actor, dest, 0);
+		if (!path) continue;
+		Point stop = MeasureRoute(actor, path).stop;
+		float_t gain = Distance(stop, source) - start;
+		if (gain <= bestGain) continue;
+		best = path.nodes.back().point;
+		bestGain = gain;
+		if (gain > reach * 0.9) break;
+	}
+	return best;
 }
 
 } // namespace GemRB

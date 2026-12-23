@@ -24,6 +24,10 @@
 #include "Resource.h"
 #include "SaveGame.h"
 
+#include "Streams/DataStream.h"
+
+#include <memory>
+
 namespace GemRB {
 
 /**
@@ -35,6 +39,8 @@ private:
 	using RegistryT = ResRefMap<unsigned long>;
 
 	Holder<SaveGame> saveGame;
+	// It stays open, because the player or a different program can delete the save during the game.
+	std::unique_ptr<DataStream> saveGameStream;
 	RegistryT areLocations;
 	RegistryT newAreLocations;
 
@@ -50,6 +56,7 @@ public:
 	void registerLocation(const ResRef& resRef, unsigned long);
 	void registerNewLocation(const path_t&, unsigned long);
 	void updateSaveGame(size_t offset);
+	void openSaveGame(const path_t& path);
 };
 
 }

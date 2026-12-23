@@ -1935,7 +1935,11 @@ int fx_set_panic_state(Scriptable* /*Owner*/, Actor* target, Effect* fx)
 
 	// run away and reevaluate every round, so expiry can take effect
 	// a simplified Actor::Panic that does too much and too little for reuse here
-	if (fx->FirstApply || target->Ticks % core->Time.round_size == 0) {
+	// TBC: out of its turn, the target gets no action. StartPanickedTurn gives it at the start of the turn.
+	bool waits = core->IsTurnBased() && target->InInitiativeList() && core->tbcManager.currentTurnBasedActor != target;
+	if (waits && fx->FirstApply) {
+		target->VerbalConstant(Verbal::Panic, gamedata->GetVBData("SPECIAL_COUNT"));
+	} else if (!waits && (fx->FirstApply || target->Ticks % core->Time.round_size == 0)) {
 		if (target->InParty) core->GetGame()->SelectActor(target, false, SELECT_NORMAL);
 		target->VerbalConstant(Verbal::Panic, gamedata->GetVBData("SPECIAL_COUNT"));
 
@@ -2265,9 +2269,7 @@ int fx_set_unconscious_state(Scriptable* Owner, Actor* target, Effect* fx)
 
 	if (fx->FirstApply) {
 		target->ApplyEffectCopy(fx, fx_animation_stance_ref, Owner, 0, IE_ANI_SLEEP);
-		Effect* standUp = EffectQueue::CreateEffect(fx_animation_stance_ref, 0, IE_ANI_GET_UP, FX_DURATION_DELAY_LIMITED);
-		standUp->Duration = (fx->Duration - core->GetGame()->GetGameTime()) / core->Time.defaultTicksPerSec;
-		core->ApplyEffect(standUp, target, target);
+		// pcf_state lets the target get up when this state ends
 	}
 
 	if (fx->TimingMode == FX_DURATION_INSTANT_PERMANENT) {
@@ -4845,6 +4847,8 @@ int fx_cast_spell(Scriptable* Owner, Actor* target, Effect* fx)
 		if (!target2) target2 = target;
 		if (!target2) return FX_NOT_APPLIED;
 		Action* forceSpellAction = GenerateActionDirect(std::move(tmp), target2);
+		if (!forceSpellAction) return FX_NOT_APPLIED;
+		forceSpellAction->flags |= ACF_EFFECT_CAST;
 		Owner->AddActionInFront(forceSpellAction);
 		Owner->ImmediateEvent();
 	} else if (fx->Parameter2 == 1) {
@@ -4880,6 +4884,8 @@ int fx_cast_spell_point(Scriptable* Owner, Actor* /*target*/, Effect* fx)
 		// no deplete, no interrupt, caster or provided level
 		std::string tmp = fmt::format("ForceSpellPointRES(\"{}\",[{}.{}],{})", fx->Resource, fx->Pos.x, fx->Pos.y, fx->Parameter1);
 		Action* forceSpellAction = GenerateAction(std::move(tmp));
+		if (!forceSpellAction) return FX_NOT_APPLIED;
+		forceSpellAction->flags |= ACF_EFFECT_CAST;
 		Owner->AddActionInFront(forceSpellAction);
 		Owner->ImmediateEvent();
 	} else if (fx->Parameter2 == 1) {

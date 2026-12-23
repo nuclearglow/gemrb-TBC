@@ -533,6 +533,9 @@ private:
 	struct {
 		std::vector<AnimationPart> anim;
 		std::vector<AnimationPart> shadow;
+		unsigned char stance = 0; // the stance of the last frame
+		bool missing = false; // the creature has no animation for the stance
+		bool lies = false; // the fall of the unconscious creature is at its end
 	} currentStance;
 
 	SaveInfo lastSave;
@@ -590,11 +593,15 @@ private:
 	ResRef GetArmorSound() const;
 
 	void UpdateDrawingRegion();
+	/* pays for a different weapon in a turn-based fight */
+	void WeaponChanged(const CREItem* oldWeapon);
 
 public:
 	bool AdvanceAnimations();
 	/* applies modal spell etc, if needed */
 	void UpdateModalState(ieDword gameTime);
+	/* shows the result of a modal skill check; a failure ends the modal state */
+	void FinishModalCheck(bool passed);
 
 private:
 	int CalculateSpeedFromRate(bool feedback) const;
@@ -707,6 +714,9 @@ public:
 	ResRef GetDialog(int flags = GD_NORMAL) const;
 	/** Gets the Portrait */
 	Holder<Sprite2D> CopyPortrait(int which) const;
+	/** bgturn: the picture for the turn order lane and the dialogue: the own small portrait, else
+	 * the monster portrait of bgtportr.2da if the INI value "Monster Portraits" is 1, else nullptr */
+	Holder<Sprite2D> LanePicture() const;
 
 	/** Gets the attack projectile */
 	Projectile* GetAttackProjectile()
@@ -714,6 +724,11 @@ public:
 		return attackProjectile;
 	}
 	void ResetAttackProjectile() { attackProjectile = nullptr; }
+	/** True if an attack started and its blow did not land yet */
+	bool BlowIsPending() const
+	{
+		return attackProjectile && !Immobile() && !(InternalFlags & (IF_JUSTDIED | IF_REALLYDIED | IF_CLEANUP));
+	}
 	void SetName(String str, unsigned char type);
 	void SetName(ieStrRef strref, unsigned char type);
 	/* Returns by how much movement speed should be divided to account for loot weight */
@@ -734,6 +749,13 @@ public:
 	void CommandActor(Action* action, bool clearPath = true);
 	/** handle panic and other involuntary actions that mess with scripting */
 	bool OverrideActions();
+	// Turn-based mode: gives a confused actor its action at the start of its turn
+	void StartConfusedTurn(bool attackOnly);
+	// Turn-based mode: an actor in panic runs away from the source of the fear in its turn
+	void StartPanickedTurn();
+	// Turn-based mode: a berserk party member attacks the nearest creature in its turn
+	bool IsBerserkInFight() const;
+	void StartBerserkTurn();
 	/** handle idle actions, that shouldn't mess with scripting */
 	void IdleActions(bool nonidle);
 	/* sets the actor in panic (turn/morale break) */
@@ -766,6 +788,8 @@ public:
 	bool HandleCastingStance(const ResRef& spellResRef, bool deplete, bool instant);
 	/* check if the actor is silenced - for casting purposes */
 	bool CheckSilenced() const;
+	/* check if the silence of the actor stops this spell */
+	bool IsSilencedFor(const Spell* spl) const;
 	/* check and perform a cleave movement */
 	void CheckCleave();
 	/* deals damage to this actor */
@@ -840,9 +864,9 @@ public:
 	/* remove actor from additional initiative lists */
 	void RemoveFromAdditionInitiativeLists();
 	/* find actor in initiative list */
-	Actor* FindActorInInitiativeList();
+	const Actor* FindActorInInitiativeList() const;
 	/* check in initiative list */
-	bool InInitiativeList();
+	bool InInitiativeList() const;
 	/* calculate initiative */
 	int CalculateInitiative(int from = 0);
 	void MoveToInitiativeList();
@@ -895,7 +919,7 @@ public:
 	bool Schedule(ieDword gametime, bool checkhide) const;
 	void NewPath();
 	/* overridden method, won't walk if dead */
-	void WalkTo(const Point& Des, ieDword flags, int MinDistance = 0);
+	void WalkTo(const Point& Des, ieDword flags, int MinDistance = 0, const GoalRange& range = GoalRange());
 	/* resolve string constant (sound will be altered) */
 	void GetVerbalConstantSound(ResRef& sound, Verbal index, bool resolved = false) const;
 	bool GetSoundFromFile(ResRef& sound, Verbal index) const;
@@ -920,7 +944,7 @@ public:
 	/* update internal per frame state and return true if state is suitable for drawing the actor */
 	bool UpdateDrawingState();
 	Region DrawingRegion() const override;
-	bool IsOverSprite(const Point& p) const;
+	bool IsOverSprite(const Point& p, bool anyFrame = false) const;
 	int GetElevation() const;
 	bool ShouldDrawReticle() const;
 	void DoStep(unsigned int newWalkScale, ieDword time = 0) override;
@@ -969,7 +993,10 @@ public:
 	int GetQuickSlot(int slot) const;
 	/* Sets equipped Quick slot, if header is -1, then use the current one */
 	HCStrings SetEquippedQuickSlot(int slot, int header);
-	bool CanSwitchQuickSlot() const { return attackcount == attacksperround; }
+	/* the weapon of this quick weapon slot is in the hand of the actor */
+	bool IsQuickSlotEquipped(int slot) const;
+	/* logs the new weapon of a party member, if it is not oldWeapon */
+	void LogWeaponChange(const CREItem* oldWeapon) const;
 	/* Uses an item on the target or point */
 	bool TryUsingMagicDevice(const Item* item, int header);
 	bool RequiresUMD(const Item* item) const;

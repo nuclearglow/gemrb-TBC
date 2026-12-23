@@ -1243,7 +1243,8 @@ bool AREImporter::GetActor(DataStream* str, PluginHolder<ActorMgr> actorMgr, Map
 
 	for (int j = 0; j < 8; j++) {
 		if (!scripts[j].IsEmpty()) {
-			act->SetScript(scripts[j], j);
+			// a save has the script names of the creature here too: ignore a missing script
+			act->SetScript(scripts[j], j, false, true);
 		}
 	}
 	act->SetOrientation(ClampToOrientation(orientation), false);
@@ -1431,7 +1432,6 @@ bool AREImporter::GetTrap(DataStream* str, int idx, Map* map) const
 	ieByte owner;
 	Point pos;
 	// currently unused:
-	Point point;
 	ieDword ticks;
 	ieByte targetType;
 
@@ -1445,7 +1445,7 @@ bool AREImporter::GetTrap(DataStream* str, int idx, Map* map) const
 	}
 	str->ReadWord(proID);
 	str->ReadDword(ticks); // actually, delaycount/repetitioncount
-	str->ReadPoint(point);
+	str->ReadPoint(pos);
 	str->Seek(2, GEM_CURRENT_POS); // unknown/unused 'Z'
 	str->Read(&targetType, 1); // according to dev info, this is 'targettype'; "Enemy-ally targeting" on IESDP
 	str->Read(&owner, 1); // party member index that created this projectile (0-5)

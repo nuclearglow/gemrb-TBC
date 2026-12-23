@@ -217,6 +217,12 @@ void Movable::DoStep(unsigned int walkScale, ieDword time)
 		return;
 	}
 
+	// TBC: the actor waits until all opponents in the list have made the free attack. One more step
+	// can bring it out of their reach.
+	if (core->IsTurnBased() && tbcActor && core->tbcManager.opportunity == tbcActor->GetGlobalID()) {
+		return;
+	}
+
 	// Only bump back if not moving
 	// Actors can be bumped while moving if they are backing off
 	if (!path) {
@@ -293,9 +299,11 @@ void Movable::DoStep(unsigned int walkScale, ieDword time)
 			bool withinRequestedRange = requestedGoalDistance == 0 || Distance(Destination, this) <= requestedGoalDistance;
 			const Actor* nextInTheWay = area->GetActor(Point(Pos.x + dx, Pos.y + dy), GA_NO_DEAD | GA_NO_UNSCHEDULED | GA_NO_SELF, this);
 			bool nextStepFree = !nextInTheWay || !nextInTheWay->BlocksSearchMap();
+			// A spell starts only in its range: do not stop before it
+			bool outOfRange = goalRange && !area->IsInGoalRange(Pos, Destination, goalRange, actor);
 			if (nearGoal && !withinRequestedRange && nextStepFree) {
 				// walk on: no bump and no backoff
-			} else if (nearGoal) {
+			} else if (nearGoal && !outOfRange) {
 				ClearPath(true);
 				NewOrientation = Orientation;
 				Log(DEBUG, "PathFinderWIP", "Abandoning because I'm close to the goal");
@@ -352,6 +360,10 @@ void Movable::DoStep(unsigned int walkScale, ieDword time)
 				return;
 			}
 			tbcSlot->movesleft -= stepCost;
+			// A berserk actor attacks after its walk: the turn stays open. The movement left limits this.
+			if (actor->IsBerserkInFight()) {
+				actor->lastInit = core->GetGame()->GetGameTimeReal();
+			}
 		}
 
 		// TBC: check for opportunity attacks. Not during an opportunity attack.
@@ -376,6 +388,7 @@ void Movable::DoStep(unsigned int walkScale, ieDword time)
 				return;
 			}
 		}
+		core->tbcManager.DropLaterPhases(actor);
 	}
 
 	SetPos(NavmapPoint(Pos.x + dx, Pos.y + dy));
@@ -428,11 +441,12 @@ void Movable::AddWayPoint(const Point& Des)
 	path.AppendPath(path2);
 	// the path now ends at the waypoint, which has no distance
 	requestedGoalDistance = 0;
+	goalRange = GoalRange();
 }
 
 // This function is called at each tick if an actor is following another actor
 // Therefore it's rate-limited to avoid actors being stuck as they keep pathfinding
-void Movable::WalkTo(const Point& Des, int distance)
+void Movable::WalkTo(const Point& Des, int distance, const GoalRange& range)
 {
 	// Only rate-limit when moving
 	if (path && prevTicks && Ticks < prevTicks + 2) {
@@ -464,10 +478,10 @@ void Movable::WalkTo(const Point& Des, int distance)
 	} else {
 		pathFlags |= PF_ACTORS_ARE_BLOCKING;
 	}
-	Path newPath = area->FindPath(Pos, Des, circleSize, distance, pathFlags, actor);
+	Path newPath = area->FindPathInRange(Pos, Des, circleSize, distance, pathFlags, actor, range);
 
 	// Fallback only in real-time mode
-	if (!newPath && !core->IsTurnBased() && actor && actor->ValidTarget(GA_CAN_BUMP)) {
+	if (!newPath && !range && !core->IsTurnBased() && actor && actor->ValidTarget(GA_CAN_BUMP)) {
 		Log(DEBUG, "WalkTo", "{} re-pathing ignoring actors", fmt::WideToChar { actor->GetShortName() });
 		newPath = area->FindPath(Pos, Des, circleSize, distance, PF_SIGHT, actor);
 	}
@@ -479,6 +493,7 @@ void Movable::WalkTo(const Point& Des, int distance)
 		ClearPath(false);
 		path = std::move(newPath);
 		requestedGoalDistance = std::max(distance, 0);
+		goalRange = range;
 		HandleAnkhegStance(false);
 	} else {
 		pathfindingDistance = std::max(circleSize, distance);
@@ -586,6 +601,7 @@ void Movable::ClearPath(bool resetDestination)
 {
 	pathAbandoned = false;
 	requestedGoalDistance = 0;
+	goalRange = GoalRange();
 
 	if (resetDestination) {
 		// this is to make sure attackers come to us

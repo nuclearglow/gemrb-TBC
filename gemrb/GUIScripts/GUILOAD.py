@@ -44,7 +44,11 @@ def OnLoad ():
 
 	CancelButton=LoadWindow.GetControl (34)
 	CancelButton.SetText (13727)
-	CancelButton.OnPress (LoadWindow.Close)
+	if GemRB.GetVar ("LoadCancelToStart"):
+		CancelButton.OnPress (CancelToStart)
+	else:
+		CancelButton.OnPress (LoadWindow.Close)
+	GemRB.SetVar ("LoadCancelToStart", 0)
 	CancelButton.MakeEscape()
 
 	for i in range (4):
@@ -78,6 +82,11 @@ def OnLoad ():
 	ScrollBar.SetVarAssoc ("TopIndex", TopIndex, 0, TopIndex)
 	LoadWindow.SetEventProxy (ScrollBar)
 	LoadWindow.Focus ()
+	return
+
+def CancelToStart ():
+	LoadWindow.Close ()
+	GemRB.SetNextScript ("Start")
 	return
 
 def ScrollBarUpdated (sb):

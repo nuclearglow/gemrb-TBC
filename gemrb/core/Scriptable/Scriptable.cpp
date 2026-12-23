@@ -155,7 +155,7 @@ void Scriptable::SetMap(Map* map)
 //ai is nonzero if this is an actor currently in the party
 //if the script level is AI_SCRIPT_LEVEL, then we need to
 //load an AI script (.bs) instead of (.bcs)
-void Scriptable::SetScript(const ResRef& aScript, int idx, bool ai)
+void Scriptable::SetScript(const ResRef& aScript, int idx, bool ai, bool silent)
 {
 	if (idx >= MAX_SCRIPTS) {
 		error("Scriptable", "Invalid script index!");
@@ -170,7 +170,7 @@ void Scriptable::SetScript(const ResRef& aScript, int idx, bool ai)
 	// This check is to prevent flooding of the console
 	if (!aScript.IsEmpty() && aScript != "NONE") {
 		if (idx != AI_SCRIPT_LEVEL) ai = false;
-		Scripts[idx] = new GameScript(aScript, this, idx, ai);
+		Scripts[idx] = new GameScript(aScript, this, idx, ai, silent);
 	}
 }
 
@@ -359,7 +359,8 @@ void Scriptable::ExecuteScript(int scriptCount)
 		}
 
 		// if party AI is disabled, don't run non-override scripts
-		if (act->InParty && !(game->ControlStatus & CS_PARTY_AI)) scriptCount = 1;
+		// TBC: in a turn-based fight, the party AI is always disabled (docs/RULES.md, B171)
+		if (act->InParty && (!(game->ControlStatus & CS_PARTY_AI) || core->IsTurnBasedFight())) scriptCount = 1;
 
 		// hardcoded action overrides like charm, confusion, panic and berserking
 		if (act->OverrideActions()) {
@@ -1172,14 +1173,9 @@ int Scriptable::CanCast(const ResRef& SpellRef, bool verbose)
 	const Actor* actor = (const Actor*) this;
 
 	// check for silence
-	// only a handful of spells don't have a verbal component -
-	// the original hardcoded vocalize and a few more
-	// we (also) ignore tobex modded spells
-	if (actor->CheckSilenced()) {
-		if (!(gamedata->GetSpecialSpell(spl->Name) & SpecialSpell::Silence) && !(spl->Flags & SF_IGNORES_SILENCE)) {
-			Log(WARNING, "Scriptable", "Tried to cast while silenced!");
-			return 0;
-		}
+	if (actor->IsSilencedFor(spl)) {
+		Log(WARNING, "Scriptable", "Tried to cast while silenced!");
+		return 0;
 	}
 
 	// check for personal dead magic

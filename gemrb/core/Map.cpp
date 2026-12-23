@@ -582,26 +582,36 @@ void Map::MoveToNewArea(const ResRef& newArea, const ieVariable& entrance, unsig
 	//LeaveArea is the same in ALL engine versions
 	std::string command = fmt::format("LeaveArea(\"{}\",[{}.{}],{})", newArea, X, Y, face);
 
-	if (EveryOne & (CT_GO_CLOSER | CT_SELECTED)) {
-		int i = game->GetPartySize(false);
-		while (i--) {
-			Actor* pc = game->GetPC(i, false);
-			if (pc->GetCurrentArea() != this) continue;
-			if (EveryOne & CT_SELECTED && !pc->IsSelected()) continue;
-			pc->MovementCommand(command);
-		}
-
-		i = game->GetNPCCount();
-		while (i--) {
-			Actor* npc = game->GetNPC(i);
-			if (npc->GetCurrentArea() != this) continue;
-			if (EveryOne & CT_SELECTED && !npc->IsSelected()) continue;
-			if (EveryOne & CT_GO_CLOSER && npc->GetStat(IE_EA) >= EA_GOODCUTOFF) continue;
-			npc->MovementCommand(command);
-		}
-	} else {
-		actor->MovementCommand(std::move(command));
+	for (Actor* traveller : GetTravellers(EveryOne, actor)) {
+		traveller->MovementCommand(command);
 	}
+}
+
+std::vector<Actor*> Map::GetTravellers(int EveryOne, Actor* actor) const
+{
+	if (!(EveryOne & (CT_GO_CLOSER | CT_SELECTED))) {
+		return { actor };
+	}
+
+	const Game* game = core->GetGame();
+	std::vector<Actor*> travellers;
+	int i = game->GetPartySize(false);
+	while (i--) {
+		Actor* pc = game->GetPC(i, false);
+		if (pc->GetCurrentArea() != this) continue;
+		if (EveryOne & CT_SELECTED && !pc->IsSelected()) continue;
+		travellers.push_back(pc);
+	}
+
+	i = game->GetNPCCount();
+	while (i--) {
+		Actor* npc = game->GetNPC(i);
+		if (npc->GetCurrentArea() != this) continue;
+		if (EveryOne & CT_SELECTED && !npc->IsSelected()) continue;
+		if (EveryOne & CT_GO_CLOSER && npc->GetStat(IE_EA) >= EA_GOODCUTOFF) continue;
+		travellers.push_back(npc);
+	}
+	return travellers;
 }
 
 void Map::UseExit(Actor* actor, InfoPoint* ip)
@@ -633,6 +643,9 @@ void Map::UseExit(Actor* actor, InfoPoint* ip)
 	}
 
 	if (!ip->Destination.IsEmpty()) {
+		if (core->tbcManager.ExitWaits(actor, GetTravellers(EveryOne, actor))) {
+			return;
+		}
 		// the 0 here is default orientation, can infopoints specify that or
 		// is an entrance always provided?
 		MoveToNewArea(ip->Destination, ip->EntranceName, 0, EveryOne, actor);
@@ -743,7 +756,9 @@ void Map::UpdateScripts()
 			continue;
 		}
 
-		if (core->IsTurnBased() && game->GetPCs().size() && !actor->IsPC() && EARelation(actor, game->GetPCs()[0]) == EAR_FRIEND) {
+		// IsPC() is also true for a summoned creature of the party
+		if (core->IsTurnBased() && game->GetPCs().size() && (!actor->IsPC() || core->tbcManager.IsLivingSummon(actor)) &&
+		    EARelation(actor, game->GetPCs()[0]) == EAR_FRIEND) {
 			actor->MoveToInitiativeList();
 		}
 
@@ -756,12 +771,12 @@ void Map::UpdateScripts()
 				bool notPlayerControl = actor->Immobile() || (actor->GetStat(IE_EA) != EA_PC && actor->GetStat(IE_EA) != EA_FAMILIAR) || (actor->Modified[IE_STATE_ID] & (STATE_MINDLESS | STATE_BERSERK)) || (actor->GetBase(IE_STATE_ID) & (STATE_MINDLESS | STATE_BERSERK));
 				bool cantMove = core->tbcManager.opportunity || actor->GetRandomBackoff() || !actor->InMove() || actor->Immobile() || !actor->GetPath() || (actor->Modified[IE_STATE_ID] & STATE_CANTMOVE);
 				bool notAttackNow = !actor->InAttack();
-				// The free attack of a party member ends after the attack (docs/RULES.md, B70)
-				bool freeAttackDone = core->tbcManager.FreeAttackRuns() && !core->tbcManager.HasMainAction();
+				// A free attack plays and ends with no order, also for a party member (docs/RULES.md, B33, B70)
+				bool freeAttack = core->tbcManager.FreeAttackRuns();
 				// The planner ends the turns of its actors. An enemy that waits to go round another one does not move.
 				if (Tactics::Handles(actor) && !core->tbcManager.opportunity && !actor->Immobile()) {
 					Tactics::Watch(actor);
-				} else if ((notPlayerControl || freeAttackDone) && cantMove && notAttackNow) {
+				} else if ((notPlayerControl || freeAttack) && cantMove && notAttackNow) {
 					if (actor->lastInit && game->GetGameTimeReal() - actor->lastInit > 20) {
 						if (TBXEnabled()) TBXLog("ENDCALL idle " + TBXActor(actor));
 						core->EndTurn();
@@ -785,6 +800,17 @@ void Map::UpdateScripts()
 			// iwd2 kegs start are helpless in the data already though - consolidate at some point
 			if ((actor->GetStat(IE_STATE_ID) & STATE_HELPLESS) && (!core->HasFeature(GFFlags::RULES_3ED) || actor->GetStat(IE_RACE) != 190)) {
 				actor->SetInternalFlag(IF_JUSTDIED, BitOp::NAND);
+				// TBC: the actions of this actor do not run, so SpellCore cannot stop its spell (B120)
+				if (core->IsTurnBased() && actor->SpellCountdown) {
+					actor->ReleaseCurrentAction();
+					if (actor->GetStance() == IE_ANI_CAST) {
+						actor->SetStance(IE_ANI_READY);
+					}
+				}
+				// a creature that dies while it is helpless ends its death animation
+				if (actor->GetInternalFlag() & IF_REALLYDIED) {
+					actor->UpdateActorState();
+				}
 				continue;
 			}
 		}
@@ -816,7 +842,10 @@ void Map::UpdateScripts()
 			unsigned int radius = actor->GetAnims()->GetCircleSize();
 			if (!actor->ValidTarget(GA_CAN_BUMP)) radius = actor->CircleSize2Radius() * 4;
 			const Actor* nearActor = GetActorInRadius(actor->Pos, GA_NO_DEAD | GA_NO_UNSCHEDULED | GA_NO_SELF, radius, actor);
-			if (nearActor) {
+			// TBC: no other actor moves in this turn, so the route stays free. Keep it: the walk must end at the place
+			// that the game shows. A new route ends nearer to the target.
+			bool keepRoute = core->IsTurnBased() && actor == core->tbcManager.currentTurnBasedActor && actor->HasGoalDistance();
+			if (nearActor && !keepRoute) {
 				actor->NewPath();
 			}
 			Point lastPos = actor->Pos;
@@ -1893,6 +1922,7 @@ void Map::UpdateProjectiles()
 		if ((*it)->IsStillIntact()) {
 			++it;
 		} else {
+			(*it)->ReleaseLineCaster();
 			delete *it;
 			it = projectiles.erase(it);
 		}
@@ -2211,16 +2241,20 @@ Actor* Map::GetActor(const Point& p, int flags, const Movable* checker) const
 	return nullptr;
 }
 
-// The actor in front that has a pixel of its picture at the point
+// The actor in front that has a pixel of its picture at the point. The picture that the player sees now wins.
+// If there is none, a different frame of the resting animations counts: an actor that stands does not lose the point.
 Actor* Map::GetActorBySprite(const Point& p, int flags) const
 {
-	Actor* found = nullptr;
-	for (auto actor : actors) {
-		if (found && actor->Pos.y <= found->Pos.y) continue;
-		if (!actor->IsOverSprite(p) || !actor->ValidTarget(flags)) continue;
-		found = actor;
+	for (bool anyFrame : { false, true }) {
+		Actor* found = nullptr;
+		for (auto actor : actors) {
+			if (found && actor->Pos.y <= found->Pos.y) continue;
+			if (!actor->IsOverSprite(p, anyFrame) || !actor->ValidTarget(flags)) continue;
+			found = actor;
+		}
+		if (found) return found;
 	}
-	return found;
+	return nullptr;
 }
 
 Actor* Map::GetActorInRadius(const Point& p, int flags, unsigned int radius, const Scriptable* checker) const

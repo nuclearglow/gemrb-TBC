@@ -659,6 +659,7 @@ void SDL20VideoDriver::DrawRawGeometry(
 	BlitFlags blitFlags)
 {
 #if SDL_VERSION_ATLEAST(2, 0, 18)
+	UpdateRenderTarget();
 	if (blitFlags & BlitFlags::BLENDED) {
 		SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
 	}

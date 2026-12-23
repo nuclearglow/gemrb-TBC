@@ -62,8 +62,6 @@ def OnDragItemGround (btn):
 	pc = GemRB.GameGetSelectedPCSingle ()
 	slot = btn.Value
 
-	GemRB.GetView ("MsgSys").SetText ("")
-
 	if GemRB.IsDraggingItem ()==0:
 		slot_item = GemRB.GetContainerItem (pc, slot)
 		item = GemRB.GetItem (slot_item["ItemResRef"])
@@ -115,8 +113,6 @@ def OnDragItem (btn):
 		if errorRef != -1:
 			GemRB.DisplayString (errorRef, ColorWhite)
 			return
-
-	GemRB.GetView ("MsgSys").SetText ("")
 
 	if not GemRB.IsDraggingItem ():
 		item = GemRB.GetItem (slot_item["ItemResRef"])
@@ -177,8 +173,6 @@ def OnDropItemToPC (pc):
 
 	if pc > GemRB.GetPartySize ():
 		return
-
-	GemRB.GetView ("MsgSys").SetText ("")
 
 	#-3 : drop stuff in inventory (but not equippable slots)
 	GemRB.DropDraggedItem (pc, -3)
@@ -984,7 +978,9 @@ def DialogItemWindow (slot_item, pc):
 def IdentifyUseSpell (slotItem, pc):
 	"""Identifies the item with a memorized spell."""
 
-	GemRB.HasSpecialSpell (pc, SP_IDENTIFY, 1)
+	# the engine refuses the spell during a turn-based fight and shows a message
+	if not GemRB.HasSpecialSpell (pc, SP_IDENTIFY, 1):
+		return
 	MarkAsIdentified (pc, slotItem["Slot"], slotItem)
 	if GameCheck.IsPST ():
 		strRef = GetPSTPersonalizedRef (pc, 35685)

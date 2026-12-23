@@ -97,6 +97,14 @@ def UpdateRecordsWindow (Window):
 	else:
 		Button.SetState (IE_GUI_BUTTON_DISABLED)
 
+	# reform party: not during a turn-based fight (docs/RULES.md, B167)
+	Button = Window.GetControl (51)
+	tbc = GemRB.GetTurnBasedState ()
+	if tbc["enabled"] and tbc["order"]:
+		Button.SetState (IE_GUI_BUTTON_DISABLED)
+	else:
+		Button.SetState (IE_GUI_BUTTON_ENABLED)
+
 	# dual-classable
 	Button = Window.GetControl (0)
 	if GUICommon.CanDualClass (pc):

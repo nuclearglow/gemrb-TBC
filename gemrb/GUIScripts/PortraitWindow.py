@@ -332,7 +332,8 @@ def OpenPortraitWindow (needcontrols=0, pos=WINDOW_RIGHT|WINDOW_VCENTER):
 		# AI
 		Button = Window.GetControl (6)
 		#fixing a gui bug, and while we are at it, hacking it to be easier
-		Button.SetSprites ("GUIBTACT", 0, 46, 47, 48, 49)
+		# 49 is the pressed frame of the button that is on: it is no frame for a disabled button
+		Button.SetSprites ("GUIBTACT", 0, 46, 47, 48, 46)
 		GUICommonWindows.InitOptionButton(Window, 'Toggle_AI', GUICommonWindows.AIPress)
 		GUICommonWindows.AIPress(0) #this initialises the state and tooltip
 
@@ -447,5 +448,9 @@ def UpdatePortraitWindow ():
 			Button.SetVisible(False)
 		else:
 			EnablePortrait(Button)
+
+	# a turn-based fight disables the button of the party AI
+	if not GameCheck.IsIWD2 () or GemRB.GetView ("OPTWIN"):
+		GUICommonWindows.AIPress (0)
 
 	return

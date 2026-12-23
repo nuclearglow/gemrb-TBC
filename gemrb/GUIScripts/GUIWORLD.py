@@ -162,6 +162,8 @@ def QuitPress():
 
 def LoadPress():
 	GemRB.QuitGame ()
+	# There is no window behind the load window: Cancel must open the start menu.
+	GemRB.SetVar ("LoadCancelToStart", 1)
 	GemRB.SetNextScript ("GUILOAD")
 	return
 

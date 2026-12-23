@@ -371,6 +371,13 @@ Interface::Interface(CoreSettings&& cfg)
 		vars.Set("Enhanced Graphics Set", 1);
 	}
 
+	// bgturn: the monster portraits (scripts/monsterportraits.py). The files have names of their own, so
+	// the source stays on. The INI value "Monster Portraits" selects them (Actor::LanePicture).
+	path = PathJoin(config.GamePath, "bgturn-portraits");
+	if (DirExists(path) && gamedata->AddSource(path, "Monster portraits", PLUGIN_RESOURCE_CACHEDDIRECTORY)) {
+		vars.Set("Monster Portraits Set", 1);
+	}
+
 	path = PathJoin(config.GemRBOverridePath, "override", config.GameType);
 	if (config.GameType == "auto") {
 		gamedata->AddSource(path, "GemRB Override", PLUGIN_RESOURCE_NULL);
@@ -1075,8 +1082,8 @@ void Interface::Main()
 
 	do {
 		for (auto it = timers.begin(); it != timers.end();) {
-			if (it->IsRunning()) {
-				it->Update(time);
+			if ((*it)->IsRunning()) {
+				(*it)->Update(time);
 				++it;
 			} else {
 				it = timers.erase(it);
@@ -1089,9 +1096,9 @@ void Interface::Main()
 		}
 
 		if (gamectrl) {
-			// The portraits show a small damage in a different way in a turn-based fight.
-			// Update them when the fight starts or ends.
-			bool fight = IsTurnBasedEnabled() && !tbcManager.initiatives[0].empty();
+			// The portraits show a small damage in a different way in a turn-based fight, and the button of
+			// the party AI is disabled. Update them when the fight starts or ends.
+			bool fight = IsTurnBasedFight();
 			if (fight != portraitFight) {
 				portraitFight = fight;
 				SetEventFlag(EF_PORTRAIT);
@@ -1837,6 +1844,9 @@ Actor* Interface::SummonCreature(const ResRef& resource, const ResRef& animRes, 
 		map->AddActor(ab, true);
 		ab->SetPosition(position, true, Size(), ab->circleSize);
 		ab->RefreshEffects();
+		if (sexmod) {
+			tbcManager.NoteSummon(ab);
+		}
 
 		// guessing, since this trigger was unused in the originals — likely duplicating LastSummoner
 		if (Owner) {
@@ -1853,7 +1863,8 @@ Actor* Interface::SummonCreature(const ResRef& resource, const ResRef& animRes, 
 			map->AddVVCell(vvc);
 
 			// set up the summon disable effect
-			Effect* newfx = EffectQueue::CreateEffect(fx_summon_disable_ref, 0, 1, FX_DURATION_ABSOLUTE);
+			// Turn-based mode: the game time stops in a turn, so the effect does not expire. Show the creature at once.
+			Effect* newfx = IsTurnBased() ? nullptr : EffectQueue::CreateEffect(fx_summon_disable_ref, 0, 1, FX_DURATION_ABSOLUTE);
 			if (newfx) {
 				// Duration is in the GetGameTime() domain (EffectQueue compares it against that
 				// clock), so it must not be built on the raw clock.
@@ -1956,7 +1967,12 @@ void Interface::GameLoop(void)
 	bool do_update = GSUpdate(update_scripts);
 
 	if (game) {
-		if (gc && !game->selected.empty()) {
+		const Actor* actor = gc && !gc->InDialog() && !InCutSceneMode() ? tbcManager.ActorInOtherArea() : nullptr;
+		if (actor) {
+			// Show the turn of a creature in the other area of the fight (docs/RULES.md, B97)
+			game->SelectActor(nullptr, false, SELECT_REPLACE);
+			gc->ChangeMap(actor, false);
+		} else if (gc && !game->selected.empty()) {
 			gc->ChangeMap(GetFirstSelectedPC(true), false);
 		}
 		//in multi player (if we ever get to it), only the server must call this
@@ -3623,8 +3639,17 @@ ieStrRef Interface::GetRumour(const ResRef& dlgref)
 	return ret;
 }
 
+Actor* Interface::GetSelectedTurnBasedActor() const
+{
+	Actor* current = IsTurnBased() ? tbcManager.currentTurnBasedActor : nullptr;
+	return current && current->IsSelected() ? current : nullptr;
+}
+
 Actor* Interface::GetFirstSelectedPC(bool forced)
 {
+	Actor* current = GetSelectedTurnBasedActor();
+	if (current && current->InParty) return current;
+
 	Actor* ret = nullptr;
 	int slot = 0;
 	int partySize = game->GetPartySize(false);
@@ -3992,6 +4017,12 @@ int Interface::CompressSave(const path_t& folder, bool overrideRunning)
 		}
 	}
 
+	if (overrideRunning) {
+		// the ARE locations are now those of the new file
+		str.Close();
+		saveGameAREExtractor.openSaveGame(str.originalfile);
+	}
+
 	tick_t endTime = GetMilliseconds();
 	Log(WARNING, "Core", "{} ms (compressing SAV file)", endTime - startTime);
 	return GEM_OK;
@@ -4310,9 +4341,9 @@ void Interface::WaitForDisc(int disc_number, const path_t& path)
 	} while (VideoDriver->SwapBuffers() == GEM_OK);
 }
 
-Timer& Interface::SetTimer(const EventHandler& handler, tick_t interval, int repeats)
+std::shared_ptr<Timer> Interface::SetTimer(const EventHandler& handler, tick_t interval, int repeats)
 {
-	timers.emplace_back(interval, handler, repeats);
+	timers.push_back(std::make_shared<Timer>(interval, handler, repeats));
 	return timers.back();
 }
 

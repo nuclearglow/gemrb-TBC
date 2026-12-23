@@ -496,7 +496,8 @@ void DisplayStringCoreVC(Scriptable* Sender, Verbal vc, int flags)
 
 void DisplayStringCore(Scriptable* const Sender, ieStrRef Strref, int flags, const char* soundpath)
 {
-	if (Strref == ieStrRef::INVALID && soundpath == nullptr) return;
+	// a verbal constant can have no text and no sound
+	if (Strref == ieStrRef::INVALID && (soundpath == nullptr || soundpath[0] == '\0')) return;
 
 	// Check if subtitles are not enabled
 	ieDword charactersubtitles = core->GetDictionary().Get("Subtitles", 0);
@@ -1678,7 +1679,13 @@ void AttackCore(Scriptable* Sender, Scriptable* target, int flags)
 	    !WithinPersonalRange(attacker, target, weaponRange) ||
 	    !attacker->GetCurrentArea()->IsVisibleLOS(attacker->Pos, target->Pos, attacker) ||
 	    !CanSee(attacker, target, true, 0)) {
-		MoveNearerTo(attacker, target, Feet2Pixels(weaponRange, angle), MNT::TurnLimit);
+		// TBC: the turn limit is for an order of the player. A confused or berserk actor walks as far as possible.
+		bool actsAlone = attacker->GetStat(IE_STATE_ID) & STATE_CONFUSED || attacker->IsBerserkInFight();
+		MNT limit = actsAlone ? MNT::None : MNT::TurnLimit;
+		// TBC: walk to a point from which the attack is possible. Else each new route can end out of reach, and the
+		// attacker walks to and fro until its turn ends (B169).
+		GoalRange range = core->IsTurnBased() && tar ? GetAttackGoalRange(weaponRange, attacker, tar) : GoalRange();
+		MoveNearerTo(attacker, target, Feet2Pixels(weaponRange, angle), limit, range);
 		return;
 	} else if (target->Type == ST_DOOR || target->Type == ST_CONTAINER) {
 		// Forcing a lock does not launch the trap...
@@ -1700,9 +1707,52 @@ void AttackCore(Scriptable* Sender, Scriptable* target, int flags)
 	attacker->PerformAttack(core->GetGame()->GetGameTime());
 }
 
-void MoveNearerTo(Scriptable* Sender, const Scriptable* target, int distance, MNT flags)
+// The part of the distance in the feet circles, as in PersonalDistance
+static int GetGoalCircles(const Scriptable* user, const Scriptable* target)
+{
+	int circles = 0;
+	for (const Scriptable* scr : { user, target }) {
+		const Actor* actor = Scriptable::As<const Actor>(scr);
+		if (actor) circles += actor->CircleSize2Radius() * 4;
+	}
+	return circles;
+}
+
+GoalRange GetSpellGoalRange(const ResRef& spellRes, Scriptable* caster, const Scriptable* target)
+{
+	GoalRange range;
+	const Spell* spl = gamedata->GetSpell(spellRes);
+	if (!spl) return range;
+	range.feet = static_cast<int>(spl->GetCastingDistance(caster));
+	range.sight = !(spl->Flags & SF_NO_LOS);
+	gamedata->FreeSpell(spl, spellRes, false);
+	range.circles = GetGoalCircles(caster, target);
+	return range;
+}
+
+GoalRange GetAttackGoalRange(unsigned int weaponRange, const Scriptable* attacker, const Scriptable* target)
+{
+	GoalRange range;
+	range.feet = static_cast<int>(weaponRange);
+	range.circles = GetGoalCircles(attacker, target);
+	return range;
+}
+
+GoalRange GetItemGoalRange(const ResRef& itemRes, int header, const Scriptable* user, const Scriptable* target)
+{
+	GoalRange range;
+	const Item* itm = gamedata->GetItem(itemRes);
+	if (!itm) return range;
+	range.feet = static_cast<int>(itm->GetCastingDistance(header));
+	gamedata->FreeItem(itm, itemRes, false);
+	range.circles = GetGoalCircles(user, target);
+	return range;
+}
+
+void MoveNearerTo(Scriptable* Sender, const Scriptable* target, int distance, MNT flags, const GoalRange& range)
 {
 	Point p;
+	const Scriptable* goal = target;
 
 	Actor* mover = Scriptable::As<Actor>(Sender);
 	if (!mover) {
@@ -1738,22 +1788,83 @@ void MoveNearerTo(Scriptable* Sender, const Scriptable* target, int distance, MN
 		}
 	}
 
-	MoveNearerTo(Sender, p, distance, flags);
+	// an exit to the area of the target is no target for the spell
+	MoveNearerTo(Sender, p, distance, flags, target == goal ? range : GoalRange());
 }
 
-// TBC: a message over a party member, for an order that it cannot do
-void ShowTurnBasedMessage(Actor* actor, const String& text)
+// TBC: a message over a party member, for an order that it cannot do. Call it before the release of the order.
+void ShowTurnBasedMessage(Actor* actor, const String& text, bool refused)
 {
 	if (!actor || !actor->IsPC()) return;
-	actor->overHead.SetText(text, true, false, Color(255, 100, 100, 255));
+	// The script of a summoned creature also gives orders out of its turn: this is no order of the player
+	if (!actor->InParty && core->IsTurnBased() && actor != core->tbcManager.currentTurnBasedActor) return;
+	// An AI script gives the same order again and again: one message in each turn
+	const Action* order = actor->GetCurrentAction();
+	if (core->IsTurnBased() && !(order && order->flags & ACF_PLAYER)) {
+		if (actor != core->tbcManager.currentTurnBasedActor || core->tbcManager.scriptMessageShown) return;
+		core->tbcManager.scriptMessageShown = true;
+	}
+	actor->overHead.SetText(text, true, false, refused ? Color(255, 100, 100, 255) : Color(255, 220, 120, 255));
 	// The text over the head shows only for a short time: the message log keeps it
-	displaymsg->DisplayStringName(text, GUIColors::RED, actor);
+	displaymsg->DisplayStringName(text, refused ? GUIColors::RED : GUIColors::WHITE, actor);
+}
+
+bool SpellTakesRound(const ResRef& spellRes, Actor* caster)
+{
+	const Spell* spl = gamedata->GetSpell(spellRes, true);
+	if (!spl) return false;
+	int level = std::max<int>(1, caster->GetCasterLevel(spl->SpellType));
+	const SPLExtHeader* header = spl->GetExtHeader(spl->GetHeaderIndexFromLevel(level));
+	bool takesRound = header && header->CastingTime >= 9 && (spl->SpellType == IE_SPL_WIZARD || spl->SpellType == IE_SPL_PRIEST);
+	gamedata->FreeSpell(spl, spellRes, false);
+	return takesRound;
+}
+
+bool HasWalkedInTurn(Actor* actor)
+{
+	if (!actor || !actor->IsPC() || !core->IsTurnBased() || actor != core->tbcManager.currentTurnBasedActor) return false;
+	const InitiativeSlot* slot = core->GetTurnBasedSlot(actor);
+	return core->tbcManager.currentTurnBasedList == 0 && slot && slot->movesleft < 1.0f;
+}
+
+// TBC: The target is too far for a cast in this turn. A party member only walks toward the cast place, as far as this
+// turn allows. No order stays for the next turn: the player selects again.
+// Returns false if the caster can walk and cast in this turn, or if there is no way.
+bool WalkInsteadOfCast(Actor* actor, const Point& p, int distance, bool takesRound, const GoalRange& range)
+{
+	const TurnBasedCombatManager& tbc = core->tbcManager;
+	if (!actor || !actor->IsPC() || !core->IsTurnBased() || !actor->InInitiativeList()) return false;
+	const Action* order = actor->GetCurrentAction();
+	if (order && order->flags & ACF_EFFECT_CAST) return false;
+	if (actor != tbc.currentTurnBasedActor || tbc.currentTurnBasedList != 0 || tbc.currentTurnBasedActorOld) return false;
+	if (actor->InMove()) return false;
+
+	const InitiativeSlot* slot = core->GetTurnBasedSlot(actor);
+	bool canWalk = slot && slot->movesleft > 0;
+	Point end = actor->Pos;
+	if (canWalk) {
+		Path path = TurnBasedCombatManager::FindRoute(actor, p, distance, range);
+		if (path.Empty()) return false;
+		TurnBasedRoute route = tbc.MeasureRoute(actor, path);
+		if (route.complete && !takesRound) return false;
+		end = route.complete ? path.nodes.back().point : route.stop;
+		canWalk = end != actor->Pos;
+	}
+	if (actor->GetStance() == IE_ANI_CAST) {
+		actor->SetStance(IE_ANI_READY);
+	}
+	ShowTurnBasedMessage(actor, canWalk ? u"Too far to cast in this round: only walks" : u"Too far to cast in this round", false);
+	actor->ReleaseCurrentAction();
+	if (canWalk) {
+		actor->AddAction(fmt::format("MoveToPoint([{}.{}])", end.x, end.y));
+	}
+	return true;
 }
 
 //It is not always good to release the current action if target is unreachable
 //we should also raise the trigger TargetUnreachable (if this is an Attack, at least)
 //i hacked only this low level function, didn't need the higher ones so far
-MNT MoveNearerTo(Scriptable* Sender, const Point& p, int distance, MNT flags)
+MNT MoveNearerTo(Scriptable* Sender, const Point& p, int distance, MNT flags, const GoalRange& range)
 {
 	Actor* actor = Scriptable::As<Actor>(Sender);
 	if (!actor) {
@@ -1772,7 +1883,7 @@ MNT MoveNearerTo(Scriptable* Sender, const Point& p, int distance, MNT flags)
 		}
 		// Examine the route before the actor starts to move
 		if (actor->GetCurrentArea() && !actor->InMove()) {
-			Path testPath = TurnBasedCombatManager::FindRoute(actor, p, distance);
+			Path testPath = TurnBasedCombatManager::FindRoute(actor, p, distance, range);
 			if (testPath.Empty()) {
 				ShowTurnBasedMessage(actor, u"Way blocked");
 				Sender->ReleaseCurrentAction();
@@ -1799,7 +1910,7 @@ MNT MoveNearerTo(Scriptable* Sender, const Point& p, int distance, MNT flags)
 	if (!actor->InMove() || actor->Destination != p) {
 		ieDword flags2 = core->GetGameControl()->ShouldRun(actor) ? IF_RUNNING : 0;
 		flags2 |= IF_NORETICLE;
-		actor->WalkTo(p, flags2, distance);
+		actor->WalkTo(p, flags2, distance, range);
 	}
 
 	if (!actor->InMove()) {
@@ -2402,6 +2513,21 @@ static bool UsesCastingRule(Scriptable* Sender, int flags)
 	return wizardOrPriest && castingTime >= 9;
 }
 
+// Turn-based mode: a party member that walked has no time left in this round for a spell of one round.
+// Releases the order. The spell and the action of the turn stay.
+static bool RefuseRoundSpellAfterWalk(Scriptable* Sender, int flags)
+{
+	Actor* act = Scriptable::As<Actor>(Sender);
+	// not UsesCastingRule: it knows the spell only after CastSpell
+	if ((flags & SC_NOINTERRUPT) || !HasWalkedInTurn(act) || !SpellTakesRound(Sender->SpellResRef, act)) return false;
+	ShowTurnBasedMessage(act, u"Already walked: this spell needs the full round", false);
+	Sender->ReleaseCurrentAction();
+	if (act->GetStance() == IE_ANI_CAST) {
+		act->SetStance(IE_ANI_READY);
+	}
+	return true;
+}
+
 // Turn-based mode: a short spell (casting time 1 to 8) of the actor on its turn counts down
 // in real time, as in real-time mode. The spell takes effect in the same turn and the animation
 // runs to the end. The countdown keeps the turn open (lastInit), as an attack does.
@@ -2562,6 +2688,10 @@ void SpellCore(Scriptable* Sender, Action* parameters, int flags)
 		//move near to target
 		if ((flags & SC_RANGE_CHECK) && dist != 0x7fffffff) {
 			if (PersonalDistance(tar, Sender) > dist) {
+				if (WalkInsteadOfCast(act, tar->Pos, dist, SpellTakesRound(spellResRef, act), GetSpellGoalRange(spellResRef, Sender, tar))) {
+					gamedata->FreeSpell(spl, Sender->SpellResRef, false);
+					return;
+				}
 				const InitiativeSlot* tslot = core->GetTurnBasedSlot(act);
 				if (core->IsTurnBased() && (core->tbcManager.currentTurnBasedActor != act || (tslot && tslot->movesleft <= 0))) {
 					// a party member out of reach in its turn
@@ -2571,7 +2701,7 @@ void SpellCore(Scriptable* Sender, Action* parameters, int flags)
 					Sender->ReleaseCurrentAction();
 					act->SetStance(IE_ANI_READY);
 				} else {
-					MoveNearerTo(Sender, tar, dist, MNT::FinalDistance | MNT::TurnLimit);
+					MoveNearerTo(Sender, tar, dist, MNT::FinalDistance | MNT::TurnLimit, GetSpellGoalRange(spellResRef, Sender, tar));
 				}
 				gamedata->FreeSpell(spl, Sender->SpellResRef, false);
 				return;
@@ -2579,6 +2709,7 @@ void SpellCore(Scriptable* Sender, Action* parameters, int flags)
 			if (!Sender->GetCurrentArea()->IsVisibleLOS(Sender->SMPos, tar->SMPos, act)) {
 				if (!(spl->Flags & SF_NO_LOS)) {
 					gamedata->FreeSpell(spl, Sender->SpellResRef, false);
+					if (WalkInsteadOfCast(act, tar->Pos, dist, SpellTakesRound(spellResRef, act), GetSpellGoalRange(spellResRef, Sender, tar))) return;
 					const InitiativeSlot* tslot = core->GetTurnBasedSlot(act);
 					if (core->IsTurnBased() && (core->tbcManager.currentTurnBasedActor != act || (tslot && tslot->movesleft <= 0))) {
 						// a party member out of reach in its turn
@@ -2588,7 +2719,7 @@ void SpellCore(Scriptable* Sender, Action* parameters, int flags)
 						Sender->ReleaseCurrentAction();
 						act->SetStance(IE_ANI_READY);
 					} else {
-						MoveNearerTo(Sender, tar, dist, MNT::FinalDistance | MNT::TurnLimit);
+						MoveNearerTo(Sender, tar, dist, MNT::FinalDistance | MNT::TurnLimit, GetSpellGoalRange(spellResRef, Sender, tar));
 					}
 					return;
 				}
@@ -2616,14 +2747,19 @@ void SpellCore(Scriptable* Sender, Action* parameters, int flags)
 	}
 
 	if (!Sender->CurrentActionState && core->IsTurnBased() && Sender->Type == ST_ACTOR && ((Actor*) Sender)->InInitiativeList()) {
-		if (Sender != core->tbcManager.currentTurnBasedActor || core->tbcManager.currentTurnBasedList != 0) {
-			return;
+		// The spell of an effect, for example of a scroll, is not an order: the use of the item already
+		// paid the action. It does not wait for a turn (B124).
+		if (!(parameters->flags & ACF_EFFECT_CAST)) {
+			if (Sender != core->tbcManager.currentTurnBasedActor || core->tbcManager.currentTurnBasedList != 0) {
+				return;
+			}
+			if (!core->tbcManager.HasMainAction()) {
+				return;
+			}
+			if (RefuseRoundSpellAfterWalk(Sender, flags)) return;
+			core->tbcManager.UseAllMainActions();
+			((Actor*) Sender)->RemoveFromAdditionInitiativeLists();
 		}
-		if (!core->tbcManager.HasMainAction()) {
-			return;
-		}
-		core->tbcManager.UseAllMainActions();
-		((Actor*) Sender)->RemoveFromAdditionInitiativeLists();
 		parameters->int2Parameter = 1;
 	}
 
@@ -2742,6 +2878,7 @@ void SpellPointCore(Scriptable* Sender, Action* parameters, int flags)
 		if (flags & SC_RANGE_CHECK) {
 			unsigned int dist = GetSpellDistance(spellResRef, Sender, parameters->pointParameter);
 			if (PersonalDistance(parameters->pointParameter, Sender) > dist) {
+				if (WalkInsteadOfCast(act, parameters->pointParameter, dist, SpellTakesRound(spellResRef, act))) return;
 				// TBC: check if actor can move (is current actor and has movement left)
 				const InitiativeSlot* tslot = core->GetTurnBasedSlot(act);
 				if (core->IsTurnBased() && (core->tbcManager.currentTurnBasedActor != act || (tslot && tslot->movesleft <= 0))) {
@@ -2760,6 +2897,7 @@ void SpellPointCore(Scriptable* Sender, Action* parameters, int flags)
 				const Spell* spl = gamedata->GetSpell(Sender->SpellResRef, true);
 				if (!(spl->Flags & SF_NO_LOS)) {
 					gamedata->FreeSpell(spl, Sender->SpellResRef, false);
+					if (WalkInsteadOfCast(act, parameters->pointParameter, dist, SpellTakesRound(spellResRef, act))) return;
 					// TBC: check if actor can move
 					const InitiativeSlot* tslot = core->GetTurnBasedSlot(act);
 					if (core->IsTurnBased() && (core->tbcManager.currentTurnBasedActor != act || (tslot && tslot->movesleft <= 0))) {
@@ -2792,14 +2930,19 @@ void SpellPointCore(Scriptable* Sender, Action* parameters, int flags)
 	}
 
 	if (!Sender->CurrentActionState && core->IsTurnBased() && Sender->Type == ST_ACTOR && ((Actor*) Sender)->InInitiativeList()) {
-		if (Sender != core->tbcManager.currentTurnBasedActor || core->tbcManager.currentTurnBasedList != 0) {
-			return;
+		// The spell of an effect, for example of a scroll, is not an order: the use of the item already
+		// paid the action. It does not wait for a turn (B124).
+		if (!(parameters->flags & ACF_EFFECT_CAST)) {
+			if (Sender != core->tbcManager.currentTurnBasedActor || core->tbcManager.currentTurnBasedList != 0) {
+				return;
+			}
+			if (!core->tbcManager.HasMainAction()) {
+				return;
+			}
+			if (RefuseRoundSpellAfterWalk(Sender, flags)) return;
+			core->tbcManager.UseAllMainActions();
+			((Actor*) Sender)->RemoveFromAdditionInitiativeLists();
 		}
-		if (!core->tbcManager.HasMainAction()) {
-			return;
-		}
-		core->tbcManager.UseAllMainActions();
-		((Actor*) Sender)->RemoveFromAdditionInitiativeLists();
 		parameters->int2Parameter = 1;
 	}
 
@@ -2952,6 +3095,29 @@ unsigned int NumImmuneToSpellLevelCore(Scriptable* Sender, const Trigger* parame
 	return bounceCount;
 }
 
+// TBC: an actor in panic runs away until its movement is used up or there is no better point.
+// A free attack stops the walk. After it, the actor runs on.
+static void RunAwayInTurn(Actor* actor, const Point& source)
+{
+	if (actor->InMove()) {
+		// The turn stays open between two parts of the flight
+		actor->lastInit = core->GetGame()->GetGameTimeReal();
+		return;
+	}
+
+	// CurrentActionState counts the walks: a way that stays blocked must not keep the turn open
+	constexpr int maxWalks = 10;
+	Point dest = actor->CurrentActionState < maxWalks ? core->tbcManager.FindFleePoint(actor, source) : actor->Pos;
+	if (dest == actor->Pos) {
+		actor->ClearPath(true);
+		actor->CurrentActionState = 0;
+		actor->ReleaseCurrentAction();
+		return;
+	}
+	actor->CurrentActionState++;
+	actor->WalkTo(dest, IF_NORETICLE);
+}
+
 void RunAwayFromCore(Scriptable* Sender, const Action* parameters, int flags)
 {
 	Actor* actor = Scriptable::As<Actor>(Sender);
@@ -2965,6 +3131,12 @@ void RunAwayFromCore(Scriptable* Sender, const Action* parameters, int flags)
 	// Avenger: I believe being dead still interrupts RunAwayFromNoInterrupt
 	if (Sender->GetInternalFlag() & IF_STOPATTACK) {
 		Sender->ReleaseCurrentAction();
+		return;
+	}
+
+	if (core->IsTurnBased() && actor->InInitiativeList() && actor->GetStat(IE_STATE_ID) & STATE_PANIC) {
+		const Scriptable* source = flags & RunAwayFlags::UsePoint ? nullptr : GetStoredActorFromObject(Sender, parameters);
+		RunAwayInTurn(actor, source ? source->Pos : parameters->pointParameter);
 		return;
 	}
 

@@ -746,7 +746,8 @@ void CREImporter::ReadScript(Actor* act, int ScriptLevel)
 {
 	ResRef aScript;
 	str->ReadResRef(aScript);
-	act->SetScript(aScript, ScriptLevel, act->InParty != 0);
+	// some creatures name a script that the game does not have: the original engine ignores this
+	act->SetScript(aScript, ScriptLevel, act->InParty != 0, true);
 }
 
 CRESpellMemorization* CREImporter::GetSpellMemorization(Actor* act)

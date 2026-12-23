@@ -1169,6 +1169,11 @@ void GameScript::MoveViewObject(Scriptable* Sender, Action* parameters)
 		Sender->ReleaseCurrentAction();
 		return;
 	}
+	// A position in a different area is wrong for the area in view. For example, Candlekeep moves the
+	// view to Player1 when it loads, but Player1 can still be in a house.
+	if (!core->InCutSceneMode() && scr->GetCurrentArea() != core->GetGame()->GetCurrentArea()) {
+		return;
+	}
 	core->timer.SetMoveViewPort(scr->Pos, parameters->int0Parameter << 1, true);
 }
 
@@ -4773,7 +4778,7 @@ void GameScript::PickPockets(Scriptable* Sender, Action* parameters)
 	static bool turnHostile = core->HasFeature(GFFlags::STEAL_IS_ATTACK);
 	static bool reportFailure = core->HasFeedback(FT_MISC);
 	static bool breakInvisibility = true;
-	AutoTable ppBehave = gamedata->LoadTable("ppbehave");
+	AutoTable ppBehave = gamedata->LoadTable("ppbehave", true);
 	if (ppBehave) {
 		turnHostile = ppBehave->QueryFieldSigned<int>("TURN_HOSTILE", "VALUE") == 1;
 		reportFailure &= ppBehave->QueryFieldSigned<int>("REPORT_FAILURE", "VALUE") == 1;
@@ -5844,6 +5849,20 @@ void GameScript::RandomWalk(Scriptable* Sender, Action* /*parameters*/)
 	if (core->IsTurnBased() && actor->InInitiativeList() && core->tbcManager.currentTurnBasedActor != actor) {
 		return;
 	}
+	// TBC: an actor that is confused or in panic walks until its movement is used up, with no wait
+	if (core->IsTurnBased() && actor->InInitiativeList() && actor->GetStat(IE_STATE_ID) & (STATE_CONFUSED | STATE_PANIC)) {
+		const InitiativeSlot* slot = core->GetCurrentTurnBasedSlot();
+		if (!slot || slot->movesleft <= 0 || !actor->GetSpeed()) {
+			actor->ClearPath(true);
+			Sender->ReleaseCurrentAction();
+		} else if (actor->InMove()) {
+			// The turn stays open between two parts of the walk
+			actor->lastInit = core->GetGame()->GetGameTimeReal();
+		} else {
+			actor->RandomWalk(false, false);
+		}
+		return;
+	}
 	actor->RandomWalk(true, false);
 }
 
@@ -5919,6 +5938,11 @@ void GameScript::UseContainer(Scriptable* Sender, Action* parameters)
 	if (core->InCutSceneMode()) {
 		//cannot use container in dialog or cutscene
 		Sender->ReleaseCurrentAction();
+		return;
+	}
+
+	// TBC: the actor cannot walk during a free attack against it. The order waits, this is no retry (B161).
+	if (core->IsTurnBased() && core->tbcManager.opportunity == actor->GetGlobalID()) {
 		return;
 	}
 
@@ -6940,7 +6964,10 @@ void GameScript::SelectWeaponAbility(Scriptable* Sender, Action* parameters)
 		// nothing to do? Then don't disrupt by reequipping
 		if (slot == scr->inventory.GetEquipped() && parameters->int1Parameter == scr->inventory.GetEquippedHeader()) return;
 
+		int weaponSlot;
+		const CREItem* oldWeapon = scr->inventory.GetUsedWeapon(false, weaponSlot);
 		scr->SetEquippedQuickSlot(slot, parameters->int1Parameter);
+		scr->LogWeaponChange(oldWeapon);
 		core->SetEventFlag(EF_ACTION);
 		return;
 	}
@@ -6957,11 +6984,56 @@ void GameScript::SelectWeaponAbility(Scriptable* Sender, Action* parameters)
 	}
 }
 
+// Turn-based mode: the states of an action that uses a wand, a rod or a scroll (CurrentActionState)
+static constexpr int ITEM_PROVOKED = 1; // the opponents in reach got their free attacks
+static constexpr int ITEM_HIT = 2; // a free attack hit the user
+
+// Turn-based mode: the use of an item waits while free attacks on the user run.
+static bool ItemWaitsForFreeAttacks(Actor* act)
+{
+	if (!core->IsTurnBased()) return false;
+	if (act->CurrentActionState == ITEM_PROVOKED && act->InterruptCasting) {
+		act->CurrentActionState = ITEM_HIT;
+	}
+	return core->tbcManager.opportunity == act->GetGlobalID();
+}
+
+// Turn-based mode: a wand, a rod or a scroll gives the opponents in reach a free attack before it works. If the
+// free attack hits, the use fails and the action and one charge are lost (docs/RULES.md, B125, B163).
+// Returns true if the item must not work now.
+static bool FreeAttackStopsItem(Actor* act, ieWord itemType, int slot, int header, ieDword flags)
+{
+	if (itemType != 11 && itemType != 35) return false; // 11 = IT_SCROLL, 35 = IT_WAND
+	if (act->CurrentActionState == 0 && core->tbcManager.ProvokeByAction(act)) {
+		act->CurrentActionState = ITEM_PROVOKED;
+		return true;
+	}
+	if (act->CurrentActionState != ITEM_HIT) return false;
+
+	String msg = fmt::format(u"{} is hit and cannot use the item.", act->GetShortName());
+	displaymsg->DisplayString(std::move(msg), GUIColors::WHITE, nullptr);
+	act->ReleaseCurrentAction();
+	CREItem* item = act->inventory.GetSlotItem(slot);
+	const Item* itm = item ? gamedata->GetItem(item->ItemResRef, true) : nullptr;
+	if (itm) {
+		// ChargeItem can remove the item
+		ResRef itemRef = item->ItemResRef;
+		act->ChargeItem(slot, header, item, itm, true, !(flags & UI_NOCHARGE));
+		gamedata->FreeItem(itm, itemRef, false);
+	}
+	core->tbcManager.UseMainAction();
+	act->RemoveFromAdditionInitiativeLists();
+	return true;
+}
+
 void GameScript::UseItem(Scriptable* Sender, Action* parameters)
 {
 	Actor* act = Scriptable::As<Actor>(Sender);
 	if (!act) {
 		Sender->ReleaseCurrentAction();
+		return;
+	}
+	if (ItemWaitsForFreeAttacks(act)) {
 		return;
 	}
 	const Scriptable* tar = GetStoredActorFromObject(Sender, parameters);
@@ -7048,7 +7120,11 @@ void GameScript::UseItem(Scriptable* Sender, Action* parameters)
 	float_t angle = AngleFromPoints(Sender->Pos, tar->Pos);
 	unsigned int dist = GetItemDistance(itemres, header, angle);
 	if (PersonalDistance(Sender, tar) > dist) {
-		MoveNearerTo(Sender, tar, dist);
+		// the walk distance of MoveNearerTo
+		int walk = dist + act->CircleSize2Radius() * 3 + (target ? target->CircleSize2Radius() * 3 : 0);
+		GoalRange range = GetItemGoalRange(itemres, header, Sender, tar);
+		if (WalkInsteadOfCast(act, tar->Pos, walk, false, range)) return;
+		MoveNearerTo(Sender, tar, dist, MNT::None, range);
 		return;
 	}
 
@@ -7078,6 +7154,9 @@ void GameScript::UseItem(Scriptable* Sender, Action* parameters)
 			}
 			return;
 		}
+		if (FreeAttackStopsItem(act, itemType, Slot, header, flags)) {
+			return;
+		}
 	}
 
 	Sender->ReleaseCurrentAction();
@@ -7102,6 +7181,9 @@ void GameScript::UseItemPoint(Scriptable* Sender, Action* parameters)
 	Actor* act = Scriptable::As<Actor>(Sender);
 	if (!act) {
 		Sender->ReleaseCurrentAction();
+		return;
+	}
+	if (ItemWaitsForFreeAttacks(act)) {
 		return;
 	}
 	int Slot;
@@ -7134,6 +7216,7 @@ void GameScript::UseItemPoint(Scriptable* Sender, Action* parameters)
 	float_t angle = AngleFromPoints(Sender->Pos, parameters->pointParameter);
 	unsigned int dist = GetItemDistance(itemres, header, angle);
 	if (PersonalDistance(parameters->pointParameter, Sender) > dist) {
+		if (WalkInsteadOfCast(act, parameters->pointParameter, dist, false)) return;
 		MoveNearerTo(Sender, parameters->pointParameter, dist, MNT::None);
 		return;
 	}
@@ -7156,6 +7239,9 @@ void GameScript::UseItemPoint(Scriptable* Sender, Action* parameters)
 
 		tbcFreeAction = ItemUsesFreeAction(act, Slot, itemType);
 		if (tbcFreeAction ? !core->tbcManager.HasFreeAction() : !core->tbcManager.HasMainAction()) {
+			return;
+		}
+		if (FreeAttackStopsItem(act, itemType, Slot, header, flags)) {
 			return;
 		}
 	}

@@ -98,6 +98,8 @@ namespace {
 
 	// F88: the icon of the spell has the size of the icons of the states font.
 	constexpr int STATE_ICON_SIZE = 13;
+	constexpr int STATE_ICON_COLUMNS = 3;
+	constexpr int STATE_ICON_ROWS = 5; // the rows that a portrait at the side of the screen can show
 	const Color COLOR_SPELL_ICON_GROUND(36, 28, 20, 255);
 	// the character of the status "Casting" in the states font (PI_CASTING in Actor.cpp)
 	constexpr char16_t CASTING_ICON_CHR = 180 + 66;
@@ -154,18 +156,63 @@ namespace {
 		return VideoDriver->CreateSprite(Region(0, 0, STATE_ICON_SIZE, STATE_ICON_SIZE), pixels, fmt);
 	}
 
-	// F88: the casting icon and the icon of the spell at the lower left corner of a lane picture, as on
-	// the portrait at the side of the screen.
-	void DrawCastingIcons(const Actor* actor, const Region& pic)
+	// B138: the status icons of a party member at the lower left corner of a lane picture. The rows are the
+	// same as on the portrait at the side of the screen (SetIcons in PortraitWindow.py).
+	void DrawStatusIcons(const Actor* actor, const Region& pic)
 	{
-		if (!actor->InParty) return;
-		Holder<Sprite2D> icon = TBCPanelControl::CastingSpellIcon(actor);
-		if (!icon) return;
+		if (!actor->InParty || !actor->PCStats) return;
 		Holder<Font> states = core->GetFont(ResRef("STATES2"));
-		if (states) {
-			states->Print(pic, String(1, CASTING_ICON_CHR), IE_FONT_ALIGN_LEFT | IE_FONT_ALIGN_BOTTOM);
+		if (!states) return;
+
+		String icons;
+		for (char icon : actor->PCStats->GetStateString()) {
+			icons.push_back(static_cast<unsigned char>(icon));
 		}
-		VideoDriver->BlitSprite(icon, Point(pic.x + STATE_ICON_SIZE, pic.y + pic.h - STATE_ICON_SIZE));
+		if (icons.empty()) return;
+
+		size_t count = icons.length();
+		// F88: the icon of the spell is the last icon, next to the casting icon
+		Holder<Sprite2D> spellIcon;
+		size_t casting = icons.find(CASTING_ICON_CHR);
+		if (casting != String::npos) {
+			spellIcon = TBCPanelControl::CastingSpellIcon(actor);
+		}
+		if (spellIcon) {
+			icons.erase(casting, 1);
+			icons.push_back(CASTING_ICON_CHR);
+			count++;
+		}
+
+		// only the top row can have fewer icons
+		size_t topRow = count % STATE_ICON_COLUMNS;
+		String text;
+		for (size_t i = 0; i < icons.length(); i++) {
+			if (i > 0 && i % STATE_ICON_COLUMNS == topRow) {
+				text.push_back(u'\n');
+			}
+			text.push_back(icons[i]);
+		}
+		// Three icons are 1 pixel wider than the picture.
+		Size area(STATE_ICON_COLUMNS * STATE_ICON_SIZE, STATE_ICON_ROWS * STATE_ICON_SIZE);
+		int bottom = pic.y + pic.h;
+		states->Print(Region(Point(pic.x, bottom - area.h), area), text, IE_FONT_ALIGN_LEFT | IE_FONT_ALIGN_BOTTOM);
+		if (spellIcon) {
+			int column = static_cast<int>(std::min<size_t>(count, STATE_ICON_COLUMNS)) - 1;
+			VideoDriver->BlitSprite(spellIcon, Point(pic.x + column * STATE_ICON_SIZE, bottom - STATE_ICON_SIZE));
+		}
+	}
+
+	// The slots of a list that the lane shows. An invisible enemy has no picture (docs/RULES.md, B119).
+	std::vector<size_t> ShownSlots(size_t list)
+	{
+		std::vector<size_t> shown;
+		const auto& slots = core->tbcManager.initiatives[list];
+		for (size_t idx = 0; idx < slots.size(); idx++) {
+			if (slots[idx].actor && !TurnBasedCombatManager::IsHidden(slots[idx].actor)) {
+				shown.push_back(idx);
+			}
+		}
+		return shown;
 	}
 
 	size_t InitiativeListCount()
@@ -300,7 +347,7 @@ namespace {
 		totalWidth = 0;
 		for (size_t list = 0; list < TurnBasedCombatManager::MAX_ATTACK_LISTS; list++) {
 			if (core->tbcManager.initiatives[list].empty()) break;
-			totalWidth += static_cast<int>(core->tbcManager.initiatives[list].size()) * SLOT_WIDTH + LIST_SEPARATOR;
+			totalWidth += static_cast<int>(ShownSlots(list).size()) * SLOT_WIDTH + LIST_SEPARATOR;
 		}
 
 		int screenMargin = screenWidth / SCREEN_MARGIN_DIVISOR;
@@ -310,14 +357,13 @@ namespace {
 		for (size_t list = 0; list < TurnBasedCombatManager::MAX_ATTACK_LISTS; list++) {
 			if (core->tbcManager.initiatives[list].empty()) break;
 
-			for (size_t idx = 0; idx < core->tbcManager.initiatives[list].size(); idx++) {
-				Actor* actor = core->tbcManager.initiatives[list][idx].actor;
-				if (!actor) continue;
-
+			const auto shown = ShownSlots(list);
+			for (size_t pos = 0; pos < shown.size(); pos++) {
+				const Actor* actor = core->tbcManager.initiatives[list][shown[pos]].actor;
 				bool isCurrentActor = (actor == core->tbcManager.currentTurnBasedActor &&
 						       core->tbcManager.currentTurnBasedList == static_cast<int>(list));
 				if (isCurrentActor) {
-					int actorPosX = testOffset + static_cast<int>(idx) * SLOT_WIDTH;
+					int actorPosX = testOffset + static_cast<int>(pos) * SLOT_WIDTH;
 					if (actorPosX < screenMargin) {
 						xOffset += screenMargin - actorPosX;
 					} else if (actorPosX + SLOT_WIDTH + 10 > screenWidth - screenMargin) {
@@ -326,7 +372,7 @@ namespace {
 					break;
 				}
 			}
-			testOffset += static_cast<int>(core->tbcManager.initiatives[list].size()) * SLOT_WIDTH + LIST_SEPARATOR;
+			testOffset += static_cast<int>(ShownSlots(list).size()) * SLOT_WIDTH + LIST_SEPARATOR;
 		}
 	}
 
@@ -1024,7 +1070,7 @@ namespace {
 		// moves. The other slots of the opportunist are not on turn (B70).
 		const TurnBasedCombatManager& tbc = core->tbcManager;
 		const InitiativeSlot* opportunistSlot = core->GetCurrentTurnBasedSlot();
-		bool freeAttack = tbc.FreeAttackRuns() && opportunistSlot && opportunistSlot->actor == tbc.currentTurnBasedActor;
+		bool freeAttack = tbc.FreeAttackRuns() && opportunistSlot && opportunistSlot->actor == tbc.currentTurnBasedActor && !TurnBasedCombatManager::IsHidden(opportunistSlot->actor);
 		bool freeShown = false;
 		auto addFreeAttack = [&]() {
 			LaneItem item;
@@ -1046,8 +1092,7 @@ namespace {
 			}
 			const auto& slots = core->tbcManager.initiatives[list];
 			bool moverList = freeAttack && static_cast<int>(list) == tbc.currentTurnBasedListOld;
-			for (size_t idx = 0; idx < slots.size(); idx++) {
-				if (!slots[idx].actor) continue;
+			for (size_t idx : ShownSlots(list)) {
 				bool mover = slots[idx].actor == tbc.currentTurnBasedActorOld;
 				// The actor that moves is gone: the free attack is before the next slot.
 				if (moverList && !freeShown && !mover && static_cast<int>(idx) >= tbc.currentTurnBasedSlotOld) {
@@ -1372,11 +1417,14 @@ namespace {
 		if (slot.acted) {
 			VideoDriver->DrawRect(Region(pic.x - FRAME_IN, pic.y - FRAME_IN, FRAME_W, FRAME_H), COLOR_ACTED, true, BlitFlags::BLENDED);
 		}
-		if (!slot.dead) {
-			DrawCastingIcons(actor, pic);
-		}
+	}
+
+	// The icons and the hourglass of a slot. The gold frame of the next slot must not cover them (B138).
+	void DrawSlotMarks(const LaneArt& art, const TBCLaneSlot& slot)
+	{
+		DrawStatusIcons(core->tbcManager.initiatives[slot.list][slot.index].actor, slot.picture);
 		if (slot.delayed) {
-			DrawHourglass(art, pic);
+			DrawHourglass(art, slot.picture);
 		}
 	}
 
@@ -1433,6 +1481,9 @@ namespace {
 				DrawPlate(art, layout.plate, *curSlot);
 			}
 			DrawSkinSlot(art, *current);
+		}
+		for (const auto& slot : layout.slots) {
+			DrawSlotMarks(art, slot);
 		}
 	}
 }
@@ -1511,7 +1562,8 @@ void TBCPanelControl::DrawSelf(const Region& /*drawFrame*/, const Region& /*clip
 	xOffset = ApplyScrollAndReset(screenWidth, totalWidth, xOffset, gc);
 
 	for (size_t list = 0; list < InitiativeListCount(); list++) {
-		int listSize = static_cast<int>(core->tbcManager.initiatives[list].size());
+		const auto shown = ShownSlots(list);
+		int listSize = static_cast<int>(shown.size());
 
 		if (list > 0) {
 			Region separator(Point(xOffset - PANEL_PADDING - 6, PANEL_TOP - PANEL_PADDING + 15),
@@ -1523,14 +1575,14 @@ void TBCPanelControl::DrawSelf(const Region& /*drawFrame*/, const Region& /*clip
 				  Size(listSize * SLOT_WIDTH + PANEL_PADDING, SLOT_HEIGHT + PANEL_PADDING * 2));
 		VideoDriver->DrawRect(listBorder, COLOR_PANEL_BORDER, false, BlitFlags::BLENDED);
 
-		for (size_t idx = 0; idx < core->tbcManager.initiatives[list].size(); idx++) {
+		for (size_t pos = 0; pos < shown.size(); pos++) {
+			size_t idx = shown[pos];
 			Actor* actor = core->tbcManager.initiatives[list][idx].actor;
-			if (!actor) continue;
 
 			bool isCurrentActor = IsCurrentActorSlot(actor, list);
 			bool isAlive = !(actor->GetInternalFlag() & (IF_JUSTDIED | IF_REALLYDIED | IF_CLEANUP));
 
-			int slotX = SlotX(xOffset, idx);
+			int slotX = SlotX(xOffset, pos);
 			int slotY = SlotY(isCurrentActor);
 			Point slotPos(slotX, slotY);
 			Region slotRegion(slotPos, Size(PORTRAIT_WIDTH, SLOT_HEIGHT));
@@ -1600,6 +1652,7 @@ void TBCPanelControl::DrawSelf(const Region& /*drawFrame*/, const Region& /*clip
 						     damageHeight);
 				VideoDriver->DrawRect(damageOverlay, COLOR_HP_DAMAGE, true, BlitFlags::BLENDED);
 			}
+			DrawStatusIcons(actor, slotRegion);
 		}
 
 		xOffset += listSize * SLOT_WIDTH + LIST_SEPARATOR;
@@ -1610,8 +1663,19 @@ void TBCPanelControl::DrawSelf(const Region& /*drawFrame*/, const Region& /*clip
 static void MoveViewToActor(const Actor* actor)
 {
 	GameControl* gc = core->GetGameControl();
-	const Game* game = core->GetGame();
-	if (!gc || !game || !actor || actor->GetCurrentArea() != game->GetCurrentArea()) return;
+	Game* game = core->GetGame();
+	if (!gc || !game || !actor) return;
+	const Map* area = actor->GetCurrentArea();
+	if (area != game->GetCurrentArea()) {
+		if (!core->tbcManager.IsFightArea(area) || gc->InDialog() || core->InCutSceneMode()) return;
+		// The view follows the selected character (Interface::GameLoop). Without a selection it stays
+		// in the other area, and a click there gives no order. The next turn or a click on a
+		// character selects again.
+		if (!actor->IsSelected()) {
+			game->SelectActor(nullptr, false, SELECT_REPLACE);
+		}
+		gc->ChangeMap(actor, false);
+	}
 	gc->MoveViewportTo(actor->Pos, true);
 }
 
@@ -1678,11 +1742,11 @@ bool TBCPanelControl::OnMouseDown(const MouseEvent& me, unsigned short /*mod*/)
 	xOffset = ApplyScrollOffset(screenWidth, totalWidth, xOffset);
 
 	for (size_t list = 0; list < InitiativeListCount(); list++) {
-		for (size_t idx = 0; idx < core->tbcManager.initiatives[list].size(); idx++) {
-			Actor* actor = core->tbcManager.initiatives[list][idx].actor;
-			if (!actor) continue;
+		const auto shown = ShownSlots(list);
+		for (size_t slot = 0; slot < shown.size(); slot++) {
+			Actor* actor = core->tbcManager.initiatives[list][shown[slot]].actor;
 
-			int slotX = SlotX(xOffset, idx);
+			int slotX = SlotX(xOffset, slot);
 			int slotY = SlotY(IsCurrentActorSlot(actor, list));
 			Region slotRegion(Point(slotX, slotY), Size(PORTRAIT_WIDTH, SLOT_HEIGHT));
 
@@ -1698,7 +1762,7 @@ bool TBCPanelControl::OnMouseDown(const MouseEvent& me, unsigned short /*mod*/)
 				return true; // consume the click so GameControl doesn't also act on the map
 			}
 		}
-		xOffset += static_cast<int>(core->tbcManager.initiatives[list].size()) * SLOT_WIDTH + LIST_SEPARATOR;
+		xOffset += static_cast<int>(ShownSlots(list).size()) * SLOT_WIDTH + LIST_SEPARATOR;
 	}
 
 	// Click outside any slot: let GameControl handle it (normal map interaction).
@@ -1836,15 +1900,15 @@ String TBCPanelControl::TooltipText() const
 	ComputeBaseLayout(screenWidth, totalWidth, xOffset);
 	xOffset = ApplyScrollOffset(screenWidth, totalWidth, xOffset);
 	for (size_t list = 0; list < InitiativeListCount(); list++) {
-		for (size_t idx = 0; idx < core->tbcManager.initiatives[list].size(); idx++) {
-			Actor* actor = core->tbcManager.initiatives[list][idx].actor;
-			if (!actor) continue;
-			Region slotRegion(Point(SlotX(xOffset, idx), SlotY(IsCurrentActorSlot(actor, list))), Size(PORTRAIT_WIDTH, SLOT_HEIGHT));
+		const auto shown = ShownSlots(list);
+		for (size_t slot = 0; slot < shown.size(); slot++) {
+			Actor* actor = core->tbcManager.initiatives[list][shown[slot]].actor;
+			Region slotRegion(Point(SlotX(xOffset, slot), SlotY(IsCurrentActorSlot(actor, list))), Size(PORTRAIT_WIDTH, SLOT_HEIGHT));
 			if (slotRegion.PointInside(pos)) {
 				return GameControl::ActorTooltipText(actor);
 			}
 		}
-		xOffset += static_cast<int>(core->tbcManager.initiatives[list].size()) * SLOT_WIDTH + LIST_SEPARATOR;
+		xOffset += static_cast<int>(ShownSlots(list).size()) * SLOT_WIDTH + LIST_SEPARATOR;
 	}
 	return gc->TooltipText();
 }

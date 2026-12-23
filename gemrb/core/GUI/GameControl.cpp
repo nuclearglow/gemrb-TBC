@@ -36,6 +36,7 @@
 #include "PathFinder.h"
 #include "RNG.h"
 #include "ScriptEngine.h"
+#include "Spell.h"
 #include "TileMap.h"
 
 #include "GUI/Button.h"
@@ -97,7 +98,10 @@ uint8_t GameControl::DebugPropVal = 0;
 
 static Actor* GetMainSelectedActor()
 {
-	auto actor = core->GetFirstSelectedPC(false);
+	// in turn-based mode, an order is for the actor with the turn, also when it is not a party member
+	auto actor = core->GetSelectedTurnBasedActor();
+	if (actor) return actor;
+	actor = core->GetFirstSelectedPC(false);
 	if (actor) return actor;
 	return core->GetFirstSelectedActor();
 }
@@ -434,6 +438,7 @@ void GameControl::WillDraw(const Region& /*drawFrame*/, const Region& /*clip*/)
 
 	UpdateCursor();
 	UpdateTurnBasedRoute();
+	UpdateAreaPreview();
 
 	bool update_scripts = !(DialogueFlags & DF_FREEZE_SCRIPTS);
 
@@ -613,6 +618,7 @@ void GameControl::DrawSelf(const Region& screen, const Region& /*clip*/)
 	area->DrawMap(viewport, core->GetFogRenderer(), tmpflags);
 
 	DrawTrackingArrows();
+	GetAreaPreview().DrawText(ConvertPointFromScreen(screenMousePos));
 
 	if (lastActorID && !(DialogueFlags & DF_FREEZE_SCRIPTS)) {
 		const Actor* actor = GetLastActor();
@@ -653,20 +659,20 @@ void GameControl::UpdateTurnBasedRoute()
 		actor->GetCurrentArea() == area && !actor->InMove() && !actor->GetCurrentAction() && !actor->CastingSpell &&
 		!InDialog() && !isSelectionRect && !isFormationRotation &&
 		lastCursor != IE_CURSOR_BLOCKED && !(lastCursor & IE_CURSOR_GRAY);
+	// the turn order lane covers the map: a pointer on the lane is not on the ground behind it
+	show = show && !SubviewAt(ConvertPointFromScreen(screenMousePos));
 	Point dest;
 	Point keyDest;
 	int distance = 0;
+	GoalRange goalRange;
 	if (show) {
 		const Actor* target = lastActorID ? area->GetActorByGlobalID(lastActorID) : nullptr;
 		if (targetMode == TargetMode::Cast) {
-			// the distance of SpellCore and SpellPointCore
-			show = !spellName.IsEmpty() && (target || (targetTypes & GA_POINT));
+			target = GetCastTarget();
+			show = target || (targetTypes & GA_POINT);
 			if (show) {
 				dest = target ? target->Pos : GameMousePos();
-				unsigned int range = GetSpellDistance(spellName, actor, dest);
-				unsigned int now = target ? PersonalDistance(target, actor) : PersonalDistance(dest, actor);
-				show = range != 0x7fffffff && now > range;
-				distance = static_cast<int>(range);
+				show = CasterMustWalk(actor, target, dest, distance, goalRange);
 			}
 		} else if (target && (lastCursor & ~IE_CURSOR_GRAY) == IE_CURSOR_ATTACK && (targetMode == TargetMode::None || targetMode == TargetMode::Attack)) {
 			// the distance of AttackCore and MoveNearerTo
@@ -677,6 +683,7 @@ void GameControl::UpdateTurnBasedRoute()
 				dest = target->Pos;
 				distance = static_cast<int>(Feet2Pixels(weaponRange, AngleFromPoints(actor->Pos, target->Pos)));
 				distance += actor->CircleSize2Radius() * 3 + target->CircleSize2Radius() * 3;
+				goalRange = GetAttackGoalRange(weaponRange, actor, target);
 			}
 		} else if (target && (lastCursor & ~IE_CURSOR_GRAY) == IE_CURSOR_TALK && (targetMode == TargetMode::None || targetMode == TargetMode::Talk)) {
 			// the distance of BeginDialog
@@ -717,15 +724,164 @@ void GameControl::UpdateTurnBasedRoute()
 	if (key == tbcRouteKey) return;
 	tbcRouteKey = key;
 
-	Path path = TurnBasedCombatManager::FindRoute(actor, dest, distance);
+	Path path = TurnBasedCombatManager::FindRoute(actor, dest, distance, goalRange);
 	tbcRoute = path ? core->tbcManager.MeasureRoute(actor, path) : TurnBasedRoute();
+}
+
+Actor* GameControl::GetCastTarget() const
+{
+	const Map* area = CurrentArea();
+	if (!area || !lastActorID) return nullptr;
+	if (targetTypes & GA_POINT && EventMgr::ModState(GEM_MOD_SHIFT)) return nullptr;
+	return area->GetActorByGlobalID(lastActorID);
+}
+
+// the distances of SpellCore, SpellPointCore, UseItem and UseItemPoint
+bool GameControl::CasterMustWalk(Actor* caster, const Actor* target, const Point& dest, int& walk, GoalRange& goal) const
+{
+	unsigned int range = 0;
+	bool needsSight = false;
+	if (spellOrItem < 0) {
+		ResRef item;
+		if (!ResolveItemName(item, caster, spellSlot)) return false;
+		range = GetItemDistance(item, spellIndex, AngleFromPoints(caster->Pos, dest));
+	} else {
+		if (spellName.IsEmpty()) return false;
+		range = GetSpellDistance(spellName, caster, dest);
+		const Spell* spell = gamedata->GetSpell(spellName, true);
+		if (!spell) return false;
+		needsSight = !(spell->Flags & SF_NO_LOS);
+		gamedata->FreeSpell(spell, spellName, false);
+	}
+	if (range == 0x7fffffff || target == caster) return false;
+	walk = static_cast<int>(range);
+	if (spellOrItem < 0 && target) {
+		walk += caster->CircleSize2Radius() * 3 + target->CircleSize2Radius() * 3;
+		ResRef item;
+		if (ResolveItemName(item, caster, spellSlot)) goal = GetItemGoalRange(item, spellIndex, caster, target);
+	}
+	if (target && spellOrItem >= 0) goal = GetSpellGoalRange(spellName, caster, target);
+	unsigned int now = target ? PersonalDistance(target, caster) : PersonalDistance(dest, caster);
+	return now > range || (needsSight && !CurrentArea()->IsVisibleLOS(caster->SMPos, SearchmapPoint(dest), caster));
+}
+
+void GameControl::ShowButtonArea(Actor* caster, const ResRef& name, int itemHeader)
+{
+	buttonCaster = caster->GetGlobalID();
+	if (itemHeader < 0) {
+		buttonPreview.StartSpell(name, caster);
+	} else {
+		buttonPreview.StartItem(name, itemHeader, caster);
+	}
+}
+
+void GameControl::UpdateAreaPreview()
+{
+	Map* area = CurrentArea();
+	bool hidden = !area || InDialog() || screenFlags.Test(ScreenFlags::Cutscene);
+	areaPreview.Hide();
+	buttonPreview.Hide();
+	castRoute.points.clear();
+	// false: the mouse is on a panel or on the turn order lane
+	const Window* hoverWindow = core->GetWindowManager()->GetHoverWindow();
+	bool mouseInside = hoverWindow == GetWindow() && !SubviewAt(ConvertPointFromScreen(screenMousePos));
+	// a portrait is also a target
+	bool overPortrait = !mouseInside && lastActorID && hoverWindow == GemRB::GetWindow(0, "PORTWIN");
+	if (mouseInside) HideButtonArea();
+
+	Actor* starter = area && buttonPreview.IsActive() ? area->GetActorByGlobalID(buttonCaster) : nullptr;
+	if (starter && !hidden) {
+		AreaPreview::Place place;
+		place.map = area;
+		place.caster = starter;
+		place.from = starter->Pos;
+		place.at = starter->Pos;
+		place.atCreature = true;
+		place.walked = place.later = buttonPreview.TakesRound() && HasWalkedInTurn(starter);
+		buttonPreview.Update(place);
+	}
+
+	// the caster of PerformActionOn
+	const Game* game = core->GetGame();
+	Actor* caster = game->selected.size() == 1 ? core->GetFirstSelectedActor() : game->GetSelectedPCSingle(true);
+	if (!hidden && !buttonPreview.IsVisible() && targetMode == TargetMode::Cast && areaPreview.IsActive() &&
+	    caster && caster->GetCurrentArea() == area && (mouseInside || overPortrait)) {
+		const Actor* target = GetCastTarget();
+		AreaPreview::Place place;
+		place.map = area;
+		place.caster = caster;
+		place.from = caster->Pos;
+		place.at = target ? target->Pos : GameMousePos();
+		// a spell for a creature: a cone or a line shows the direction, the other shapes need the creature
+		bool noTarget = !target && !(targetTypes & GA_POINT);
+		place.atCreature = target || noTarget;
+		place.blocked = noTarget || (!target && (lastCursor == IE_CURSOR_BLOCKED || lastCursor & IE_CURSOR_GRAY));
+		int walk = 0;
+		GoalRange goal;
+		if (!place.blocked && CasterMustWalk(caster, target, place.at, walk, goal)) {
+			const TurnBasedRoute* route = &tbcRoute;
+			if (!core->IsTurnBased()) {
+				TurnBasedRouteKey key { caster->GetGlobalID(), caster->Pos, target ? place.at : Point(SearchmapPoint(place.at).x, SearchmapPoint(place.at).y), walk, 0 };
+				if (!(key == castRouteKey)) {
+					castRouteKey = key;
+					Path path = TurnBasedCombatManager::FindRoute(caster, place.at, walk, goal);
+					castRoute = path ? core->tbcManager.MeasureRoute(caster, path) : TurnBasedRoute();
+				} else {
+					castRoute.points = castRoutePoints;
+				}
+				castRoutePoints = castRoute.points;
+				castRoute.complete = true;
+				route = &castRoute;
+			}
+			if (route->points.size() > 1) {
+				place.from = route->points.back();
+				place.walks = route->stop != caster->Pos;
+				place.later = !route->complete || (core->IsTurnBased() && spellOrItem >= 0 && SpellTakesRound(spellName, caster));
+			} else {
+				place.later = true;
+			}
+		} else if (!place.blocked && areaPreview.TakesRound() && HasWalkedInTurn(caster)) {
+			place.walked = place.later = true;
+		}
+		if (!noTarget || areaPreview.StartsAtCaster()) areaPreview.Update(place);
+	}
+	WarnPortraits();
+}
+
+// the portraits of the party members in the area of a harmful spell blink
+void GameControl::WarnPortraits()
+{
+	constexpr int WARNING_BORDER = 2; // PortraitWindow.py uses 0 and 1
+	const AreaPreview& preview = GetAreaPreview();
+	std::vector<int> warned;
+	if (preview.IsVisible() && GetMilliseconds() % 800 < 500) {
+		for (const auto& mark : preview.GetMarks()) {
+			if (!mark.danger) continue;
+			const Actor* actor = core->GetGame()->GetActorByGlobalID(mark.id);
+			if (actor && actor->InParty) warned.push_back(actor->InParty);
+		}
+		std::sort(warned.begin(), warned.end());
+	}
+	if (warned == warnedPortraits) return;
+	const Window* win = GemRB::GetWindow(0, "PORTWIN");
+	if (win) {
+		for (int pc = 1; pc <= core->GetGame()->GetPartySize(false); ++pc) {
+			Button* btn = GetControl<Button>(pc - 1, win);
+			if (!btn) continue;
+			bool on = std::find(warned.begin(), warned.end(), pc) != warned.end();
+			Size size = btn->Dimensions();
+			btn->SetBorder(WARNING_BORDER, Region(1, 1, size.w - 2, size.h - 2), Color(255, 32, 24, 120), on, true);
+		}
+	}
+	warnedPortraits = warned;
 }
 
 // TBC: green for the part of the route in the movement of this turn, red for the part after it
 void GameControl::DrawTurnBasedRoute() const
 {
+	const TurnBasedRoute& tbcRoute = castRoute.points.empty() ? this->tbcRoute : castRoute;
 	const std::vector<Point>& points = tbcRoute.points;
-	if (points.size() < 2) return;
+	if (points.size() < 2 || buttonPreview.IsVisible()) return;
 
 	static const Color routeGreen(40, 224, 40, 255);
 	static const Color routeRed(224, 40, 40, 255);
@@ -748,13 +904,16 @@ void GameControl::DrawTurnBasedRoute() const
 
 void GameControl::DrawTargetReticles() const
 {
+	GetAreaPreview().Draw(viewport.origin);
 	DrawTurnBasedRoute();
 
 	const Point& gameMousePos = GameMousePos();
 	const Game* game = core->GetGame();
 	if (isFormationRotation) {
 		float_t angle = AngleFromPoints(gameMousePos, gameClickPoint);
-		DrawFormation(game->selected, gameClickPoint, angle);
+		// in turn-based mode, only the actor with the turn moves (see CommandSelectedMovement)
+		Actor* current = core->GetSelectedTurnBasedActor();
+		DrawFormation(current ? std::vector<Actor*> { current } : game->selected, gameClickPoint, angle);
 		return;
 	}
 
@@ -835,7 +994,9 @@ bool GameControl::OnKeyPress(const KeyboardEvent& Key, unsigned short mod)
 
 	KeyboardKey keycode = Key.keycode;
 	if (keycode == GEM_RETURN) {
-		returnKeyDown = true;
+		returnKeyDown = !InDialog();
+	} else if (keycode == GEM_ESCAPE) {
+		escapeKeyDown = true;
 	}
 	if (mod) {
 		// the random bitshift is to skip checking hotkeys with mods
@@ -1279,9 +1440,16 @@ bool GameControl::OnKeyRelease(const KeyboardEvent& key, unsigned short mod)
 {
 	// Another window can get the key press of Enter and close, for example the save name box.
 	// Then only the key release comes here. It must not toggle turn-based mode.
-	bool returnPressed = returnKeyDown;
+	// Enter in a dialog must also not toggle it.
+	bool returnPressed = returnKeyDown && !InDialog();
 	if (key.keycode == GEM_RETURN) {
 		returnKeyDown = false;
+	}
+	// The key press of Escape can close a window, for example the inventory. Its key release must not
+	// stop the action of the character, for example a long spell (B172).
+	bool escapePressed = escapeKeyDown;
+	if (key.keycode == GEM_ESCAPE) {
+		escapeKeyDown = false;
 	}
 
 	if (mod & GEM_MOD_CTRL) {
@@ -1293,7 +1461,7 @@ bool GameControl::OnKeyRelease(const KeyboardEvent& key, unsigned short mod)
 		case GEM_ESCAPE:
 			// currentTurnBasedActor is null during the environment phase, when IsTurnBased()
 			// is still true (timeTurnBased < timeTurnBasedNeed with no current actor).
-			if (core->tbcManager.currentTurnBasedActor && core->tbcManager.currentTurnBasedActor->IsPC()) {
+			if (escapePressed && core->tbcManager.currentTurnBasedActor && core->tbcManager.currentTurnBasedActor->IsPC() && !core->tbcManager.FreeAttackRuns()) {
 				core->tbcManager.currentTurnBasedActor->ReleaseCurrentAction();
 			}
 			break;
@@ -1463,7 +1631,7 @@ Holder<Sprite2D> GameControl::Cursor() const
 }
 
 /** Mouse Over Event */
-bool GameControl::OnMouseOver(const MouseEvent& /*me*/)
+bool GameControl::OnMouseOver(const MouseEvent& me)
 {
 	const Map* area = CurrentArea();
 	if (!area) {
@@ -1491,7 +1659,8 @@ bool GameControl::OnMouseOver(const MouseEvent& /*me*/)
 		PulsateBorder(false);
 	}
 
-	Point gameMousePos = GameMousePos();
+	// GameMousePos() has the position of the previous event here: OnGlobalMouseMove runs after this function
+	Point gameMousePos = viewport.origin + ConvertPointFromScreen(me.Pos());
 	// let us target party members even if they are invisible
 	lastActor = area->GetActor(gameMousePos, GA_NO_DEAD | GA_NO_UNSCHEDULED);
 	// In turn-based mode, the body of a creature is also a target, not only the circle at its feet
@@ -2037,11 +2206,17 @@ void GameControl::TryToPick(Actor* source, const Scriptable* tgt) const
 }
 
 // In turn-based mode a caster with the status "Casting" keeps the spell to the end of the round (B19).
-// Refuse a second spell order and tell the player why. Without this, the order stops the first
-// spell and nothing happens (B80).
-static bool RefuseSpellWhileCasting(const Actor* source)
+// A short spell counts down while its cast animation plays (B174, B185). An order stops each of them.
+static bool KeepsSpell(const Actor* actor)
 {
-	if (!core->IsTurnBased() || !source->CastingSpell) {
+	return core->IsTurnBased() && (actor->CastingSpell || (actor->SpellCountdown && actor->CurrentActionState > 0));
+}
+
+// Refuse a new order for a caster and tell the player why. Without this, the order stops the spell
+// (B80, B168, B172, B174, B185).
+bool GameControl::RefuseWhileCasting(const Actor* source)
+{
+	if (!KeepsSpell(source)) {
 		return false;
 	}
 	String msg = fmt::format(u"{} is casting a spell.", source->GetShortName());
@@ -2049,10 +2224,82 @@ static bool RefuseSpellWhileCasting(const Actor* source)
 	return true;
 }
 
+// In a turn-based fight a character casts only in its own turn. Refuse the spell order of a character
+// that does not have the turn and tell the player why. Without this, the spell action waits in the
+// queue and the start of its turn clears it (B107).
+// A character with the status "Casting" gets the message of RefuseWhileCasting.
+bool GameControl::RefuseSpellOutOfTurn(Actor* source)
+{
+	if (!core->IsTurnBased() || !source->InInitiativeList() || source->CastingSpell || source == core->tbcManager.currentTurnBasedActor) {
+		return false;
+	}
+	String msg = fmt::format(u"{} can cast a spell only in its own turn.", source->GetShortName());
+	displaymsg->DisplayString(std::move(msg), GUIColors::WHITE, nullptr);
+	return true;
+}
+
+// In a turn-based fight a character acts only in its own turn. Refuse an order when no
+// selected actor has the turn and tell the player why. Without this, the order waits in the queue and
+// the start of the next turn clears it (B145).
+// A character that casts a spell also gets no order (see RefuseWhileCasting).
+static bool RefuseOrder()
+{
+	if (!core->IsTurnBased()) {
+		return false;
+	}
+	const Actor* current = core->GetSelectedTurnBasedActor();
+	if (current && GameControl::RefuseWhileCasting(current)) {
+		return true;
+	}
+	const TurnBasedCombatManager& tbc = core->tbcManager;
+	const std::vector<Actor*>& selected = core->GetGame()->selected;
+	if (selected.empty()) {
+		return false;
+	}
+	for (Actor* actor : selected) {
+		if (KeepsSpell(actor)) continue;
+		// An opportunity attack interrupts the turn of currentTurnBasedActorOld. An actor out of the fight has no turns.
+		if (actor == tbc.currentTurnBasedActor || actor == tbc.currentTurnBasedActorOld || !actor->InInitiativeList()) {
+			return false;
+		}
+	}
+	const Actor* mainActor = GetMainSelectedActor();
+	if (GameControl::RefuseWhileCasting(mainActor)) {
+		return true;
+	}
+	String msg = fmt::format(u"{} can act only in its own turn.", mainActor->GetShortName());
+	displaymsg->DisplayString(std::move(msg), GUIColors::WHITE, nullptr);
+	return true;
+}
+
+// The spell Identify takes too long for a fight. Refuse it for each character, also in its own turn,
+// and tell the player why (docs/RULES.md, B177).
+// IsTurnBased() is false for a moment between two rounds, so examine the turn order.
+bool GameControl::RefuseIdentifyInFight(const Actor* source)
+{
+	if (!core->IsTurnBasedEnabled() || core->tbcManager.initiatives[0].empty()) {
+		return false;
+	}
+	String msg = fmt::format(u"{} cannot cast Identify during a fight.", source->GetShortName());
+	displaymsg->DisplayString(std::move(msg), GUIColors::WHITE, nullptr);
+	return true;
+}
+
+// A free attack is an attack only (docs/RULES.md, B70). Refuse a spell or an item and tell the player why.
+bool GameControl::RefuseInFreeAttack(const Actor* source)
+{
+	if (!core->tbcManager.MakesFreeAttack(source)) {
+		return false;
+	}
+	String msg = fmt::format(u"{} can only attack in this turn.", source->GetShortName());
+	displaymsg->DisplayString(std::move(msg), GUIColors::WHITE, nullptr);
+	return true;
+}
+
 //generate action code for source actor to try to disable trap (only trap type active regions)
 void GameControl::TryToDisarm(Actor* source, const InfoPoint* tgt) const
 {
-	if (tgt->Type != ST_PROXIMITY) return;
+	if (tgt->Type != ST_PROXIMITY || RefuseOrder()) return;
 
 	source->SetModal(Modal::None);
 	source->CommandActor(GenerateActionDirect("RemoveTraps([-1])", tgt));
@@ -2070,7 +2317,10 @@ static bool RefuseCastInTurn(Actor* source, int itemSlot, bool onPoint)
 	}
 	const TurnBasedCombatManager& tbc = core->tbcManager;
 	if (source != tbc.currentTurnBasedActor) {
-		return false;
+		return itemSlot < 0 && GameControl::RefuseSpellOutOfTurn(source);
+	}
+	if (GameControl::RefuseInFreeAttack(source)) {
+		return true;
 	}
 	bool freeAction = false;
 	bool potion = false;
@@ -2099,13 +2349,41 @@ static bool RefuseCastInTurn(Actor* source, int itemSlot, bool onPoint)
 	return true;
 }
 
+// In turn-based mode a silenced character cannot start a spell. Refuse the spell order and tell the
+// player why. Without this, the order uses the spell and the action and nothing happens (B166).
+static bool RefuseSpellInSilence(const Actor* source, const ResRef& spellRes)
+{
+	if (!core->IsTurnBased()) {
+		return false;
+	}
+	const Spell* spl = gamedata->GetSpell(spellRes, true);
+	if (!spl) {
+		return false;
+	}
+	bool silenced = source->IsSilencedFor(spl);
+	gamedata->FreeSpell(spl, spellRes, false);
+	if (!silenced) {
+		return false;
+	}
+	String msg = fmt::format(u"{} is silenced and cannot cast this spell.", source->GetShortName());
+	displaymsg->DisplayString(std::move(msg), GUIColors::WHITE, nullptr);
+	return true;
+}
+
+// In turn-based mode one use of an item gives one shot, also if the item has more targets (B96).
+// The other shots have no action, so the last shot, the one that uses the charge, never comes.
+static bool ItemGivesOneShot(Actor* source)
+{
+	return core->IsTurnBased() && source->InInitiativeList();
+}
+
 //generate action code for source actor to use item/cast spell on a point
 void GameControl::TryToCast(Actor* source, const Point& tgt)
 {
 	if ((targetTypes & GA_POINT) == false) {
 		return; // not allowed to target point
 	}
-	if (spellOrItem >= 0 && RefuseSpellWhileCasting(source)) {
+	if (spellOrItem >= 0 && RefuseWhileCasting(source)) {
 		ResetTargetMode();
 		return;
 	}
@@ -2118,9 +2396,16 @@ void GameControl::TryToCast(Actor* source, const Point& tgt)
 		ResetTargetMode();
 		return;
 	}
+	if (spellOrItem >= 0 && RefuseSpellInSilence(source, spellName)) {
+		ResetTargetMode();
+		return;
+	}
 	source->Stop();
 
 	spellCount--;
+	if (spellOrItem < 0 && ItemGivesOneShot(source)) {
+		spellCount = 0;
+	}
 	std::string tmp;
 	tmp.reserve(30);
 	if (spellOrItem >= 0) {
@@ -2158,6 +2443,7 @@ void GameControl::TryToCast(Actor* source, const Point& tgt)
 			action->int2Parameter |= UI_NOAURA | UI_NOCHARGE;
 		}
 	}
+	action->flags |= ACF_PLAYER;
 	source->AddAction(action);
 	if (!spellCount) {
 		ResetTargetMode();
@@ -2167,7 +2453,7 @@ void GameControl::TryToCast(Actor* source, const Point& tgt)
 //generate action code for source actor to use item/cast spell on another actor
 void GameControl::TryToCast(Actor* source, const Actor* tgt)
 {
-	if (spellOrItem >= 0 && RefuseSpellWhileCasting(source)) {
+	if (spellOrItem >= 0 && RefuseWhileCasting(source)) {
 		ResetTargetMode();
 		return;
 	}
@@ -2186,6 +2472,10 @@ void GameControl::TryToCast(Actor* source, const Actor* tgt)
 		ResetTargetMode();
 		return;
 	}
+	if (spellOrItem >= 0 && RefuseSpellInSilence(source, spellName)) {
+		ResetTargetMode();
+		return;
+	}
 	source->Stop();
 
 	// cannot target spells on invisible or sanctuaried creatures
@@ -2197,6 +2487,9 @@ void GameControl::TryToCast(Actor* source, const Actor* tgt)
 	}
 
 	spellCount--;
+	if (spellOrItem < 0 && ItemGivesOneShot(source)) {
+		spellCount = 0;
+	}
 	std::string tmp;
 	tmp.reserve(20);
 	if (spellOrItem >= 0) {
@@ -2236,6 +2529,7 @@ void GameControl::TryToCast(Actor* source, const Actor* tgt)
 			action->int2Parameter |= UI_NOAURA | UI_NOCHARGE;
 		}
 	}
+	action->flags |= ACF_PLAYER;
 	source->AddAction(action);
 	if (!spellCount) {
 		ResetTargetMode();
@@ -2392,6 +2686,7 @@ bool GameControl::HandleActiveRegion(InfoPoint* trap, Actor* actor, const Point&
 			}
 
 			if (trap->GetUsePoint()) {
+				if (RefuseWhileCasting(actor)) return true;
 				std::string Tmp = fmt::format("TriggerWalkTo(\"{}\")", trap->GetScriptName());
 				actor->CommandActor(GenerateAction(std::move(Tmp)));
 				return true;
@@ -2598,6 +2893,12 @@ bool GameControl::OnMouseUp(const MouseEvent& me, unsigned short Mod)
 		if (overMe && (overMe->Type == ST_DOOR || overMe->Type == ST_CONTAINER || (overMe->Type == ST_TRAVEL && targetMode == TargetMode::None))) {
 			// move to the object before trying to interact with it
 			// except for pst worldmapping purposes, where we need Actor::UsedExit to be called sooner
+			// a spell or an item has its own message (see RefuseCastInTurn)
+			if (targetMode != TargetMode::Cast && RefuseOrder()) {
+				ResetTargetMode();
+				ClearMouseState();
+				return true;
+			}
 			Actor* mainActor = GetMainSelectedActor();
 			if (mainActor && overMe->Type != ST_TRAVEL) {
 				CreateMovement(mainActor, p, false, tryToRun); // let one actor handle doors, loot and containers
@@ -2608,6 +2909,14 @@ bool GameControl::OnMouseUp(const MouseEvent& me, unsigned short Mod)
 			} else {
 				CommandSelectedMovement(p, overMe->Type != ST_TRAVEL, false, tryToRun);
 			}
+		}
+
+		// Shift: the exact point, not the creature
+		if (targetMode == TargetMode::Cast && Mod & GEM_MOD_SHIFT && targetTypes & GA_POINT && !(lastCursor & IE_CURSOR_GRAY)) {
+			Actor* caster = GetMainSelectedActor();
+			if (caster) TryToCast(caster, p);
+			ClearMouseState();
+			return true;
 		}
 
 		if (targetMode != TargetMode::None || (overMe && overMe->Type != ST_ACTOR)) {
@@ -2650,6 +2959,10 @@ void GameControl::PerformSelectedAction(const Point& p)
 
 	Actor* selectedActor = GetMainSelectedActor();
 	if (!selectedActor) {
+		return;
+	}
+	// an order does not change a free attack (TryToCast refuses a spell or an item with a message)
+	if (targetMode != TargetMode::Cast && core->tbcManager.MakesFreeAttack(selectedActor)) {
 		return;
 	}
 
@@ -2717,14 +3030,28 @@ void GameControl::CommandSelectedMovement(const Point& p, bool formation, bool a
 	if (party.empty())
 		return;
 
+	if (RefuseOrder()) {
+		return;
+	}
+
+	// in turn-based mode, a move order is only for the actor with the turn: it goes to the point, not to a place in the formation
+	Actor* current = core->GetSelectedTurnBasedActor();
+	if (current) {
+		party.assign(1, current);
+	}
+
 	float_t angle = isFormationRotation ? AngleFromPoints(GameMousePos(), p) : formationBaseAngle;
 	bool doWorldMap = ShouldTriggerWorldMap(party[0]);
 
 	std::vector<Point> formationPoints = GetFormationPoints(p, party, angle);
 	for (size_t i = 0; i < party.size(); i++) {
 		Actor* actor = party[i];
-		// in turn-based mode, a character with the status "Casting" does not move
-		if (core->IsTurnBased() && actor->CastingSpell) {
+		// in turn-based mode, a character that casts a spell does not move
+		if (KeepsSpell(actor)) {
+			continue;
+		}
+		// an order does not change a free attack
+		if (core->tbcManager.MakesFreeAttack(actor)) {
 			continue;
 		}
 		// don't stop the party if we're just trying to add a waypoint
@@ -2886,6 +3213,11 @@ void GameControl::PerformActionOn(Actor* actor)
 		ResetTargetMode();
 	}
 
+	// an order does not change a free attack (TryToCast refuses a spell or an item with a message)
+	if (type != ACT_NONE && type != ACT_CAST && core->tbcManager.MakesFreeAttack(core->GetSelectedTurnBasedActor())) {
+		return;
+	}
+
 	Actor* source = nullptr;
 	switch (type) {
 		case ACT_NONE: //none
@@ -2906,6 +3238,9 @@ void GameControl::PerformActionOn(Actor* actor)
 				return;
 			}
 
+			if (RefuseOrder()) {
+				break;
+			}
 			// talk (first selected talks)
 			if (!game->selected.empty()) {
 				source = GetTalkInitiator();
@@ -2915,8 +3250,12 @@ void GameControl::PerformActionOn(Actor* actor)
 			}
 			break;
 		case ACT_ATTACK:
+			if (RefuseOrder()) {
+				break;
+			}
 			//all of them attacks the red circled actor
 			for (Actor* selectee : game->selected) {
+				if (KeepsSpell(selectee)) continue;
 				TryToAttack(selectee, actor);
 			}
 			break;
@@ -2931,11 +3270,18 @@ void GameControl::PerformActionOn(Actor* actor)
 			}
 			break;
 		case ACT_DEFEND:
+			if (RefuseOrder()) {
+				break;
+			}
 			for (Actor* selectee : game->selected) {
+				if (KeepsSpell(selectee)) continue;
 				TryToDefend(selectee, actor);
 			}
 			break;
 		case ACT_THIEVING:
+			if (RefuseOrder()) {
+				break;
+			}
 			if (game->selected.size() == 1) {
 				source = core->GetFirstSelectedActor();
 			} else {
@@ -2952,6 +3298,7 @@ void GameControl::PerformActionOn(Actor* actor)
 void GameControl::SetTargetMode(TargetMode mode)
 {
 	targetMode = mode;
+	if (mode != TargetMode::Cast) areaPreview.Stop();
 	Window* win = GemRB::GetWindow(0, "PORTWIN");
 	if (win) {
 		win->SetCursor(GetTargetActionCursor(mode));
@@ -3162,6 +3509,22 @@ void GameControl::SetupItemUse(int slot, size_t header, int targettype, int cnt)
 	SetTargetMode(TargetMode::Cast);
 	targetTypes = targettype;
 	spellCount = cnt;
+	StartAreaPreview();
+}
+
+// the area of the item or the spell that now needs a target
+void GameControl::StartAreaPreview()
+{
+	areaPreview.Stop();
+	const Game* game = core->GetGame();
+	Actor* caster = game->selected.size() == 1 ? core->GetFirstSelectedActor() : game->GetSelectedPCSingle(true);
+	if (!caster) return;
+	if (spellOrItem >= 0) {
+		areaPreview.StartSpell(spellName, caster);
+		return;
+	}
+	ResRef item;
+	if (ResolveItemName(item, caster, spellSlot)) areaPreview.StartItem(item, spellIndex, caster);
 }
 
 //Set up spell casting which needs targeting
@@ -3180,6 +3543,7 @@ void GameControl::SetupCasting(const ResRef& spellname, int type, int level, int
 	SetTargetMode(TargetMode::Cast);
 	targetTypes = targettype;
 	spellCount = cnt;
+	StartAreaPreview();
 }
 
 void GameControl::SetDisplayText(const String& text, unsigned int time)

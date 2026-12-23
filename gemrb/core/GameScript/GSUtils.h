@@ -112,9 +112,21 @@ bool ResolveItemName(ResRef& itemres, const Actor* act, ieDword Slot);
 bool ItemUsesFreeAction(const Actor* act, ieDword slot, ieWord itemType);
 void EscapeAreaCore(Scriptable* Sender, const Point& p, const ResRef& area, const Point& enter, EscapeArea flags, int wait);
 void GoNear(Scriptable* Sender, const Point& p);
-void MoveNearerTo(Scriptable* Sender, const Scriptable* target, int distance, MNT flags = MNT::None);
-MNT MoveNearerTo(Scriptable* Sender, const Point& p, int distance, MNT flags = MNT::None);
-void ShowTurnBasedMessage(Actor* actor, const String& text);
+void MoveNearerTo(Scriptable* Sender, const Scriptable* target, int distance, MNT flags = MNT::None, const GoalRange& range = GoalRange());
+MNT MoveNearerTo(Scriptable* Sender, const Point& p, int distance, MNT flags = MNT::None, const GoalRange& range = GoalRange());
+// The range of a spell for the path finder
+GoalRange GetSpellGoalRange(const ResRef& spellRes, Scriptable* caster, const Scriptable* target);
+// The range of an item for the path finder
+GoalRange GetItemGoalRange(const ResRef& itemRes, int header, const Scriptable* user, const Scriptable* target);
+// The reach of a weapon for the path finder
+GoalRange GetAttackGoalRange(unsigned int weaponRange, const Scriptable* attacker, const Scriptable* target);
+void ShowTurnBasedMessage(Actor* actor, const String& text, bool refused = true);
+/** TBC: the cast is not possible in this turn: only walk. False if the caster can walk and cast, or if there is no way. */
+bool WalkInsteadOfCast(Actor* actor, const Point& p, int distance, bool takesRound, const GoalRange& range = GoalRange());
+/** TBC: true if the spell takes the full round. Then the caster cannot walk and cast in the same round. */
+GEM_EXPORT bool SpellTakesRound(const ResRef& spellRes, Actor* caster);
+// TBC: a character that walked in its turn cannot cast a spell of one round in the same round
+GEM_EXPORT bool HasWalkedInTurn(Actor* actor);
 
 GEM_EXPORT GroupType GetGroup(const Actor* actor);
 GEM_EXPORT Actor* GetNearestOf(const Map* map, const Actor* origin, int whoseeswho);

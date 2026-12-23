@@ -422,6 +422,14 @@ def SetupHP (pc, Level=None, LevelDiff=None):
 	ConBonTable = GemRB.LoadTable ("hpconbon")
 	MinRoll = ConBonTable.GetValue (GemRB.GetPlayerStat (pc, IE_CON)-1, 2) # MIN_ROLL column
 
+	# the engine adds the constitution bonus or penalty of these levels
+	ConLevels = [Levels[i] - LevelDiffs[i] for i in range (len (Levels))]
+	SwapLevels = Level and GUICommon.IsDualSwap (pc)
+	def GetConBonus ():
+		if SwapLevels:
+			return GemRB.GetConHPBonus (pc, ConLevels[1], ConLevels[0], ConLevels[2])
+		return GemRB.GetConHPBonus (pc, ConLevels[0], ConLevels[1], ConLevels[2])
+
 	#loop through each class and update the hp
 	OldHP = GemRB.GetPlayerStat (pc, IE_MAXHITPOINTS, 1)
 	CurrentHP = 0
@@ -483,11 +491,12 @@ def SetupHP (pc, Level=None, LevelDiff=None):
 					AddedHP = int ((rolls * sides + bonus) / Divisor + 0.5)
 			else:
 				AddedHP = int (bonus / Divisor + 0.5)
-			# ensure atleast 1hp is given
+			# ensure atleast 1hp is given, also after the constitution penalty of this level
 			# this is safe for inactive dualclass levels too (handled above)
-			if AddedHP == 0:
-				AddedHP = 1
-			CurrentHP += AddedHP
+			OldConBonus = GetConBonus ()
+			ConLevels[i] = level + 1
+			Penalty = min (0, GetConBonus () - OldConBonus)
+			CurrentHP += max (AddedHP, 1 - Penalty)
 
 	#update our hp values
 	GemRB.SetPlayerStat (pc, IE_MAXHITPOINTS, CurrentHP+OldHP)

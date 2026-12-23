@@ -322,6 +322,14 @@ def AIPress (toggle=1):
 		PortraitWin = GemRB.GetView("PORTWIN")
 		Button = PortraitWin.GetControl (OptionControl['Toggle_AI'])
 
+	# the party AI does not run in a turn-based fight (docs/RULES.md, B171)
+	tbc = GemRB.GetTurnBasedState ()
+	if tbc["enabled"] and tbc["order"]:
+		Button.SetState (IE_GUI_BUTTON_DISABLED)
+		Button.SetFlags (IE_GUI_BUTTON_SHADE_BASE, OP_OR)
+		return
+	Button.SetFlags (IE_GUI_BUTTON_SHADE_BASE, OP_NAND)
+
 	if toggle:
 		GemRB.GameSetScreenFlags (GS_PARTYAI, OP_XOR)
 

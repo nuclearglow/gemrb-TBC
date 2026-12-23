@@ -63,7 +63,9 @@
 
 #include <cmath>
 #include <deque>
+#include <map>
 #include <string>
+#include <unordered_map>
 
 namespace GemRB {
 
@@ -277,6 +279,7 @@ static EffectRef fx_damage_bonus_modifier1_ref = { "DamageBonusModifier", -1 };
 static EffectRef fx_damage_bonus_modifier_ref = { "DamageBonusModifier2", -1 };
 static EffectRef fx_display_portrait_icon_ref = { "Icon:Display", -1 };
 static EffectRef fx_set_stun_state_ref = { "State:Stun", -1 };
+static EffectRef fx_set_panic_state_ref = { "State:Panic", -1 };
 //bg2 and iwd1
 static EffectRef control_creature_ref = { "ControlCreature", -1 };
 //iwd1 and iwd2
@@ -1164,8 +1167,14 @@ static const ieDword fullwhite[7] = { ICE_GRADIENT, ICE_GRADIENT, ICE_GRADIENT, 
 
 static const ieDword fullstone[7] = { STONE_GRADIENT, STONE_GRADIENT, STONE_GRADIENT, STONE_GRADIENT, STONE_GRADIENT, STONE_GRADIENT, STONE_GRADIENT };
 
-static void pcf_state(Actor* actor, ieDword /*oldValue*/, ieDword State)
+static void pcf_state(Actor* actor, ieDword oldValue, ieDword State)
 {
+	// a creature gets up when the last effect that keeps it unconscious ends
+	bool wakesUp = (oldValue & STATE_SLEEP) && !(State & (STATE_SLEEP | STATE_DEAD)) && !(actor->GetInternalFlag() & IF_REALLYDIED);
+	if (wakesUp && (actor->GetStance() == IE_ANI_SLEEP || actor->GetStance() == IE_ANI_TWITCH)) {
+		actor->SetStance(IE_ANI_GET_UP);
+	}
+
 	if (actor->InParty) core->SetEventFlag(EF_PORTRAIT);
 	if (State & STATE_PETRIFIED) {
 		actor->SetLockedPalette(fullstone);
@@ -2888,6 +2897,14 @@ void Actor::RefreshEffects(bool first, const stats_t& previous)
 		Modified[IE_NUMBEROFATTACKS] = apr;
 	}
 
+	// A loaded creature with a timed unconscious effect is on the ground already.
+	// InitStatsOnLoad sees only the permanent state (B133).
+	bool unconscious = (Modified[IE_STATE_ID] & STATE_SLEEP) && !(Modified[IE_STATE_ID] & STATE_DEAD);
+	if (first && unconscious && GetStance() != IE_ANI_SLEEP) {
+		SetStance(IE_ANI_SLEEP);
+		currentStance.lies = true;
+	}
+
 	for (int i = 0; i < MAX_STATS; ++i) {
 		if (first || Modified[i] != previous[i]) {
 			PostChangeFunctionType f = post_change_functions[i];
@@ -3880,8 +3897,14 @@ void Actor::PlayWarCry(int range) const
 //call this when a PC receives a command from GUI
 void Actor::CommandActor(Action* action, bool clearPath)
 {
+	// TBC: an order does not change a free attack (docs/RULES.md, B70)
+	if (core->tbcManager.MakesFreeAttack(this)) {
+		delete action;
+		return;
+	}
 	ClearActions(); // stop what you were doing
 	if (clearPath) ClearPath(true);
+	if (action) action->flags |= ACF_PLAYER;
 	AddAction(action); // now do this new thing
 
 	// pst uses a slider in lieu of buttons, so the frequency value is off by 1
@@ -4001,9 +4024,9 @@ void Actor::PlayExistenceSounds()
 	Timers.nextComment = time + RAND_COSMETIC(delay * 1 / 4, delay * 7 / 4);
 }
 
-static void ForceOverrideAction(Actor* actor, std::string actionString)
+static void ForceOverrideAction(Actor* actor, std::string actionString, const Scriptable* target = nullptr)
 {
-	Action* action = GenerateAction(std::move(actionString));
+	Action* action = target ? GenerateActionDirect(std::move(actionString), target) : GenerateAction(std::move(actionString));
 	assert(action);
 	// the original was as aggressive, clearing the queue and stopping movement
 	actor->Stop();
@@ -4041,17 +4064,37 @@ static bool CheckCharmOverride(Actor* actor)
 	return false;
 }
 
-static bool CheckConfusionOverride(Actor* actor)
+// a confused actor attacks the nearest creature that it sees, friend or enemy
+static const Actor* NearestVisibleCreature(const Actor* actor)
+{
+	const Map* map = actor->GetCurrentArea();
+	if (!map) return nullptr;
+
+	constexpr int flags = GA_NO_SELF | GA_NO_DEAD | GA_NO_HIDDEN | GA_NO_UNSCHEDULED;
+	const Actor* nearest = nullptr;
+	for (const Actor* other : map->GetAllActors()) {
+		if (nearest && SquaredDistance(other->Pos, actor->Pos) >= SquaredDistance(nearest->Pos, actor->Pos)) continue;
+		if (other->ValidTarget(flags, actor) && CanSee(actor, other, true, 0)) {
+			nearest = other;
+		}
+	}
+	return nearest;
+}
+
+static bool CheckConfusionOverride(Actor* actor, bool attackOnly = false)
 {
 	if (!(actor->GetStat(IE_STATE_ID) & STATE_CONFUSED)) return false;
 
+	const Actor* target = nullptr;
 	std::string actionString;
 	actionString.reserve(35);
-	switch (RAND(1, 3)) {
+	switch (attackOnly ? 1 : RAND(1, 3)) {
 		case 1:
 			// ees, maybe vanilla, called "GroupAttack([ANYONE])"
 			// that's the same as Attack due to the param passed
-			actionString = "Attack([ANYONE])";
+			// but the parsed [ANYONE] matches no creature, so select the target here
+			target = NearestVisibleCreature(actor);
+			actionString = target ? "Attack([-1])" : "NoAction()";
 			break;
 		case 2:
 			if (core->HasFeature(GFFlags::HAS_EE_EFFECTS)) {
@@ -4064,9 +4107,92 @@ static bool CheckConfusionOverride(Actor* actor)
 			actionString = "NoAction()";
 			break;
 	}
-	ForceOverrideAction(actor, actionString);
+	ForceOverrideAction(actor, actionString, target);
 	Log(DEBUG, "Actor", "Confusion: added {} at {}", actionString, int(core->GetGame()->GetGameTime()));
 	return true;
+}
+
+void Actor::StartConfusedTurn(bool attackOnly)
+{
+	// A spell that the actor casts continues
+	if (CastingSpell || GetStance() == IE_ANI_CAST) return;
+	if (Immobile() || GetStat(IE_STATE_ID) & (STATE_CANTMOVE | STATE_PANIC)) return;
+
+	if (CheckConfusionOverride(this, attackOnly)) {
+		Timers.lastOverrideCheck = core->GetGame()->GetGameTime();
+	}
+}
+
+// The creature that an actor in panic runs away from: the caster of the fear, the last attacker, or the nearest enemy
+static const Actor* FindFearSource(const Actor* actor)
+{
+	const Map* map = actor->GetCurrentArea();
+	if (!map) return nullptr;
+
+	const Effect* fear = actor->fxqueue.HasEffect(fx_set_panic_state_ref);
+	for (ieDword id : { fear ? fear->CasterID : 0, actor->objects.LastAttacker }) {
+		const Actor* source = id ? map->GetActorByGlobalID(id) : nullptr;
+		if (source && source != actor && !TurnBasedCombatManager::IsDead(source)) return source;
+	}
+
+	const Actor* nearest = nullptr;
+	for (const Actor* other : map->GetAllActors()) {
+		if (nearest && SquaredDistance(other->Pos, actor->Pos) >= SquaredDistance(nearest->Pos, actor->Pos)) continue;
+		if (EARelation(actor, other) == EAR_HOSTILE && other->ValidTarget(GA_NO_SELF | GA_NO_DEAD | GA_NO_HIDDEN | GA_NO_UNSCHEDULED, actor)) {
+			nearest = other;
+		}
+	}
+	return nearest;
+}
+
+void Actor::StartPanickedTurn()
+{
+	// A spell that the actor casts continues
+	if (CastingSpell || GetStance() == IE_ANI_CAST) return;
+	if (!(GetStat(IE_STATE_ID) & STATE_PANIC) || Immobile() || GetStat(IE_STATE_ID) & STATE_CANTMOVE) return;
+
+	const Actor* source = FindFearSource(this);
+	ForceOverrideAction(this, source ? "RunAwayFromNoInterruptNoLeaveArea([-1],300)" : "RandomWalk()", source);
+}
+
+// In a turn-based fight, a berserk party member acts alone. A state that also takes the control away has priority.
+bool Actor::IsBerserkInFight() const
+{
+	if (!InParty || !core->IsTurnBased() || !InInitiativeList()) return false;
+	return (Modified[IE_STATE_ID] & (STATE_BERSERK | STATE_MINDLESS)) == STATE_BERSERK;
+}
+
+// A berserk actor attacks the nearest creature that it sees, friend or enemy. If it sees none, it goes to the
+// nearest creature that the party sees. A flying bird is no target, as for an order of the player.
+static const Actor* NearestBerserkTarget(const Actor* actor)
+{
+	const Map* map = actor->GetCurrentArea();
+	if (!map) return nullptr;
+
+	constexpr int flags = GA_NO_SELF | GA_NO_DEAD | GA_NO_HIDDEN | GA_NO_UNSCHEDULED;
+	const Actor* nearest = nullptr;
+	bool nearestSeen = false;
+	for (const Actor* other : map->GetAllActors()) {
+		if (!other->ValidTarget(flags, actor) || other->GetStat(IE_DONOTJUMP) == DNJ_BIRD) continue;
+		bool seen = CanSee(actor, other, true, 0);
+		if (!seen && (nearestSeen || !map->IsVisible(other->Pos))) continue;
+		if (nearest && seen == nearestSeen && SquaredDistance(other->Pos, actor->Pos) >= SquaredDistance(nearest->Pos, actor->Pos)) continue;
+		nearest = other;
+		nearestSeen = seen;
+	}
+	return nearest;
+}
+
+void Actor::StartBerserkTurn()
+{
+	// A spell that the actor casts continues
+	if (CastingSpell || GetStance() == IE_ANI_CAST) return;
+	if (!IsBerserkInFight() || Immobile() || GetStat(IE_STATE_ID) & STATE_CANTMOVE) return;
+
+	const Actor* target = NearestBerserkTarget(this);
+	if (target) {
+		ForceOverrideAction(this, "Attack([-1])", target);
+	}
 }
 
 // forced actions that mess with scripting, eg. panic, confusion, berserking
@@ -4078,6 +4204,12 @@ bool Actor::OverrideActions()
 	const Game* game = core->GetGame();
 	if (game->StateOverrideFlag && game->StateOverrideTime) return false;
 
+	// TBC: in its turn, an actor in panic only runs away (StartPanickedTurn). No script runs.
+	bool turnBased = core->IsTurnBased() && InInitiativeList();
+	if (turnBased && GetStat(IE_STATE_ID) & STATE_PANIC && core->tbcManager.currentTurnBasedActor == this) {
+		return true;
+	}
+
 	// domination and dire charm: force the actors to be useful (trivial ai)
 	if (CheckCharmOverride(this)) return true;
 
@@ -4087,7 +4219,10 @@ bool Actor::OverrideActions()
 			BaseStats[IE_CHECKFORBERSERK]--;
 		}
 		// the original checked for Attack() / Berserk(), which LastTarget handled more generically
-		if (Modified[IE_CHECKFORBERSERK] && !objects.LastTarget) {
+		// TBC: StartBerserkTurn gives the action of a party member. In its turn, no script runs.
+		if (IsBerserkInFight()) {
+			if (core->tbcManager.currentTurnBasedActor == this) return true;
+		} else if (Modified[IE_CHECKFORBERSERK] && !objects.LastTarget) {
 			ForceOverrideAction(this, "Berserk()");
 			return true;
 		}
@@ -4095,8 +4230,14 @@ bool Actor::OverrideActions()
 
 	// each round also re-confuse the actor
 	// use the combat round size as the original;  also skald song duration matches it
+	// TBC: StartConfusedTurn gives the action. An action from here comes out of the turn, and the
+	// start of the turn deletes it. In its turn, the actor does only this action: no script runs.
+	bool confused = (GetStat(IE_STATE_ID) & (STATE_CONFUSED | STATE_FEEBLE)) == STATE_CONFUSED;
+	if (turnBased && confused && core->tbcManager.currentTurnBasedActor == this) {
+		return true;
+	}
 	bool roundPassed = game->GetGameTime() - Timers.lastOverrideCheck > GetAdjustedTime(core->Time.attack_round_size);
-	if (roundPassed && CheckConfusionOverride(this)) {
+	if (!turnBased && roundPassed && CheckConfusionOverride(this)) {
 		Timers.lastOverrideCheck = game->GetGameTime();
 		return true;
 	}
@@ -4223,6 +4364,11 @@ void Actor::GetHit(int damage, bool killingBlow)
 // - concentration is checked when casting is taking place <= 5' from an enemy
 bool Actor::CheckSpellDisruption(int damage) const
 {
+	// a hit of a free attack always stops the spell or the use of a wand (docs/RULES.md, B85, B125)
+	if (core->IsTurnBased() && core->tbcManager.opportunity == GetGlobalID() && CurrentActionState > 0 && !third) {
+		return true;
+	}
+
 	if (!objects.LastSpellTarget && objects.LastTargetPos.IsInvalid()) {
 		// not casting, nothing to do
 		return false;
@@ -4230,11 +4376,6 @@ bool Actor::CheckSpellDisruption(int damage) const
 
 	// status "Casting": a hit always stops the spell, with no roll
 	if (CastingSpell && !third) {
-		return true;
-	}
-
-	// a hit of a free attack on the caster always stops the spell (docs/RULES.md, B85)
-	if (core->IsTurnBased() && core->tbcManager.opportunity == GetGlobalID() && CurrentActionState > 0 && !third) {
 		return true;
 	}
 
@@ -4308,6 +4449,14 @@ bool Actor::CheckSilenced() const
 	if (HasFeat(Feat::SubvocalCasting)) return false;
 	if (HasSpellState(SS_VOCALIZE)) return false;
 	return true;
+}
+
+// only a handful of spells don't have a verbal component -
+// the original hardcoded vocalize and a few more
+// we (also) ignore tobex modded spells
+bool Actor::IsSilencedFor(const Spell* spl) const
+{
+	return CheckSilenced() && !(gamedata->GetSpecialSpell(spl->Name) & SpecialSpell::Silence) && !(spl->Flags & SF_IGNORES_SILENCE);
 }
 
 void Actor::CheckCleave()
@@ -6271,14 +6420,8 @@ int Actor::GetHpAdjustment(int multiplier, bool modified) const
 		val = core->GetConstitutionBonus(STAT_CON_HP_NORMAL, stats[IE_CON]);
 	}
 
-	// ensure the change does not kill the actor
-	if (BaseStats[IE_HITPOINTS] + val * multiplier <= 0) {
-		// leave them with 1hp/level worth of hp
-		// note: we return the adjustment and the actual setting of hp happens later
-		return multiplier - BaseStats[IE_HITPOINTS];
-	} else {
-		return val * multiplier;
-	}
+	// do not limit a penalty here: the current hp can already include it
+	return val * multiplier;
 }
 
 void Actor::InitStatsOnLoad()
@@ -6295,6 +6438,7 @@ void Actor::InitStatsOnLoad()
 	} else {
 		if (BaseStats[IE_STATE_ID] & STATE_SLEEP) {
 			SetStance(IE_ANI_SLEEP);
+			currentStance.lies = true;
 		} else if (anims && anims->GetAnimType() == IE_ANI_TWO_PIECE) {
 			SetStance(IE_ANI_EMERGE);
 			SetWait(15); // wait for it to play out
@@ -6304,7 +6448,13 @@ void Actor::InitStatsOnLoad()
 	}
 	CreateDerivedStats();
 	Modified[IE_CON] = BaseStats[IE_CON]; // used by GetHpAdjustment
-	ieDword hp = BaseStats[IE_HITPOINTS] + GetHpAdjustment(GetXPLevel(false));
+	int level = GetXPLevel(false);
+	int oldHP = (signed) BaseStats[IE_HITPOINTS];
+	int hp = oldHP + GetHpAdjustment(level);
+	// ensure the penalty does not kill the actor: leave them with 1hp/level worth of hp
+	if (oldHP > 0 && hp <= 0 && !(BaseStats[IE_STATE_ID] & STATE_DEAD)) {
+		hp = level;
+	}
 	BaseStats[IE_HITPOINTS] = hp;
 
 	SetupFist();
@@ -6403,7 +6553,7 @@ bool Actor::ValidTarget(int ga_flags, const Scriptable* checker) const
 		// charmed actors are only selectable if they were charmed by the party
 		if ((Modified[IE_STATE_ID] & STATE_CHARMED) && Modified[IE_EA] == EA_CHARMEDPC) return false;
 		if (Modified[IE_STATE_ID] & STATE_BERSERK) {
-			if (Modified[IE_CHECKFORBERSERK]) return false;
+			if (Modified[IE_CHECKFORBERSERK] || IsBerserkInFight()) return false;
 		}
 	}
 	if (ga_flags & GA_ONLY_BUMPABLE) {
@@ -6582,6 +6732,81 @@ Holder<Sprite2D> Actor::CopyPortrait(int which) const
 	if (portrait == "none") return nullptr; // skip our fallback
 
 	ResourceHolder<ImageMgr> im = gamedata->GetResourceHolder<ImageMgr>(portrait, true);
+	return im ? im->GetSprite2D() : nullptr;
+}
+
+namespace {
+	// bgturn: the table bgtportr.2da of the monster portraits (docs/portraits/OPTION.md).
+	// Columns: SCRIPT, NAME (strref), ANIM (animation ID), SMALL (picture), LARGE (picture).
+	struct MonsterPortraitTable {
+		std::unordered_map<std::string, ResRef> byScript;
+		std::map<std::pair<ieDword, ieDword>, ResRef> byName;
+		std::unordered_map<ieDword, ResRef> byAnimation;
+	};
+
+	const MonsterPortraitTable& GetMonsterPortraitTable()
+	{
+		static const MonsterPortraitTable table = [] {
+			MonsterPortraitTable result;
+			AutoTable tab = gamedata->LoadTable("bgtportr", true);
+			if (!tab) {
+				return result;
+			}
+			for (TableMgr::index_t row = 0; row < tab->GetRowCount(); ++row) {
+				const std::string& small = tab->QueryField(row, 3);
+				if (small.empty() || small == "*" || small.size() > 8) {
+					continue;
+				}
+				ResRef picture = small;
+				std::string script = tab->QueryField(row, 0);
+				const std::string& name = tab->QueryField(row, 1);
+				const std::string& animation = tab->QueryField(row, 2);
+				ieDword animationID = static_cast<ieDword>(strtoul(animation.c_str(), nullptr, 0));
+				if (script != "*") {
+					StringToLower(script);
+					result.byScript.emplace(script, picture);
+				} else if (name != "*" && animation != "*") {
+					ieDword strref = static_cast<ieDword>(strtoul(name.c_str(), nullptr, 0));
+					result.byName.emplace(std::make_pair(strref, animationID), picture);
+				} else if (animation != "*") {
+					result.byAnimation.emplace(animationID, picture);
+				}
+			}
+			Log(MESSAGE, "Actor", "Monster portraits: {} script names, {} names, {} animations.",
+			    result.byScript.size(), result.byName.size(), result.byAnimation.size());
+			return result;
+		}();
+		return table;
+	}
+}
+
+Holder<Sprite2D> Actor::LanePicture() const
+{
+	// an own portrait always wins; with the option off the result is the same as before
+	Holder<Sprite2D> own = CopyPortrait(1);
+	if (own || !core->GetDictionary().Get("Monster Portraits", 0)) {
+		return own;
+	}
+
+	const MonsterPortraitTable& table = GetMonsterPortraitTable();
+	ResRef picture;
+	std::string script = GetScriptName().c_str();
+	StringToLower(script);
+	ieDword animationID = BaseStats[IE_ANIMATION_ID];
+	auto byScript = script.empty() ? table.byScript.end() : table.byScript.find(script);
+	auto byName = table.byName.find(std::make_pair(static_cast<ieDword>(LongStrRef), animationID));
+	auto byAnimation = table.byAnimation.find(animationID);
+	if (byScript != table.byScript.end()) {
+		picture = byScript->second;
+	} else if (byName != table.byName.end()) {
+		picture = byName->second;
+	} else if (byAnimation != table.byAnimation.end()) {
+		picture = byAnimation->second;
+	} else {
+		return nullptr;
+	}
+
+	ResourceHolder<ImageMgr> im = gamedata->GetResourceHolder<ImageMgr>(picture, true);
 	return im ? im->GetSprite2D() : nullptr;
 }
 
@@ -6930,7 +7155,7 @@ void Actor::RemoveFromAdditionInitiativeLists()
 	}
 }
 
-Actor* Actor::FindActorInInitiativeList()
+const Actor* Actor::FindActorInInitiativeList() const
 {
 	for (size_t idx = 0; idx < core->tbcManager.initiatives[0].size(); idx++) {
 		if (core->tbcManager.initiatives[0][idx].actor == this) {
@@ -6940,7 +7165,7 @@ Actor* Actor::FindActorInInitiativeList()
 	return nullptr;
 }
 
-bool Actor::InInitiativeList()
+bool Actor::InInitiativeList() const
 {
 	if (!core || !core->GetGame()) {
 		return false;
@@ -7005,7 +7230,7 @@ void Actor::MoveToInitiativeList()
 	// turnBasedEnable alone: with EnableTurnBased=0 this used to still populate the
 	// initiative lists, which drove the whole TBC state machine on vanilla settings.
 	Map* currentArea = GetCurrentArea();
-	if (!core->IsTurnBasedEnabled() || core->InCutSceneMode() || InInitiativeList() || !currentArea || currentArea != core->GetGame()->GetCurrentArea() || !GetCurrentStanceAnim().size() || !GetCurrentStanceAnim()[0].first->GetFrame(0)) {
+	if (!core->IsTurnBasedEnabled() || core->InCutSceneMode() || InInitiativeList() || !core->tbcManager.IsFightArea(currentArea) || !GetCurrentStanceAnim().size() || !GetCurrentStanceAnim()[0].first->GetFrame(0)) {
 		return;
 	}
 
@@ -7015,7 +7240,7 @@ void Actor::MoveToInitiativeList()
 
 	RNG::getInstance().reseedRules((1ULL << 60) | GetGlobalID());
 	slot.initiative = CalculateInitiative(core->tbcManager.roundTurnBased > 0 && currentSlot ? currentSlot->initiative + 1 : 0);
-	slot.image = CopyPortrait(1);
+	slot.image = LanePicture();
 
 	core->tbcManager.initiatives[0].push_back(slot);
 
@@ -8556,7 +8781,13 @@ void Actor::UpdateActorState()
 
 		//IN BG1 and BG2, this is at the ninth frame... (depends on the combat bitmap, which we don't handle yet)
 		// however some critters don't have that long animations (eg. squirrel 0xC400)
-		if ((frameCount > 8 && currentFrame == 8) || (frameCount <= 8 && currentFrame == frameCount / 2)) {
+		// Turn-based mode: slow drawing can skip this frame. The blow lands at the end of the attack
+		// animation, and the turn stays open for it (B125).
+		bool frameSkipped = core->IsTurnBased() && BlowIsPending() && !InAttack();
+		if (frameSkipped) {
+			lastInit = game->GetGameTimeReal();
+		}
+		if (frameSkipped || (frameCount > 8 && currentFrame == 8) || (frameCount <= 8 && currentFrame == frameCount / 2)) {
 			// using LastTarget so multiattack actors do stop if scripts instruct them to
 			// LastTargetPersistent fixed the fact that you could get an "x: (critical) hit" combat message, but then
 			// no damage if the target was gone or reset. However at the same time it means we could continue
@@ -8569,6 +8800,12 @@ void Actor::UpdateActorState()
 	}
 
 	if (anim.empty()) {
+		// The drop of the items or a weapon change removed the animation. The next frame shows it.
+		// A change of the stance here skips the death or the fall (B113).
+		if (!currentStance.missing && (GetStance() == IE_ANI_DIE || GetStance() == IE_ANI_SLEEP)) {
+			UpdateModalState(game->GetGameTime());
+			return;
+		}
 		// try auto-switching to a valid stance or a fall back instead of staying invisible
 		const CharAnimations* ca = GetAnims();
 		if (ca && ca->autoSwitchOnEnd) {
@@ -8584,7 +8821,8 @@ void Actor::UpdateActorState()
 
 	if (first->endReached) {
 		// possible stance change
-		if (HandleActorStance()) {
+		// The stance can be newer than the animation: then only the animation ends (B113)
+		if (currentStance.stance != GetStance() || HandleActorStance()) {
 			// restart animation for next time it is needed
 			first->endReached = false;
 			first->SetFrame(0);
@@ -8672,27 +8910,32 @@ void Actor::UpdateModalState(ieDword gameTime)
 			Log(WARNING, "Actor", "Modal Spell Effect was not set!");
 			Modal.Spell = "*";
 		} else if (!IsStar(Modal.Spell)) {
-			if (ModalSpellSkillCheck()) {
+			bool passed = ModalSpellSkillCheck();
+			if (passed) {
 				ApplyModal(Modal.Spell);
-
-				// some modals notify each round, some only initially
-				bool feedback = ModalStates[Modal.State].repeat_msg || Modal.FirstApply;
-				Modal.FirstApply = false;
-				if (IsPartyMember() && feedback && core->HasFeedback(FT_MISC)) {
-					ieStrRef entering = PersonalizePSTString(ModalStates[Modal.State].entering_str, this);
-					displaymsg->DisplayStringName(entering, GUIColors::WHITE, this, STRING_FLAGS::SOUND | STRING_FLAGS::SPEECH);
-				}
-			} else {
-				if (IsPartyMember() && core->HasFeedback(FT_MISC)) {
-					ieStrRef failed = PersonalizePSTString(ModalStates[Modal.State].failed_str, this);
-					displaymsg->DisplayStringName(failed, GUIColors::WHITE, this, STRING_FLAGS::SOUND | STRING_FLAGS::SPEECH);
-				}
-				Modal.State = Modal::None;
 			}
+			FinishModalCheck(passed);
 		}
 
 		// shut everyone up, so they don't whine if the actor is on a long hiding-in-shadows recon mission
 		game->ResetPartyCommentTimes();
+	}
+}
+
+void Actor::FinishModalCheck(bool passed)
+{
+	const auto& modal = ModalStates[Modal.State];
+	// some modals notify each round, some only initially
+	bool feedback = !passed || modal.repeat_msg || Modal.FirstApply;
+	if (IsPartyMember() && feedback && core->HasFeedback(FT_MISC)) {
+		ieStrRef result = PersonalizePSTString(passed ? modal.entering_str : modal.failed_str, this);
+		displaymsg->DisplayStringName(result, GUIColors::WHITE, this, STRING_FLAGS::SOUND | STRING_FLAGS::SPEECH);
+	}
+
+	if (passed) {
+		Modal.FirstApply = false;
+	} else {
+		Modal.State = Modal::None;
 	}
 }
 
@@ -8942,7 +9185,8 @@ void Actor::NewPath()
 	}
 	// A new path keeps the distance that the walk asked for (0 for a plain walk), not pathfindingDistance.
 	unsigned int requested = requestedGoalDistance;
-	WalkTo(savedDest, InternalFlags, pathfindingDistance);
+	GoalRange range = goalRange;
+	WalkTo(savedDest, InternalFlags, pathfindingDistance, range);
 	if (!GetPath()) {
 		IncrementPathTries();
 	} else {
@@ -8951,7 +9195,7 @@ void Actor::NewPath()
 }
 
 
-void Actor::WalkTo(const Point& Des, ieDword flags, int MinDistance)
+void Actor::WalkTo(const Point& Des, ieDword flags, int MinDistance, const GoalRange& range)
 {
 	ResetPathTries();
 	if (InternalFlags & IF_REALLYDIED || walkScale == 0) {
@@ -8959,7 +9203,7 @@ void Actor::WalkTo(const Point& Des, ieDword flags, int MinDistance)
 	}
 	SetRunFlags(flags);
 	ResetCommentTime();
-	Movable::WalkTo(Des, MinDistance);
+	Movable::WalkTo(Des, MinDistance, range);
 }
 
 void Actor::DrawActorSprite(const Point& p, BlitFlags flags,
@@ -9053,6 +9297,7 @@ bool Actor::AdvanceAnimations()
 	orient_t face = GetNextFace();
 	const auto* stanceAnim = anims->GetAnimation(stanceID, face);
 
+	currentStance.missing = stanceAnim == nullptr;
 	if (stanceAnim == nullptr) {
 		SetStance(IE_ANI_READY);
 		return false;
@@ -9083,6 +9328,29 @@ bool Actor::AdvanceAnimations()
 	Animation* first = currentStance.anim[0].first;
 	Animation* firstShadow = currentStance.shadow.empty() ? nullptr : currentStance.shadow[0].first;
 
+	// The animations keep the frame of their last use. A fall, a death and a rise start at the first frame.
+	bool newStance = currentStance.stance != stanceID;
+	currentStance.stance = stanceID;
+	bool restart = stanceID == IE_ANI_SLEEP || stanceID == IE_ANI_DIE || stanceID == IE_ANI_GET_UP ||
+		(stanceID == IE_ANI_TWITCH && first->endReached);
+	if (newStance && restart) {
+		first->SetFrame(0);
+		if (firstShadow) {
+			firstShadow->SetFrame(0);
+		}
+	}
+
+	// A creature that lies on the ground does not fall again, also when its animation is new.
+	auto lastFrame = [](Animation* fall) {
+		if (fall && fall->GetCurrentFrameIndex() + 1 < fall->GetFrameCount()) {
+			fall->SetFrame(fall->GetFrameCount() - 1);
+		}
+	};
+	if (stanceID == IE_ANI_SLEEP && currentStance.lies) {
+		lastFrame(first);
+		lastFrame(firstShadow);
+	}
+
 	if (core->IsTurnBased() && core->tbcManager.currentTurnBasedActor == this && core->resetFrame) {
 		core->resetFrame = false;
 		first->SetFrame(0);
@@ -9104,6 +9372,12 @@ bool Actor::AdvanceAnimations()
 		if (firstShadow) {
 			firstShadow->NextFrame();
 		}
+	}
+
+	if (stanceID == IE_ANI_SLEEP) {
+		currentStance.lies = currentStance.lies || first->endReached;
+	} else if (stanceID != IE_ANI_TWITCH) {
+		currentStance.lies = false;
 	}
 
 	// update all other animation parts, in sync with the first part
@@ -9319,21 +9593,24 @@ Region Actor::DrawingRegion() const
 	return drawingRegion;
 }
 
-// True if the point is on a pixel of the current picture of the actor. The shadow is not part of it.
-bool Actor::IsOverSprite(const Point& p) const
+// True if the point is on a pixel of the picture of the actor. The shadow is not part of it.
+// Without anyFrame, only the current frame counts. With anyFrame, all frames of the resting animations count also:
+// the result does not change while the actor stands and moves its body.
+bool Actor::IsOverSprite(const Point& p, bool anyFrame) const
 {
 	if (!(InternalFlags & IF_VISIBLE) || Modified[IE_AVATARREMOVAL]) {
 		return false;
 	}
 
-	for (const auto& part : currentStance.anim) {
-		Holder<Sprite2D> frame = part.first->CurrentFrame();
-		if (!frame) continue;
+	// The same position as in UpdateDrawingRegion
+	Point offset = p - Pos;
+	offset.y += GetElevation();
 
-		// The same position as in UpdateDrawingRegion
-		Point local = p - Pos + frame->Frame.origin;
-		local.y += GetElevation();
-		if (!Region(Point(), frame->Frame.size).PointInside(local)) continue;
+	auto IsOverFrame = [&offset](const Holder<Sprite2D>& frame) {
+		if (!frame) return false;
+
+		Point local = offset + frame->Frame.origin;
+		if (!Region(Point(), frame->Frame.size).PointInside(local)) return false;
 
 		if (frame->renderFlags & BlitFlags::MIRRORX) {
 			local.x = frame->Frame.w - 1 - local.x;
@@ -9341,8 +9618,45 @@ bool Actor::IsOverSprite(const Point& p) const
 		if (frame->renderFlags & BlitFlags::MIRRORY) {
 			local.y = frame->Frame.h - 1 - local.y;
 		}
-		if (!frame->IsPixelTransparent(local)) {
-			return true;
+		return !frame->IsPixelTransparent(local);
+	};
+	auto IsOverAnyFrame = [&IsOverFrame](const Animation* anim) {
+		for (Animation::index_t i = 0; i < anim->GetFrameCount(); ++i) {
+			if (IsOverFrame(anim->GetFrame(i))) return true;
+		}
+		return false;
+	};
+
+	for (const auto& part : currentStance.anim) {
+		if (IsOverFrame(part.first->CurrentFrame())) return true;
+	}
+	if (!anyFrame || !anims) return false;
+
+	switch (GetStance()) {
+		// The actor does not stand: the pictures of a standing actor are at a different place
+		case IE_ANI_DIE:
+		case IE_ANI_TWITCH:
+		case IE_ANI_SLEEP:
+		case IE_ANI_GET_UP:
+		case IE_ANI_EMERGE:
+		case IE_ANI_HIDE:
+			return false;
+		// These animations repeat
+		case IE_ANI_READY:
+		case IE_ANI_CAST:
+			for (const auto& part : currentStance.anim) {
+				if (IsOverAnyFrame(part.first)) return true;
+			}
+			break;
+		default:
+			break;
+	}
+
+	for (unsigned char resting : { IE_ANI_AWAKE, IE_ANI_HEAD_TURN }) {
+		const auto* parts = anims->GetLoadedAnimation(resting, GetOrientation());
+		if (!parts) continue;
+		for (const auto& anim : *parts) {
+			if (anim && IsOverAnyFrame(anim.get())) return true;
 		}
 	}
 	return false;
@@ -10065,19 +10379,19 @@ HCStrings Actor::SetEquippedQuickSlot(int slot, int header)
 		return HCStrings::count;
 	}
 
-	if (core->IsTurnBased() && InInitiativeList()) {
-		// Switching weapons mid-round invalidates the queued attack, so refuse once
-		// this actor has already spent attacks. The old condition also tested the
-		// GLOBAL currentTurnBasedList, so as soon as any actor took a second attack
-		// the whole fight silently refused every quickslot change, for everyone.
-		if (!CanSwitchQuickSlot()) {
-			Log(DEBUG, "Actor", "SetEquippedQuickSlot: actor already attacked this round");
+	if (core->IsTurnBased() && InInitiativeList() && !IsQuickSlotEquipped(slot)) {
+		if (!core->tbcManager.CanChangeWeapon(this)) {
+			Log(DEBUG, "Actor", "SetEquippedQuickSlot: no action for a different weapon");
 			return HCStrings::count;
 		}
-		RemoveFromAdditionInitiativeLists();
-		ClearPath();
-		ReleaseCurrentAction();
+		// The queued attack uses the old weapon. A spell in progress stays.
+		if (!CastingSpell) {
+			ClearPath();
+			ReleaseCurrentAction();
+		}
 	}
+	int weaponSlot;
+	const CREItem* oldWeapon = inventory.GetUsedWeapon(false, weaponSlot);
 
 	if ((slot < 0) || (slot == IW_NO_EQUIPPED)) {
 		if (slot == IW_NO_EQUIPPED) {
@@ -10093,6 +10407,7 @@ HCStrings Actor::SetEquippedQuickSlot(int slot, int header)
 		//if it is the fist slot and not currently used, then set it up
 		if (i == MAX_QUICKWEAPONSLOT) {
 			inventory.SetEquippedSlot(IW_NO_EQUIPPED, 0);
+			WeaponChanged(oldWeapon);
 			return HCStrings::count;
 		}
 	}
@@ -10105,9 +10420,67 @@ HCStrings Actor::SetEquippedQuickSlot(int slot, int header)
 	}
 	slot = Inventory::GetWeaponQuickSlot(PCStats->QuickWeaponSlots[slot]);
 	if (inventory.SetEquippedSlot(ieWordSigned(slot), ieWord(header))) {
+		WeaponChanged(oldWeapon);
 		return HCStrings::count;
 	}
 	return HCStrings::MagicWeapon;
+}
+
+bool Actor::IsQuickSlotEquipped(int slot) const
+{
+	int itemSlot = slot + Inventory::GetWeaponSlot();
+	if (slot == IW_NO_EQUIPPED) {
+		itemSlot = Inventory::GetFistSlot();
+	} else if (PCStats && slot >= 0 && slot < MAX_QUICKWEAPONSLOT) {
+		itemSlot = PCStats->QuickWeaponSlots[slot];
+	}
+	// an empty slot gives the fists
+	if (itemSlot < 0 || itemSlot >= inventory.GetSlotCount() || inventory.IsSlotEmpty(itemSlot)) {
+		itemSlot = Inventory::GetFistSlot();
+	}
+	return itemSlot == inventory.GetEquippedSlot();
+}
+
+void Actor::WeaponChanged(const CREItem* oldWeapon)
+{
+	int weaponSlot;
+	if (inventory.GetUsedWeapon(false, weaponSlot) == oldWeapon) {
+		return;
+	}
+
+	TurnBasedCombatManager& tbc = core->tbcManager;
+	if (!core->IsTurnBased() || !InInitiativeList()) {
+		return;
+	}
+	tbc.PayWeaponChange(this);
+	// The second attack of the round is lost (docs/RULES.md, F110)
+	for (auto& slot : tbc.initiatives[0]) {
+		if (slot.actor == this) {
+			slot.laterPhases = 0;
+		}
+	}
+	if (tbc.currentTurnBasedActor == this && tbc.currentTurnBasedList != 0) {
+		tbc.UseMainAction();
+	}
+}
+
+void Actor::LogWeaponChange(const CREItem* oldWeapon) const
+{
+	int weaponSlot;
+	const CREItem* weapon = inventory.GetUsedWeapon(false, weaponSlot);
+	if (!InParty || !core->GetGameControl() || !weapon || weapon == oldWeapon) {
+		return;
+	}
+	const Item* item = gamedata->GetItem(weapon->ItemResRef, true);
+	if (!item) {
+		return;
+	}
+	String name = core->GetString(item->GetItemName(weapon->Flags & IE_INV_ITEM_IDENTIFIED));
+	gamedata->FreeItem(item, weapon->ItemResRef, false);
+	if (name.empty()) {
+		name = u"Fists";
+	}
+	displaymsg->DisplayString(fmt::format(u"{} switches to {}", GetShortName(), name), GUIColors::WHITE, nullptr);
 }
 
 // do we need Use magic device to succeed on a class usability check?
@@ -11805,6 +12178,7 @@ bool Actor::SeeAnyOne(bool enemy, bool seenby) const
 	//we need to look harder if we look for seenby anyone
 	for (const Actor* toCheck : visActors) {
 		if (seenby) {
+			if (toCheck->GetStat(IE_STATE_ID) & (STATE_CANTSEE | STATE_SLEEP | STATE_BLIND)) continue;
 			if (WithinRange(toCheck, Pos, toCheck->GetVisualRange() / 2)) {
 				seeEnemy = true;
 			}
@@ -11817,8 +12191,8 @@ bool Actor::SeeAnyOne(bool enemy, bool seenby) const
 
 bool Actor::TryToHide()
 {
+	// A try in the block time fails, but it does not start the block again
 	if (Modified[IE_DISABLEDBUTTON] & (1 << ACT_STEALTH)) {
-		HideFailed(this);
 		return false;
 	}
 
@@ -11855,6 +12229,8 @@ bool Actor::TryToHide()
 	bool shadow = GetThiefLevel() && (BaseStats[IE_KIT] & 0xFFFFBFFF) == 0x21;
 	if (seen && !shadow) {
 		HideFailed(this, 1);
+		// Nobody sees a hidden actor: then the roll decides
+		if (!continuation) return false;
 	}
 
 	const Game* game = core->GetGame();
@@ -11862,7 +12238,8 @@ bool Actor::TryToHide()
 	ieDword lightness = game->GetCurrentArea()->GetLightLevel(Pos); // 0-100
 	// seems to be the color overlay at midnight; lightness of a point with rgb (200, 100, 100)
 	// TODO: but our NightTint computes to a higher value, which one is bad?
-	ieDword light_diff = int((lightness - ref_lightness) * 100 / (100 - ref_lightness)) / 2;
+	// A place darker than the reference gives no bonus. The difference can be negative: calculate it signed.
+	int light_diff = std::max(0, (int(lightness) - int(ref_lightness)) * 100 / int(100 - ref_lightness)) / 2;
 	ieDword chance = (100 - light_diff) * skill / 100;
 
 	if (third) {

@@ -32,6 +32,7 @@ namespace GemRB {
 
 class Action;
 class Actor;
+class Map;
 class Scriptable;
 
 // Experiment log of enemy turns. It is off unless GEMRB_TBXLOG names a file.
@@ -109,6 +110,8 @@ public:
 	bool currentTurnBasedSaved = false;
 	// A free attack (attack of opportunity) runs: the Old fields hold the turn of the actor that moves
 	bool FreeAttackRuns() const { return currentTurnBasedSaved; }
+	// The actor makes a free attack now. No order of the player changes it (docs/RULES.md, B33, B70)
+	bool MakesFreeAttack(const Actor* actor) const { return actor && actor == currentTurnBasedActor && FreeAttackRuns(); }
 
 	// -------------------------------------------------------------------------
 	// Opportunity Attack State
@@ -123,6 +126,7 @@ public:
 	bool opportunistHadAction = false;
 	int opportunistAttackCount = 0;
 	float opportunistMovesLeft = 0.0f; // a free attack is an attack only: no movement (B70)
+	std::vector<ieDword> selectedOld; // the selected characters before the free attack
 	Action* opportunistAction = nullptr; // the attack order that the opportunity attack gives (B37)
 
 	// -------------------------------------------------------------------------
@@ -140,6 +144,10 @@ public:
 	// The actor that used its main action for a change of its equipment in this turn.
 	// Each other change of its equipment in the same turn is free.
 	Actor* equipmentPaidBy = nullptr;
+	// The actor that used its main action to loot in this turn. It takes each other item in the same turn free.
+	Actor* lootPaidBy = nullptr;
+	// A message for an order of an AI script showed in this turn. The script repeats the order: show no more.
+	bool scriptMessageShown = false;
 
 	// -------------------------------------------------------------------------
 	// UI State
@@ -175,7 +183,8 @@ public:
 	// Record the attack of a party member on an unconscious enemy
 	void NoteAttack(const Actor* attacker, const Actor* target);
 
-	// The enemy is unconscious and no party member attacked it in this round or in the round before
+	// The enemy is unconscious and no party member attacked it in this round or in the round before.
+	// In a fight, an enemy that a spell keeps unconscious is not idle (B142).
 	bool IsIdleUnconscious(const Actor* actor) const;
 
 	// -------------------------------------------------------------------------
@@ -205,6 +214,21 @@ public:
 	// Let the current enemy search for the party if its script gives no order
 	void OrderSearch();
 	void ReleaseSearch();
+
+	// Global IDs of the creatures that a spell summoned in this round. Their first turn is in the next round (B108).
+	std::set<ieDword> summonedInRound;
+	void NoteSummon(const Actor* actor);
+	// A living creature that a spell summoned, also before the fight
+	bool IsLivingSummon(const Actor* actor) const;
+
+	// Global IDs of the creatures that left the party and still have a slot (B167)
+	std::set<ieDword> leavers;
+	// Global IDs of the creatures that had their turn of this round before they left. If one of them
+	// joins the fight again, its next turn is in the next round.
+	std::set<ieDword> leftInRound;
+	// The creature left the party. UpdateLeavers takes it out of the turn order.
+	void NoteLeave(const Actor* actor);
+	void UpdateLeavers();
 
 	// Global IDs of the creatures outside the turn order that walk in this environment phase,
 	// and of the creatures that ended their walk in this phase.
@@ -258,6 +282,9 @@ public:
 	// Add the next phase of the actor when the phase in list ends with a melee attack
 	void AddNextPhase(int list, const InitiativeSlot& slot);
 
+	// The actor gets no later phase in this round
+	void DropLaterPhases(const Actor* actor);
+
 	// Check if attacker can make an opportunity attack against target in this round
 	bool CanMakeOpportunityAttack(const Actor* attacker, const Actor* target) const;
 
@@ -270,10 +297,18 @@ public:
 	// shot waits for the attacks.
 	bool ProvokeByAction(Actor* actor);
 
+	// Global IDs of the enemies that have the target in reach and can make an opportunity attack against it now
+	std::vector<ieDword> EnemiesInReach(Actor* target) const;
+
+	// The actor is in an exit and is ready to leave with the travellers (the actor is one of them).
+	// The enemies in reach make their free attacks against each traveller first (docs/RULES.md, B159).
+	// Returns true if nobody must leave now.
+	bool ExitWaits(Actor* actor, std::vector<Actor*> travellers);
+
 	// Give the opportunist back the attack and the action that it had before the opportunity attack
 	void RestoreOpportunist();
 
-	// Give an opportunist that the player does not control the order to attack the target (B37)
+	// Give an opportunist the order to attack the target. A party member also attacks automatically.
 	void OrderOpportunityAttack(Actor* opportunist);
 
 	// Remove the attack order of the opportunity attack, if it is still there
@@ -306,6 +341,16 @@ public:
 	bool CanChangeEquipment(Actor* actor) const;
 	void PayEquipmentChange(Actor* actor);
 
+	// To take an item from a container or from the ground costs the main action of the turn. One action
+	// pays for all items in the same turn (docs/RULES.md, B182).
+	bool CanLoot(const Actor* actor) const;
+	void PayLoot(Actor* actor);
+
+	// A different weapon from a quick weapon slot costs the free action. If the free action is
+	// used, it costs the main action (docs/RULES.md, F110). Not possible in a free attack.
+	bool CanChangeWeapon(const Actor* actor) const;
+	void PayWeaponChange(const Actor* actor);
+
 	// -------------------------------------------------------------------------
 	// Turn Management
 	// -------------------------------------------------------------------------
@@ -322,8 +367,24 @@ public:
 	// Update TBC state (called each frame)
 	void UpdateTurnBased();
 
-	// Put each enemy that the party can see into the initiative list
+	// Put each enemy in the view of the party into the initiative list. An invisible enemy
+	// takes part in a fight, but it does not start one (docs/RULES.md, B119).
 	void AddVisibleEnemies() const;
+	void AddVisibleEnemies(const Map* area, int flags) const;
+
+	// The party can be in more than one area in a fight (docs/RULES.md, B97).
+	// A living party member is in the area
+	static bool HasParty(const Map* area);
+	// The area in view. In a fight also each other area with a living party member.
+	bool IsFightArea(const Map* area) const;
+	// The visible creature that has the turn in an area that is not in view. Null: no such creature.
+	const Actor* ActorInOtherArea() const;
+
+	// An invisible creature that the player must not see: no picture in the turn order (B119)
+	static bool IsHidden(const Actor* actor);
+
+	// An enemy in the view of the party that keeps the fight going
+	bool EnemyInView(const Actor* actor) const;
 
 	// The environment phase (B40). A creature outside the turn order does one walk in the phase.
 	// While a creature that the party can see walks, the phase runs at the normal speed.
@@ -333,6 +394,9 @@ public:
 
 	// Reset/clear TBC state
 	void resetTurnBased();
+
+	// bgturn: load the picture of each slot again (the option "Monster Portraits" changed)
+	void RefreshLanePictures();
 
 	// Drop every reference to an actor that is being destroyed. The initiative lists
 	// hold raw Actor*, so without this a deleted actor dangles until the next
@@ -352,6 +416,9 @@ public:
 	// An attack, a spell or an opportunity attack plays
 	bool ActionPlays() const;
 
+	// A flame (agannazar's scorcher) of this actor burns. The turn of the actor does not end before it.
+	static bool FlameBurns(const Actor* actor);
+
 	// Record the used actions of each actor in the initiative lists
 	void KeepSpentActions();
 
@@ -370,11 +437,16 @@ public:
 	static float StepCost(const Actor* actor, const Point& from, const Point& to);
 
 	// Find the route of an actor to a point. The other actors block the route.
-	// An empty path: there is no route.
-	static Path FindRoute(Actor* actor, const Point& dest, int distance);
+	// An empty path: there is no route. With the range of a spell, a party member has a route only
+	// to a point in this range.
+	static Path FindRoute(Actor* actor, const Point& dest, int distance, const GoalRange& range = GoalRange());
 
 	// Walk the path as Movable::DoStep does, and find where the movement of this turn ends.
 	TurnBasedRoute MeasureRoute(const Actor* actor, const Path& path) const;
+
+	// The current actor is in panic: find the point that is far from the source of the fear and that
+	// the movement of this turn reaches. The position of the actor: there is no better point.
+	Point FindFleePoint(Actor* actor, const Point& source) const;
 };
 
 } // namespace GemRB

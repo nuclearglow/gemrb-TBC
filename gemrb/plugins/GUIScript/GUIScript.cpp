@@ -35,6 +35,7 @@
 #include "MusicMgr.h"
 #include "Palette.h"
 #include "PalettedImageMgr.h"
+#include "Projectile.h"
 #include "PythonCallbacks.h"
 #include "PythonConversions.h"
 #include "PythonErrors.h"
@@ -3485,7 +3486,9 @@ static PyObject* GemRB_GetTurnBasedState(PyObject* /*self*/, PyObject* /*args*/)
 
 			bool isCurrent = actor == tbc.currentTurnBasedActor && list == tbc.currentTurnBasedList;
 			String text = actor->overHead.IsDisplaying() ? actor->overHead.GetText() : String();
-			PyObject* entry = Py_BuildValue("{s:i,s:N,s:I,s:i,s:O,s:d,s:O,s:O,s:i,s:i,s:N,s:N}",
+			// picture: the size of the slot picture (a portrait), or None (the lane draws the animation)
+			PyObject* picture = slot.image ? Py_BuildValue("[i,i]", slot.image->Frame.w, slot.image->Frame.h) : (Py_IncRef(Py_None), Py_None);
+			PyObject* entry = Py_BuildValue("{s:i,s:N,s:I,s:i,s:O,s:d,s:O,s:O,s:i,s:i,s:N,s:N,s:N}",
 							"list", list,
 							"name", PyString_FromStringObj(actor->GetShortName()),
 							"id", actor->GetGlobalID(),
@@ -3497,7 +3500,8 @@ static PyObject* GemRB_GetTurnBasedState(PyObject* /*self*/, PyObject* /*args*/)
 							"x", actor->Pos.x,
 							"y", actor->Pos.y,
 							"text", PyString_FromStringObj(text),
-							"pos", Py_BuildValue("[i,i]", actor->Pos.x, actor->Pos.y));
+							"pos", Py_BuildValue("[i,i]", actor->Pos.x, actor->Pos.y),
+							"picture", picture);
 			PyList_Append(order, entry);
 			Py_DecRef(entry);
 		}
@@ -3580,6 +3584,160 @@ static PyObject* GemRB_SetTestAttackRolls(PyObject* /*self*/, PyObject* args)
 		rolls.push_back(static_cast<int>(PyLong_AsLong(PyList_GetItem(list, i))));
 	}
 	Actor::SetTestAttackRolls(id, std::move(rolls));
+	Py_RETURN_NONE;
+}
+
+PyDoc_STRVAR(GemRB_GetAreaHits__doc,
+	     "===== GetAreaHits =====\n\
+\n\
+**Prototype:** GemRB.GetAreaHits ()\n\
+\n\
+**Description:** Returns the area hits after the last call. Tests use this. Only a game with the\n\
+control pipe (GEMRB_CONTROL) accepts it. The first call starts the record.\n\
+\n\
+**Return value:** a list of tuples (time, projectile, caster, x, y, target). Target 0 is an explosion.\n\
+");
+
+static PyObject* GemRB_GetAreaHits(PyObject* /*self*/, PyObject* /*args*/)
+{
+	if (!std::getenv("GEMRB_CONTROL")) {
+		return RuntimeError("GetAreaHits works only in a test game.");
+	}
+	Projectile::testRecord = true;
+	PyObject* list = PyList_New(0);
+	for (const AreaHit& hit : Projectile::testHits) {
+		PyObject* item = Py_BuildValue("(isiiii)", hit.time, hit.projectile.c_str(), hit.caster, hit.pos.x, hit.pos.y, hit.target);
+		PyList_Append(list, item);
+		Py_DECREF(item);
+	}
+	Projectile::testHits.clear();
+	return list;
+}
+
+static PyObject* AreaPreviewState(const AreaPreview& preview)
+{
+	static const char* const kinds[] = { "circle", "cone", "line", "wall", "trap" };
+	PyObject* areas = PyList_New(0);
+	for (const auto& area : preview.GetAreas()) {
+		const Projectile& pro = *area.projectile;
+		PyObject* item = Py_BuildValue("{s:s,s:s,s:i,s:i,s:(ii),s:i,s:O,s:O,s:O,s:(iii),s:f,s:f}",
+					       "projectile", pro.GetName().c_str(), "kind", kinds[int(area.kind)], "radius", area.radius,
+					       "trigger", area.trigger, "centre", pro.GetPos().x, pro.GetPos().y, "rounds", area.rounds,
+					       "caster", area.aroundCaster ? Py_True : Py_False, "aura", area.aura ? Py_True : Py_False,
+					       "help", area.help ? Py_True : Py_False, "color", area.color.r, area.color.g, area.color.b,
+					       "axis", pro.IsCone() ? pro.GetCone().axis * 180 / M_PI : 0.0,
+					       "width", pro.IsCone() ? pro.GetCone().halfWidth * 360 / M_PI : 0.0);
+		PyList_Append(areas, item);
+		Py_DECREF(item);
+	}
+	PyObject* marks = PyList_New(0);
+	for (const auto& mark : preview.GetMarks()) {
+		PyObject* item = Py_BuildValue("(isO)", mark.id, mark.friendly ? "friend" : "enemy", mark.danger ? Py_True : Py_False);
+		PyList_Append(marks, item);
+		Py_DECREF(item);
+	}
+	const auto& place = preview.GetPlace();
+	return Py_BuildValue("{s:O,s:O,s:N,s:N,s:(ii),s:(ii),s:O,s:O}",
+			     "visible", preview.IsVisible() ? Py_True : Py_False, "unknown", preview.IsUnknown() ? Py_True : Py_False,
+			     "areas", areas, "marks", marks, "from", place.from.x, place.from.y, "at", place.at.x, place.at.y,
+			     "later", place.later ? Py_True : Py_False, "blocked", place.blocked ? Py_True : Py_False);
+}
+
+PyDoc_STRVAR(GemRB_GetAreaPreview__doc,
+	     "===== GetAreaPreview =====\n\
+\n\
+**Prototype:** GemRB.GetAreaPreview ([globalID, resref, header, x, y])\n\
+\n\
+**Description:** Returns the area that the game shows now for the selected spell or item. Tests use this.\n\
+With parameters: the area of this spell or item for a cast to this point. The screen does not change.\n\
+\n\
+**Parameters:**\n\
+  * globalID - the party position or the global ID of the caster\n\
+  * resref - the spell or the item\n\
+  * header - the ability of the item, -1 for a spell\n\
+  * x, y - the target point\n\
+\n\
+**Return value:** a dictionary\n\
+");
+
+static PyObject* GemRB_GetAreaPreview(PyObject* /*self*/, PyObject* args)
+{
+	int globalID = 0;
+	const char* name = nullptr;
+	int header = -1;
+	Point at;
+	PARSE_ARGS(args, "|isiii", &globalID, &name, &header, &at.x, &at.y);
+	GET_GAMECONTROL();
+	if (!name) return AreaPreviewState(gc->GetAreaPreview());
+
+	GET_GAME();
+	GET_ACTOR_GLOBAL();
+	AreaPreview preview;
+	if (header < 0) {
+		preview.StartSpell(ResRef(name), actor);
+	} else {
+		preview.StartItem(ResRef(name), header, actor);
+	}
+	AreaPreview::Place place;
+	place.map = actor->GetCurrentArea();
+	place.caster = actor;
+	place.from = actor->Pos;
+	place.at = at;
+	if (preview.IsActive() && place.map) preview.Update(place);
+	return AreaPreviewState(preview);
+}
+
+PyDoc_STRVAR(GemRB_ShowButtonArea__doc,
+	     "===== ShowButtonArea =====\n\
+\n\
+**Prototype:** GemRB.ShowButtonArea ([globalID, type, index])\n\
+\n\
+**Description:** Shows the area of a spell or an item that starts at once around its user. The mouse is on\n\
+the button. Spells and items that need a target show nothing. Without parameters: hides the area.\n\
+\n\
+**Parameters:**\n\
+  * globalID - the party position or the global ID of the user\n\
+  * type - 0 for a spell, 1 for a quick item, 2 for the equipment list\n\
+  * index - the resref of the spell, the quick slot or the place in the equipment list\n\
+\n\
+**Return value:** N/A\n\
+");
+
+static PyObject* GemRB_ShowButtonArea(PyObject* /*self*/, PyObject* args)
+{
+	int globalID = 0;
+	int type = 0;
+	PyObject* index = nullptr;
+	PARSE_ARGS(args, "|iiO", &globalID, &type, &index);
+	GET_GAMECONTROL();
+	gc->HideButtonArea();
+	if (!index) Py_RETURN_NONE;
+
+	GET_GAME();
+	GET_ACTOR_GLOBAL();
+	if (type == 0) {
+		ResRef name = ResRefFromPy(index);
+		const Spell* spell = gamedata->GetSpell(name, true);
+		if (!spell) Py_RETURN_NONE;
+		int level = std::max<int>(1, actor->GetCasterLevel(spell->SpellType));
+		const SPLExtHeader* head = spell->GetExtHeader(spell->GetHeaderIndexFromLevel(level));
+		bool atOnce = head && (head->Target == TARGET_SELF || head->Target == TARGET_NONE);
+		gamedata->FreeSpell(spell, name, false);
+		if (atOnce) gc->ShowButtonArea(actor, name, -1);
+		Py_RETURN_NONE;
+	}
+	ItemExtHeader item;
+	int place = static_cast<int>(PyLong_AsLong(index));
+	if (type == 1) {
+		actor->GetItemSlotInfo(&item, place, -1);
+	} else {
+		std::vector<ItemExtHeader> list(1);
+		actor->inventory.GetEquipmentInfo(list, place, 1);
+		item = list[0];
+	}
+	if (!item.itemName.IsEmpty() && (item.Target == TARGET_SELF || item.Target == TARGET_NONE)) {
+		gc->ShowButtonArea(actor, item.itemName, static_cast<int>(item.headerindex));
+	}
 	Py_RETURN_NONE;
 }
 
@@ -7369,6 +7527,30 @@ static void OverrideSound(const ResRef& itemRef, ResRef& soundRef, ieDword col)
 	gamedata->FreeItem(item, itemRef, false);
 }
 
+// Turn-based fight: to take an item from a container or from the ground costs the main action of the
+// turn (docs/RULES.md, B182). Show a message and give false if the actor cannot pay for it now.
+// overHead: also show the message over the actor, because the container window hides the message log.
+static bool TBCCanLoot(Actor* actor, bool overHead)
+{
+	const TurnBasedCombatManager& tbc = core->tbcManager;
+	if (tbc.CanLoot(actor)) {
+		return true;
+	}
+	String msg;
+	if (actor != tbc.currentTurnBasedActor) {
+		msg = fmt::format(u"{} can loot only in its own turn.", actor->GetShortName());
+	} else if (tbc.FreeAttackRuns() || tbc.currentTurnBasedList != 0) {
+		msg = fmt::format(u"{} can only attack in this turn.", actor->GetShortName());
+	} else {
+		msg = fmt::format(u"{} has no action left to loot.", actor->GetShortName());
+	}
+	if (overHead) {
+		actor->overHead.SetText(msg, true, false, Color(255, 100, 100, 255));
+	}
+	displaymsg->DisplayString(std::move(msg), GUIColors::WHITE, nullptr);
+	return false;
+}
+
 PyDoc_STRVAR(GemRB_ChangeContainerItem__doc,
 	     "===== ChangeContainerItem =====\n\
 \n\
@@ -7451,6 +7633,10 @@ static PyObject* GemRB_ChangeContainerItem(PyObject* /*self*/, PyObject* args)
 			}
 		}
 
+		if (!TBCCanLoot(actor, true)) {
+			Py_RETURN_NONE;
+		}
+
 		//this will update the container
 		si = container->RemoveItem(Slot, 0);
 		if (!si) {
@@ -7460,11 +7646,15 @@ static PyObject* GemRB_ChangeContainerItem(PyObject* /*self*/, PyObject* args)
 		OverrideSound(si->ItemResRef, Sound, IS_DROP);
 		if (res != -1) { //it is gold!
 			game->PartyGold += res;
+			core->tbcManager.PayLoot(actor);
 			delete si;
 		} else {
 			res = actor->inventory.AddSlotItem(si, SLOT_ONLYINVENTORY);
 			if (res != ASI_SUCCESS) { //putting it back
 				container->AddItem(si);
+			}
+			if (res != ASI_FAILED) { // also a part of a stack
+				core->tbcManager.PayLoot(actor);
 			}
 		}
 	} else { //put stuff in container, simple!
@@ -9830,6 +10020,10 @@ static CREItem* TryToUnequip(Actor* actor, unsigned int Slot, unsigned int Count
 static int tbcDragSlot = -1;
 static ieDword tbcDragOwner = 0;
 
+// The character that dragged an item from the ground in a turn-based fight (0: none). The cost is paid
+// when the item is put down, so an item that goes back to the ground costs nothing.
+static ieDword tbcLooter = 0;
+
 // The dragged item goes back into its slot, or into a different slot of the same type of its owner
 // (for example from one quick weapon slot to another). This is not a change of the equipment.
 static bool TBCSameSlot(const Actor* actor, int slot)
@@ -9838,6 +10032,24 @@ static bool TBCSameSlot(const Actor* actor, int slot)
 		return false;
 	}
 	return slot == tbcDragSlot || core->QuerySlotType(slot) == core->QuerySlotType(tbcDragSlot);
+}
+
+// The weapon that the owner of the dragged item had before the drag, and the owner (0: none)
+static const CREItem* dragOldWeapon = nullptr;
+static ieDword dragWeaponOwner = 0;
+
+// Log the different weapon after the dragged item is put down.
+// oldWeapon: the weapon of the actor before the drop
+static void LogWeaponAfterDrop(const Actor* actor, const CREItem* oldWeapon)
+{
+	const Actor* owner = dragWeaponOwner ? core->GetGame()->GetActorByGlobalID(dragWeaponOwner) : nullptr;
+	if (owner == actor) {
+		oldWeapon = dragOldWeapon;
+	} else if (owner) {
+		owner->LogWeaponChange(dragOldWeapon);
+	}
+	actor->LogWeaponChange(oldWeapon);
+	dragWeaponOwner = 0;
 }
 
 static bool TBCInFight(Actor* actor)
@@ -9884,6 +10096,12 @@ static void TBCPayDrop(Actor* actor, int slot, bool equipment)
 		}
 	}
 	tbcDragSlot = -1;
+	// Pay for the equipment first: if the item goes from the ground into an equipment slot, one action pays for both.
+	Actor* looter = tbcLooter && slot != -2 ? core->GetGame()->GetActorByGlobalID(tbcLooter) : nullptr;
+	if (looter) {
+		core->tbcManager.PayLoot(looter);
+	}
+	tbcLooter = 0;
 }
 
 PyDoc_STRVAR(GemRB_DragItem__doc,
@@ -9942,8 +10160,13 @@ static PyObject* GemRB_DragItem(PyObject* /*self*/, PyObject* args)
 		if (!cc) {
 			return RuntimeError("No current container!");
 		}
+		if (!TBCCanLoot(actor, false)) {
+			Py_RETURN_NONE;
+		}
 		si = cc->RemoveItem(Slot, Count);
 		tbcDragSlot = -1;
+		dragWeaponOwner = 0;
+		tbcLooter = si && TBCInFight(actor) ? actor->GetGlobalID() : 0;
 	} else {
 		if ((unsigned int) Slot > core->GetInventorySize()) {
 			return AttributeError("Invalid slot");
@@ -9953,10 +10176,15 @@ static PyObject* GemRB_DragItem(PyObject* /*self*/, PyObject* args)
 		if (equipment && !TBCCanChangeEquipment(actor, core->QuerySlotType(slot) & SLOT_ARMOUR)) {
 			Py_RETURN_NONE;
 		}
+		int weaponSlot;
+		const CREItem* oldWeapon = actor->inventory.GetUsedWeapon(false, weaponSlot);
 		si = TryToUnequip(actor, slot, Count);
 		if (si) {
+			dragOldWeapon = oldWeapon;
+			dragWeaponOwner = actor->GetGlobalID();
 			tbcDragSlot = equipment ? slot : -1;
 			tbcDragOwner = actor->GetGlobalID();
+			tbcLooter = 0;
 		}
 		actor->RefreshEffects();
 		actor->ReinitQuickSlots();
@@ -9975,6 +10203,10 @@ static PyObject* GemRB_DragItem(PyObject* /*self*/, PyObject* args)
 	int res = core->CanMoveItem(si);
 	if (res > 0) {
 		game->AddGold(res);
+		if (Type) {
+			core->tbcManager.PayLoot(actor);
+			tbcLooter = 0;
+		}
 		delete si;
 		Py_RETURN_NONE;
 	}
@@ -10028,6 +10260,9 @@ static PyObject* GemRB_DropDraggedItem(PyObject* /*self*/, PyObject* args)
 	GET_GAME();
 	GET_ACTOR_GLOBAL();
 
+	int weaponSlot;
+	const CREItem* oldWeapon = actor->inventory.GetUsedWeapon(false, weaponSlot);
+
 	if (Slot == -2) {
 		Map* map = actor->GetCurrentArea();
 		if (!map) {
@@ -10041,6 +10276,7 @@ static PyObject* GemRB_DropDraggedItem(PyObject* /*self*/, PyObject* args)
 		int res = cc->AddItem(si);
 		if (res != ASI_FAILED) {
 			TBCPayDrop(actor, Slot, false);
+			LogWeaponAfterDrop(actor, oldWeapon);
 		}
 		OverrideSound(si->ItemResRef, Sound, IS_DROP);
 		if (!Sound.IsEmpty()) {
@@ -10166,6 +10402,7 @@ static PyObject* GemRB_DropDraggedItem(PyObject* /*self*/, PyObject* args)
 		// res == ASI_PARTIAL
 		//EquipItem (in AddSlotItem) already called RefreshEffects
 		actor->ReinitQuickSlots();
+		LogWeaponAfterDrop(actor, oldWeapon);
 		//couldn't place item there, try swapping (only if slot is explicit)
 	} else if (Slot >= 0) {
 		//swapping won't cure this
@@ -10197,6 +10434,7 @@ static PyObject* GemRB_DropDraggedItem(PyObject* /*self*/, PyObject* args)
 			//EquipItem (in AddSlotItem) already called RefreshEffects
 			actor->RefreshEffects();
 			actor->ReinitQuickSlots();
+			LogWeaponAfterDrop(actor, oldWeapon);
 			core->SetEventFlag(EF_SELECTION);
 		} else {
 			res = ASI_FAILED;
@@ -11336,12 +11574,25 @@ static PyObject* GemRB_ClearActions(PyObject* /*self*/, PyObject* args)
 		Log(MESSAGE, "GuiScript", "Cannot break action!");
 		Py_RETURN_NONE;
 	}
+	// the Stop button does not change a free attack (docs/RULES.md, B70)
+	if (core->tbcManager.MakesFreeAttack(actor)) {
+		Py_RETURN_NONE;
+	}
 	if (!actor->GetPath() && !actor->Modal.State && !actor->objects.LastTarget && actor->objects.LastTargetPos.IsInvalid() && !actor->objects.LastSpellTarget) {
 		Log(MESSAGE, "GuiScript", "No breakable action!");
 		Py_RETURN_NONE;
 	}
+	bool losesSpell = actor->CastingSpell;
 	actor->Stop(); //stop pending action involved walking
 	actor->SetModal(Modal::None); // stop modal actions
+	// The Stop button stops a spell with the status "Casting" (docs/RULES.md, B180). Tell the player.
+	if (losesSpell) {
+		if (actor->GetStance() == IE_ANI_CAST) {
+			actor->SetStance(IE_ANI_READY);
+		}
+		String msg = fmt::format(u"{} stops casting. The spell is lost.", actor->GetShortName());
+		displaymsg->DisplayString(std::move(msg), GUIColors::WHITE, nullptr);
+	}
 	Py_RETURN_NONE;
 }
 
@@ -11539,11 +11790,12 @@ static PyObject* GemRB_SetEquippedQuickSlot(PyObject* /*self*/, PyObject* args)
 		Py_RETURN_NONE;
 	}
 
-	bool tbcFreeAction = core->IsTurnBased() && actor->InInitiativeList();
-	if (tbcFreeAction && core->tbcManager.currentTurnBasedActor) {
-		if (actor != core->tbcManager.currentTurnBasedActor || !core->tbcManager.HasFreeAction() || !actor->CanSwitchQuickSlot()) {
-			Py_RETURN_NONE;
-		}
+	// turn-based fight: SetEquippedQuickSlot pays for the different weapon
+	if (TBCInFight(actor) && !actor->IsQuickSlotEquipped(slot) && !core->tbcManager.CanChangeWeapon(actor)) {
+		bool ownTurn = actor == core->tbcManager.currentTurnBasedActor && !core->tbcManager.FreeAttackRuns();
+		String msg = ownTurn ? fmt::format(u"{} has no action left to change the weapon.", actor->GetShortName()) : fmt::format(u"{} can change the weapon only in its own turn.", actor->GetShortName());
+		displaymsg->DisplayString(std::move(msg), GUIColors::WHITE, nullptr);
+		Py_RETURN_NONE;
 	}
 
 	// for iwd2 we also need to take care of the paired slot
@@ -11563,13 +11815,11 @@ static PyObject* GemRB_SetEquippedQuickSlot(PyObject* /*self*/, PyObject* args)
 
 	HCStrings ret = actor->SetEquippedQuickSlot(slot, ability);
 	if (ret == HCStrings::count) {
+		actor->LogWeaponChange(item);
 		// set up the (new) offhand slot again
 		if (reequip) {
 			int shieldSlot = actor->inventory.GetShieldSlot();
 			if (shieldSlot != -1) actor->inventory.EquipItem(shieldSlot);
-		}
-		if (tbcFreeAction) {
-			core->tbcManager.SpendFreeAction(actor);
 		}
 	} else {
 		// error occurred
@@ -11757,6 +12007,8 @@ static bool TBCSpendModalAction(Actor* actor, bool freeAction)
 	String msg;
 	if (actor != tbc.currentTurnBasedActor) {
 		msg = fmt::format(u"{} can do this only in its own turn.", actor->GetShortName());
+	} else if (tbc.FreeAttackRuns()) {
+		msg = fmt::format(u"{} can only attack in this turn.", actor->GetShortName());
 	} else if (freeAction) {
 		msg = fmt::format(u"{} has no quick action left in this turn.", actor->GetShortName());
 	} else if (tbc.currentTurnBasedList != 0) {
@@ -11790,8 +12042,13 @@ static PyObject* GemRB_SetModalState(PyObject* /*self*/, PyObject* args)
 
 	actor->SetModal((Modal) state, false);
 	actor->SetModalSpell((Modal) state, ResRefFromPy(spell));
-	if (actor->ModalSpellSkillCheck()) {
+	bool passed = actor->ModalSpellSkillCheck();
+	if (passed) {
 		actor->ApplyModal(actor->Modal.Spell); // force immediate effect
+	}
+	// Turn-based mode: the next check is at the end of the round. Show the result of Stealth now.
+	if (enteringModal && modal == Modal::Stealth && core->IsTurnBased() && actor->InInitiativeList()) {
+		actor->FinishModalCheck(passed);
 	}
 
 	Py_RETURN_NONE;
@@ -11918,6 +12175,11 @@ static PyObject* GemRB_SpellCast(PyObject* /*self*/, PyObject* args)
 
 	GET_GAMECONTROL();
 
+	if (GameControl::RefuseSpellOutOfTurn(actor) || GameControl::RefuseInFreeAttack(actor)) {
+		gc->ResetTargetMode();
+		Py_RETURN_NONE;
+	}
+
 	switch (spelldata.Target) {
 		case TARGET_SELF:
 			gc->SetupCasting(spelldata.spellName, spelldata.type, spelldata.level, spelldata.slot, GA_NO_DEAD, spelldata.TargetNumber);
@@ -12025,11 +12287,19 @@ static PyObject* GemRB_UseItem(PyObject* /*self*/, PyObject* args)
 	GET_GAMECONTROL();
 	GET_ACTOR_GLOBAL();
 
+	if (GameControl::RefuseWhileCasting(actor)) {
+		gc->ResetTargetMode();
+		Py_RETURN_NONE;
+	}
 	// In a turn-based fight a character acts only in its own turn. The use action of a
 	// character that does not have the turn waits, and the start of its turn clears it.
 	if (core->IsTurnBased() && actor->InInitiativeList() && actor != core->tbcManager.currentTurnBasedActor) {
 		String msg = fmt::format(u"{} can use an item only in its own turn.", actor->GetShortName());
 		displaymsg->DisplayString(std::move(msg), GUIColors::WHITE, nullptr);
+		Py_RETURN_NONE;
+	}
+	if (GameControl::RefuseInFreeAttack(actor)) {
+		gc->ResetTargetMode();
 		Py_RETURN_NONE;
 	}
 
@@ -12417,6 +12687,10 @@ static PyObject* GemRB_HasSpecialSpell(PyObject* /*self*/, PyObject* args)
 
 	GET_GAME();
 	GET_ACTOR_GLOBAL();
+
+	if (useup && (specialtype & 1) && GameControl::RefuseIdentifyInFight(actor)) {
+		return PyLong_FromLong(0);
+	}
 
 	gamedata->GetSpecialSpell("noop");
 	const auto& special_spells = gamedata->GetSpecialSpells();
@@ -13466,6 +13740,21 @@ static PyObject* GemRB_SelectAreaGraphics(PyObject* /*self*/, PyObject* args)
 	Py_RETURN_NONE;
 }
 
+PyDoc_STRVAR(GemRB_RefreshLanePictures__doc,
+	     "===== RefreshLanePictures =====\n\
+\n\
+**Prototype:** GemRB.RefreshLanePictures ()\n\
+\n\
+**Description:** bgturn: Load the pictures of the turn order lane again. Call it after a change of the variable 'Monster Portraits'. The change shows at once.\n\
+\n\
+**Return value:** N/A");
+
+static PyObject* GemRB_RefreshLanePictures(PyObject* /*self*/, PyObject* /*args*/)
+{
+	core->tbcManager.RefreshLanePictures();
+	Py_RETURN_NONE;
+}
+
 PyDoc_STRVAR(GemRB_SetFeature__doc,
 	     "===== SetFeature =====\n\
 \n\
@@ -13696,6 +13985,7 @@ static PyMethodDef GemRBMethods[] = {
 	METHOD(Quit, METH_NOARGS),
 	METHOD(QuitGame, METH_NOARGS),
 	METHOD(RefreshAfterLevelUp, METH_VARARGS),
+	METHOD(RefreshLanePictures, METH_NOARGS),
 	METHOD(RemoveEffects, METH_VARARGS),
 	METHOD(RemoveItem, METH_VARARGS),
 	METHOD(RemoveScriptingRef, METH_VARARGS),
@@ -13760,6 +14050,9 @@ static PyMethodDef GemRBMethods[] = {
 	METHOD(GetTurnBasedScrollOffset, METH_NOARGS),
 	METHOD(GetTurnBasedState, METH_NOARGS),
 	METHOD(SetTestAttackRolls, METH_VARARGS),
+	METHOD(GetAreaHits, METH_NOARGS),
+	METHOD(GetAreaPreview, METH_VARARGS),
+	METHOD(ShowButtonArea, METH_VARARGS),
 	METHOD(SetTurnBasedScrollOffset, METH_VARARGS),
 	METHOD(GetMouseScrollSpeed, METH_NOARGS),
 	// terminating entry

@@ -35,6 +35,7 @@
 #include "TurnBasedCombatManager.h"
 #include "View.h"
 
+#include "GUI/AreaPreview.h"
 #include "GUI/EventMgr.h"
 #include "GUI/GameControlDefs.h"
 
@@ -91,6 +92,8 @@ private:
 	unsigned int scrollKeysDown = 0;
 	// This view got the key press of Enter. A key release alone does not toggle turn-based mode.
 	bool returnKeyDown = false;
+	// This view got the key press of Escape. A key release alone does not stop the action.
+	bool escapeKeyDown = false;
 	unsigned int DialogueFlags = DF_FREEZE_SCRIPTS;
 	String DisplayText;
 	unsigned int DisplayTextTime = 0;
@@ -114,6 +117,16 @@ private:
 	};
 	TurnBasedRouteKey tbcRouteKey;
 	TurnBasedRoute tbcRoute;
+
+	// the area of the selected spell or item at the mouse, and of the button below the mouse
+	AreaPreview areaPreview;
+	AreaPreview buttonPreview;
+	ieDword buttonCaster = 0;
+	// outside turn-based mode: the walk to the place of the cast
+	TurnBasedRouteKey castRouteKey;
+	TurnBasedRoute castRoute;
+	std::vector<Point> castRoutePoints;
+	std::vector<int> warnedPortraits;
 
 	EventMgr::TapMonitorId eventMonitors[2];
 
@@ -167,6 +180,13 @@ private:
 	void DrawTrackingArrows();
 	void UpdateTurnBasedRoute();
 	void DrawTurnBasedRoute() const;
+	/** The target of a cast at the mouse. Shift: the exact point, not the creature. */
+	Actor* GetCastTarget() const;
+	/** True if the caster must walk before the cast. walk: the distance to the target where the walk ends. */
+	bool CasterMustWalk(Actor* caster, const Actor* target, const Point& dest, int& walk, GoalRange& goal) const;
+	void StartAreaPreview();
+	void UpdateAreaPreview();
+	void WarnPortraits();
 	void ScaleViewport(unsigned int);
 
 	bool CanLockFocus() const override { return true; };
@@ -185,6 +205,10 @@ public:
 	// GameControl always needs to redraw unless we arent in a game (disabled)
 	bool IsAnimated() const override { return !IsDisabled(); }
 	void DrawTargetReticles() const;
+	const AreaPreview& GetAreaPreview() const { return buttonPreview.IsActive() ? buttonPreview : areaPreview; }
+	/** Shows the area of a spell or an item that starts at once: the mouse is on its button. */
+	void ShowButtonArea(Actor* caster, const ResRef& name, int itemHeader);
+	void HideButtonArea() { buttonPreview.Stop(); }
 	/** TBC: the route of the current party member to the target under the pointer. No points: no route. */
 	const TurnBasedRoute& GetTurnBasedRoute() const { return tbcRoute; }
 	void DrawTargetReticle(uint16_t size, const Color& color, const Point& p, int offset = 0) const;
@@ -223,6 +247,14 @@ public:
 	void SelectActor(int whom, int type = -1);
 	void SetCutSceneMode(bool active);
 	void TryToAttack(Actor* source, const Actor* target) const;
+	/** TBC: show a message and give true if the actor cannot cast because it does not have the turn */
+	static bool RefuseSpellOutOfTurn(Actor* source);
+	/** TBC: show a message and give true if the actor makes a free attack: it cannot use a spell or an item */
+	static bool RefuseInFreeAttack(const Actor* source);
+	/** TBC: show a message and give true if the actor casts a spell: a new order stops the spell */
+	static bool RefuseWhileCasting(const Actor* source);
+	/** TBC: show a message and give true if a fight runs: no character can cast Identify */
+	static bool RefuseIdentifyInFight(const Actor* source);
 	void TryToCast(Actor* source, const Point& p);
 	void TryToCast(Actor* source, const Actor* target);
 	void TryToDefend(Actor* source, const Actor* target) const;

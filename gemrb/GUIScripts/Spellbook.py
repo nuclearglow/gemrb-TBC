@@ -327,6 +327,7 @@ def SetupSpellIcons(Window, BookType, Start=0, Offset=0):
 		else:
 			Button.SetState (IE_GUI_BUTTON_UNPRESSED)
 			Button.OnPress (ActionsWindow.SpellPressed)
+			ActionsWindow.ShowAreaOnHover (Button, actor, ActionsWindow.AREA_SPELL, Spell['SpellResRef'])
 			Button.OnRightPress (ActionsWindow.SpellRightPressed)
 			Button.OnShiftPress (ActionsWindow.SpellShiftPressed)
 

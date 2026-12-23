@@ -149,6 +149,15 @@ enum {
 	PF_ACTORS_ARE_BLOCKING = 4,
 	PF_PRECISE = 8 // TBC: use optimal pathfinding (no heuristic weight)
 };
+
+// The range of a spell, an item or an attack. The walk must end at a point from which SpellCore, UseItem or AttackCore can start it.
+struct GoalRange {
+	int feet = -1; // -1: no condition for the end of the path
+	int circles = 0; // the part of the distance in the feet circles of the caster and the target
+	bool sight = true; // the target must be in sight
+
+	explicit operator bool() const noexcept { return feet >= 0; }
+};
 }
 
 #endif
