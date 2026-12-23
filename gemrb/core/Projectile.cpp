@@ -1009,7 +1009,8 @@ Projectile::ProjectileState Projectile::CheckTrigger(unsigned int radius)
 		}
 	}
 
-	// we can use the normal radius for all, since walls effectively use only half of it
+	// The radius is in pixels, the search needs feet. The wall checks the exact shape below.
+	if (!(ExtFlags & PEF_WALL)) radius /= 16;
 	std::vector<Actor*> actors = area->GetAllActorsInRadius(Pos, CalculateTargetFlag(), radius);
 	bool overlap = false;
 	if (ExtFlags & PEF_WALL) {
@@ -1020,7 +1021,7 @@ Projectile::ProjectileState Projectile::CheckTrigger(unsigned int radius)
 			}
 		}
 	} else {
-		overlap = actors.empty();
+		overlap = !actors.empty();
 	}
 	if (overlap) {
 		if (state == ProjectileState::AWAITING_TRIGGER) {
@@ -1753,6 +1754,11 @@ Projectile::ProjectileState Projectile::GetNextExplosionState()
 
 	StopSound();
 	UpdateChildren();
+
+	// In turn-based mode a triggered trap explodes at once. A wait for the next round blocks the turn.
+	if (core->IsTurnBased() && state == ProjectileState::EXPLODING && Extension->AFlags & PAF_TRIGGER) {
+		extensionDelay = 0;
+	}
 
 	// delay explosion, it could even be revoked with PAF_DELAYED (see skull trap)
 	if (extensionDelay) {
