@@ -995,6 +995,8 @@ bool GameControl::OnKeyPress(const KeyboardEvent& Key, unsigned short mod)
 	KeyboardKey keycode = Key.keycode;
 	if (keycode == GEM_RETURN) {
 		returnKeyDown = !InDialog();
+	} else if (keycode == GEM_ESCAPE) {
+		escapeKeyDown = true;
 	}
 	if (mod) {
 		// the random bitshift is to skip checking hotkeys with mods
@@ -1443,6 +1445,12 @@ bool GameControl::OnKeyRelease(const KeyboardEvent& key, unsigned short mod)
 	if (key.keycode == GEM_RETURN) {
 		returnKeyDown = false;
 	}
+	// The key press of Escape can close a window, for example the inventory. Its key release must not
+	// stop the action of the character, for example a long spell (B172).
+	bool escapePressed = escapeKeyDown;
+	if (key.keycode == GEM_ESCAPE) {
+		escapeKeyDown = false;
+	}
 
 	if (mod & GEM_MOD_CTRL) {
 		return OnCheatKeyRelease(key, mod);
@@ -1453,7 +1461,7 @@ bool GameControl::OnKeyRelease(const KeyboardEvent& key, unsigned short mod)
 		case GEM_ESCAPE:
 			// currentTurnBasedActor is null during the environment phase, when IsTurnBased()
 			// is still true (timeTurnBased < timeTurnBasedNeed with no current actor).
-			if (core->tbcManager.currentTurnBasedActor && core->tbcManager.currentTurnBasedActor->IsPC() && !core->tbcManager.FreeAttackRuns()) {
+			if (escapePressed && core->tbcManager.currentTurnBasedActor && core->tbcManager.currentTurnBasedActor->IsPC() && !core->tbcManager.FreeAttackRuns()) {
 				core->tbcManager.currentTurnBasedActor->ReleaseCurrentAction();
 			}
 			break;

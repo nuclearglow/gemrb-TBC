@@ -92,6 +92,8 @@ private:
 	unsigned int scrollKeysDown = 0;
 	// This view got the key press of Enter. A key release alone does not toggle turn-based mode.
 	bool returnKeyDown = false;
+	// This view got the key press of Escape. A key release alone does not stop the action.
+	bool escapeKeyDown = false;
 	unsigned int DialogueFlags = DF_FREEZE_SCRIPTS;
 	String DisplayText;
 	unsigned int DisplayTextTime = 0;
