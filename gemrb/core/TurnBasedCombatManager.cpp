@@ -1130,7 +1130,11 @@ void TurnBasedCombatManager::UpdateTurnBased()
 					}
 					if (opportunistSlot != -1) {
 						if (currentTurnBasedActor->IsPC()) {
-							game->SelectActor(currentTurnBasedActor, false, SELECT_REPLACE);
+							// A character that walks stays selected: a new order waits and replaces the walk
+							// after the free attack (B156). lasOpportunityPos is set only for a walk. An order
+							// must not stop a spell or a shot that waits for the free attack.
+							bool walks = !lasOpportunityPos.IsInvalid();
+							game->SelectActor(currentTurnBasedActor, walks, SELECT_REPLACE);
 						}
 						currentTurnBasedActorOld = currentTurnBasedActor;
 						currentTurnBasedListOld = currentTurnBasedList;
