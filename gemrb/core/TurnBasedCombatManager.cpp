@@ -712,6 +712,12 @@ void TurnBasedCombatManager::EndTurn()
 
 	Actor* actor = currentTurnBasedActor;
 
+	// A selected spell or item belongs to the turn that ends. The next character must not use it (B135).
+	GameControl* gc = core->GetGameControl();
+	if (gc && gc->GetTargetMode() == TargetMode::Cast) {
+		gc->ResetTargetMode();
+	}
+
 	if (currentTurnBasedSaved) {
 		// The opportunity attack killed the saved actor (B59). Continue with the slot after
 		// the saved slot, not after the slot of the opportunist. Do not delay the opportunist.
