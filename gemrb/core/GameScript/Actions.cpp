@@ -6973,31 +6973,31 @@ void GameScript::SelectWeaponAbility(Scriptable* Sender, Action* parameters)
 	}
 }
 
-// Turn-based mode: the states of an action that uses a wand or a rod (CurrentActionState)
-static constexpr int WAND_PROVOKED = 1; // the opponents in reach got their free attacks
-static constexpr int WAND_HIT = 2; // a free attack hit the user
+// Turn-based mode: the states of an action that uses a wand, a rod or a scroll (CurrentActionState)
+static constexpr int ITEM_PROVOKED = 1; // the opponents in reach got their free attacks
+static constexpr int ITEM_HIT = 2; // a free attack hit the user
 
 // Turn-based mode: the use of an item waits while free attacks on the user run.
 static bool ItemWaitsForFreeAttacks(Actor* act)
 {
 	if (!core->IsTurnBased()) return false;
-	if (act->CurrentActionState == WAND_PROVOKED && act->InterruptCasting) {
-		act->CurrentActionState = WAND_HIT;
+	if (act->CurrentActionState == ITEM_PROVOKED && act->InterruptCasting) {
+		act->CurrentActionState = ITEM_HIT;
 	}
 	return core->tbcManager.opportunity == act->GetGlobalID();
 }
 
-// Turn-based mode: a wand or a rod gives the opponents in reach a free attack before it works. If the
-// free attack hits, the use fails and the action and one charge are lost (docs/RULES.md, B125).
+// Turn-based mode: a wand, a rod or a scroll gives the opponents in reach a free attack before it works. If the
+// free attack hits, the use fails and the action and one charge are lost (docs/RULES.md, B125, B163).
 // Returns true if the item must not work now.
 static bool FreeAttackStopsItem(Actor* act, ieWord itemType, int slot, int header, ieDword flags)
 {
-	if (itemType != 35) return false; // 35 = IT_WAND
+	if (itemType != 11 && itemType != 35) return false; // 11 = IT_SCROLL, 35 = IT_WAND
 	if (act->CurrentActionState == 0 && core->tbcManager.ProvokeByAction(act)) {
-		act->CurrentActionState = WAND_PROVOKED;
+		act->CurrentActionState = ITEM_PROVOKED;
 		return true;
 	}
-	if (act->CurrentActionState != WAND_HIT) return false;
+	if (act->CurrentActionState != ITEM_HIT) return false;
 
 	String msg = fmt::format(u"{} is hit and cannot use the item.", act->GetShortName());
 	displaymsg->DisplayString(std::move(msg), GUIColors::WHITE, nullptr);
