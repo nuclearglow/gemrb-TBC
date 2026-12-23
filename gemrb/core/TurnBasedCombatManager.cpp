@@ -452,6 +452,23 @@ bool TurnBasedCombatManager::UpdatePartySightings()
 	return found;
 }
 
+bool TurnBasedCombatManager::SideSees(const Actor* actor, const Scriptable* target) const
+{
+	const Map* area = actor->GetCurrentArea();
+	if (!area || !target || target->GetCurrentArea() != area) return false;
+	if (CanSee(actor, target, true, 0)) return true;
+	if (actor->GetStat(IE_STATE_ID) & STATE_BLIND) return false;
+	// the player can select each target that the map shows
+	if (actor->GetStat(IE_EA) <= EA_GOODCUTOFF && area->IsVisible(target->Pos)) return true;
+	for (const InitiativeSlot& slot : initiatives[0]) {
+		const Actor* other = slot.actor;
+		if (!other || other == actor || IsDead(other) || EARelation(actor, other) != EAR_FRIEND) continue;
+		if (other->GetStat(IE_STATE_ID) & (STATE_CANTSEE | STATE_BLIND)) continue;
+		if (CanSee(other, target, true, 0)) return true;
+	}
+	return false;
+}
+
 bool TurnBasedCombatManager::PartySearched() const
 {
 	for (const InitiativeSlot& slot : initiatives[0]) {
@@ -513,6 +530,20 @@ void TurnBasedCombatManager::OrderSearch()
 	}
 	searchOrdered = true;
 
+	// An archer shoots at a character that only its side sees (docs/RULES.md, B183)
+	const Actor* target = nullptr;
+	for (const Actor* pc : core->GetGame()->GetPCs()) {
+		if (IsDead(pc) || !enemy->HasLongShot(pc) || !CanSee(enemy, pc, false, GA_NO_DEAD | GA_NO_HIDDEN)) continue;
+		if (!WithinPersonalRange(enemy, pc, enemy->GetWeaponRange(false, pc))) continue;
+		if (!target || SquaredDistance(enemy->Pos, pc->Pos) < SquaredDistance(enemy->Pos, target->Pos)) {
+			target = pc;
+		}
+	}
+	if (target) {
+		OrderInTurn(enemy, GenerateActionDirect("AttackOneRound([-1])", target));
+		return;
+	}
+
 	// Go to the last known position. If the enemy is there, or if the way is blocked, look around it.
 	const Point& last = seen->second.pos;
 	int range = enemy->GetVisualRange() * 8;
@@ -528,20 +559,26 @@ void TurnBasedCombatManager::OrderSearch()
 		Action* walk = GenerateAction("MoveToPoint([0.0])");
 		if (!walk) return;
 		walk->pointParameter = dest;
-		// The current action continues after the walk
-		Action* current = enemy->GetCurrentAction();
-		if (current) {
-			enemy->AddActionInFront(current);
-			enemy->ReleaseCurrentAction();
-		}
-		enemy->SetWait(0);
-		enemy->AddActionInFront(walk);
-		walk->IncRef();
-		searchAction = walk;
-		searchActorID = enemy->GetGlobalID();
-		enemy->lastInit = now;
+		OrderInTurn(enemy, walk);
 		return;
 	}
+}
+
+void TurnBasedCombatManager::OrderInTurn(Actor* enemy, Action* order)
+{
+	if (!order) return;
+	// The current action continues after the order
+	Action* current = enemy->GetCurrentAction();
+	if (current) {
+		enemy->AddActionInFront(current);
+		enemy->ReleaseCurrentAction();
+	}
+	enemy->SetWait(0);
+	enemy->AddActionInFront(order);
+	order->IncRef();
+	searchAction = order;
+	searchActorID = enemy->GetGlobalID();
+	enemy->lastInit = core->GetGame()->GetGameTimeReal();
 }
 
 void TurnBasedCombatManager::ReleaseSearch()

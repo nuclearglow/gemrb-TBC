@@ -1653,7 +1653,7 @@ void AttackCore(Scriptable* Sender, Scriptable* target, int flags)
 		return;
 	}
 
-	unsigned int weaponRange = attacker->GetWeaponRange(leftOrRight);
+	unsigned int weaponRange = tar ? attacker->GetWeaponRange(leftOrRight, tar) : attacker->GetWeaponRange(leftOrRight);
 	if (target->Type == ST_DOOR || target->Type == ST_CONTAINER) {
 		weaponRange += 10;
 	}
@@ -1678,9 +1678,15 @@ void AttackCore(Scriptable* Sender, Scriptable* target, int flags)
 	if (attacker->GetCurrentArea() != target->GetCurrentArea() ||
 	    !WithinPersonalRange(attacker, target, weaponRange) ||
 	    !attacker->GetCurrentArea()->IsVisibleLOS(attacker->Pos, target->Pos, attacker) ||
-	    !CanSee(attacker, target, true, 0)) {
+	    !CanSee(attacker, target, !(tar && attacker->HasLongShot(tar)), 0)) {
 		// TBC: the turn limit is for an order of the player. A confused or berserk actor walks as far as possible.
 		bool actsAlone = attacker->GetStat(IE_STATE_ID) & STATE_CONFUSED || attacker->IsBerserkInFight();
+		// TBC: a character does not walk for a shot (docs/RULES.md, B183)
+		if (tar && attacker->IsPC() && !actsAlone && attacker->ShootsInFight() && attacker->GetCurrentArea() == tar->GetCurrentArea()) {
+			ShowTurnBasedMessage(attacker, u"No clear shot");
+			Sender->ReleaseCurrentAction();
+			return;
+		}
 		MNT limit = actsAlone ? MNT::None : MNT::TurnLimit;
 		// TBC: walk to a point from which the attack is possible. Else each new route can end out of reach, and the
 		// attacker walks to and fro until its turn ends (B169).

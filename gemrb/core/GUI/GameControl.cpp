@@ -676,7 +676,8 @@ void GameControl::UpdateTurnBasedRoute()
 			}
 		} else if (target && (lastCursor & ~IE_CURSOR_GRAY) == IE_CURSOR_ATTACK && (targetMode == TargetMode::None || targetMode == TargetMode::Attack)) {
 			// the distance of AttackCore and MoveNearerTo
-			show = actor->GetWeapon(false) != nullptr;
+			// a character does not walk for a shot (docs/RULES.md, B183)
+			show = actor->GetWeapon(false) && !actor->ShootsInFight();
 			if (show) {
 				unsigned int weaponRange = actor->GetWeaponRange(false);
 				show = !WithinPersonalRange(actor, target, weaponRange) || !area->IsVisibleLOS(actor->Pos, target->Pos, actor);

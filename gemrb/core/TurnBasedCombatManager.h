@@ -142,6 +142,9 @@ public:
 	// A message for an order of an AI script showed in this turn. The script repeats the order: show no more.
 	bool scriptMessageShown = false;
 
+	// The actor or a creature of its side sees the target. A blind actor has no help (docs/RULES.md, B183)
+	bool SideSees(const Actor* actor, const Scriptable* target) const;
+
 	// -------------------------------------------------------------------------
 	// UI State
 	// -------------------------------------------------------------------------
@@ -206,6 +209,7 @@ public:
 	bool SearchContinues(bool enemyPresent);
 	// Let the current enemy search for the party if its script gives no order
 	void OrderSearch();
+	void OrderInTurn(Actor* enemy, Action* order);
 	void ReleaseSearch();
 
 	// Global IDs of the creatures that a spell summoned in this round. Their first turn is in the next round (B108).

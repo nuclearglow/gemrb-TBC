@@ -8545,7 +8545,7 @@ void Actor::AttackTurnBased()
 		wi = weaponInfo[0];
 	}
 
-	if (!WithinPersonalRange(this, target, GetWeaponRange(usedLeftHand)) || GetCurrentArea() != target->GetCurrentArea()) {
+	if (!WithinPersonalRange(this, target, GetWeaponRange(usedLeftHand, target)) || GetCurrentArea() != target->GetCurrentArea()) {
 		// this is a temporary double-check, remove when bugfixed
 		Log(ERROR, "Actor", "Attack action didn't bring us close enough!");
 		return;
@@ -8583,6 +8583,22 @@ void Actor::AttackTurnBased()
 unsigned int Actor::GetWeaponRange(bool leftOrRight) const
 {
 	return std::min(weaponInfo[leftOrRight].range, GetVisualRange());
+}
+
+// In turn-based mode, a missile weapon shoots to its own range (docs/RULES.md, B183)
+unsigned int Actor::GetWeaponRange(bool leftOrRight, const Scriptable* target) const
+{
+	return HasLongShot(target) ? weaponInfo[leftOrRight].range : GetWeaponRange(leftOrRight);
+}
+
+bool Actor::ShootsInFight() const
+{
+	return core->IsTurnBased() && InInitiativeList() && weaponInfo[0].extHeader && weaponInfo[0].wflags & WEAPON_RANGED;
+}
+
+bool Actor::HasLongShot(const Scriptable* target) const
+{
+	return ShootsInFight() && core->tbcManager.SideSees(this, target);
 }
 
 int Actor::WeaponDamageBonus(const WeaponInfo& wi) const
