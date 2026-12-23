@@ -4399,6 +4399,14 @@ bool Actor::CheckSilenced() const
 	return true;
 }
 
+// only a handful of spells don't have a verbal component -
+// the original hardcoded vocalize and a few more
+// we (also) ignore tobex modded spells
+bool Actor::IsSilencedFor(const Spell* spl) const
+{
+	return CheckSilenced() && !(gamedata->GetSpecialSpell(spl->Name) & SpecialSpell::Silence) && !(spl->Flags & SF_IGNORES_SILENCE);
+}
+
 void Actor::CheckCleave()
 {
 	static EffectRef fx_cleave_ref = { "Cleave", -1 };

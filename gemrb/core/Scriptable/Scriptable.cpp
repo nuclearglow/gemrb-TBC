@@ -1145,14 +1145,9 @@ int Scriptable::CanCast(const ResRef& SpellRef, bool verbose)
 	const Actor* actor = (const Actor*) this;
 
 	// check for silence
-	// only a handful of spells don't have a verbal component -
-	// the original hardcoded vocalize and a few more
-	// we (also) ignore tobex modded spells
-	if (actor->CheckSilenced()) {
-		if (!(gamedata->GetSpecialSpell(spl->Name) & SpecialSpell::Silence) && !(spl->Flags & SF_IGNORES_SILENCE)) {
-			Log(WARNING, "Scriptable", "Tried to cast while silenced!");
-			return 0;
-		}
+	if (actor->IsSilencedFor(spl)) {
+		Log(WARNING, "Scriptable", "Tried to cast while silenced!");
+		return 0;
 	}
 
 	// check for personal dead magic

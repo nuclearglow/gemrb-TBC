@@ -2319,6 +2319,27 @@ static bool RefuseCastInTurn(Actor* source, int itemSlot, bool onPoint)
 	return true;
 }
 
+// In turn-based mode a silenced character cannot start a spell. Refuse the spell order and tell the
+// player why. Without this, the order uses the spell and the action and nothing happens (B166).
+static bool RefuseSpellInSilence(const Actor* source, const ResRef& spellRes)
+{
+	if (!core->IsTurnBased()) {
+		return false;
+	}
+	const Spell* spl = gamedata->GetSpell(spellRes, true);
+	if (!spl) {
+		return false;
+	}
+	bool silenced = source->IsSilencedFor(spl);
+	gamedata->FreeSpell(spl, spellRes, false);
+	if (!silenced) {
+		return false;
+	}
+	String msg = fmt::format(u"{} is silenced and cannot cast this spell.", source->GetShortName());
+	displaymsg->DisplayString(std::move(msg), GUIColors::WHITE, nullptr);
+	return true;
+}
+
 // In turn-based mode one use of an item gives one shot, also if the item has more targets (B96).
 // The other shots have no action, so the last shot, the one that uses the charge, never comes.
 static bool ItemGivesOneShot(Actor* source)
@@ -2342,6 +2363,10 @@ void GameControl::TryToCast(Actor* source, const Point& tgt)
 		return; // not casting or using an own item
 	}
 	if (RefuseCastInTurn(source, spellOrItem < 0 ? spellSlot : -1, true)) {
+		ResetTargetMode();
+		return;
+	}
+	if (spellOrItem >= 0 && RefuseSpellInSilence(source, spellName)) {
 		ResetTargetMode();
 		return;
 	}
@@ -2413,6 +2438,10 @@ void GameControl::TryToCast(Actor* source, const Actor* tgt)
 		return; //not casting or using an own item
 	}
 	if (RefuseCastInTurn(source, spellOrItem < 0 ? spellSlot : -1, false)) {
+		ResetTargetMode();
+		return;
+	}
+	if (spellOrItem >= 0 && RefuseSpellInSilence(source, spellName)) {
 		ResetTargetMode();
 		return;
 	}

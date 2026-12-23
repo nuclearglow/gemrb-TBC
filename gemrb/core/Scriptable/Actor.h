@@ -785,6 +785,8 @@ public:
 	bool HandleCastingStance(const ResRef& spellResRef, bool deplete, bool instant);
 	/* check if the actor is silenced - for casting purposes */
 	bool CheckSilenced() const;
+	/* check if the silence of the actor stops this spell */
+	bool IsSilencedFor(const Spell* spl) const;
 	/* check and perform a cleave movement */
 	void CheckCleave();
 	/* deals damage to this actor */
