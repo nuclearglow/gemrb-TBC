@@ -1663,8 +1663,19 @@ void TBCPanelControl::DrawSelf(const Region& /*drawFrame*/, const Region& /*clip
 static void MoveViewToActor(const Actor* actor)
 {
 	GameControl* gc = core->GetGameControl();
-	const Game* game = core->GetGame();
-	if (!gc || !game || !actor || actor->GetCurrentArea() != game->GetCurrentArea()) return;
+	Game* game = core->GetGame();
+	if (!gc || !game || !actor) return;
+	const Map* area = actor->GetCurrentArea();
+	if (area != game->GetCurrentArea()) {
+		if (!core->tbcManager.IsFightArea(area) || gc->InDialog() || core->InCutSceneMode()) return;
+		// The view follows the selected character (Interface::GameLoop). Without a selection it stays
+		// in the other area, and a click there gives no order. The next turn or a click on a
+		// character selects again.
+		if (!actor->IsSelected()) {
+			game->SelectActor(nullptr, false, SELECT_REPLACE);
+		}
+		gc->ChangeMap(actor, false);
+	}
 	gc->MoveViewportTo(actor->Pos, true);
 }
 
