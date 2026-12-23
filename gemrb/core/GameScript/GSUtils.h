@@ -123,6 +123,8 @@ void ShowTurnBasedMessage(Actor* actor, const String& text);
 bool WalkInsteadOfCast(Actor* actor, const Point& p, int distance, bool takesRound);
 /** TBC: true if the spell takes the full round. Then the caster cannot walk and cast in the same round. */
 GEM_EXPORT bool SpellTakesRound(const ResRef& spellRes, Actor* caster);
+// TBC: a character that walked in its turn cannot cast a spell of one round in the same round
+GEM_EXPORT bool HasWalkedInTurn(Actor* actor);
 
 GEM_EXPORT GroupType GetGroup(const Actor* actor);
 GEM_EXPORT Actor* GetNearestOf(const Map* map, const Actor* origin, int whoseeswho);

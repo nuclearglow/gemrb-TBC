@@ -793,6 +793,7 @@ void GameControl::UpdateAreaPreview()
 		place.from = starter->Pos;
 		place.at = starter->Pos;
 		place.atCreature = true;
+		place.walked = place.later = buttonPreview.TakesRound() && HasWalkedInTurn(starter);
 		buttonPreview.Update(place);
 	}
 
@@ -834,6 +835,8 @@ void GameControl::UpdateAreaPreview()
 			} else {
 				place.later = true;
 			}
+		} else if (!place.blocked && areaPreview.TakesRound() && HasWalkedInTurn(caster)) {
+			place.walked = place.later = true;
 		}
 		if (!noTarget || areaPreview.StartsAtCaster()) areaPreview.Update(place);
 	}

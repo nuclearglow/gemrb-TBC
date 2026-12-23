@@ -699,7 +699,8 @@ void AreaPreview::DrawText(const Point& mouse) const
 		if (rounds > 1) lines.emplace_back(fmt::format(u"{} rounds", rounds), Color(200, 200, 200, 255));
 	}
 	if (place.later) {
-		lines.emplace_back(place.walks ? u"too far: only walks" : u"too far in this round", Color(190, 190, 190, 255));
+		const String reason = place.walked ? u"walked: needs the full round" : (place.walks ? u"too far: only walks" : u"too far in this round");
+		lines.emplace_back(reason, Color(190, 190, 190, 255));
 	} else if (slow && core->IsTurnBased() && !place.blocked) {
 		lines.emplace_back(u"end of round", Color(190, 190, 190, 255));
 	}

@@ -1802,6 +1802,13 @@ bool SpellTakesRound(const ResRef& spellRes, Actor* caster)
 	return takesRound;
 }
 
+bool HasWalkedInTurn(Actor* actor)
+{
+	if (!actor || !actor->IsPC() || !core->IsTurnBased() || actor != core->tbcManager.currentTurnBasedActor) return false;
+	const InitiativeSlot* slot = core->GetTurnBasedSlot(actor);
+	return core->tbcManager.currentTurnBasedList == 0 && slot && slot->movesleft < 1.0f;
+}
+
 // TBC: The target is too far for a cast in this turn. A party member only walks toward the cast place, as far as this
 // turn allows. No order stays for the next turn: the player selects again.
 // Returns false if the caster can walk and cast in this turn, or if there is no way.
@@ -2489,6 +2496,23 @@ static bool UsesCastingRule(Scriptable* Sender, int flags)
 	return wizardOrPriest && castingTime >= 9;
 }
 
+// Turn-based mode: a party member that walked has no time left in this round for a spell of one round.
+// Releases the order. The spell and the action of the turn stay.
+static bool RefuseRoundSpellAfterWalk(Scriptable* Sender, int flags)
+{
+	Actor* act = Scriptable::As<Actor>(Sender);
+	// not UsesCastingRule: it knows the spell only after CastSpell
+	if ((flags & SC_NOINTERRUPT) || !HasWalkedInTurn(act) || !SpellTakesRound(Sender->SpellResRef, act)) return false;
+	Sender->ReleaseCurrentAction();
+	if (act->GetStance() == IE_ANI_CAST) {
+		act->SetStance(IE_ANI_READY);
+	}
+	String msg = u"Already walked: this spell needs the full round";
+	act->overHead.SetText(msg, true, false, Color(255, 220, 120, 255));
+	displaymsg->DisplayStringName(msg, GUIColors::WHITE, act);
+	return true;
+}
+
 // Turn-based mode: a short spell (casting time 1 to 8) of the actor on its turn counts down
 // in real time, as in real-time mode. The spell takes effect in the same turn and the animation
 // runs to the end. The countdown keeps the turn open (lastInit), as an attack does.
@@ -2717,6 +2741,7 @@ void SpellCore(Scriptable* Sender, Action* parameters, int flags)
 			if (!core->tbcManager.HasMainAction()) {
 				return;
 			}
+			if (RefuseRoundSpellAfterWalk(Sender, flags)) return;
 			core->tbcManager.UseAllMainActions();
 			((Actor*) Sender)->RemoveFromAdditionInitiativeLists();
 		}
@@ -2899,6 +2924,7 @@ void SpellPointCore(Scriptable* Sender, Action* parameters, int flags)
 			if (!core->tbcManager.HasMainAction()) {
 				return;
 			}
+			if (RefuseRoundSpellAfterWalk(Sender, flags)) return;
 			core->tbcManager.UseAllMainActions();
 			((Actor*) Sender)->RemoveFromAdditionInitiativeLists();
 		}

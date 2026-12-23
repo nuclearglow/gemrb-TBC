@@ -63,6 +63,7 @@ public:
 		bool atCreature = false;
 		bool later = false; // the caster cannot cast in this round
 		bool walks = false; // later: a click walks
+		bool walked = false; // later: the caster walked, and the spell needs the full round
 		bool blocked = false; // a click does nothing here
 	};
 
@@ -85,6 +86,8 @@ public:
 	const std::vector<Mark>& GetMarks() const { return marks; }
 	const Place& GetPlace() const { return place; }
 	bool StartsAtCaster() const;
+	/** The spell takes effect at the end of the round */
+	bool TakesRound() const { return slow; }
 	bool IsUnknown() const { return unknown; }
 
 private:
