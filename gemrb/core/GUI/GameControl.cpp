@@ -2196,9 +2196,8 @@ void GameControl::TryToPick(Actor* source, const Scriptable* tgt) const
 }
 
 // In turn-based mode a caster with the status "Casting" keeps the spell to the end of the round (B19).
-// Refuse a second spell order and tell the player why. Without this, the order stops the first
-// spell and nothing happens (B80).
-static bool RefuseSpellWhileCasting(const Actor* source)
+// Refuse a new order and tell the player why. Without this, the order stops the spell (B80, B168).
+static bool RefuseWhileCasting(const Actor* source)
 {
 	if (!core->IsTurnBased() || !source->CastingSpell) {
 		return false;
@@ -2211,7 +2210,7 @@ static bool RefuseSpellWhileCasting(const Actor* source)
 // In a turn-based fight a character casts only in its own turn. Refuse the spell order of a character
 // that does not have the turn and tell the player why. Without this, the spell action waits in the
 // queue and the start of its turn clears it (B107).
-// A character with the status "Casting" gets the message of RefuseSpellWhileCasting.
+// A character with the status "Casting" gets the message of RefuseWhileCasting.
 bool GameControl::RefuseSpellOutOfTurn(Actor* source)
 {
 	if (!core->IsTurnBased() || !source->InInitiativeList() || source->CastingSpell || source == core->tbcManager.currentTurnBasedActor) {
@@ -2225,10 +2224,15 @@ bool GameControl::RefuseSpellOutOfTurn(Actor* source)
 // In a turn-based fight a character acts only in its own turn. Refuse an order when no
 // selected actor has the turn and tell the player why. Without this, the order waits in the queue and
 // the start of the next turn clears it (B145).
-static bool RefuseOrderOutOfTurn()
+// A character with the status "Casting" also gets no order (see RefuseWhileCasting).
+static bool RefuseOrder()
 {
 	if (!core->IsTurnBased()) {
 		return false;
+	}
+	const Actor* current = core->GetSelectedTurnBasedActor();
+	if (current && RefuseWhileCasting(current)) {
+		return true;
 	}
 	const TurnBasedCombatManager& tbc = core->tbcManager;
 	const std::vector<Actor*>& selected = core->GetGame()->selected;
@@ -2236,12 +2240,17 @@ static bool RefuseOrderOutOfTurn()
 		return false;
 	}
 	for (Actor* actor : selected) {
+		if (actor->CastingSpell) continue;
 		// An opportunity attack interrupts the turn of currentTurnBasedActorOld. An actor out of the fight has no turns.
 		if (actor == tbc.currentTurnBasedActor || actor == tbc.currentTurnBasedActorOld || !actor->InInitiativeList()) {
 			return false;
 		}
 	}
-	String msg = fmt::format(u"{} can act only in its own turn.", GetMainSelectedActor()->GetShortName());
+	const Actor* mainActor = GetMainSelectedActor();
+	if (RefuseWhileCasting(mainActor)) {
+		return true;
+	}
+	String msg = fmt::format(u"{} can act only in its own turn.", mainActor->GetShortName());
 	displaymsg->DisplayString(std::move(msg), GUIColors::WHITE, nullptr);
 	return true;
 }
@@ -2260,7 +2269,7 @@ bool GameControl::RefuseInFreeAttack(const Actor* source)
 //generate action code for source actor to try to disable trap (only trap type active regions)
 void GameControl::TryToDisarm(Actor* source, const InfoPoint* tgt) const
 {
-	if (tgt->Type != ST_PROXIMITY || RefuseOrderOutOfTurn()) return;
+	if (tgt->Type != ST_PROXIMITY || RefuseOrder()) return;
 
 	source->SetModal(Modal::None);
 	source->CommandActor(GenerateActionDirect("RemoveTraps([-1])", tgt));
@@ -2323,7 +2332,7 @@ void GameControl::TryToCast(Actor* source, const Point& tgt)
 	if ((targetTypes & GA_POINT) == false) {
 		return; // not allowed to target point
 	}
-	if (spellOrItem >= 0 && RefuseSpellWhileCasting(source)) {
+	if (spellOrItem >= 0 && RefuseWhileCasting(source)) {
 		ResetTargetMode();
 		return;
 	}
@@ -2388,7 +2397,7 @@ void GameControl::TryToCast(Actor* source, const Point& tgt)
 //generate action code for source actor to use item/cast spell on another actor
 void GameControl::TryToCast(Actor* source, const Actor* tgt)
 {
-	if (spellOrItem >= 0 && RefuseSpellWhileCasting(source)) {
+	if (spellOrItem >= 0 && RefuseWhileCasting(source)) {
 		ResetTargetMode();
 		return;
 	}
@@ -2616,6 +2625,7 @@ bool GameControl::HandleActiveRegion(InfoPoint* trap, Actor* actor, const Point&
 			}
 
 			if (trap->GetUsePoint()) {
+				if (RefuseWhileCasting(actor)) return true;
 				std::string Tmp = fmt::format("TriggerWalkTo(\"{}\")", trap->GetScriptName());
 				actor->CommandActor(GenerateAction(std::move(Tmp)));
 				return true;
@@ -2823,7 +2833,7 @@ bool GameControl::OnMouseUp(const MouseEvent& me, unsigned short Mod)
 			// move to the object before trying to interact with it
 			// except for pst worldmapping purposes, where we need Actor::UsedExit to be called sooner
 			// a spell or an item has its own message (see RefuseCastInTurn)
-			if (targetMode != TargetMode::Cast && RefuseOrderOutOfTurn()) {
+			if (targetMode != TargetMode::Cast && RefuseOrder()) {
 				ResetTargetMode();
 				ClearMouseState();
 				return true;
@@ -2959,7 +2969,7 @@ void GameControl::CommandSelectedMovement(const Point& p, bool formation, bool a
 	if (party.empty())
 		return;
 
-	if (RefuseOrderOutOfTurn()) {
+	if (RefuseOrder()) {
 		return;
 	}
 
@@ -3167,7 +3177,7 @@ void GameControl::PerformActionOn(Actor* actor)
 				return;
 			}
 
-			if (RefuseOrderOutOfTurn()) {
+			if (RefuseOrder()) {
 				break;
 			}
 			// talk (first selected talks)
@@ -3179,11 +3189,12 @@ void GameControl::PerformActionOn(Actor* actor)
 			}
 			break;
 		case ACT_ATTACK:
-			if (RefuseOrderOutOfTurn()) {
+			if (RefuseOrder()) {
 				break;
 			}
 			//all of them attacks the red circled actor
 			for (Actor* selectee : game->selected) {
+				if (core->IsTurnBased() && selectee->CastingSpell) continue;
 				TryToAttack(selectee, actor);
 			}
 			break;
@@ -3198,15 +3209,16 @@ void GameControl::PerformActionOn(Actor* actor)
 			}
 			break;
 		case ACT_DEFEND:
-			if (RefuseOrderOutOfTurn()) {
+			if (RefuseOrder()) {
 				break;
 			}
 			for (Actor* selectee : game->selected) {
+				if (core->IsTurnBased() && selectee->CastingSpell) continue;
 				TryToDefend(selectee, actor);
 			}
 			break;
 		case ACT_THIEVING:
-			if (RefuseOrderOutOfTurn()) {
+			if (RefuseOrder()) {
 				break;
 			}
 			if (game->selected.size() == 1) {
