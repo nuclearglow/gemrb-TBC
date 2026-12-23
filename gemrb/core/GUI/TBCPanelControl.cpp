@@ -98,6 +98,8 @@ namespace {
 
 	// F88: the icon of the spell has the size of the icons of the states font.
 	constexpr int STATE_ICON_SIZE = 13;
+	constexpr int STATE_ICON_COLUMNS = 3;
+	constexpr int STATE_ICON_ROWS = 5; // the rows that a portrait at the side of the screen can show
 	const Color COLOR_SPELL_ICON_GROUND(36, 28, 20, 255);
 	// the character of the status "Casting" in the states font (PI_CASTING in Actor.cpp)
 	constexpr char16_t CASTING_ICON_CHR = 180 + 66;
@@ -154,18 +156,50 @@ namespace {
 		return VideoDriver->CreateSprite(Region(0, 0, STATE_ICON_SIZE, STATE_ICON_SIZE), pixels, fmt);
 	}
 
-	// F88: the casting icon and the icon of the spell at the lower left corner of a lane picture, as on
-	// the portrait at the side of the screen.
-	void DrawCastingIcons(const Actor* actor, const Region& pic)
+	// B138: the status icons of a party member at the lower left corner of a lane picture. The rows are the
+	// same as on the portrait at the side of the screen (SetIcons in PortraitWindow.py).
+	void DrawStatusIcons(const Actor* actor, const Region& pic)
 	{
-		if (!actor->InParty) return;
-		Holder<Sprite2D> icon = TBCPanelControl::CastingSpellIcon(actor);
-		if (!icon) return;
+		if (!actor->InParty || !actor->PCStats) return;
 		Holder<Font> states = core->GetFont(ResRef("STATES2"));
-		if (states) {
-			states->Print(pic, String(1, CASTING_ICON_CHR), IE_FONT_ALIGN_LEFT | IE_FONT_ALIGN_BOTTOM);
+		if (!states) return;
+
+		String icons;
+		for (char icon : actor->PCStats->GetStateString()) {
+			icons.push_back(static_cast<unsigned char>(icon));
 		}
-		VideoDriver->BlitSprite(icon, Point(pic.x + STATE_ICON_SIZE, pic.y + pic.h - STATE_ICON_SIZE));
+		if (icons.empty()) return;
+
+		size_t count = icons.length();
+		// F88: the icon of the spell is the last icon, next to the casting icon
+		Holder<Sprite2D> spellIcon;
+		size_t casting = icons.find(CASTING_ICON_CHR);
+		if (casting != String::npos) {
+			spellIcon = TBCPanelControl::CastingSpellIcon(actor);
+		}
+		if (spellIcon) {
+			icons.erase(casting, 1);
+			icons.push_back(CASTING_ICON_CHR);
+			count++;
+		}
+
+		// only the top row can have fewer icons
+		size_t topRow = count % STATE_ICON_COLUMNS;
+		String text;
+		for (size_t i = 0; i < icons.length(); i++) {
+			if (i > 0 && i % STATE_ICON_COLUMNS == topRow) {
+				text.push_back(u'\n');
+			}
+			text.push_back(icons[i]);
+		}
+		// Three icons are 1 pixel wider than the picture.
+		Size area(STATE_ICON_COLUMNS * STATE_ICON_SIZE, STATE_ICON_ROWS * STATE_ICON_SIZE);
+		int bottom = pic.y + pic.h;
+		states->Print(Region(Point(pic.x, bottom - area.h), area), text, IE_FONT_ALIGN_LEFT | IE_FONT_ALIGN_BOTTOM);
+		if (spellIcon) {
+			int column = static_cast<int>(std::min<size_t>(count, STATE_ICON_COLUMNS)) - 1;
+			VideoDriver->BlitSprite(spellIcon, Point(pic.x + column * STATE_ICON_SIZE, bottom - STATE_ICON_SIZE));
+		}
 	}
 
 	// The slots of a list that the lane shows. An invisible enemy has no picture (docs/RULES.md, B119).
@@ -1383,11 +1417,14 @@ namespace {
 		if (slot.acted) {
 			VideoDriver->DrawRect(Region(pic.x - FRAME_IN, pic.y - FRAME_IN, FRAME_W, FRAME_H), COLOR_ACTED, true, BlitFlags::BLENDED);
 		}
-		if (!slot.dead) {
-			DrawCastingIcons(actor, pic);
-		}
+	}
+
+	// The icons and the hourglass of a slot. The gold frame of the next slot must not cover them (B138).
+	void DrawSlotMarks(const LaneArt& art, const TBCLaneSlot& slot)
+	{
+		DrawStatusIcons(core->tbcManager.initiatives[slot.list][slot.index].actor, slot.picture);
 		if (slot.delayed) {
-			DrawHourglass(art, pic);
+			DrawHourglass(art, slot.picture);
 		}
 	}
 
@@ -1444,6 +1481,9 @@ namespace {
 				DrawPlate(art, layout.plate, *curSlot);
 			}
 			DrawSkinSlot(art, *current);
+		}
+		for (const auto& slot : layout.slots) {
+			DrawSlotMarks(art, slot);
 		}
 	}
 }
@@ -1612,6 +1652,7 @@ void TBCPanelControl::DrawSelf(const Region& /*drawFrame*/, const Region& /*clip
 						     damageHeight);
 				VideoDriver->DrawRect(damageOverlay, COLOR_HP_DAMAGE, true, BlitFlags::BLENDED);
 			}
+			DrawStatusIcons(actor, slotRegion);
 		}
 
 		xOffset += listSize * SLOT_WIDTH + LIST_SEPARATOR;
