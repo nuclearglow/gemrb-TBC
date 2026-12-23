@@ -360,6 +360,10 @@ void Movable::DoStep(unsigned int walkScale, ieDword time)
 				return;
 			}
 			tbcSlot->movesleft -= stepCost;
+			// A berserk actor attacks after its walk: the turn stays open. The movement left limits this.
+			if (actor->IsBerserkInFight()) {
+				actor->lastInit = core->GetGame()->GetGameTimeReal();
+			}
 		}
 
 		// TBC: check for opportunity attacks. Not during an opportunity attack.

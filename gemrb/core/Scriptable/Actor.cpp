@@ -4146,6 +4146,46 @@ void Actor::StartPanickedTurn()
 	ForceOverrideAction(this, source ? "RunAwayFromNoInterruptNoLeaveArea([-1],300)" : "RandomWalk()", source);
 }
 
+// In a turn-based fight, a berserk party member acts alone. A state that also takes the control away has priority.
+bool Actor::IsBerserkInFight() const
+{
+	if (!InParty || !core->IsTurnBased() || !InInitiativeList()) return false;
+	return (Modified[IE_STATE_ID] & (STATE_BERSERK | STATE_MINDLESS)) == STATE_BERSERK;
+}
+
+// A berserk actor attacks the nearest creature that it sees, friend or enemy. If it sees none, it goes to the
+// nearest creature that the party sees. A flying bird is no target, as for an order of the player.
+static const Actor* NearestBerserkTarget(const Actor* actor)
+{
+	const Map* map = actor->GetCurrentArea();
+	if (!map) return nullptr;
+
+	constexpr int flags = GA_NO_SELF | GA_NO_DEAD | GA_NO_HIDDEN | GA_NO_UNSCHEDULED;
+	const Actor* nearest = nullptr;
+	bool nearestSeen = false;
+	for (const Actor* other : map->GetAllActors()) {
+		if (!other->ValidTarget(flags, actor) || other->GetStat(IE_DONOTJUMP) == DNJ_BIRD) continue;
+		bool seen = CanSee(actor, other, true, 0);
+		if (!seen && (nearestSeen || !map->IsVisible(other->Pos))) continue;
+		if (nearest && seen == nearestSeen && SquaredDistance(other->Pos, actor->Pos) >= SquaredDistance(nearest->Pos, actor->Pos)) continue;
+		nearest = other;
+		nearestSeen = seen;
+	}
+	return nearest;
+}
+
+void Actor::StartBerserkTurn()
+{
+	// A spell that the actor casts continues
+	if (CastingSpell || GetStance() == IE_ANI_CAST) return;
+	if (!IsBerserkInFight() || Immobile() || GetStat(IE_STATE_ID) & STATE_CANTMOVE) return;
+
+	const Actor* target = NearestBerserkTarget(this);
+	if (target) {
+		ForceOverrideAction(this, "Attack([-1])", target);
+	}
+}
+
 // forced actions that mess with scripting, eg. panic, confusion, berserking
 bool Actor::OverrideActions()
 {
@@ -4170,7 +4210,10 @@ bool Actor::OverrideActions()
 			BaseStats[IE_CHECKFORBERSERK]--;
 		}
 		// the original checked for Attack() / Berserk(), which LastTarget handled more generically
-		if (Modified[IE_CHECKFORBERSERK] && !objects.LastTarget) {
+		// TBC: StartBerserkTurn gives the action of a party member. In its turn, no script runs.
+		if (IsBerserkInFight()) {
+			if (core->tbcManager.currentTurnBasedActor == this) return true;
+		} else if (Modified[IE_CHECKFORBERSERK] && !objects.LastTarget) {
 			ForceOverrideAction(this, "Berserk()");
 			return true;
 		}
@@ -6501,7 +6544,7 @@ bool Actor::ValidTarget(int ga_flags, const Scriptable* checker) const
 		// charmed actors are only selectable if they were charmed by the party
 		if ((Modified[IE_STATE_ID] & STATE_CHARMED) && Modified[IE_EA] == EA_CHARMEDPC) return false;
 		if (Modified[IE_STATE_ID] & STATE_BERSERK) {
-			if (Modified[IE_CHECKFORBERSERK]) return false;
+			if (Modified[IE_CHECKFORBERSERK] || IsBerserkInFight()) return false;
 		}
 	}
 	if (ga_flags & GA_ONLY_BUMPABLE) {
@@ -7103,7 +7146,7 @@ void Actor::RemoveFromAdditionInitiativeLists()
 	}
 }
 
-Actor* Actor::FindActorInInitiativeList()
+const Actor* Actor::FindActorInInitiativeList() const
 {
 	for (size_t idx = 0; idx < core->tbcManager.initiatives[0].size(); idx++) {
 		if (core->tbcManager.initiatives[0][idx].actor == this) {
@@ -7113,7 +7156,7 @@ Actor* Actor::FindActorInInitiativeList()
 	return nullptr;
 }
 
-bool Actor::InInitiativeList()
+bool Actor::InInitiativeList() const
 {
 	if (!core || !core->GetGame()) {
 		return false;

@@ -1679,8 +1679,9 @@ void AttackCore(Scriptable* Sender, Scriptable* target, int flags)
 	    !WithinPersonalRange(attacker, target, weaponRange) ||
 	    !attacker->GetCurrentArea()->IsVisibleLOS(attacker->Pos, target->Pos, attacker) ||
 	    !CanSee(attacker, target, true, 0)) {
-		// TBC: the turn limit is for an order of the player. A confused actor walks as far as possible.
-		MNT limit = attacker->GetStat(IE_STATE_ID) & STATE_CONFUSED ? MNT::None : MNT::TurnLimit;
+		// TBC: the turn limit is for an order of the player. A confused or berserk actor walks as far as possible.
+		bool actsAlone = attacker->GetStat(IE_STATE_ID) & STATE_CONFUSED || attacker->IsBerserkInFight();
+		MNT limit = actsAlone ? MNT::None : MNT::TurnLimit;
 		MoveNearerTo(attacker, target, Feet2Pixels(weaponRange, angle), limit);
 		return;
 	} else if (target->Type == ST_DOOR || target->Type == ST_CONTAINER) {

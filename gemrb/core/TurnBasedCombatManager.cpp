@@ -613,6 +613,7 @@ void TurnBasedCombatManager::InitTurnBasedSlot()
 	// A later phase is an attack only
 	currentTurnBasedActor->StartConfusedTurn(currentTurnBasedList > 0);
 	currentTurnBasedActor->StartPanickedTurn();
+	currentTurnBasedActor->StartBerserkTurn();
 }
 
 void TurnBasedCombatManager::FirstRoundStart()

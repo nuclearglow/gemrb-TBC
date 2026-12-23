@@ -753,6 +753,9 @@ public:
 	void StartConfusedTurn(bool attackOnly);
 	// Turn-based mode: an actor in panic runs away from the source of the fear in its turn
 	void StartPanickedTurn();
+	// Turn-based mode: a berserk party member attacks the nearest creature in its turn
+	bool IsBerserkInFight() const;
+	void StartBerserkTurn();
 	/** handle idle actions, that shouldn't mess with scripting */
 	void IdleActions(bool nonidle);
 	/* sets the actor in panic (turn/morale break) */
@@ -861,9 +864,9 @@ public:
 	/* remove actor from additional initiative lists */
 	void RemoveFromAdditionInitiativeLists();
 	/* find actor in initiative list */
-	Actor* FindActorInInitiativeList();
+	const Actor* FindActorInInitiativeList() const;
 	/* check in initiative list */
-	bool InInitiativeList();
+	bool InInitiativeList() const;
 	/* calculate initiative */
 	int CalculateInitiative(int from = 0);
 	void MoveToInitiativeList();
