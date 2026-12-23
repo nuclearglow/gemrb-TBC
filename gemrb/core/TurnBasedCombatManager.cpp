@@ -762,9 +762,10 @@ void TurnBasedCombatManager::EndTurn()
 
 	Actor* actor = currentTurnBasedActor;
 
-	// A selected spell or item belongs to the turn that ends. The next character must not use it (B135).
+	// A target mode (spell, item, Guard, Thieving, Attack, Talk) belongs to the turn that ends.
+	// The next character must not use it (B135, B173).
 	GameControl* gc = core->GetGameControl();
-	if (gc && gc->GetTargetMode() == TargetMode::Cast) {
+	if (gc) {
 		gc->ResetTargetMode();
 	}
 
