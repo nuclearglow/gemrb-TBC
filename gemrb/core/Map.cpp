@@ -768,9 +768,9 @@ void Map::UpdateScripts()
 				bool notPlayerControl = actor->Immobile() || (actor->GetStat(IE_EA) != EA_PC && actor->GetStat(IE_EA) != EA_FAMILIAR) || (actor->Modified[IE_STATE_ID] & (STATE_MINDLESS | STATE_BERSERK)) || (actor->GetBase(IE_STATE_ID) & (STATE_MINDLESS | STATE_BERSERK));
 				bool cantMove = core->tbcManager.opportunity || actor->GetRandomBackoff() || !actor->InMove() || actor->Immobile() || !actor->GetPath() || (actor->Modified[IE_STATE_ID] & STATE_CANTMOVE);
 				bool notAttackNow = !actor->InAttack();
-				// The free attack of a party member ends after the attack (docs/RULES.md, B70)
-				bool freeAttackDone = core->tbcManager.FreeAttackRuns() && !core->tbcManager.HasMainAction();
-				if ((notPlayerControl || freeAttackDone) && cantMove && notAttackNow) {
+				// A free attack plays and ends with no order, also for a party member (docs/RULES.md, B33, B70)
+				bool freeAttack = core->tbcManager.FreeAttackRuns();
+				if ((notPlayerControl || freeAttack) && cantMove && notAttackNow) {
 					if (actor->lastInit && game->GetGameTimeReal() - actor->lastInit > 20) {
 						core->EndTurn();
 					}

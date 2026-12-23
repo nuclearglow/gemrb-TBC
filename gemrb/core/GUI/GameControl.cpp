@@ -1451,7 +1451,7 @@ bool GameControl::OnKeyRelease(const KeyboardEvent& key, unsigned short mod)
 		case GEM_ESCAPE:
 			// currentTurnBasedActor is null during the environment phase, when IsTurnBased()
 			// is still true (timeTurnBased < timeTurnBasedNeed with no current actor).
-			if (core->tbcManager.currentTurnBasedActor && core->tbcManager.currentTurnBasedActor->IsPC()) {
+			if (core->tbcManager.currentTurnBasedActor && core->tbcManager.currentTurnBasedActor->IsPC() && !core->tbcManager.FreeAttackRuns()) {
 				core->tbcManager.currentTurnBasedActor->ReleaseCurrentAction();
 			}
 			break;
@@ -2246,6 +2246,17 @@ static bool RefuseOrderOutOfTurn()
 	return true;
 }
 
+// A free attack is an attack only (docs/RULES.md, B70). Refuse a spell or an item and tell the player why.
+bool GameControl::RefuseInFreeAttack(const Actor* source)
+{
+	if (!core->tbcManager.MakesFreeAttack(source)) {
+		return false;
+	}
+	String msg = fmt::format(u"{} can only attack in this turn.", source->GetShortName());
+	displaymsg->DisplayString(std::move(msg), GUIColors::WHITE, nullptr);
+	return true;
+}
+
 //generate action code for source actor to try to disable trap (only trap type active regions)
 void GameControl::TryToDisarm(Actor* source, const InfoPoint* tgt) const
 {
@@ -2268,6 +2279,9 @@ static bool RefuseCastInTurn(Actor* source, int itemSlot, bool onPoint)
 	const TurnBasedCombatManager& tbc = core->tbcManager;
 	if (source != tbc.currentTurnBasedActor) {
 		return itemSlot < 0 && GameControl::RefuseSpellOutOfTurn(source);
+	}
+	if (GameControl::RefuseInFreeAttack(source)) {
+		return true;
 	}
 	bool freeAction = false;
 	bool potion = false;
@@ -2876,6 +2890,10 @@ void GameControl::PerformSelectedAction(const Point& p)
 	if (!selectedActor) {
 		return;
 	}
+	// an order does not change a free attack (TryToCast refuses a spell or an item with a message)
+	if (targetMode != TargetMode::Cast && core->tbcManager.MakesFreeAttack(selectedActor)) {
+		return;
+	}
 
 	//add a check if you don't want some random monster handle doors and such
 	if (targetMode == TargetMode::Cast && !(gamedata->GetSpecialSpell(spellName) & SPEC_AREA)) {
@@ -2959,6 +2977,10 @@ void GameControl::CommandSelectedMovement(const Point& p, bool formation, bool a
 		Actor* actor = party[i];
 		// in turn-based mode, a character with the status "Casting" does not move
 		if (core->IsTurnBased() && actor->CastingSpell) {
+			continue;
+		}
+		// an order does not change a free attack
+		if (core->tbcManager.MakesFreeAttack(actor)) {
 			continue;
 		}
 		// don't stop the party if we're just trying to add a waypoint
@@ -3118,6 +3140,11 @@ void GameControl::PerformActionOn(Actor* actor)
 	//2. the target mode is important
 	if (targetMode != TargetMode::Cast || !spellCount) {
 		ResetTargetMode();
+	}
+
+	// an order does not change a free attack (TryToCast refuses a spell or an item with a message)
+	if (type != ACT_NONE && type != ACT_CAST && core->tbcManager.MakesFreeAttack(core->GetSelectedTurnBasedActor())) {
+		return;
 	}
 
 	Actor* source = nullptr;

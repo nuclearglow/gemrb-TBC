@@ -217,6 +217,12 @@ void Movable::DoStep(unsigned int walkScale, ieDword time)
 		return;
 	}
 
+	// TBC: the actor waits until all opponents in the list have made the free attack. One more step
+	// can bring it out of their reach.
+	if (core->IsTurnBased() && tbcActor && core->tbcManager.opportunity == tbcActor->GetGlobalID()) {
+		return;
+	}
+
 	// Only bump back if not moving
 	// Actors can be bumped while moving if they are backing off
 	if (!path) {

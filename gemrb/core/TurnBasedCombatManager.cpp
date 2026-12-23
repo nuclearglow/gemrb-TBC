@@ -350,12 +350,6 @@ bool TurnBasedCombatManager::ExitWaits(Actor* actor, std::vector<Actor*> travell
 
 void TurnBasedCombatManager::OrderOpportunityAttack(Actor* opportunist)
 {
-	// The player gives the order to a character that the player controls.
-	ieDword ea = opportunist->GetStat(IE_EA);
-	ieDword state = opportunist->Modified[IE_STATE_ID] | opportunist->GetBase(IE_STATE_ID);
-	if ((ea == EA_PC || ea == EA_FAMILIAR) && !(state & (STATE_MINDLESS | STATE_BERSERK))) {
-		return;
-	}
 	const Actor* target = core->GetGame()->GetActorByGlobalID(opportunity);
 	Action* attack = target ? GenerateActionDirect("Attack([-1])", target) : nullptr;
 	if (!attack) {
@@ -393,8 +387,6 @@ void TurnBasedCombatManager::RestoreOpportunist()
 	if (!opportunistID) {
 		return;
 	}
-	// The player gave the attack order of the free attack. It must not continue in the next turn (B70).
-	bool playerOrder = !opportunistAction;
 	ReleaseOpportunityAttack();
 	if (currentTurnBasedActor && currentTurnBasedActor->GetGlobalID() == opportunistID) {
 		InitiativeSlot* slot = GetCurrentTurnBasedSlot();
@@ -403,10 +395,6 @@ void TurnBasedCombatManager::RestoreOpportunist()
 			slot->movesleft = opportunistMovesLeft;
 		}
 		currentTurnBasedActor->attackcount = opportunistAttackCount;
-		if (playerOrder) {
-			currentTurnBasedActor->ClearPath(true);
-			currentTurnBasedActor->ReleaseCurrentAction();
-		}
 	}
 	opportunistID = 0;
 }
@@ -1224,12 +1212,14 @@ void TurnBasedCombatManager::UpdateTurnBased()
 						slot.movesleft = 0.0f;
 						opportunist->attackcount = 1;
 						opportunityAttacks.emplace_back(opportunistID, opportunity);
-						OrderOpportunityAttack(opportunist);
 						if (currentTurnBasedActor->IsPC()) {
 							game->SelectActor(currentTurnBasedActor, true, SELECT_REPLACE);
+							// An order that waits must not run in the free attack. The start of the
+							// own turn also removes it.
 							currentTurnBasedActor->ClearPath(true);
-							currentTurnBasedActor->ReleaseCurrentAction();
+							currentTurnBasedActor->ClearActions();
 						}
+						OrderOpportunityAttack(opportunist);
 						break;
 					}
 				}
@@ -1581,7 +1571,7 @@ bool TurnBasedCombatManager::SpendFreeAction(Actor* actor)
 bool TurnBasedCombatManager::CanChangeEquipment(Actor* actor) const
 {
 	if (!core->IsTurnBased() || !actor->InInitiativeList()) return true;
-	if (actor != currentTurnBasedActor) return false;
+	if (actor != currentTurnBasedActor || FreeAttackRuns()) return false;
 	return equipmentPaidBy == actor || HasMainAction();
 }
 
@@ -1749,8 +1739,7 @@ bool TurnBasedCombatManager::FlameBurns(const Actor* actor)
 
 bool TurnBasedCombatManager::ActionPlays() const
 {
-	// An opportunity attack plays while the opportunist has the order of the attack. An opportunity
-	// turn that waits for the order of the player plays nothing (docs/RULES.md, B74).
+	// An opportunity attack plays while the opportunist has the order of the attack (docs/RULES.md, B44).
 	if (opportunity && currentTurnBasedActorOld && currentTurnBasedActor && opportunistAction) {
 		const Actor* opportunist = currentTurnBasedActor;
 		if (opportunist->GetCurrentAction() == opportunistAction || opportunist->GetNextAction() == opportunistAction) {

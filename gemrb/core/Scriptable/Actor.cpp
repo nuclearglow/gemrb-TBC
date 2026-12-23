@@ -3889,6 +3889,11 @@ void Actor::PlayWarCry(int range) const
 //call this when a PC receives a command from GUI
 void Actor::CommandActor(Action* action, bool clearPath)
 {
+	// TBC: an order does not change a free attack (docs/RULES.md, B70)
+	if (core->tbcManager.MakesFreeAttack(this)) {
+		delete action;
+		return;
+	}
 	ClearActions(); // stop what you were doing
 	if (clearPath) ClearPath(true);
 	AddAction(action); // now do this new thing

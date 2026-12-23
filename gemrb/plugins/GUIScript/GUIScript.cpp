@@ -11523,6 +11523,10 @@ static PyObject* GemRB_ClearActions(PyObject* /*self*/, PyObject* args)
 		Log(MESSAGE, "GuiScript", "Cannot break action!");
 		Py_RETURN_NONE;
 	}
+	// the Stop button does not change a free attack (docs/RULES.md, B70)
+	if (core->tbcManager.MakesFreeAttack(actor)) {
+		Py_RETURN_NONE;
+	}
 	if (!actor->GetPath() && !actor->Modal.State && !actor->objects.LastTarget && actor->objects.LastTargetPos.IsInvalid() && !actor->objects.LastSpellTarget) {
 		Log(MESSAGE, "GuiScript", "No breakable action!");
 		Py_RETURN_NONE;
@@ -12111,7 +12115,7 @@ static PyObject* GemRB_SpellCast(PyObject* /*self*/, PyObject* args)
 
 	GET_GAMECONTROL();
 
-	if (GameControl::RefuseSpellOutOfTurn(actor)) {
+	if (GameControl::RefuseSpellOutOfTurn(actor) || GameControl::RefuseInFreeAttack(actor)) {
 		gc->ResetTargetMode();
 		Py_RETURN_NONE;
 	}
@@ -12228,6 +12232,10 @@ static PyObject* GemRB_UseItem(PyObject* /*self*/, PyObject* args)
 	if (core->IsTurnBased() && actor->InInitiativeList() && actor != core->tbcManager.currentTurnBasedActor) {
 		String msg = fmt::format(u"{} can use an item only in its own turn.", actor->GetShortName());
 		displaymsg->DisplayString(std::move(msg), GUIColors::WHITE, nullptr);
+		Py_RETURN_NONE;
+	}
+	if (GameControl::RefuseInFreeAttack(actor)) {
+		gc->ResetTargetMode();
 		Py_RETURN_NONE;
 	}
 

@@ -103,6 +103,8 @@ public:
 	bool currentTurnBasedSaved = false;
 	// A free attack (attack of opportunity) runs: the Old fields hold the turn of the actor that moves
 	bool FreeAttackRuns() const { return currentTurnBasedSaved; }
+	// The actor makes a free attack now. No order of the player changes it (docs/RULES.md, B33, B70)
+	bool MakesFreeAttack(const Actor* actor) const { return actor && actor == currentTurnBasedActor && FreeAttackRuns(); }
 
 	// -------------------------------------------------------------------------
 	// Opportunity Attack State
@@ -295,7 +297,7 @@ public:
 	// Give the opportunist back the attack and the action that it had before the opportunity attack
 	void RestoreOpportunist();
 
-	// Give an opportunist that the player does not control the order to attack the target (B37)
+	// Give an opportunist the order to attack the target. A party member also attacks automatically.
 	void OrderOpportunityAttack(Actor* opportunist);
 
 	// Remove the attack order of the opportunity attack, if it is still there

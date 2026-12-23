@@ -247,6 +247,8 @@ public:
 	void TryToAttack(Actor* source, const Actor* target) const;
 	/** TBC: show a message and give true if the actor cannot cast because it does not have the turn */
 	static bool RefuseSpellOutOfTurn(Actor* source);
+	/** TBC: show a message and give true if the actor makes a free attack: it cannot use a spell or an item */
+	static bool RefuseInFreeAttack(const Actor* source);
 	void TryToCast(Actor* source, const Point& p);
 	void TryToCast(Actor* source, const Actor* target);
 	void TryToDefend(Actor* source, const Actor* target) const;
