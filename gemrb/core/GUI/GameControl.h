@@ -251,6 +251,8 @@ public:
 	static bool RefuseInFreeAttack(const Actor* source);
 	/** TBC: show a message and give true if the actor has the status "Casting": a new order stops the spell */
 	static bool RefuseWhileCasting(const Actor* source);
+	/** TBC: show a message and give true if a fight runs: no character can cast Identify */
+	static bool RefuseIdentifyInFight(const Actor* source);
 	void TryToCast(Actor* source, const Point& p);
 	void TryToCast(Actor* source, const Actor* target);
 	void TryToDefend(Actor* source, const Actor* target) const;

@@ -12628,6 +12628,10 @@ static PyObject* GemRB_HasSpecialSpell(PyObject* /*self*/, PyObject* args)
 	GET_GAME();
 	GET_ACTOR_GLOBAL();
 
+	if (useup && (specialtype & 1) && GameControl::RefuseIdentifyInFight(actor)) {
+		return PyLong_FromLong(0);
+	}
+
 	gamedata->GetSpecialSpell("noop");
 	const auto& special_spells = gamedata->GetSpecialSpells();
 	size_t i = special_spells.size();

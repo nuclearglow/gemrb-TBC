@@ -978,7 +978,9 @@ def DialogItemWindow (slot_item, pc):
 def IdentifyUseSpell (slotItem, pc):
 	"""Identifies the item with a memorized spell."""
 
-	GemRB.HasSpecialSpell (pc, SP_IDENTIFY, 1)
+	# the engine refuses the spell during a turn-based fight and shows a message
+	if not GemRB.HasSpecialSpell (pc, SP_IDENTIFY, 1):
+		return
 	MarkAsIdentified (pc, slotItem["Slot"], slotItem)
 	if GameCheck.IsPST ():
 		strRef = GetPSTPersonalizedRef (pc, 35685)
