@@ -117,6 +117,7 @@ public:
 	bool opportunistHadAction = false;
 	int opportunistAttackCount = 0;
 	float opportunistMovesLeft = 0.0f; // a free attack is an attack only: no movement (B70)
+	std::vector<ieDword> selectedOld; // the selected characters before the free attack
 	Action* opportunistAction = nullptr; // the attack order that the opportunity attack gives (B37)
 
 	// -------------------------------------------------------------------------
@@ -273,6 +274,14 @@ public:
 	// opportunity attack (docs/RULES.md, B85, B115). Returns true if there is one. The spell or the
 	// shot waits for the attacks.
 	bool ProvokeByAction(Actor* actor);
+
+	// Global IDs of the enemies that have the target in reach and can make an opportunity attack against it now
+	std::vector<ieDword> EnemiesInReach(Actor* target) const;
+
+	// The actor is in an exit and is ready to leave with the travellers (the actor is one of them).
+	// The enemies in reach make their free attacks against each traveller first (docs/RULES.md, B159).
+	// Returns true if nobody must leave now.
+	bool ExitWaits(Actor* actor, std::vector<Actor*> travellers);
 
 	// Give the opportunist back the attack and the action that it had before the opportunity attack
 	void RestoreOpportunist();

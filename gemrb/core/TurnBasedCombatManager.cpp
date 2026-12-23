@@ -284,18 +284,68 @@ bool TurnBasedCombatManager::ProvokeByAction(Actor* actor)
 	if (!actor || actor != currentTurnBasedActor || FreeAttackRuns() || opportunity) {
 		return false;
 	}
-	opportunists.clear();
-	for (const InitiativeSlot& slot : initiatives[0]) {
-		Actor* enemy = slot.actor;
-		if (ReadyForOpportunityAttack(enemy, actor) && WithinPersonalRange(enemy, actor, enemy->GetWeaponRange(false))) {
-			opportunists.push_back(enemy->GetGlobalID());
-		}
-	}
-	if (opportunists.empty()) {
+	std::vector<ieDword> enemies = EnemiesInReach(actor);
+	if (enemies.empty()) {
 		return false;
 	}
+	opportunists = std::move(enemies);
 	opportunity = actor->GetGlobalID();
 	return true;
+}
+
+std::vector<ieDword> TurnBasedCombatManager::EnemiesInReach(Actor* target) const
+{
+	std::vector<ieDword> enemies;
+	for (const InitiativeSlot& slot : initiatives[0]) {
+		Actor* enemy = slot.actor;
+		if (ReadyForOpportunityAttack(enemy, target) && WithinPersonalRange(enemy, target, enemy->GetWeaponRange(false))) {
+			enemies.push_back(enemy->GetGlobalID());
+		}
+	}
+	return enemies;
+}
+
+bool TurnBasedCombatManager::ExitWaits(Actor* actor, std::vector<Actor*> travellers)
+{
+	if (!IsTurnBased() || !actor->InInitiativeList()) {
+		return false;
+	}
+	if (IsDead(actor)) {
+		actor->UseExit(0);
+		return true;
+	}
+	// a free attack can kill or hold a traveller. A held traveller stays, and the others stay with it.
+	for (const Actor* traveller : travellers) {
+		ieDword state = traveller->Modified[IE_STATE_ID] | traveller->GetBase(IE_STATE_ID);
+		if (!IsDead(traveller) && (traveller->Immobile() || (state & STATE_CANTMOVE))) {
+			actor->UseExit(0);
+			return true;
+		}
+	}
+	if (opportunity || FreeAttackRuns()) {
+		return true;
+	}
+	// The free attacks are against one traveller at a time. The exit asks again after them.
+	std::stable_partition(travellers.begin(), travellers.end(), [actor](const Actor* traveller) {
+		return traveller == actor;
+	});
+	for (Actor* traveller : travellers) {
+		std::vector<ieDword> enemies;
+		if (!IsDead(traveller)) {
+			enemies = EnemiesInReach(traveller);
+		}
+		if (enemies.empty()) {
+			continue;
+		}
+		// Free attacks interrupt the turn of a party member. If there is no such turn, the exit waits for it.
+		if (currentTurnBasedActor && currentTurnBasedActor->IsPC()) {
+			opportunists = std::move(enemies);
+			opportunity = traveller->GetGlobalID();
+			actor->ClearPath(true);
+		}
+		return true;
+	}
+	return false;
 }
 
 void TurnBasedCombatManager::OrderOpportunityAttack(Actor* opportunist)
@@ -705,6 +755,14 @@ void TurnBasedCombatManager::EndTurn()
 
 		if (currentTurnBasedActor->IsPC()) {
 			core->GetGame()->SelectActor(currentTurnBasedActor, true, SELECT_REPLACE);
+			// The selected characters can have one order together, for example to an exit (B159)
+			for (ieDword id : selectedOld) {
+				Actor* selectee = core->GetGame()->GetActorByGlobalID(id);
+				if (selectee && !IsDead(selectee)) {
+					core->GetGame()->SelectActor(selectee, true, SELECT_NORMAL);
+				}
+			}
+			selectedOld.clear();
 		}
 
 		return;
@@ -1130,6 +1188,10 @@ void TurnBasedCombatManager::UpdateTurnBased()
 					}
 					if (opportunistSlot != -1) {
 						if (currentTurnBasedActor->IsPC()) {
+							selectedOld.clear();
+							for (const Actor* selectee : game->selected) {
+								selectedOld.push_back(selectee->GetGlobalID());
+							}
 							// A character that walks stays selected: a new order waits and replaces the walk
 							// after the free attack (B156). lasOpportunityPos is set only for a walk. An order
 							// must not stop a spell or a shot that waits for the free attack.

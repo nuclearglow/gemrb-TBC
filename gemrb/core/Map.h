@@ -668,6 +668,8 @@ private:
 	void DeleteActor(size_t idx);
 	//actor uses travel region
 	void UseExit(Actor* pc, InfoPoint* ip);
+	// The actors that travel together. EveryOne: a CT_ value.
+	std::vector<Actor*> GetTravellers(int EveryOne, Actor* actor) const;
 	//separated position adjustment, so their order could be randomised
 	bool AdjustPositionX(SearchmapPoint& goal, const Size& radius, int size = -1) const;
 	bool AdjustPositionY(SearchmapPoint& goal, const Size& radius, int size = -1) const;

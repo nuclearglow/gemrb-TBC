@@ -580,26 +580,36 @@ void Map::MoveToNewArea(const ResRef& newArea, const ieVariable& entrance, unsig
 	//LeaveArea is the same in ALL engine versions
 	std::string command = fmt::format("LeaveArea(\"{}\",[{}.{}],{})", newArea, X, Y, face);
 
-	if (EveryOne & (CT_GO_CLOSER | CT_SELECTED)) {
-		int i = game->GetPartySize(false);
-		while (i--) {
-			Actor* pc = game->GetPC(i, false);
-			if (pc->GetCurrentArea() != this) continue;
-			if (EveryOne & CT_SELECTED && !pc->IsSelected()) continue;
-			pc->MovementCommand(command);
-		}
-
-		i = game->GetNPCCount();
-		while (i--) {
-			Actor* npc = game->GetNPC(i);
-			if (npc->GetCurrentArea() != this) continue;
-			if (EveryOne & CT_SELECTED && !npc->IsSelected()) continue;
-			if (EveryOne & CT_GO_CLOSER && npc->GetStat(IE_EA) >= EA_GOODCUTOFF) continue;
-			npc->MovementCommand(command);
-		}
-	} else {
-		actor->MovementCommand(std::move(command));
+	for (Actor* traveller : GetTravellers(EveryOne, actor)) {
+		traveller->MovementCommand(command);
 	}
+}
+
+std::vector<Actor*> Map::GetTravellers(int EveryOne, Actor* actor) const
+{
+	if (!(EveryOne & (CT_GO_CLOSER | CT_SELECTED))) {
+		return { actor };
+	}
+
+	const Game* game = core->GetGame();
+	std::vector<Actor*> travellers;
+	int i = game->GetPartySize(false);
+	while (i--) {
+		Actor* pc = game->GetPC(i, false);
+		if (pc->GetCurrentArea() != this) continue;
+		if (EveryOne & CT_SELECTED && !pc->IsSelected()) continue;
+		travellers.push_back(pc);
+	}
+
+	i = game->GetNPCCount();
+	while (i--) {
+		Actor* npc = game->GetNPC(i);
+		if (npc->GetCurrentArea() != this) continue;
+		if (EveryOne & CT_SELECTED && !npc->IsSelected()) continue;
+		if (EveryOne & CT_GO_CLOSER && npc->GetStat(IE_EA) >= EA_GOODCUTOFF) continue;
+		travellers.push_back(npc);
+	}
+	return travellers;
 }
 
 void Map::UseExit(Actor* actor, InfoPoint* ip)
@@ -631,6 +641,9 @@ void Map::UseExit(Actor* actor, InfoPoint* ip)
 	}
 
 	if (!ip->Destination.IsEmpty()) {
+		if (core->tbcManager.ExitWaits(actor, GetTravellers(EveryOne, actor))) {
+			return;
+		}
 		// the 0 here is default orientation, can infopoints specify that or
 		// is an entrance always provided?
 		MoveToNewArea(ip->Destination, ip->EntranceName, 0, EveryOne, actor);
