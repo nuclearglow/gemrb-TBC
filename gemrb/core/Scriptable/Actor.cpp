@@ -3061,11 +3061,7 @@ int Actor::GetConHPBonus(ieDword level1, ieDword level2, ieDword level3)
 		BaseStats[levelStats[i]] = newLevels[i];
 		Modified[levelStats[i]] = newLevels[i];
 	}
-	// GetHpAdjustment must not limit the penalty: the current hp are not those of the new levels
-	stat_t hp = BaseStats[IE_HITPOINTS];
-	BaseStats[IE_HITPOINTS] = 0x7fff;
 	int bonus = GetConHPBonus();
-	BaseStats[IE_HITPOINTS] = hp;
 	for (size_t i = 0; i < levelStats.size(); i++) {
 		BaseStats[levelStats[i]] = baseLevels[i];
 		Modified[levelStats[i]] = modifiedLevels[i];
@@ -6319,14 +6315,8 @@ int Actor::GetHpAdjustment(int multiplier, bool modified) const
 		val = core->GetConstitutionBonus(STAT_CON_HP_NORMAL, stats[IE_CON]);
 	}
 
-	// ensure the change does not kill the actor
-	if (BaseStats[IE_HITPOINTS] + val * multiplier <= 0) {
-		// leave them with 1hp/level worth of hp
-		// note: we return the adjustment and the actual setting of hp happens later
-		return multiplier - BaseStats[IE_HITPOINTS];
-	} else {
-		return val * multiplier;
-	}
+	// do not limit a penalty here: the current hp can already include it
+	return val * multiplier;
 }
 
 void Actor::InitStatsOnLoad()
@@ -6353,7 +6343,13 @@ void Actor::InitStatsOnLoad()
 	}
 	CreateDerivedStats();
 	Modified[IE_CON] = BaseStats[IE_CON]; // used by GetHpAdjustment
-	ieDword hp = BaseStats[IE_HITPOINTS] + GetHpAdjustment(GetXPLevel(false));
+	int level = GetXPLevel(false);
+	int oldHP = (signed) BaseStats[IE_HITPOINTS];
+	int hp = oldHP + GetHpAdjustment(level);
+	// ensure the penalty does not kill the actor: leave them with 1hp/level worth of hp
+	if (oldHP > 0 && hp <= 0 && !(BaseStats[IE_STATE_ID] & STATE_DEAD)) {
+		hp = level;
+	}
 	BaseStats[IE_HITPOINTS] = hp;
 
 	SetupFist();
