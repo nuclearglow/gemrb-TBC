@@ -62,8 +62,6 @@ def OnDragItemGround (btn):
 	pc = GemRB.GameGetSelectedPCSingle ()
 	slot = btn.Value
 
-	GemRB.GetView ("MsgSys").SetText ("")
-
 	if GemRB.IsDraggingItem ()==0:
 		slot_item = GemRB.GetContainerItem (pc, slot)
 		item = GemRB.GetItem (slot_item["ItemResRef"])
@@ -115,8 +113,6 @@ def OnDragItem (btn):
 		if errorRef != -1:
 			GemRB.DisplayString (errorRef, ColorWhite)
 			return
-
-	GemRB.GetView ("MsgSys").SetText ("")
 
 	if not GemRB.IsDraggingItem ():
 		item = GemRB.GetItem (slot_item["ItemResRef"])
@@ -177,8 +173,6 @@ def OnDropItemToPC (pc):
 
 	if pc > GemRB.GetPartySize ():
 		return
-
-	GemRB.GetView ("MsgSys").SetText ("")
 
 	#-3 : drop stuff in inventory (but not equippable slots)
 	GemRB.DropDraggedItem (pc, -3)
