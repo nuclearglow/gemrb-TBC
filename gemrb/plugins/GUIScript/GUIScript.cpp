@@ -12287,7 +12287,7 @@ static PyObject* GemRB_UseItem(PyObject* /*self*/, PyObject* args)
 	GET_GAMECONTROL();
 	GET_ACTOR_GLOBAL();
 
-	if (GameControl::RefuseWhileCasting(actor, true)) {
+	if (GameControl::RefuseWhileCasting(actor)) {
 		gc->ResetTargetMode();
 		Py_RETURN_NONE;
 	}

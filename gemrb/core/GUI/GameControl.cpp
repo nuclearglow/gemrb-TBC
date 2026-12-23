@@ -2206,12 +2206,17 @@ void GameControl::TryToPick(Actor* source, const Scriptable* tgt) const
 }
 
 // In turn-based mode a caster with the status "Casting" keeps the spell to the end of the round (B19).
-// Refuse a new order and tell the player why. Without this, the order stops the spell (B80, B168, B172).
-// shortSpell: also refuse while the cast animation of a short spell plays (B174)
-bool GameControl::RefuseWhileCasting(const Actor* source, bool shortSpell)
+// A short spell counts down while its cast animation plays (B174, B185). An order stops each of them.
+static bool KeepsSpell(const Actor* actor)
 {
-	bool casting = source->CastingSpell || (shortSpell && source->SpellCountdown && source->CurrentActionState > 0);
-	if (!core->IsTurnBased() || !casting) {
+	return core->IsTurnBased() && (actor->CastingSpell || (actor->SpellCountdown && actor->CurrentActionState > 0));
+}
+
+// Refuse a new order for a caster and tell the player why. Without this, the order stops the spell
+// (B80, B168, B172, B174, B185).
+bool GameControl::RefuseWhileCasting(const Actor* source)
+{
+	if (!KeepsSpell(source)) {
 		return false;
 	}
 	String msg = fmt::format(u"{} is casting a spell.", source->GetShortName());
@@ -2236,7 +2241,7 @@ bool GameControl::RefuseSpellOutOfTurn(Actor* source)
 // In a turn-based fight a character acts only in its own turn. Refuse an order when no
 // selected actor has the turn and tell the player why. Without this, the order waits in the queue and
 // the start of the next turn clears it (B145).
-// A character with the status "Casting" also gets no order (see RefuseWhileCasting).
+// A character that casts a spell also gets no order (see RefuseWhileCasting).
 static bool RefuseOrder()
 {
 	if (!core->IsTurnBased()) {
@@ -2252,7 +2257,7 @@ static bool RefuseOrder()
 		return false;
 	}
 	for (Actor* actor : selected) {
-		if (actor->CastingSpell) continue;
+		if (KeepsSpell(actor)) continue;
 		// An opportunity attack interrupts the turn of currentTurnBasedActorOld. An actor out of the fight has no turns.
 		if (actor == tbc.currentTurnBasedActor || actor == tbc.currentTurnBasedActorOld || !actor->InInitiativeList()) {
 			return false;
@@ -3041,8 +3046,8 @@ void GameControl::CommandSelectedMovement(const Point& p, bool formation, bool a
 	std::vector<Point> formationPoints = GetFormationPoints(p, party, angle);
 	for (size_t i = 0; i < party.size(); i++) {
 		Actor* actor = party[i];
-		// in turn-based mode, a character with the status "Casting" does not move
-		if (core->IsTurnBased() && actor->CastingSpell) {
+		// in turn-based mode, a character that casts a spell does not move
+		if (KeepsSpell(actor)) {
 			continue;
 		}
 		// an order does not change a free attack
@@ -3250,7 +3255,7 @@ void GameControl::PerformActionOn(Actor* actor)
 			}
 			//all of them attacks the red circled actor
 			for (Actor* selectee : game->selected) {
-				if (core->IsTurnBased() && selectee->CastingSpell) continue;
+				if (KeepsSpell(selectee)) continue;
 				TryToAttack(selectee, actor);
 			}
 			break;
@@ -3269,7 +3274,7 @@ void GameControl::PerformActionOn(Actor* actor)
 				break;
 			}
 			for (Actor* selectee : game->selected) {
-				if (core->IsTurnBased() && selectee->CastingSpell) continue;
+				if (KeepsSpell(selectee)) continue;
 				TryToDefend(selectee, actor);
 			}
 			break;
