@@ -282,7 +282,6 @@ void GameControl::CreateMovement(Actor* actor, const Point& p, bool append, bool
 	Action* action = nullptr;
 	tryToRun = tryToRun || AlwaysRun;
 
-	core->tbcManager.CancelPlannedCast(actor);
 	if (append) {
 		action = GenerateAction(fmt::format("AddWayPoint([{}.{}])", p.x, p.y));
 		assert(action);
@@ -830,6 +829,7 @@ void GameControl::UpdateAreaPreview()
 			}
 			if (route->points.size() > 1) {
 				place.from = route->points.back();
+				place.walks = route->stop != caster->Pos;
 				place.later = !route->complete || (core->IsTurnBased() && spellOrItem >= 0 && SpellTakesRound(spellName, caster));
 			} else {
 				place.later = true;
@@ -2151,14 +2151,12 @@ Region GameControl::Viewport() const
 void GameControl::TryToAttack(Actor* source, const Actor* tgt) const
 {
 	if (source->GetStat(IE_SEX) == SEX_ILLUSION) return;
-	core->tbcManager.CancelPlannedCast(source);
 	source->CommandActor(GenerateActionDirect("NIDSpecial3()", tgt));
 }
 
 //generate action code for source actor to try to defend a target
 void GameControl::TryToDefend(Actor* source, const Actor* tgt) const
 {
-	core->tbcManager.CancelPlannedCast(source);
 	source->SetModal(Modal::None);
 	source->CommandActor(GenerateActionDirect("NIDSpecial4()", tgt));
 }
@@ -2317,7 +2315,6 @@ void GameControl::TryToCast(Actor* source, const Point& tgt)
 		ResetTargetMode();
 		return;
 	}
-	core->tbcManager.CancelPlannedCast(source);
 	source->Stop();
 
 	spellCount--;
@@ -2389,7 +2386,6 @@ void GameControl::TryToCast(Actor* source, const Actor* tgt)
 		ResetTargetMode();
 		return;
 	}
-	core->tbcManager.CancelPlannedCast(source);
 	source->Stop();
 
 	// cannot target spells on invisible or sanctuaried creatures

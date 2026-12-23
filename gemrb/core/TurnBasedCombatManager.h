@@ -321,10 +321,6 @@ public:
 
 	// Initialize slot at start of turn
 	void InitTurnBasedSlot();
-	// A party member walks now and casts later: the order starts again at its next turn.
-	void PlanCast(const Actor* actor, const Action* order);
-	void CancelPlannedCast(const Actor* actor);
-	void StartPlannedCast(Actor* actor);
 
 	// Start a new round
 	void FirstRoundStart();
@@ -411,9 +407,6 @@ public:
 
 	// Walk the path as Movable::DoStep does, and find where the movement of this turn ends.
 	TurnBasedRoute MeasureRoute(const Actor* actor, const Path& path) const;
-
-private:
-	std::map<ieDword, Action*> plannedCasts; // by the global ID of the caster
 };
 
 } // namespace GemRB

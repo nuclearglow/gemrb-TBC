@@ -62,6 +62,7 @@ public:
 		Point at; // the target point
 		bool atCreature = false;
 		bool later = false; // the caster cannot cast in this round
+		bool walks = false; // later: a click walks
 		bool blocked = false; // a click does nothing here
 	};
 

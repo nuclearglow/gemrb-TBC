@@ -50,7 +50,7 @@ static const Color colorHarm(208, 96, 232, 255);
 static const Color colorHelp(88, 232, 176, 255);
 static const Color colorFriend(255, 48, 40, 255);
 static const Color colorEnemy(255, 240, 200, 255);
-static const Color colorLater(150, 150, 150, 255);
+static const Color colorLater(190, 190, 190, 255);
 
 static bool ElementColor(ieDword damageType, Color& color)
 {
@@ -81,6 +81,13 @@ static Color Mix(const Color& a, const Color& b, float part)
 {
 	auto mix = [part](uint8_t x, uint8_t y) { return static_cast<uint8_t>(x + (y - x) * part); };
 	return Color(mix(a.r, b.r), mix(a.g, b.g), mix(a.b, b.b), mix(a.a, b.a));
+}
+
+// a bit grey: the color of the element stays visible
+static Color Grayish(const Color& c)
+{
+	const uint8_t grey = static_cast<uint8_t>(c.r * 0.3F + c.g * 0.59F + c.b * 0.11F);
+	return Mix(c, Color(grey, grey, grey, c.a), 0.35F);
 }
 
 static Color WithAlpha(Color c, float alpha)
@@ -117,7 +124,7 @@ bool AreaPreview::Start(const ResRef& name)
 {
 	Stop();
 	if (!core->GetDictionary().Get("Show Spell Areas", 1)) return false;
-	look = core->GetDictionary().Get("Spell Area Look", 0);
+	look = core->GetDictionary().Get("Spell Area Look", LOOK_LIVE);
 
 	const AutoTable table = gamedata->LoadTable("areaprev", true);
 	if (table) {
@@ -423,8 +430,32 @@ static float Seconds()
 void AreaPreview::DrawFill(const Area& area, const Point& viewport, const Color& color) const
 {
 	Triangles mesh;
-	const float strength = place.later ? 0.75F : 1.0F;
+	const float strength = place.blocked ? 0.6F : (place.later ? 0.75F : 1.0F);
 	const float time = Seconds();
+	// the moving look of a strip. p: the corners, the long side is from p[0] to p[1]
+	auto liveStrip = [&](const Point(&p)[4]) {
+		const float length = std::hypot(float(p[1].x - p[0].x), float(p[1].y - p[0].y));
+		const int parts = std::max(1, static_cast<int>(length / 8));
+		constexpr int ROWS = 6;
+		auto x = [&p](float u, float v) { return (p[0].x + (p[1].x - p[0].x) * u) * (1 - v) + (p[3].x + (p[2].x - p[3].x) * u) * v; };
+		auto y = [&p](float u, float v) { return (p[0].y + (p[1].y - p[0].y) * u) * (1 - v) + (p[3].y + (p[2].y - p[3].y) * u) * v; };
+		auto shade = [&](float u, float v) {
+			float wave = std::sin(u * length / 14 - time * 5 + std::sin(v * 5 + time * 2) * 0.9F);
+			return WithAlpha(color, std::max(12.0F, 95 + 75 * wave) * strength);
+		};
+		for (int i = 0; i < parts; ++i) {
+			for (int k = 0; k < ROWS; ++k) {
+				float u0 = float(i) / parts;
+				float u1 = float(i + 1) / parts;
+				float v0 = float(k) / ROWS;
+				float v1 = float(k + 1) / ROWS;
+				mesh.Quad({ x(u0, v0), x(u1, v0), x(u1, v1), x(u0, v1) },
+					  { y(u0, v0), y(u1, v0), y(u1, v1), y(u0, v1) },
+					  { shade(u0, v0), shade(u1, v0), shade(u1, v1), shade(u0, v1) });
+			}
+		}
+		mesh.Draw();
+	};
 	const bool closed = area.kind != Kind::Cone;
 	const size_t count = area.fill.size();
 	const Point c = area.centre - viewport;
@@ -433,6 +464,12 @@ void AreaPreview::DrawFill(const Area& area, const Point& viewport, const Color&
 		if (count != 2) return;
 		Point a = area.fill[0] - viewport;
 		Point b = area.fill[1] - viewport;
+		if (look == LOOK_LIVE) {
+			float length = std::max(1.0F, std::hypot(float(b.x - a.x), float(b.y - a.y)));
+			Point side(std::lround(-(b.y - a.y) / length * LINE_HALF), std::lround((b.x - a.x) / length * LINE_HALF));
+			liveStrip({ a + side, b + side, b - side, a - side });
+			return;
+		}
 		float alpha = (look == LOOK_FLAT ? 90 : 120) * strength;
 		mesh.Line(a.x, a.y, b.x, b.y, LINE_HALF, LINE_HALF / 2, WithAlpha(color, alpha));
 		mesh.Draw();
@@ -442,6 +479,10 @@ void AreaPreview::DrawFill(const Area& area, const Point& viewport, const Color&
 		if (count != 4) return;
 		Color flat = WithAlpha(color, 80 * strength);
 		const Point p[4] = { area.fill[0] - viewport, area.fill[1] - viewport, area.fill[2] - viewport, area.fill[3] - viewport };
+		if (look == LOOK_LIVE) {
+			liveStrip(p);
+			return;
+		}
 		mesh.Quad({ float(p[0].x), float(p[1].x), float(p[2].x), float(p[3].x) },
 			  { float(p[0].y), float(p[1].y), float(p[2].y), float(p[3].y) }, { flat, flat, flat, flat });
 		mesh.Draw();
@@ -502,7 +543,7 @@ void AreaPreview::DrawBorder(const Area& area, const Point& viewport, const Colo
 {
 	Triangles mesh;
 	const size_t count = area.border.size();
-	const Color bright = Mix(color, ColorWhite, 0.35F);
+	const Color bright = Mix(color, ColorWhite, place.later || place.blocked ? 0.1F : 0.35F);
 	const Color thin = WithAlpha(color, 120);
 	const float time = Seconds();
 	auto line = [&](const Point& a, const Point& b, float width, const Color& c) {
@@ -578,7 +619,7 @@ void AreaPreview::DrawMark(const Mark& mark, const Point& viewport) const
 	Color color = mark.color;
 	float power = 1;
 	if (mark.danger) power = 0.55F + 0.45F * std::sin(Seconds() * 8);
-	if (place.later) color = Mix(color, colorLater, 0.45F);
+	if (place.later) color = Grayish(color);
 
 	Triangles mesh;
 	constexpr int PARTS = 32;
@@ -626,8 +667,9 @@ void AreaPreview::Draw(const Point& viewport) const
 		// very large: only the marks
 		if (area.radius >= SCREEN_FEET) continue;
 		Color color = area.color;
-		if (place.later || place.blocked) color = Mix(color, colorLater, place.blocked ? 0.9F : 0.7F);
-		if (!place.blocked) DrawFill(area, viewport, color);
+		if (place.later || place.blocked) color = Grayish(color);
+		// a cone or a line without a creature under the pointer shows its direction
+		if (!place.blocked || area.kind == Kind::Cone || area.kind == Kind::Line) DrawFill(area, viewport, color);
 		DrawBorder(area, viewport, color);
 	}
 	for (const Mark& mark : marks) {
@@ -659,7 +701,7 @@ void AreaPreview::DrawText(const Point& mouse) const
 		if (rounds > 1) lines.emplace_back(fmt::format(u"{} rounds", rounds), Color(200, 200, 200, 255));
 	}
 	if (place.later) {
-		lines.emplace_back(u"next round", Color(190, 190, 190, 255));
+		lines.emplace_back(place.walks ? u"too far: only walks" : u"too far in this round", Color(190, 190, 190, 255));
 	} else if (slow && core->IsTurnBased() && !place.blocked) {
 		lines.emplace_back(u"end of round", Color(190, 190, 190, 255));
 	}
