@@ -12129,7 +12129,8 @@ bool Actor::TryToHide()
 	ieDword lightness = game->GetCurrentArea()->GetLightLevel(Pos); // 0-100
 	// seems to be the color overlay at midnight; lightness of a point with rgb (200, 100, 100)
 	// TODO: but our NightTint computes to a higher value, which one is bad?
-	ieDword light_diff = int((lightness - ref_lightness) * 100 / (100 - ref_lightness)) / 2;
+	// A place darker than the reference gives no bonus. The difference can be negative: calculate it signed.
+	int light_diff = std::max(0, (int(lightness) - int(ref_lightness)) * 100 / int(100 - ref_lightness)) / 2;
 	ieDword chance = (100 - light_diff) * skill / 100;
 
 	if (third) {
