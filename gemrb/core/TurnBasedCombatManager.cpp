@@ -1754,7 +1754,7 @@ bool TurnBasedCombatManager::FlameBurns(const Actor* actor)
 	size_t count = area->GetProjectileCount(iter);
 	while (count--) {
 		const Projectile* pro = area->GetNextProjectile(iter++);
-		if (pro && pro->IsTurnBasedLineOf(actor->GetGlobalID())) {
+		if (pro && pro->IsFlameOf(actor->GetGlobalID())) {
 			return true;
 		}
 	}

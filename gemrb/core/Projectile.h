@@ -353,7 +353,7 @@ public:
 	// The projectile flies, hits or explodes the first time (not a trap or a cloud that stays)
 	bool InFirstFlight() const;
 	// A flame of a turn-based fight that this actor cast
-	bool IsTurnBasedLineOf(ieDword caster) const { return turnBasedLine && Caster == caster; }
+	bool IsFlameOf(ieDword caster) const;
 	// End the hold that the spell of the flame put on its caster. The turn clock does not end it in a turn.
 	void ReleaseLineCaster() const;
 	void SetTarget(ieDword t, bool fake);

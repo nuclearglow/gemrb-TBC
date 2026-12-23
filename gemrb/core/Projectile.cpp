@@ -1572,7 +1572,8 @@ void Projectile::Draw(const Region& viewport, BlitFlags flags)
 		case ProjectileState::EXPLODING_AGAIN:
 			//This extension flag is to enable the travel projectile at
 			//trigger/explosion time
-			if (Extension->AFlags & PAF_VISIBLE) {
+			//A projectile with no travel phase plays its animation before the first explosion (burning hands)
+			if (Extension->AFlags & PAF_VISIBLE || (ExtFlags & PEF_NO_TRAVEL && state == ProjectileState::EXPLODING && extensionDelay)) {
 				DrawTravel(viewport, flags);
 			}
 
@@ -1886,15 +1887,13 @@ Projectile::ProjectileState Projectile::GetNextExplosionState()
 
 	// delay explosion, it could even be revoked with PAF_DELAYED (see skull trap)
 	if (extensionDelay) {
-		// TBC: the turn clock stands still in a turn, but a flame burns down
-		if (core->IsTurnBased() && !turnBasedLine) {
+		// TBC: the turn clock stands still in a turn, but a flame burns down.
+		// The delay of the first explosion is the length of the travel animation (burning hands).
+		if (core->IsTurnBased() && !turnBasedLine && state == ProjectileState::EXPLODING_AGAIN) {
 			if (timeTurnBasedExtencionDelay <= core->tbcManager.timeTurnBased) {
 				if (timeTurnBasedExtencionDelay) {
-					extensionDelay -= 5 * core->Time.defaultTicksPerSec;
 					// TBC: a cloud acts one time in each round, also with a longer delay
-					if (extensionDelay < 0 || state == ProjectileState::EXPLODING_AGAIN) {
-						extensionDelay = 0;
-					}
+					extensionDelay = 0;
 				}
 				timeTurnBasedExtencionDelay = core->tbcManager.timeTurnBased + 6 * core->Time.defaultTicksPerSec;
 			}
@@ -2353,6 +2352,17 @@ bool Projectile::InFirstFlight() const
 	if (turnBasedLine) return true;
 	return state == ProjectileState::NEW || state == ProjectileState::TRAVELLING || state == ProjectileState::HIT ||
 		state == ProjectileState::EXPLODING;
+}
+
+// The turn of the caster does not end before this flame is gone
+bool Projectile::IsFlameOf(ieDword caster) const
+{
+	if (Caster != caster) return false;
+	if (turnBasedLine) return true;
+	// TBC: a cone does its damage when its flame ends (burning hands). A time stop holds the flame.
+	const Game* game = core->GetGame();
+	bool stopped = game && game->IsTimestopActive() && !(TFlags & PTF_TIMELESS);
+	return IsCone() && InFirstFlight() && !stopped;
 }
 
 int Projectile::LineDelay(int delay) const
