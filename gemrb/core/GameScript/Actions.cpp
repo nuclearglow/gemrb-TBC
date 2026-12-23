@@ -4767,7 +4767,7 @@ void GameScript::PickPockets(Scriptable* Sender, Action* parameters)
 	static bool turnHostile = core->HasFeature(GFFlags::STEAL_IS_ATTACK);
 	static bool reportFailure = core->HasFeedback(FT_MISC);
 	static bool breakInvisibility = true;
-	AutoTable ppBehave = gamedata->LoadTable("ppbehave");
+	AutoTable ppBehave = gamedata->LoadTable("ppbehave", true);
 	if (ppBehave) {
 		turnHostile = ppBehave->QueryFieldSigned<int>("TURN_HOSTILE", "VALUE") == 1;
 		reportFailure &= ppBehave->QueryFieldSigned<int>("REPORT_FAILURE", "VALUE") == 1;
