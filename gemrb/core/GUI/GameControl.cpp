@@ -780,7 +780,10 @@ void GameControl::UpdateAreaPreview()
 	buttonPreview.Hide();
 	castRoute.points.clear();
 	// false: the mouse is on a panel
-	bool mouseInside = core->GetWindowManager()->GetHoverWindow() == GetWindow();
+	const Window* hoverWindow = core->GetWindowManager()->GetHoverWindow();
+	bool mouseInside = hoverWindow == GetWindow();
+	// a portrait is also a target
+	bool overPortrait = !mouseInside && lastActorID && hoverWindow == GemRB::GetWindow(0, "PORTWIN");
 	if (mouseInside) HideButtonArea();
 
 	Actor* starter = area && buttonPreview.IsActive() ? area->GetActorByGlobalID(buttonCaster) : nullptr;
@@ -798,7 +801,7 @@ void GameControl::UpdateAreaPreview()
 	const Game* game = core->GetGame();
 	Actor* caster = game->selected.size() == 1 ? core->GetFirstSelectedActor() : game->GetSelectedPCSingle(true);
 	if (!hidden && !buttonPreview.IsVisible() && targetMode == TargetMode::Cast && areaPreview.IsActive() &&
-	    caster && caster->GetCurrentArea() == area && (mouseInside || lastActorID)) {
+	    caster && caster->GetCurrentArea() == area && (mouseInside || overPortrait)) {
 		const Actor* target = GetCastTarget();
 		AreaPreview::Place place;
 		place.map = area;
