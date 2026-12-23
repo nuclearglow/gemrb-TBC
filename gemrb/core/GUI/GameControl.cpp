@@ -2050,6 +2050,20 @@ static bool RefuseSpellWhileCasting(const Actor* source)
 	return true;
 }
 
+// In a turn-based fight a character casts only in its own turn. Refuse the spell order of a character
+// that does not have the turn and tell the player why. Without this, the spell action waits in the
+// queue and the start of its turn clears it (B107).
+// A character with the status "Casting" gets the message of RefuseSpellWhileCasting.
+bool GameControl::RefuseSpellOutOfTurn(Actor* source)
+{
+	if (!core->IsTurnBased() || !source->InInitiativeList() || source->CastingSpell || source == core->tbcManager.currentTurnBasedActor) {
+		return false;
+	}
+	String msg = fmt::format(u"{} can cast a spell only in its own turn.", source->GetShortName());
+	displaymsg->DisplayString(std::move(msg), GUIColors::WHITE, nullptr);
+	return true;
+}
+
 //generate action code for source actor to try to disable trap (only trap type active regions)
 void GameControl::TryToDisarm(Actor* source, const InfoPoint* tgt) const
 {
@@ -2071,7 +2085,7 @@ static bool RefuseCastInTurn(Actor* source, int itemSlot, bool onPoint)
 	}
 	const TurnBasedCombatManager& tbc = core->tbcManager;
 	if (source != tbc.currentTurnBasedActor) {
-		return false;
+		return itemSlot < 0 && GameControl::RefuseSpellOutOfTurn(source);
 	}
 	bool freeAction = false;
 	bool potion = false;

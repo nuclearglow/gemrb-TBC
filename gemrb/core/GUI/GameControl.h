@@ -223,6 +223,8 @@ public:
 	void SelectActor(int whom, int type = -1);
 	void SetCutSceneMode(bool active);
 	void TryToAttack(Actor* source, const Actor* target) const;
+	/** TBC: show a message and give true if the actor cannot cast because it does not have the turn */
+	static bool RefuseSpellOutOfTurn(Actor* source);
 	void TryToCast(Actor* source, const Point& p);
 	void TryToCast(Actor* source, const Actor* target);
 	void TryToDefend(Actor* source, const Actor* target) const;

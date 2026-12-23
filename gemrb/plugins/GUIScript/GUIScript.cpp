@@ -11946,6 +11946,11 @@ static PyObject* GemRB_SpellCast(PyObject* /*self*/, PyObject* args)
 
 	GET_GAMECONTROL();
 
+	if (GameControl::RefuseSpellOutOfTurn(actor)) {
+		gc->ResetTargetMode();
+		Py_RETURN_NONE;
+	}
+
 	switch (spelldata.Target) {
 		case TARGET_SELF:
 			gc->SetupCasting(spelldata.spellName, spelldata.type, spelldata.level, spelldata.slot, GA_NO_DEAD, spelldata.TargetNumber);
