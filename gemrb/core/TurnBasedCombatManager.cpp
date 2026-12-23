@@ -1293,6 +1293,15 @@ void TurnBasedCombatManager::NoteSummon(const Actor* actor)
 	}
 }
 
+bool TurnBasedCombatManager::IsLivingSummon(const Actor* actor) const
+{
+	if (!actor || actor->InParty || IsDead(actor)) {
+		return false;
+	}
+	ieDword sex = actor->GetBase(IE_SEX);
+	return sex == SEX_SUMMON || sex == SEX_SUMMON_DEMON || summonedInRound.count(actor->GetGlobalID());
+}
+
 void TurnBasedCombatManager::NoteAttack(const Actor* attacker, const Actor* target)
 {
 	if (!attacker || !target) {

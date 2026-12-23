@@ -741,7 +741,9 @@ void Map::UpdateScripts()
 			continue;
 		}
 
-		if (core->IsTurnBased() && game->GetPCs().size() && !actor->IsPC() && EARelation(actor, game->GetPCs()[0]) == EAR_FRIEND) {
+		// IsPC() is also true for a summoned creature of the party
+		if (core->IsTurnBased() && game->GetPCs().size() && (!actor->IsPC() || core->tbcManager.IsLivingSummon(actor)) &&
+		    EARelation(actor, game->GetPCs()[0]) == EAR_FRIEND) {
 			actor->MoveToInitiativeList();
 		}
 
