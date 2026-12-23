@@ -249,6 +249,8 @@ public:
 	static bool RefuseSpellOutOfTurn(Actor* source);
 	/** TBC: show a message and give true if the actor makes a free attack: it cannot use a spell or an item */
 	static bool RefuseInFreeAttack(const Actor* source);
+	/** TBC: show a message and give true if the actor has the status "Casting": a new order stops the spell */
+	static bool RefuseWhileCasting(const Actor* source);
 	void TryToCast(Actor* source, const Point& p);
 	void TryToCast(Actor* source, const Actor* target);
 	void TryToDefend(Actor* source, const Actor* target) const;

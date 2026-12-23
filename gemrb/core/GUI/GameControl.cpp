@@ -2196,8 +2196,8 @@ void GameControl::TryToPick(Actor* source, const Scriptable* tgt) const
 }
 
 // In turn-based mode a caster with the status "Casting" keeps the spell to the end of the round (B19).
-// Refuse a new order and tell the player why. Without this, the order stops the spell (B80, B168).
-static bool RefuseWhileCasting(const Actor* source)
+// Refuse a new order and tell the player why. Without this, the order stops the spell (B80, B168, B172).
+bool GameControl::RefuseWhileCasting(const Actor* source)
 {
 	if (!core->IsTurnBased() || !source->CastingSpell) {
 		return false;
@@ -2231,7 +2231,7 @@ static bool RefuseOrder()
 		return false;
 	}
 	const Actor* current = core->GetSelectedTurnBasedActor();
-	if (current && RefuseWhileCasting(current)) {
+	if (current && GameControl::RefuseWhileCasting(current)) {
 		return true;
 	}
 	const TurnBasedCombatManager& tbc = core->tbcManager;
@@ -2247,7 +2247,7 @@ static bool RefuseOrder()
 		}
 	}
 	const Actor* mainActor = GetMainSelectedActor();
-	if (RefuseWhileCasting(mainActor)) {
+	if (GameControl::RefuseWhileCasting(mainActor)) {
 		return true;
 	}
 	String msg = fmt::format(u"{} can act only in its own turn.", mainActor->GetShortName());

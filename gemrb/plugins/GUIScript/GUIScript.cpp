@@ -12227,6 +12227,10 @@ static PyObject* GemRB_UseItem(PyObject* /*self*/, PyObject* args)
 	GET_GAMECONTROL();
 	GET_ACTOR_GLOBAL();
 
+	if (GameControl::RefuseWhileCasting(actor)) {
+		gc->ResetTargetMode();
+		Py_RETURN_NONE;
+	}
 	// In a turn-based fight a character acts only in its own turn. The use action of a
 	// character that does not have the turn waits, and the start of its turn clears it.
 	if (core->IsTurnBased() && actor->InInitiativeList() && actor != core->tbcManager.currentTurnBasedActor) {
