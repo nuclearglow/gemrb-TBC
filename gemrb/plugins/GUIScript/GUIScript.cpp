@@ -35,6 +35,7 @@
 #include "MusicMgr.h"
 #include "Palette.h"
 #include "PalettedImageMgr.h"
+#include "Projectile.h"
 #include "PythonCallbacks.h"
 #include "PythonConversions.h"
 #include "PythonErrors.h"
@@ -3584,6 +3585,33 @@ static PyObject* GemRB_SetTestAttackRolls(PyObject* /*self*/, PyObject* args)
 	}
 	Actor::SetTestAttackRolls(id, std::move(rolls));
 	Py_RETURN_NONE;
+}
+
+PyDoc_STRVAR(GemRB_GetAreaHits__doc,
+	     "===== GetAreaHits =====\n\
+\n\
+**Prototype:** GemRB.GetAreaHits ()\n\
+\n\
+**Description:** Returns the area hits after the last call. Tests use this. Only a game with the\n\
+control pipe (GEMRB_CONTROL) accepts it. The first call starts the record.\n\
+\n\
+**Return value:** a list of tuples (time, projectile, caster, x, y, target). Target 0 is an explosion.\n\
+");
+
+static PyObject* GemRB_GetAreaHits(PyObject* /*self*/, PyObject* /*args*/)
+{
+	if (!std::getenv("GEMRB_CONTROL")) {
+		return RuntimeError("GetAreaHits works only in a test game.");
+	}
+	Projectile::testRecord = true;
+	PyObject* list = PyList_New(0);
+	for (const AreaHit& hit : Projectile::testHits) {
+		PyObject* item = Py_BuildValue("(isiiii)", hit.time, hit.projectile.c_str(), hit.caster, hit.pos.x, hit.pos.y, hit.target);
+		PyList_Append(list, item);
+		Py_DECREF(item);
+	}
+	Projectile::testHits.clear();
+	return list;
 }
 
 PyDoc_STRVAR(GemRB_GetTooltipState__doc,
@@ -13819,6 +13847,7 @@ static PyMethodDef GemRBMethods[] = {
 	METHOD(GetTurnBasedScrollOffset, METH_NOARGS),
 	METHOD(GetTurnBasedState, METH_NOARGS),
 	METHOD(SetTestAttackRolls, METH_VARARGS),
+	METHOD(GetAreaHits, METH_NOARGS),
 	METHOD(SetTurnBasedScrollOffset, METH_VARARGS),
 	METHOD(GetMouseScrollSpeed, METH_NOARGS),
 	// terminating entry

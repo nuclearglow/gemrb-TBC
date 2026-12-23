@@ -164,11 +164,24 @@ enum class ProHeights {
 #define APF_TILED    4096
 #define APF_PLAYONCE 8192
 
-struct ConeShape {
-	int minDeg = 0;
-	int maxDeg = 0;
-	int degOffset = 0;
-	void SetupCone(ieWord width, orient_t orientation); // deliberately not providing as a ctor
+// The sector of a cone. The angles are angles on the screen, in radians, with y down.
+struct GEM_EXPORT ConeShape {
+	Point apex; // the feet of the caster
+	float_t axis = 0; // the exact direction to the target point
+	float_t halfWidth = 0;
+	bool Contains(const Point& p) const;
+	static float_t FaceAngle(orient_t face);
+	// the angle a, moved into the range from -pi to pi
+	static float_t Normalize(float_t a);
+};
+
+// Tests use this: one hit of an area on a creature, or one explosion (target 0)
+struct AreaHit {
+	ieDword time = 0;
+	ResRef projectile;
+	ieDword caster = 0;
+	Point pos;
+	ieDword target = 0;
 };
 
 struct ProjectileExtension {
@@ -313,8 +326,24 @@ private:
 	uint32_t duration = 0;
 	// TBC: a PEF_LINE projectile that burns in a turn-based fight
 	bool turnBasedLine = false;
+	// a cone goes exactly from the caster to the target point
+	ConeShape cone;
+	Holder<Sprite2D> turnedSource; // the last frame that was turned
+	Holder<Sprite2D> turnedFrame;
 
 public:
+	// the preview of the area and the hit use the same functions
+	bool IsCone() const { return Extension && Extension->AFlags & PAF_CONE; }
+	const ConeShape& GetCone() const { return cone; }
+	const Path& GetPath() const { return path; }
+	/** Places the projectile as at its impact, but does not add it to the map. from: where the caster stands. */
+	void PlaceForPreview(Map* map, const Point& from, const Point& to, bool atCreature);
+	/** The creatures that the area hits now. It does not examine immunity. */
+	std::vector<Actor*> PreviewTargets() const;
+	/** The creatures in the area. For a wall: the creatures near it. */
+	std::vector<Actor*> FindAreaTargets() const;
+	static std::vector<AreaHit> testHits;
+	static bool testRecord;
 	void SetCaster(ieDword t, int level);
 	ieDword GetCaster() const;
 	bool FailedIDS(const Actor* target) const;
@@ -403,6 +432,8 @@ public:
 	void StaticTint(const Color& newtint);
 	bool IsStillIntact() const;
 	static Point GetStartOffset(const Actor* actor);
+	static Point GetStartOffset(const Actor* actor, orient_t face);
+	static Size GetConeStart(const Actor* actor);
 
 private:
 	//creates a child projectile with current_projectile_id - 1
@@ -434,8 +465,14 @@ private:
 	ProjectileState DoStep();
 	void LineTarget(); // line projectiles (walls, scorchers)
 	void LineTarget(Path::const_iterator beg, Path::const_iterator end);
+	/** The creatures on one straight part of the path. It moves iter to the next part. */
+	std::vector<Actor*> FindLineTargets(Path::const_iterator& iter, Path::const_iterator end) const;
+	void AimCone(const Point& p);
+	Point GetContinuedEnd(const Point& target) const;
+	/** Turns the frame of a cone from the direction of the picture to the exact direction. */
+	Holder<Sprite2D> TurnFrame(const Holder<Sprite2D>& frame, orient_t face, BlitFlags flags);
+	void RecordTestHit(ieDword target) const;
 	void SecondaryTarget(); //area projectiles (circles, cones)
-	bool InCone(const Actor* actor, const ConeShape& cone) const;
 	void SetupWall() const;
 	ProjectileState CheckTrigger(unsigned int radius);
 	void BendPosition(Point& pos) const;

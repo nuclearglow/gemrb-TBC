@@ -49,6 +49,9 @@ static const ieByte SixteenToFive2[MAX_ORIENT] = { 0, 1, 2, 3, 4, 3, 2, 1, 0, 1,
 
 static ProjectileServer* server = NULL;
 
+std::vector<AreaHit> Projectile::testHits;
+bool Projectile::testRecord = false;
+
 Projectile::Projectile() noexcept
 {
 	if (!server) {
@@ -832,8 +835,117 @@ ieDword Projectile::GetCaster() const
 	return Caster;
 }
 
+// All cones go exactly to the target point, not to one of 16 directions.
+void Projectile::AimCone(const Point& p)
+{
+	path.Clear();
+	const Actor* caster = area->GetActorByGlobalID(Caster);
+	if (p == Origin) {
+		if (caster) Orientation = caster->GetOrientation();
+		cone.axis = ConeShape::FaceAngle(Orientation);
+	} else {
+		Orientation = GetOrient(Origin, p);
+		cone.axis = std::atan2(float_t(p.y - Origin.y), float_t(p.x - Origin.x));
+	}
+	NewOrientation = Orientation;
+	cone.halfWidth = Extension->ConeWidth * M_PI / 360;
+	// The flame starts at the edge of the selection circle. The angle is measured from the feet:
+	// thus a creature next to the caster is not behind the start of the cone.
+	Point start = GetStartOffset(caster);
+	cone.apex = Origin;
+	if (caster && caster->ValidTarget(GA_BIGBAD)) {
+		// the mouth of a dragon
+		Pos = Origin + start;
+		cone.apex = Pos;
+	} else if (!start.IsZero()) {
+		Size reach = GetConeStart(caster);
+		Pos.x = Origin.x + static_cast<int>(std::lround(reach.w * std::cos(cone.axis)));
+		Pos.y = Origin.y + static_cast<int>(std::lround(reach.h * std::sin(cone.axis)));
+	}
+	Destination = Pos;
+	Target = 0;
+}
+
+void Projectile::PlaceForPreview(Map* map, const Point& from, const Point& to, bool atCreature)
+{
+	area = map;
+	Origin = from;
+	Pos = from;
+	const Actor* caster = area->GetActorByGlobalID(Caster);
+	// the extension is shared with all projectiles of this type
+	if (Extension) Extension = MakeHolder<ProjectileExtension>(*Extension);
+
+	if (IsCone()) {
+		AimCone(to);
+		return;
+	}
+
+	if (ExtFlags & PEF_WALL) {
+		Orientation = GetOrient(from, to);
+		Pos = to;
+		Destination = to;
+		SetupWall();
+		return;
+	}
+
+	if (!(ExtFlags & (PEF_LINE | PEF_CONTINUE))) {
+		Pos = to;
+		Destination = to;
+		return;
+	}
+
+	// a line: the same path as the flight
+	if (caster) {
+		Orientation = GetOrient(from, to);
+		Pos += GetStartOffset(caster, Orientation);
+	}
+	Point end = to;
+	if (atCreature && ExtFlags & PEF_CONTINUE) {
+		end = GetContinuedEnd(to);
+	}
+	NextTarget(end);
+}
+
+// a projectile that continues after its target flies to its full range
+Point Projectile::GetContinuedEnd(const Point& target) const
+{
+	float_t angle = AngleFromPoints(target, Origin);
+	float_t adjustedRange = Feet2Pixels(Range, angle);
+	return Point(Origin.x + adjustedRange * std::cos(angle), Origin.y + adjustedRange * std::sin(angle));
+}
+
+std::vector<Actor*> Projectile::PreviewTargets() const
+{
+	std::vector<Actor*> targets;
+	auto add = [&targets](Actor* actor) {
+		if (std::find(targets.begin(), targets.end(), actor) == targets.end()) targets.push_back(actor);
+	};
+	if (path && ExtFlags & (PEF_LINE | PEF_CONTINUE)) {
+		auto iter = path.cbegin();
+		while (iter != path.cend()) {
+			for (Actor* actor : FindLineTargets(iter, path.cend())) add(actor);
+		}
+	}
+	if (Extension) {
+		for (Actor* actor : FindAreaTargets()) {
+			if (!(ExtFlags & PEF_WALL) || Extension->wall.PointIn(actor->Pos)) add(actor);
+		}
+	}
+	return targets;
+}
+
+void Projectile::RecordTestHit(ieDword target) const
+{
+	if (!testRecord) return;
+	testHits.push_back({ core->GetGame()->GetGameTimeReal(), projectileName, Caster, Pos, target });
+}
+
 void Projectile::NextTarget(const Point& p)
 {
+	if (IsCone()) {
+		AimCone(p);
+		return;
+	}
 	path.Clear();
 	Destination = p;
 	if (!Speed) {
@@ -887,12 +999,7 @@ void Projectile::SetTarget(ieDword tar, bool fake)
 	}
 
 	if (ExtFlags & PEF_CONTINUE) {
-		const Point& A = Origin;
-		const Point& B = target->Pos;
-		float_t angle = AngleFromPoints(B, A);
-		float_t adjustedRange = Feet2Pixels(Range, angle);
-		Point C(A.x + adjustedRange * std::cos(angle), A.y + adjustedRange * std::sin(angle));
-		SetTarget(C);
+		SetTarget(GetContinuedEnd(target->Pos));
 	} else {
 		//replan the path in case the target moved
 		if (target->Pos != Destination) {
@@ -1078,44 +1185,14 @@ void Projectile::LineTarget(Path::const_iterator beg, Path::const_iterator end)
 	auto iter = beg;
 
 	do {
-		auto first = iter;
-		auto last = iter;
-		int orient = first->orient;
-		while (iter != end && iter->orient == orient) {
-			last = iter;
-			++iter;
-		}
-
-		const Point s = first->point;
-		const Point d = last->point;
-		// Use a copy: a hit can add actors to the area (the body parts of a chunked target).
-		const std::vector<Actor*> actors = area->GetAllActors();
-
-		for (Actor* target : actors) {
+		// the list is a copy: a hit can add actors to the area (the body parts of a chunked target)
+		for (Actor* target : FindLineTargets(iter, end)) {
 			ieDword targetID = target->GetGlobalID();
-			if (targetID == Caster) {
-				continue;
-			}
-			if (!target->ValidTarget(targetFlags)) {
-				continue;
-			}
+			// an earlier hit can change the target
+			if (!target->ValidTarget(targetFlags)) continue;
 			if (HasBeenHitRecently(targetID, time)) continue;
-
-			float_t t = 0.0;
-			if (PersonalLineDistance(s, d, target, &t) > 1) {
-				continue;
-			}
-			auto prev = std::prev(first);
-			auto next = std::next(last);
-			if (t < 0.0 && first != path.begin() && prev->orient == orient) {
-				// skip; assume we've hit the target before
-				continue;
-			} else if (t > 1.0 && last != --path.end() && next->orient == orient) {
-				// skip; assume we'll hit it after
-				continue;
-			}
-
 			if (effects.CheckImmunity(target) <= 0) continue;
+			RecordTestHit(targetID);
 
 			EffectQueue eff = effects;
 			eff.SetOwner(original);
@@ -1134,50 +1211,62 @@ void Projectile::LineTarget(Path::const_iterator beg, Path::const_iterator end)
 	} while (iter != end);
 }
 
-void ConeShape::SetupCone(ieWord width, orient_t orientation)
+std::vector<Actor*> Projectile::FindLineTargets(Path::const_iterator& iter, Path::const_iterator end) const
 {
-	// see Orientation.h for a nice visualization of the orientation directions
-	// TODO: check if we can ignore this and use the angle between caster pos and target pos (are they still available here?)
-	orient_t saneOrientation = GetMathyOrientation(orientation);
-	// for cone angles (widths) bigger than 22.5 we will always have a range of values greater than 360
-	// to normalize into [0,360] we use an orientation dependent factor that is then accounted for in later calculations
-	minDeg = (saneOrientation * (720 / MAX_ORIENT) - width) / 2;
-	if (minDeg < 0) {
-		degOffset = -minDeg;
-	} else if (minDeg + width > 360) {
-		degOffset = -(minDeg - 360 + width);
+	std::vector<Actor*> targets;
+	auto first = iter;
+	auto last = iter;
+	int orient = first->orient;
+	while (iter != end && iter->orient == orient) {
+		last = iter;
+		++iter;
 	}
-	minDeg += degOffset;
-	maxDeg = minDeg + width;
+
+	const Point s = first->point;
+	const Point d = last->point;
+	int targetFlags = CalculateTargetFlag();
+	for (Actor* target : area->GetAllActors()) {
+		if (target->GetGlobalID() == Caster) {
+			continue;
+		}
+		if (!target->ValidTarget(targetFlags)) {
+			continue;
+		}
+
+		float_t t = 0.0;
+		if (PersonalLineDistance(s, d, target, &t) > 1) {
+			continue;
+		}
+		if (t < 0.0 && first != path.cbegin() && std::prev(first)->orient == orient) {
+			// skip; assume we've hit the target before
+			continue;
+		} else if (t > 1.0 && last != std::prev(path.cend()) && std::next(last)->orient == orient) {
+			// skip; assume we'll hit it after
+			continue;
+		}
+		targets.push_back(target);
+	}
+	return targets;
 }
 
-bool Projectile::InCone(const Actor* actor, const ConeShape& cone) const
+// see Orientation.h for a nice visualization of the orientation directions
+float_t ConeShape::FaceAngle(orient_t face)
 {
-	// cone never affects the caster
-	if (Caster == actor->GetGlobalID()) {
-		return false;
-	}
-	float_t xDiff = actor->Pos.x - Pos.x;
-	float_t yDiff = Pos.y - actor->Pos.y;
-	int deg;
+	return Normalize(M_PI / 2 + face * M_PI / 8);
+}
 
+float_t ConeShape::Normalize(float_t a)
+{
+	return std::remainder(a, 2 * M_PI);
+}
+
+bool ConeShape::Contains(const Point& p) const
+{
 	// a dragon will definitely be easier to hit than a mouse
 	// but nothing checks the personal space of possible targets in the original either #384
-	if (yDiff) {
-		// ensure [0,360] range: transform [-180,180] from atan2, but also take orientation correction factor into account
-		deg = int(std::atan2(yDiff, xDiff) * 180 / M_PI);
-		deg = ((deg % 360) + 360 + cone.degOffset) % 360;
-	} else if (xDiff < 0) {
-		deg = 180;
-	} else {
-		deg = 0;
-	}
-
-	// not in the right sector of circle
-	if (cone.minDeg > deg || cone.maxDeg < deg) {
-		return false;
-	}
-	return true;
+	if (p == apex) return true;
+	float_t angle = std::atan2(float_t(p.y - apex.y), float_t(p.x - apex.x));
+	return std::abs(Normalize(angle - axis)) <= halfWidth + 1e-4;
 }
 
 // walls have oriented rectangular targeting, centered around the casting point
@@ -1218,18 +1307,39 @@ void Projectile::SetupWall() const
 	Extension->wall = std::move(newWall);
 }
 
+std::vector<Actor*> Projectile::FindAreaTargets() const
+{
+	int radius = Extension->ExplosionRadius / 16;
+	// with 8 we capture more candidates to avoid potentially big rounding errors with small values
+	if (ExtFlags & PEF_WALL) radius = std::max(Extension->ExplosionRadius, Extension->TriggerRadius) / 8;
+	std::vector<Actor*> targets;
+	for (Actor* actor : area->GetAllActorsInRadius(Pos, CalculateTargetFlag(), radius)) {
+		//this flag is actually about ignoring the caster (who is at the center)
+		// the bg2 divine "find traps" spell has both set and fx_find_traps is expected to run on the caster
+		if ((SFlags & PSF_IGNORE_CENTER) && Caster == actor->GetGlobalID() && !(Extension->AFlags & PAF_INANIMATE)) {
+			continue;
+		}
+
+		//IDS targeting for area projectiles
+		if (FailedIDS(actor)) {
+			continue;
+		}
+
+		// a cone never affects the caster
+		if (IsCone() && (Caster == actor->GetGlobalID() || !cone.Contains(actor->Pos))) {
+			continue;
+		}
+		targets.push_back(actor);
+	}
+	return targets;
+}
+
 //secondary projectiles target all in the explosion radius
 void Projectile::SecondaryTarget()
 {
 	//fail will become true if the projectile utterly failed to find a target
 	//if the spell was already applied on explosion, ignore this
 	bool fail = !!(Extension->APFlags & APF_SPELLFAIL) && !(ExtFlags & PEF_DEFSPELL);
-
-	// the AOE (area of effect) is cone shaped
-	ConeShape cone;
-	if (Extension->AFlags & PAF_CONE) {
-		cone.SetupCone(Extension->ConeWidth, Orientation);
-	}
 
 	if (Extension->DiceCount) {
 		//precalculate the maximum affected target count in case of PAF_AFFECT_ONE
@@ -1240,29 +1350,12 @@ void Projectile::SecondaryTarget()
 	}
 
 	Scriptable* owner = area->GetScriptableByGlobalID(Caster);
-	int radius = Extension->ExplosionRadius / 16;
-	// with 8 we capture more candidates to avoid potentially big rounding errors with small values
-	if (ExtFlags & PEF_WALL) radius = std::max(Extension->ExplosionRadius, Extension->TriggerRadius) / 8;
-	std::vector<Actor*> actors = area->GetAllActorsInRadius(Pos, CalculateTargetFlag(), radius);
+	std::vector<Actor*> actors = FindAreaTargets();
+	RecordTestHit(0);
 	bool first = true;
 	uint32_t time = core->GetGame()->GetAnimationTime();
 	for (const Actor* actor : actors) {
 		ieDword targetID = actor->GetGlobalID();
-
-		//this flag is actually about ignoring the caster (who is at the center)
-		// the bg2 divine "find traps" spell has both set and fx_find_traps is expected to run on the caster
-		if ((SFlags & PSF_IGNORE_CENTER) && Caster == targetID && !(Extension->AFlags & PAF_INANIMATE)) {
-			continue;
-		}
-
-		//IDS targeting for area projectiles
-		if (FailedIDS(actor)) {
-			continue;
-		}
-
-		if (Extension->AFlags & PAF_CONE && !InCone(actor, cone)) {
-			continue;
-		}
 
 		if (ExtFlags & PEF_WALL) {
 			// extensionExplosionCount was perhaps used as a limiter in a per-actor fashion
@@ -1287,6 +1380,7 @@ void Projectile::SecondaryTarget()
 			}
 		}
 
+		RecordTestHit(targetID);
 		Projectile* pro = server->GetProjectileByIndex(Extension->ExplProjIdx);
 		// also copy speed, so visuals match the payload for slow moving projectiles like the bg2 cone of cold
 		pro->Speed = Speed;
@@ -1615,10 +1709,10 @@ void Projectile::SpawnChild(size_t idx, bool firstExplosion, const Point& offset
 	// some of them appeared later, some not
 	// we just emulate some of this mess
 	if (firstExplosion && tmp == "SPCCOLDL") {
-		orient_t face = GetOrient(Pos, Destination);
 		Point followerOffset;
 		for (int i = 1; i <= 4; ++i) {
-			followerOffset = OrientedOffset(face, 9 * i);
+			followerOffset.x = static_cast<int>(std::lround(9 * i * std::cos(cone.axis)));
+			followerOffset.y = static_cast<int>(std::lround(9 * i * std::sin(cone.axis) * 0.75));
 			SpawnChild(idx, false, followerOffset);
 		}
 	}
@@ -1630,16 +1724,18 @@ void Projectile::SpawnChild(size_t idx, bool firstExplosion, const Point& offset
 	if (apFlags & APF_FILL) {
 		rad = RAND(1, rad);
 	}
-	int max = 360;
-	int add = 0;
-	if (Extension->AFlags & PAF_CONE) {
-		max = Extension->ConeWidth;
-		add = (Orientation * 45 - max) / 2;
+	if (IsCone()) {
+		// in the sector and in the ellipse of the hits
+		int width = Extension->ConeWidth;
+		float_t angle = cone.axis + (RAND(0, width * 10) / 10.0 - width / 2.0) * M_PI / 180;
+		float_t length = Feet2Pixels(1, angle) * rad / 16;
+		newdest.x = static_cast<int>(length * std::cos(angle));
+		newdest.y = static_cast<int>(length * std::sin(angle));
+	} else {
+		float_t degree = RAND(1, 360) * M_PI / 180;
+		newdest.x = (int) -(rad * std::sin(degree));
+		newdest.y = (int) (rad * std::cos(degree));
 	}
-	max = RAND(1, max ? max : 90) + add;
-	float_t degree = max * M_PI / 180;
-	newdest.x = (int) -(rad * std::sin(degree));
-	newdest.y = (int) (rad * std::cos(degree));
 	newdest += Destination;
 
 	// these fields and flags are always inherited by all children
@@ -1986,6 +2082,86 @@ void Projectile::DrawPopping(orient_t face, const Point& pos, BlitFlags flags, c
 	Draw(frame, pos, flags, popTint);
 }
 
+// The pictures of a cone show 16 directions. Turn the picture for the rest of the angle (11 degrees or less).
+Holder<Sprite2D> Projectile::TurnFrame(const Holder<Sprite2D>& frame, orient_t face, BlitFlags flags)
+{
+	float_t turn = ConeShape::Normalize(cone.axis - ConeShape::FaceAngle(face));
+	if (!frame || std::abs(turn) < 0.01) return frame;
+	if (frame == turnedSource) return turnedFrame;
+
+	Holder<Sprite2D> source = frame;
+	if (palette && frame->Format().Bpp == 1) {
+		source = frame->copy();
+		source->SetPalette(palette);
+	}
+	const Size size = source->Frame.size;
+	std::vector<Color> colors(size.w * size.h);
+	auto it = static_cast<const Sprite2D&>(*source).GetIterator();
+	for (Color& color : colors) {
+		color = it.ReadRGBA();
+		++it;
+	}
+
+	// the frame turns around the point where it is drawn
+	const Point pivot = source->Frame.origin;
+	const float_t cosinus = std::cos(turn);
+	const float_t sinus = std::sin(turn);
+	float_t minX = 0;
+	float_t minY = 0;
+	float_t maxX = 0;
+	float_t maxY = 0;
+	for (int corner = 0; corner < 4; ++corner) {
+		float_t x = (corner & 1 ? size.w : 0) - pivot.x;
+		float_t y = (corner & 2 ? size.h : 0) - pivot.y;
+		float_t turnedX = x * cosinus - y * sinus;
+		float_t turnedY = x * sinus + y * cosinus;
+		minX = corner ? std::min(minX, turnedX) : turnedX;
+		maxX = corner ? std::max(maxX, turnedX) : turnedX;
+		minY = corner ? std::min(minY, turnedY) : turnedY;
+		maxY = corner ? std::max(maxY, turnedY) : turnedY;
+	}
+	Region box(-static_cast<int>(std::floor(minX)), -static_cast<int>(std::floor(minY)), 0, 0);
+	box.w = static_cast<int>(std::ceil(maxX)) + box.x + 1;
+	box.h = static_cast<int>(std::ceil(maxY)) + box.y + 1;
+
+	const PixelFormat format = PixelFormat::ARGB32Bit();
+	uint32_t* pixels = static_cast<uint32_t*>(calloc(box.w * box.h, 4));
+	// these modes do not use the alpha of a pixel
+	const bool noAlpha = bool(flags & (BlitFlags::ONE_MINUS_DST | BlitFlags::DST | BlitFlags::SRC));
+	for (int y = 0; y < box.h; ++y) {
+		for (int x = 0; x < box.w; ++x) {
+			float_t dx = x - box.x;
+			float_t dy = y - box.y;
+			float_t sx = dx * cosinus + dy * sinus + pivot.x;
+			float_t sy = dy * cosinus - dx * sinus + pivot.y;
+			int left = static_cast<int>(std::floor(sx));
+			int top = static_cast<int>(std::floor(sy));
+			float_t sum[4] {};
+			for (int n = 0; n < 4; ++n) {
+				int px = left + (n & 1);
+				int py = top + (n >> 1);
+				if (px < 0 || py < 0 || px >= size.w || py >= size.h) continue;
+				const Color& c = colors[py * size.w + px];
+				float_t weight = (n & 1 ? sx - left : 1 - sx + left) * (n >> 1 ? sy - top : 1 - sy + top) * c.a;
+				sum[0] += c.r * weight;
+				sum[1] += c.g * weight;
+				sum[2] += c.b * weight;
+				sum[3] += weight;
+			}
+			if (sum[3] < 1) continue;
+			float_t divide = noAlpha ? 255 : sum[3];
+			uint32_t pixel = static_cast<uint32_t>(std::min<float_t>(255, sum[3])) << format.Ashift;
+			pixel |= static_cast<uint32_t>(sum[0] / divide) << format.Rshift;
+			pixel |= static_cast<uint32_t>(sum[1] / divide) << format.Gshift;
+			pixel |= static_cast<uint32_t>(sum[2] / divide) << format.Bshift;
+			pixels[y * box.w + x] = pixel;
+		}
+	}
+	turnedSource = frame;
+	turnedFrame = VideoDriver->CreateSprite(box, pixels, format);
+	return turnedFrame;
+}
+
 void Projectile::DrawTravel(const Region& viewport, BlitFlags flags)
 {
 	const Game* game = core->GetGame();
@@ -2072,6 +2248,7 @@ void Projectile::DrawTravel(const Region& viewport, BlitFlags flags)
 		} else {
 			frame = travelAnim[face].NextFrame();
 		}
+		if (IsCone() && Aim > 1) frame = TurnFrame(frame, face, flags);
 		Draw(frame, pos, flags, tint2);
 	}
 
@@ -2273,8 +2450,20 @@ static Size GetEllipseSize(int circleSize)
 	return ellipse;
 }
 
-// casting glows are offset by the selection circle distance or hardcoded
+// a cone starts on this ellipse around the caster, in the exact direction of the cone
+Size Projectile::GetConeStart(const Actor* actor)
+{
+	Size ellipse = GetEllipseSize(actor->GetAnims()->GetCircleSize());
+	return Size(ellipse.w * 2, ellipse.h * 2);
+}
+
 Point Projectile::GetStartOffset(const Actor* actor)
+{
+	return GetStartOffset(actor, actor ? actor->GetOrientation() : S);
+}
+
+// casting glows are offset by the selection circle distance or hardcoded
+Point Projectile::GetStartOffset(const Actor* actor, orient_t face)
 {
 	// the original also set start to Scriptable->Pos, since this was called on all projectiles
 	Point start;
@@ -2289,7 +2478,7 @@ Point Projectile::GetStartOffset(const Actor* actor)
 	Size ellipse = GetEllipseSize(actor->GetAnims()->GetCircleSize());
 
 	int offset;
-	switch (actor->GetOrientation()) {
+	switch (face) {
 		case S:
 		case SSW:
 			start.y += ellipse.h / 2;
