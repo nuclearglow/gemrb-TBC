@@ -134,7 +134,7 @@ def OpenGUIEnhancementsWindow ():
 		def RefreshLanePictures ():
 			GemRB.GetView ("OPTHELP").SetText (portraitText)
 			GemRB.RefreshLanePictures ()
-		optional.append (("Monster Portraits", portraitText, 'Monster Portraits', RefreshLanePictures))
+		optional.append (("Monster Portraits (AI)", portraitText, 'Monster Portraits', RefreshLanePictures))
 	if GameCheck.IsPST ():
 		optional = []
 	free = ["7", "8"]
