@@ -12082,8 +12082,8 @@ bool Actor::SeeAnyOne(bool enemy, bool seenby) const
 
 bool Actor::TryToHide()
 {
+	// A try in the block time fails, but it does not start the block again
 	if (Modified[IE_DISABLEDBUTTON] & (1 << ACT_STEALTH)) {
-		HideFailed(this);
 		return false;
 	}
 
