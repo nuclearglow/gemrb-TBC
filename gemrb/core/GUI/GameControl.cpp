@@ -672,7 +672,7 @@ void GameControl::UpdateTurnBasedRoute()
 			show = target || (targetTypes & GA_POINT);
 			if (show) {
 				dest = target ? target->Pos : GameMousePos();
-				show = CasterMustWalk(actor, target, dest, distance);
+				show = CasterMustWalk(actor, target, dest, distance, goalRange);
 			}
 		} else if (target && (lastCursor & ~IE_CURSOR_GRAY) == IE_CURSOR_ATTACK && (targetMode == TargetMode::None || targetMode == TargetMode::Attack)) {
 			// the distance of AttackCore and MoveNearerTo
@@ -736,7 +736,7 @@ Actor* GameControl::GetCastTarget() const
 }
 
 // the distances of SpellCore, SpellPointCore, UseItem and UseItemPoint
-bool GameControl::CasterMustWalk(Actor* caster, const Actor* target, const Point& dest, int& walk) const
+bool GameControl::CasterMustWalk(Actor* caster, const Actor* target, const Point& dest, int& walk, GoalRange& goal) const
 {
 	unsigned int range = 0;
 	bool needsSight = false;
@@ -756,7 +756,10 @@ bool GameControl::CasterMustWalk(Actor* caster, const Actor* target, const Point
 	walk = static_cast<int>(range);
 	if (spellOrItem < 0 && target) {
 		walk += caster->CircleSize2Radius() * 3 + target->CircleSize2Radius() * 3;
+		ResRef item;
+		if (ResolveItemName(item, caster, spellSlot)) goal = GetItemGoalRange(item, spellIndex, caster, target);
 	}
+	if (target && spellOrItem >= 0) goal = GetSpellGoalRange(spellName, caster, target);
 	unsigned int now = target ? PersonalDistance(target, caster) : PersonalDistance(dest, caster);
 	return now > range || (needsSight && !CurrentArea()->IsVisibleLOS(caster->SMPos, SearchmapPoint(dest), caster));
 }
@@ -813,13 +816,14 @@ void GameControl::UpdateAreaPreview()
 		place.atCreature = target || noTarget;
 		place.blocked = noTarget || (!target && (lastCursor == IE_CURSOR_BLOCKED || lastCursor & IE_CURSOR_GRAY));
 		int walk = 0;
-		if (!place.blocked && CasterMustWalk(caster, target, place.at, walk)) {
+		GoalRange goal;
+		if (!place.blocked && CasterMustWalk(caster, target, place.at, walk, goal)) {
 			const TurnBasedRoute* route = &tbcRoute;
 			if (!core->IsTurnBased()) {
 				TurnBasedRouteKey key { caster->GetGlobalID(), caster->Pos, target ? place.at : Point(SearchmapPoint(place.at).x, SearchmapPoint(place.at).y), walk, 0 };
 				if (!(key == castRouteKey)) {
 					castRouteKey = key;
-					Path path = TurnBasedCombatManager::FindRoute(caster, place.at, walk);
+					Path path = TurnBasedCombatManager::FindRoute(caster, place.at, walk, goal);
 					castRoute = path ? core->tbcManager.MeasureRoute(caster, path) : TurnBasedRoute();
 				} else {
 					castRoute.points = castRoutePoints;

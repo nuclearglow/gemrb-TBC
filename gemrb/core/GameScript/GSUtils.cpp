@@ -1812,7 +1812,7 @@ bool HasWalkedInTurn(Actor* actor)
 // TBC: The target is too far for a cast in this turn. A party member only walks toward the cast place, as far as this
 // turn allows. No order stays for the next turn: the player selects again.
 // Returns false if the caster can walk and cast in this turn, or if there is no way.
-bool WalkInsteadOfCast(Actor* actor, const Point& p, int distance, bool takesRound)
+bool WalkInsteadOfCast(Actor* actor, const Point& p, int distance, bool takesRound, const GoalRange& range)
 {
 	const TurnBasedCombatManager& tbc = core->tbcManager;
 	if (!actor || !actor->IsPC() || !core->IsTurnBased() || !actor->InInitiativeList()) return false;
@@ -1825,7 +1825,7 @@ bool WalkInsteadOfCast(Actor* actor, const Point& p, int distance, bool takesRou
 	bool canWalk = slot && slot->movesleft > 0;
 	Point end = actor->Pos;
 	if (canWalk) {
-		Path path = TurnBasedCombatManager::FindRoute(actor, p, distance);
+		Path path = TurnBasedCombatManager::FindRoute(actor, p, distance, range);
 		if (path.Empty()) return false;
 		TurnBasedRoute route = tbc.MeasureRoute(actor, path);
 		if (route.complete && !takesRound) return false;
@@ -2673,7 +2673,7 @@ void SpellCore(Scriptable* Sender, Action* parameters, int flags)
 		//move near to target
 		if ((flags & SC_RANGE_CHECK) && dist != 0x7fffffff) {
 			if (PersonalDistance(tar, Sender) > dist) {
-				if (WalkInsteadOfCast(act, tar->Pos, dist, SpellTakesRound(spellResRef, act))) {
+				if (WalkInsteadOfCast(act, tar->Pos, dist, SpellTakesRound(spellResRef, act), GetSpellGoalRange(spellResRef, Sender, tar))) {
 					gamedata->FreeSpell(spl, Sender->SpellResRef, false);
 					return;
 				}
@@ -2694,7 +2694,7 @@ void SpellCore(Scriptable* Sender, Action* parameters, int flags)
 			if (!Sender->GetCurrentArea()->IsVisibleLOS(Sender->SMPos, tar->SMPos, act)) {
 				if (!(spl->Flags & SF_NO_LOS)) {
 					gamedata->FreeSpell(spl, Sender->SpellResRef, false);
-					if (WalkInsteadOfCast(act, tar->Pos, dist, SpellTakesRound(spellResRef, act))) return;
+					if (WalkInsteadOfCast(act, tar->Pos, dist, SpellTakesRound(spellResRef, act), GetSpellGoalRange(spellResRef, Sender, tar))) return;
 					const InitiativeSlot* tslot = core->GetTurnBasedSlot(act);
 					if (core->IsTurnBased() && (core->tbcManager.currentTurnBasedActor != act || (tslot && tslot->movesleft <= 0))) {
 						// a party member out of reach in its turn

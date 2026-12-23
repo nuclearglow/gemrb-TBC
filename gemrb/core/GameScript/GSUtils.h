@@ -120,7 +120,7 @@ GoalRange GetSpellGoalRange(const ResRef& spellRes, Scriptable* caster, const Sc
 GoalRange GetItemGoalRange(const ResRef& itemRes, int header, const Scriptable* user, const Scriptable* target);
 void ShowTurnBasedMessage(Actor* actor, const String& text);
 /** TBC: the cast is not possible in this turn: only walk. False if the caster can walk and cast, or if there is no way. */
-bool WalkInsteadOfCast(Actor* actor, const Point& p, int distance, bool takesRound);
+bool WalkInsteadOfCast(Actor* actor, const Point& p, int distance, bool takesRound, const GoalRange& range = GoalRange());
 /** TBC: true if the spell takes the full round. Then the caster cannot walk and cast in the same round. */
 GEM_EXPORT bool SpellTakesRound(const ResRef& spellRes, Actor* caster);
 // TBC: a character that walked in its turn cannot cast a spell of one round in the same round

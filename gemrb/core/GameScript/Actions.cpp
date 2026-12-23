@@ -7111,8 +7111,9 @@ void GameScript::UseItem(Scriptable* Sender, Action* parameters)
 	if (PersonalDistance(Sender, tar) > dist) {
 		// the walk distance of MoveNearerTo
 		int walk = dist + act->CircleSize2Radius() * 3 + (target ? target->CircleSize2Radius() * 3 : 0);
-		if (WalkInsteadOfCast(act, tar->Pos, walk, false)) return;
-		MoveNearerTo(Sender, tar, dist, MNT::None, GetItemGoalRange(itemres, header, Sender, tar));
+		GoalRange range = GetItemGoalRange(itemres, header, Sender, tar);
+		if (WalkInsteadOfCast(act, tar->Pos, walk, false, range)) return;
+		MoveNearerTo(Sender, tar, dist, MNT::None, range);
 		return;
 	}
 

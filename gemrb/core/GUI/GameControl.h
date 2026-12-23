@@ -181,7 +181,7 @@ private:
 	/** The target of a cast at the mouse. Shift: the exact point, not the creature. */
 	Actor* GetCastTarget() const;
 	/** True if the caster must walk before the cast. walk: the distance to the target where the walk ends. */
-	bool CasterMustWalk(Actor* caster, const Actor* target, const Point& dest, int& walk) const;
+	bool CasterMustWalk(Actor* caster, const Actor* target, const Point& dest, int& walk, GoalRange& goal) const;
 	void StartAreaPreview();
 	void UpdateAreaPreview();
 	void WarnPortraits();
