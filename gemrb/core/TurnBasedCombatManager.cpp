@@ -1398,6 +1398,8 @@ bool TurnBasedCombatManager::SpendMainAction(Actor* actor)
 	if (currentTurnBasedActor && actor != currentTurnBasedActor) return false;
 	// A later phase is an attack only (docs/RULES.md, B63)
 	if (currentTurnBasedActor && currentTurnBasedList != 0) return false;
+	// A free attack is an attack only (docs/RULES.md, B70)
+	if (currentTurnBasedActor && FreeAttackRuns()) return false;
 	return UseMainAction();
 }
 
@@ -1405,6 +1407,8 @@ bool TurnBasedCombatManager::SpendFreeAction(Actor* actor)
 {
 	if (!core->IsTurnBased()) return true;
 	if (currentTurnBasedActor && actor != currentTurnBasedActor) return false;
+	// A free attack is an attack only (docs/RULES.md, B70)
+	if (currentTurnBasedActor && FreeAttackRuns()) return false;
 	return UseFreeAction();
 }
 
