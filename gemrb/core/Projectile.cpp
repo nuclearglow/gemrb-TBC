@@ -1175,7 +1175,7 @@ void Projectile::SetEffectsCopy(const EffectQueue& eq, const Point& source)
 bool Projectile::HasBeenHitRecently(ieDword targetID, uint32_t time) const
 {
 	// not relevant
-	if (!(ExtFlags & (PEF_LINE | PEF_WALL))) return false;
+	if (!(ExtFlags & (PEF_CONTINUE | PEF_LINE | PEF_WALL))) return false;
 
 	auto targeted = lineTargets.find(targetID);
 	if (targeted == lineTargets.end()) {
@@ -1184,6 +1184,8 @@ bool Projectile::HasBeenHitRecently(ieDword targetID, uint32_t time) const
 	}
 	// TBC: a flame hits each creature one time (docs/RULES.md, B121)
 	if (turnBasedLine) return true;
+	// TBC: a bolt hits each creature one time (B193)
+	if (!(ExtFlags & (PEF_LINE | PEF_WALL))) return true;
 	// hit recently?
 	uint32_t threshold = targeted->second + Extension->Delay;
 	if (ExtFlags & PEF_LINE) threshold /= 2;
@@ -1255,15 +1257,8 @@ std::vector<Actor*> Projectile::FindLineTargets(Path::const_iterator& iter, Path
 			continue;
 		}
 
-		float_t t = 0.0;
-		if (PersonalLineDistance(s, d, target, &t) > 1) {
-			continue;
-		}
-		if (t < 0.0 && first != path.cbegin() && std::prev(first)->orient == orient) {
-			// skip; assume we've hit the target before
-			continue;
-		} else if (t > 1.0 && last != std::prev(path.cend()) && std::next(last)->orient == orient) {
-			// skip; assume we'll hit it after
+		// TBC: a target can be near two parts of the path. LineTarget hits it one time (B193).
+		if (PersonalLineDistance(s, d, target, nullptr) > 1) {
 			continue;
 		}
 		targets.push_back(target);
