@@ -496,7 +496,8 @@ void DisplayStringCoreVC(Scriptable* Sender, Verbal vc, int flags)
 
 void DisplayStringCore(Scriptable* const Sender, ieStrRef Strref, int flags, const char* soundpath)
 {
-	if (Strref == ieStrRef::INVALID && soundpath == nullptr) return;
+	// a verbal constant can have no text and no sound
+	if (Strref == ieStrRef::INVALID && (soundpath == nullptr || soundpath[0] == '\0')) return;
 
 	// Check if subtitles are not enabled
 	ieDword charactersubtitles = core->GetDictionary().Get("Subtitles", 0);
