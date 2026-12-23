@@ -1639,7 +1639,8 @@ void Game::UpdateScripts()
 	if (PartyAttack) {
 		//ChangeSong will set the battlesong only if CombatCounter is nonzero
 		CombatCounter = 150;
-	} else if (CombatCounter) {
+	} else if (CombatCounter && !core->IsTurnBased()) {
+		// A turn can wait for a long time. A turn-based fight stays a fight until it ends (B178).
 		CombatCounter--;
 		if (!CombatCounter) combatEnded = true;
 	}
