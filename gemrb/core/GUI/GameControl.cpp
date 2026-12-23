@@ -656,6 +656,8 @@ void GameControl::UpdateTurnBasedRoute()
 		actor->GetCurrentArea() == area && !actor->InMove() && !actor->GetCurrentAction() && !actor->CastingSpell &&
 		!InDialog() && !isSelectionRect && !isFormationRotation &&
 		lastCursor != IE_CURSOR_BLOCKED && !(lastCursor & IE_CURSOR_GRAY);
+	// the turn order lane covers the map: a pointer on the lane is not on the ground behind it
+	show = show && !SubviewAt(ConvertPointFromScreen(screenMousePos));
 	Point dest;
 	Point keyDest;
 	int distance = 0;
