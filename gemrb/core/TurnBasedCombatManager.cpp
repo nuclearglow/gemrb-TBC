@@ -1341,6 +1341,12 @@ bool TurnBasedCombatManager::IsIdleUnconscious(const Actor* actor) const
 	if (!(actor->GetStat(IE_STATE_ID) & STATE_SLEEP)) {
 		return false;
 	}
+	// In a fight, an enemy that a spell keeps unconscious is not idle (docs/RULES.md, B142).
+	// The knockout by fists has no source.
+	static EffectRef fx_sleep_ref = { "State:Helpless", -1 };
+	if (roundTurnBased && actor->fxqueue.HasEffectWithAnySource(fx_sleep_ref)) {
+		return false;
+	}
 	auto it = unconsciousAttacked.find(actor->GetGlobalID());
 	return it == unconsciousAttacked.end() || roundTurnBased > it->second + 1;
 }

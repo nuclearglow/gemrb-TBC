@@ -169,7 +169,8 @@ public:
 	// Record the attack of a party member on an unconscious enemy
 	void NoteAttack(const Actor* attacker, const Actor* target);
 
-	// The enemy is unconscious and no party member attacked it in this round or in the round before
+	// The enemy is unconscious and no party member attacked it in this round or in the round before.
+	// In a fight, an enemy that a spell keeps unconscious is not idle (B142).
 	bool IsIdleUnconscious(const Actor* actor) const;
 
 	// -------------------------------------------------------------------------

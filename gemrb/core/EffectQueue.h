@@ -308,6 +308,8 @@ public:
 	const Effect* HasEffectWithPower(EffectRef& effectReference, ieDword power) const;
 	const Effect* HasSource(const ResRef& source) const;
 	const Effect* HasEffectWithSource(EffectRef& effectReference, const ResRef& source) const;
+	/* returns an effect that comes from a spell or an item */
+	const Effect* HasEffectWithAnySource(EffectRef& effectReference) const;
 	bool DecreaseParam1OfEffect(EffectRef& effectReference, ieDword amount);
 	int DecreaseParam3OfEffect(EffectRef& effectReference, ieDword amount, ieDword param2);
 	int BonusForParam2(EffectRef& effectReference, ieDword param2) const;

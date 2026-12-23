@@ -2202,6 +2202,20 @@ const Effect* EffectQueue::HasEffectWithSource(EffectRef& effectReference, const
 	return HasOpcodeWithSource(effectReference.opcode, resource);
 }
 
+const Effect* EffectQueue::HasEffectWithAnySource(EffectRef& effectReference) const
+{
+	Globals::ResolveEffectRef(effectReference);
+	ieDword opcode = effectReference.opcode;
+	for (const auto& fx : effects) {
+		MATCH_OPCODE()
+		MATCH_LIVE_FX()
+		if (!fx.SourceRef.IsEmpty()) {
+			return &fx;
+		}
+	}
+	return nullptr;
+}
+
 bool EffectQueue::HasAnyDispellableEffect() const
 {
 	for (const Effect& fx : effects) {
