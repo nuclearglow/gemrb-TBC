@@ -1243,7 +1243,8 @@ bool AREImporter::GetActor(DataStream* str, PluginHolder<ActorMgr> actorMgr, Map
 
 	for (int j = 0; j < 8; j++) {
 		if (!scripts[j].IsEmpty()) {
-			act->SetScript(scripts[j], j);
+			// a save has the script names of the creature here too: ignore a missing script
+			act->SetScript(scripts[j], j, false, true);
 		}
 	}
 	act->SetOrientation(ClampToOrientation(orientation), false);
