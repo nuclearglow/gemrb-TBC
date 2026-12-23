@@ -11992,6 +11992,7 @@ bool Actor::SeeAnyOne(bool enemy, bool seenby) const
 	//we need to look harder if we look for seenby anyone
 	for (const Actor* toCheck : visActors) {
 		if (seenby) {
+			if (toCheck->GetStat(IE_STATE_ID) & (STATE_CANTSEE | STATE_SLEEP)) continue;
 			if (WithinRange(toCheck, Pos, toCheck->GetVisualRange() / 2)) {
 				seeEnemy = true;
 			}
@@ -12042,6 +12043,8 @@ bool Actor::TryToHide()
 	bool shadow = GetThiefLevel() && (BaseStats[IE_KIT] & 0xFFFFBFFF) == 0x21;
 	if (seen && !shadow) {
 		HideFailed(this, 1);
+		// Nobody sees a hidden actor: then the roll decides
+		if (!continuation) return false;
 	}
 
 	const Game* game = core->GetGame();
