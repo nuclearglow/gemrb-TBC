@@ -1783,7 +1783,7 @@ void Projectile::SpawnChild(size_t idx, bool firstExplosion, const Point& offset
 			//}
 		} else if (state == ProjectileState::EXPLODING_AGAIN) {
 			// TBC: the last explosion of a series (stinking cloud, web) stays visible for its round
-			delay += Extension->Delay;
+			delay += std::min<int>(Extension->Delay, core->Time.round_size);
 		}
 		pro->SetDelay(delay);
 	}
@@ -1891,7 +1891,8 @@ Projectile::ProjectileState Projectile::GetNextExplosionState()
 			if (timeTurnBasedExtencionDelay <= core->tbcManager.timeTurnBased) {
 				if (timeTurnBasedExtencionDelay) {
 					extensionDelay -= 5 * core->Time.defaultTicksPerSec;
-					if (extensionDelay < 0) {
+					// TBC: a cloud acts one time in each round, also with a longer delay
+					if (extensionDelay < 0 || state == ProjectileState::EXPLODING_AGAIN) {
 						extensionDelay = 0;
 					}
 				}
