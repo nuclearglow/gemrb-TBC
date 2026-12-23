@@ -1163,6 +1163,11 @@ void GameScript::MoveViewObject(Scriptable* Sender, Action* parameters)
 		Sender->ReleaseCurrentAction();
 		return;
 	}
+	// A position in a different area is wrong for the area in view. For example, Candlekeep moves the
+	// view to Player1 when it loads, but Player1 can still be in a house.
+	if (!core->InCutSceneMode() && scr->GetCurrentArea() != core->GetGame()->GetCurrentArea()) {
+		return;
+	}
 	core->timer.SetMoveViewPort(scr->Pos, parameters->int0Parameter << 1, true);
 }
 
