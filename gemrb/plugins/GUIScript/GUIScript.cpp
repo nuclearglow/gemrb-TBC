@@ -7527,6 +7527,30 @@ static void OverrideSound(const ResRef& itemRef, ResRef& soundRef, ieDword col)
 	gamedata->FreeItem(item, itemRef, false);
 }
 
+// Turn-based fight: to take an item from a container or from the ground costs the main action of the
+// turn (docs/RULES.md, B182). Show a message and give false if the actor cannot pay for it now.
+// overHead: also show the message over the actor, because the container window hides the message log.
+static bool TBCCanLoot(Actor* actor, bool overHead)
+{
+	const TurnBasedCombatManager& tbc = core->tbcManager;
+	if (tbc.CanLoot(actor)) {
+		return true;
+	}
+	String msg;
+	if (actor != tbc.currentTurnBasedActor) {
+		msg = fmt::format(u"{} can loot only in its own turn.", actor->GetShortName());
+	} else if (tbc.FreeAttackRuns() || tbc.currentTurnBasedList != 0) {
+		msg = fmt::format(u"{} can only attack in this turn.", actor->GetShortName());
+	} else {
+		msg = fmt::format(u"{} has no action left to loot.", actor->GetShortName());
+	}
+	if (overHead) {
+		actor->overHead.SetText(msg, true, false, Color(255, 100, 100, 255));
+	}
+	displaymsg->DisplayString(std::move(msg), GUIColors::WHITE, nullptr);
+	return false;
+}
+
 PyDoc_STRVAR(GemRB_ChangeContainerItem__doc,
 	     "===== ChangeContainerItem =====\n\
 \n\
@@ -7609,6 +7633,10 @@ static PyObject* GemRB_ChangeContainerItem(PyObject* /*self*/, PyObject* args)
 			}
 		}
 
+		if (!TBCCanLoot(actor, true)) {
+			Py_RETURN_NONE;
+		}
+
 		//this will update the container
 		si = container->RemoveItem(Slot, 0);
 		if (!si) {
@@ -7618,11 +7646,15 @@ static PyObject* GemRB_ChangeContainerItem(PyObject* /*self*/, PyObject* args)
 		OverrideSound(si->ItemResRef, Sound, IS_DROP);
 		if (res != -1) { //it is gold!
 			game->PartyGold += res;
+			core->tbcManager.PayLoot(actor);
 			delete si;
 		} else {
 			res = actor->inventory.AddSlotItem(si, SLOT_ONLYINVENTORY);
 			if (res != ASI_SUCCESS) { //putting it back
 				container->AddItem(si);
+			}
+			if (res != ASI_FAILED) { // also a part of a stack
+				core->tbcManager.PayLoot(actor);
 			}
 		}
 	} else { //put stuff in container, simple!
@@ -9988,6 +10020,10 @@ static CREItem* TryToUnequip(Actor* actor, unsigned int Slot, unsigned int Count
 static int tbcDragSlot = -1;
 static ieDword tbcDragOwner = 0;
 
+// The character that dragged an item from the ground in a turn-based fight (0: none). The cost is paid
+// when the item is put down, so an item that goes back to the ground costs nothing.
+static ieDword tbcLooter = 0;
+
 // The dragged item goes back into its slot, or into a different slot of the same type of its owner
 // (for example from one quick weapon slot to another). This is not a change of the equipment.
 static bool TBCSameSlot(const Actor* actor, int slot)
@@ -10060,6 +10096,12 @@ static void TBCPayDrop(Actor* actor, int slot, bool equipment)
 		}
 	}
 	tbcDragSlot = -1;
+	// Pay for the equipment first: if the item goes from the ground into an equipment slot, one action pays for both.
+	Actor* looter = tbcLooter && slot != -2 ? core->GetGame()->GetActorByGlobalID(tbcLooter) : nullptr;
+	if (looter) {
+		core->tbcManager.PayLoot(looter);
+	}
+	tbcLooter = 0;
 }
 
 PyDoc_STRVAR(GemRB_DragItem__doc,
@@ -10118,9 +10160,13 @@ static PyObject* GemRB_DragItem(PyObject* /*self*/, PyObject* args)
 		if (!cc) {
 			return RuntimeError("No current container!");
 		}
+		if (!TBCCanLoot(actor, false)) {
+			Py_RETURN_NONE;
+		}
 		si = cc->RemoveItem(Slot, Count);
 		tbcDragSlot = -1;
 		dragWeaponOwner = 0;
+		tbcLooter = si && TBCInFight(actor) ? actor->GetGlobalID() : 0;
 	} else {
 		if ((unsigned int) Slot > core->GetInventorySize()) {
 			return AttributeError("Invalid slot");
@@ -10138,6 +10184,7 @@ static PyObject* GemRB_DragItem(PyObject* /*self*/, PyObject* args)
 			dragWeaponOwner = actor->GetGlobalID();
 			tbcDragSlot = equipment ? slot : -1;
 			tbcDragOwner = actor->GetGlobalID();
+			tbcLooter = 0;
 		}
 		actor->RefreshEffects();
 		actor->ReinitQuickSlots();
@@ -10156,6 +10203,10 @@ static PyObject* GemRB_DragItem(PyObject* /*self*/, PyObject* args)
 	int res = core->CanMoveItem(si);
 	if (res > 0) {
 		game->AddGold(res);
+		if (Type) {
+			core->tbcManager.PayLoot(actor);
+			tbcLooter = 0;
+		}
 		delete si;
 		Py_RETURN_NONE;
 	}

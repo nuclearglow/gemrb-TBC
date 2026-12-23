@@ -137,6 +137,8 @@ public:
 	// The actor that used its main action for a change of its equipment in this turn.
 	// Each other change of its equipment in the same turn is free.
 	Actor* equipmentPaidBy = nullptr;
+	// The actor that used its main action to loot in this turn. It takes each other item in the same turn free.
+	Actor* lootPaidBy = nullptr;
 	// A message for an order of an AI script showed in this turn. The script repeats the order: show no more.
 	bool scriptMessageShown = false;
 
@@ -331,6 +333,11 @@ public:
 	// all changes of the equipment in the same turn.
 	bool CanChangeEquipment(Actor* actor) const;
 	void PayEquipmentChange(Actor* actor);
+
+	// To take an item from a container or from the ground costs the main action of the turn. One action
+	// pays for all items in the same turn (docs/RULES.md, B182).
+	bool CanLoot(const Actor* actor) const;
+	void PayLoot(Actor* actor);
 
 	// A different weapon from a quick weapon slot costs the free action. If the free action is
 	// used, it costs the main action (docs/RULES.md, F110). Not possible in a free attack.
