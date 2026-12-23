@@ -993,7 +993,7 @@ bool GameControl::OnKeyPress(const KeyboardEvent& Key, unsigned short mod)
 
 	KeyboardKey keycode = Key.keycode;
 	if (keycode == GEM_RETURN) {
-		returnKeyDown = true;
+		returnKeyDown = !InDialog();
 	}
 	if (mod) {
 		// the random bitshift is to skip checking hotkeys with mods
@@ -1437,7 +1437,8 @@ bool GameControl::OnKeyRelease(const KeyboardEvent& key, unsigned short mod)
 {
 	// Another window can get the key press of Enter and close, for example the save name box.
 	// Then only the key release comes here. It must not toggle turn-based mode.
-	bool returnPressed = returnKeyDown;
+	// Enter in a dialog must also not toggle it.
+	bool returnPressed = returnKeyDown && !InDialog();
 	if (key.keycode == GEM_RETURN) {
 		returnKeyDown = false;
 	}
