@@ -94,7 +94,7 @@ private:
 	bool visible = false;
 	bool unknown = false; // a random spell
 	bool slow = false; // the spell takes effect at the end of the round
-	int look = 0;
+	bool fancy = false; // the moving fill, else the soft fill
 
 	bool Start(const ResRef& name);
 	template<typename Effects>

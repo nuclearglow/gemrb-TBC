@@ -31,10 +31,8 @@ constexpr int BANDS = 6;
 constexpr int SCREEN_FEET = 100; // a larger circle has no fill: it covers the full screen
 constexpr float LINE_HALF = 9; // pixels
 
-// the looks: "Spell Area Look" in the settings file
-enum Look { LOOK_SOFT = 0,
-	    LOOK_FLAT = 1,
-	    LOOK_LIVE = 2 };
+// The speed of the moving fill. Seconds() is real time: the frame rate and the game speed do not change it.
+constexpr float FANCY_SPEED = 0.5F;
 
 // effects.ids
 constexpr ieDword OP_DAMAGE = 12;
@@ -124,7 +122,6 @@ bool AreaPreview::Start(const ResRef& name)
 {
 	Stop();
 	if (!core->GetDictionary().Get("Show Spell Areas", 1)) return false;
-	look = core->GetDictionary().Get("Spell Area Look", LOOK_LIVE);
 
 	const AutoTable table = gamedata->LoadTable("areaprev", true);
 	if (table) {
@@ -272,6 +269,7 @@ void AreaPreview::Update(const Place& newPlace)
 	bool moved = !visible || place.map != newPlace.map || place.from != newPlace.from || place.at != newPlace.at || place.atCreature != newPlace.atCreature;
 	place = newPlace;
 	visible = true;
+	fancy = core->GetDictionary().Get("Fancy Spell Area Effect", 0) != 0;
 	for (Area& area : areas) {
 		// also when nothing moved: a door can open. The shape needs new rays only sometimes.
 		const Point& target = area.aroundCaster ? place.from : place.at;
@@ -432,6 +430,7 @@ void AreaPreview::DrawFill(const Area& area, const Point& viewport, const Color&
 	Triangles mesh;
 	const float strength = place.blocked ? 0.6F : (place.later ? 0.75F : 1.0F);
 	const float time = Seconds();
+	const float slowTime = time * FANCY_SPEED;
 	// the moving look of a strip. p: the corners, the long side is from p[0] to p[1]
 	auto liveStrip = [&](const Point(&p)[4]) {
 		const float length = std::hypot(float(p[1].x - p[0].x), float(p[1].y - p[0].y));
@@ -440,7 +439,7 @@ void AreaPreview::DrawFill(const Area& area, const Point& viewport, const Color&
 		auto x = [&p](float u, float v) { return (p[0].x + (p[1].x - p[0].x) * u) * (1 - v) + (p[3].x + (p[2].x - p[3].x) * u) * v; };
 		auto y = [&p](float u, float v) { return (p[0].y + (p[1].y - p[0].y) * u) * (1 - v) + (p[3].y + (p[2].y - p[3].y) * u) * v; };
 		auto shade = [&](float u, float v) {
-			float wave = std::sin(u * length / 14 - time * 5 + std::sin(v * 5 + time * 2) * 0.9F);
+			float wave = std::sin(u * length / 14 - slowTime * 5 + std::sin(v * 5 + slowTime * 2) * 0.9F);
 			return WithAlpha(color, std::max(12.0F, 95 + 75 * wave) * strength);
 		};
 		for (int i = 0; i < parts; ++i) {
@@ -464,13 +463,13 @@ void AreaPreview::DrawFill(const Area& area, const Point& viewport, const Color&
 		if (count != 2) return;
 		Point a = area.fill[0] - viewport;
 		Point b = area.fill[1] - viewport;
-		if (look == LOOK_LIVE) {
+		if (fancy) {
 			float length = std::max(1.0F, std::hypot(float(b.x - a.x), float(b.y - a.y)));
 			Point side(std::lround(-(b.y - a.y) / length * LINE_HALF), std::lround((b.x - a.x) / length * LINE_HALF));
 			liveStrip({ a + side, b + side, b - side, a - side });
 			return;
 		}
-		float alpha = (look == LOOK_FLAT ? 90 : 120) * strength;
+		float alpha = 120 * strength;
 		mesh.Line(a.x, a.y, b.x, b.y, LINE_HALF, LINE_HALF / 2, WithAlpha(color, alpha));
 		mesh.Draw();
 		return;
@@ -479,7 +478,7 @@ void AreaPreview::DrawFill(const Area& area, const Point& viewport, const Color&
 		if (count != 4) return;
 		Color flat = WithAlpha(color, 80 * strength);
 		const Point p[4] = { area.fill[0] - viewport, area.fill[1] - viewport, area.fill[2] - viewport, area.fill[3] - viewport };
-		if (look == LOOK_LIVE) {
+		if (fancy) {
 			liveStrip(p);
 			return;
 		}
@@ -491,12 +490,11 @@ void AreaPreview::DrawFill(const Area& area, const Point& viewport, const Color&
 
 	// alpha of the point at this part of the radius
 	auto alphaAt = [&](size_t ray, float part) {
-		if (look == LOOK_FLAT) return 72 * strength;
 		float alpha = 26 + 84 * part * part;
-		if (look == LOOK_LIVE) {
+		if (fancy) {
 			// slow waves from the centre to the border
 			float turn = 2 * M_PI * ray / RAYS;
-			float wave = std::sin(part * 13 - time * 3 + std::sin(turn * 3 + time) * 0.9F) * std::sin(turn * 5 - time * 0.7F + part * 4);
+			float wave = std::sin(part * 13 - slowTime * 3 + std::sin(turn * 3 + slowTime) * 0.9F) * std::sin(turn * 5 - slowTime * 0.7F + part * 4);
 			alpha += 30 + 85 * wave * std::min(1.0F, part * 2);
 		} else {
 			alpha += 7 * std::sin(time * 2.2F) * part;
