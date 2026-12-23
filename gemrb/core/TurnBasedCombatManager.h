@@ -208,6 +208,15 @@ public:
 	// A living creature that a spell summoned, also before the fight
 	bool IsLivingSummon(const Actor* actor) const;
 
+	// Global IDs of the creatures that left the party and still have a slot (B167)
+	std::set<ieDword> leavers;
+	// Global IDs of the creatures that had their turn of this round before they left. If one of them
+	// joins the fight again, its next turn is in the next round.
+	std::set<ieDword> leftInRound;
+	// The creature left the party. UpdateLeavers takes it out of the turn order.
+	void NoteLeave(const Actor* actor);
+	void UpdateLeavers();
+
 	// Global IDs of the creatures outside the turn order that walk in this environment phase,
 	// and of the creatures that ended their walk in this phase.
 	std::set<ieDword> envWalkers;

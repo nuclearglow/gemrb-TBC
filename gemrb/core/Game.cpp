@@ -407,6 +407,7 @@ int Game::LeaveParty(Actor* actor, bool returnCriticalItems)
 		}
 	}
 	AddTrigger(TriggerEntry(trigger_leaves, actor->GetGlobalID()));
+	core->tbcManager.NoteLeave(actor);
 	return (int) NPCs.size() - 1;
 }
 

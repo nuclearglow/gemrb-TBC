@@ -635,6 +635,7 @@ void TurnBasedCombatManager::FirstRoundStart()
 	opportunityAttacks.clear();
 	opportunistID = 0;
 	summonedInRound.clear();
+	leftInRound.clear();
 	roundTurnBased++;
 
 	if (roundTurnBased == 1) {
@@ -891,8 +892,10 @@ void TurnBasedCombatManager::EndTurn()
 			currentTurnBasedSlot++;
 			continue;
 		}
-		// A creature that was summoned in this round gets its first turn in the next round (B108)
-		if (currentTurnBasedList == 0 && summonedInRound.count(next.actor->GetGlobalID())) {
+		// A creature that was summoned in this round gets its first turn in the next round (B108).
+		// A character that left the party after its turn and came back has no second turn (B167).
+		ieDword nextID = next.actor->GetGlobalID();
+		if (currentTurnBasedList == 0 && (summonedInRound.count(nextID) || leftInRound.count(nextID))) {
 			currentTurnBasedSlot++;
 			continue;
 		}
@@ -1104,6 +1107,8 @@ void TurnBasedCombatManager::UpdateTurnBased()
 		if (timeTurnBased >= timeTurnBasedNeed) {
 			timeTurnBasedNeed = 0;
 		}
+
+		UpdateLeavers();
 
 		// remove dead actors
 		if (currentTurnBasedActor && (currentTurnBasedActor->GetInternalFlag() & (IF_JUSTDIED | IF_REALLYDIED | IF_CLEANUP))) {
@@ -1319,6 +1324,8 @@ void TurnBasedCombatManager::resetTurnBased()
 	opportunistID = 0;
 	unconsciousAttacked.clear();
 	summonedInRound.clear();
+	leavers.clear();
+	leftInRound.clear();
 	ReleaseSearch();
 	searchOrdered = false;
 	partySeen.clear();
@@ -1384,6 +1391,61 @@ bool TurnBasedCombatManager::IsLivingSummon(const Actor* actor) const
 	}
 	ieDword sex = actor->GetBase(IE_SEX);
 	return sex == SEX_SUMMON || sex == SEX_SUMMON_DEMON || summonedInRound.count(actor->GetGlobalID());
+}
+
+void TurnBasedCombatManager::NoteLeave(const Actor* actor)
+{
+	if (!initiatives[0].empty()) {
+		leavers.insert(actor->GetGlobalID());
+	}
+}
+
+// A creature that left the party has no slot (B167). It can also be in a different area, where its turn
+// cannot end.
+void TurnBasedCombatManager::UpdateLeavers()
+{
+	for (auto it = leavers.begin(); it != leavers.end();) {
+		ieDword id = *it;
+		auto slot = std::find_if(initiatives[0].begin(), initiatives[0].end(), [id](const InitiativeSlot& other) {
+			return other.actor && other.actor->GetGlobalID() == id;
+		});
+		// The dialog can bring the character back into the party. UpdateDeadSlots removes the dead.
+		if (slot == initiatives[0].end() || slot->actor->InParty || IsDead(slot->actor)) {
+			it = leavers.erase(it);
+			continue;
+		}
+
+		Actor* actor = slot->actor;
+		int list = currentTurnBasedSaved ? currentTurnBasedListOld : currentTurnBasedList;
+		int current = currentTurnBasedSaved ? currentTurnBasedSlotOld : currentTurnBasedSlot;
+		bool hadTurn = list > 0 || slot - initiatives[0].begin() <= current;
+		slot->laterPhases = 0;
+
+		if (opportunity == id) {
+			opportunists.clear();
+			opportunity = 0;
+			lasOpportunityPos.Invalidate();
+		}
+
+		if (currentTurnBasedActor == actor) {
+			// The animation of an attack does not end in an area without the party
+			if (!IsFightArea(actor->GetCurrentArea())) {
+				actor->SetStance(IE_ANI_READY);
+			}
+			EndTurn();
+			if (currentTurnBasedActor == actor && IsFightArea(actor->GetCurrentArea())) {
+				// An attack plays. Try again after it.
+				++it;
+				continue;
+			}
+		}
+
+		if (hadTurn) {
+			leftInRound.insert(id);
+		}
+		RemoveActor(actor);
+		it = leavers.erase(it);
+	}
 }
 
 void TurnBasedCombatManager::NoteAttack(const Actor* attacker, const Actor* target)
