@@ -649,6 +649,7 @@ void TurnBasedCombatManager::InitTurnBasedSlot()
 		gc->MoveViewportTo(currentTurnBasedActor->Pos, true);
 	}
 
+	currentTurnBasedActor->StartCharmedTurn();
 	// A later phase is an attack only
 	currentTurnBasedActor->StartConfusedTurn(currentTurnBasedList > 0);
 	currentTurnBasedActor->StartPanickedTurn();
@@ -799,6 +800,9 @@ void TurnBasedCombatManager::EndTurn()
 	}
 
 	Actor* actor = currentTurnBasedActor;
+	if (!IsDead(actor)) {
+		actor->EndCharmedTurn();
+	}
 
 	// A target mode (spell, item, Guard, Thieving, Attack, Talk) belongs to the turn that ends.
 	// The next character must not use it (B135, B173).
@@ -1137,6 +1141,13 @@ void TurnBasedCombatManager::UpdateTurnBased()
 			timeTurnBasedNeed = 0;
 		}
 
+		if (currentTurnBasedActor && charmedInTurn == currentTurnBasedActor->GetGlobalID()) {
+			charmedInTurn = 0;
+			if (HasMainAction() && !IsDead(currentTurnBasedActor)) {
+				currentTurnBasedActor->StartCharmedTurn();
+			}
+		}
+
 		UpdateLeavers();
 
 		// remove dead actors
@@ -1355,6 +1366,7 @@ void TurnBasedCombatManager::resetTurnBased()
 	ReleaseOpportunityAttack();
 	opportunistID = 0;
 	unconsciousAttacked.clear();
+	charmedInTurn = 0;
 	summonedInRound.clear();
 	leavers.clear();
 	leftInRound.clear();
@@ -1407,6 +1419,16 @@ void TurnBasedCombatManager::ShiftSavedSlot(size_t list, ptrdiff_t idx)
 	if (currentTurnBasedSaved && static_cast<int>(list) == currentTurnBasedListOld && idx < currentTurnBasedSlotOld) {
 		currentTurnBasedSlotOld--;
 	}
+}
+
+void TurnBasedCombatManager::NoteCharm(const Actor* actor)
+{
+	if (!currentTurnBasedActor || (actor != currentTurnBasedActor && actor != currentTurnBasedActorOld)) {
+		return;
+	}
+	charmedInTurn = actor->GetGlobalID();
+	// The turn does not end before the order starts
+	currentTurnBasedActor->lastInit = core->GetGame()->GetGameTimeReal();
 }
 
 void TurnBasedCombatManager::NoteSummon(const Actor* actor)

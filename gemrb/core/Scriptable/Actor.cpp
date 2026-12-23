@@ -4112,15 +4112,12 @@ static void ForceOverrideAction(Actor* actor, std::string actionString, const Sc
 	actor->AddAction(action);
 }
 
-static bool CheckCharmOverride(Actor* actor)
+// A dire charm or a domination of an enemy, not a regular charm
+static bool HasDireCharm(const Actor* actor)
 {
 	if (!(actor->GetStat(IE_STATE_ID) & STATE_CHARMED)) return false;
 	if (actor->GetBase(IE_EA) > EA_GOODCUTOFF) return false;
 	if (actor->GetStat(IE_EA) != EA_CHARMEDPC) return false; // the original apparently didn't use EA_CHARMEDPC
-	// already running AttackReevaluate?
-	// the original ignored this condition for IE_EA > EA_GOODCUTOFF!?
-	constexpr unsigned short AttackReevaluateID = 134;
-	if (actor->GetCurrentAction() && actor->GetCurrentAction()->actionID == AttackReevaluateID) return false;
 
 	const Effect* charm = actor->fxqueue.HasEffect(fx_set_charmed_state_ref);
 	if (!charm) return false;
@@ -4133,14 +4130,25 @@ static bool CheckCharmOverride(Actor* actor)
 		case 1002:
 		case 1003:
 		case 1005:
-			ForceOverrideAction(actor, "AttackReevaluate([GOODCUTOFF],10)");
-			// EEs also marked a field as true to render the weapon over the portrait for slightly
-			// longer than the action itself (m_bJustAttacked in Bubb's dump)
 			return true;
 		default:
 			break;
 	}
 	return false;
+}
+
+static bool CheckCharmOverride(Actor* actor)
+{
+	// already running AttackReevaluate?
+	// the original ignored this condition for IE_EA > EA_GOODCUTOFF!?
+	constexpr unsigned short AttackReevaluateID = 134;
+	if (actor->GetCurrentAction() && actor->GetCurrentAction()->actionID == AttackReevaluateID) return false;
+	if (!HasDireCharm(actor)) return false;
+
+	ForceOverrideAction(actor, "AttackReevaluate([GOODCUTOFF],10)");
+	// EEs also marked a field as true to render the weapon over the portrait for slightly
+	// longer than the action itself (m_bJustAttacked in Bubb's dump)
+	return true;
 }
 
 // a confused actor attacks the nearest creature that it sees, friend or enemy
@@ -4241,9 +4249,10 @@ bool Actor::IsBerserkInFight() const
 	return (Modified[IE_STATE_ID] & (STATE_BERSERK | STATE_MINDLESS)) == STATE_BERSERK;
 }
 
-// A berserk actor attacks the nearest creature that it sees, friend or enemy. If it sees none, it goes to the
-// nearest creature that the party sees. A flying bird is no target, as for an order of the player.
-static const Actor* NearestBerserkTarget(const Actor* actor)
+// An actor that acts alone attacks the nearest creature that it sees: friend or enemy, or only a friend of the party.
+// If it sees none, it goes to the nearest creature that the party sees. A flying bird is no target, as for an order
+// of the player.
+static const Actor* NearestTurnTarget(const Actor* actor, bool friendsOnly)
 {
 	const Map* map = actor->GetCurrentArea();
 	if (!map) return nullptr;
@@ -4253,6 +4262,7 @@ static const Actor* NearestBerserkTarget(const Actor* actor)
 	bool nearestSeen = false;
 	for (const Actor* other : map->GetAllActors()) {
 		if (!other->ValidTarget(flags, actor) || other->GetStat(IE_DONOTJUMP) == DNJ_BIRD) continue;
+		if (friendsOnly && other->GetStat(IE_EA) > EA_GOODCUTOFF) continue;
 		bool seen = CanSee(actor, other, true, 0);
 		if (!seen && (nearestSeen || !map->IsVisible(other->Pos))) continue;
 		if (nearest && seen == nearestSeen && SquaredDistance(other->Pos, actor->Pos) >= SquaredDistance(nearest->Pos, actor->Pos)) continue;
@@ -4268,10 +4278,30 @@ void Actor::StartBerserkTurn()
 	if (CastingSpell || GetStance() == IE_ANI_CAST) return;
 	if (!IsBerserkInFight() || Immobile() || GetStat(IE_STATE_ID) & STATE_CANTMOVE) return;
 
-	const Actor* target = NearestBerserkTarget(this);
+	const Actor* target = NearestTurnTarget(this, false);
 	if (target) {
 		ForceOverrideAction(this, "Attack([-1])", target);
 	}
+}
+
+// AttackReevaluate ends after some ticks, also while the actor walks, and it finds only a target in view.
+// So the turn uses Attack: the actor walks to its target and then attacks it.
+void Actor::StartCharmedTurn()
+{
+	// A spell that the actor casts continues
+	if (CastingSpell || GetStance() == IE_ANI_CAST) return;
+	if (!HasDireCharm(this) || Immobile() || GetStat(IE_STATE_ID) & STATE_CANTMOVE) return;
+
+	const Actor* target = NearestTurnTarget(this, true);
+	if (target) {
+		ForceOverrideAction(this, "Attack([-1])", target);
+	}
+}
+
+void Actor::EndCharmedTurn()
+{
+	if (CastingSpell || GetStance() == IE_ANI_CAST || !HasDireCharm(this)) return;
+	Stop();
 }
 
 // forced actions that mess with scripting, eg. panic, confusion, berserking
@@ -4290,6 +4320,8 @@ bool Actor::OverrideActions()
 	}
 
 	// domination and dire charm: force the actors to be useful (trivial ai)
+	// TBC: StartCharmedTurn gives the action. No script runs.
+	if (turnBased && HasDireCharm(this)) return true;
 	if (CheckCharmOverride(this)) return true;
 
 	// berserking

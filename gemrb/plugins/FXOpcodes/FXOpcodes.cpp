@@ -1228,6 +1228,7 @@ int fx_set_charmed_state(Scriptable* Owner, Actor* target, Effect* fx)
 	if (fx->FirstApply) {
 		//when charmed, the target forgets its current action
 		target->ClearActions();
+		core->tbcManager.NoteCharm(target);
 
 		Scriptable* caster = GetCasterObject();
 		if (!caster) caster = Owner;

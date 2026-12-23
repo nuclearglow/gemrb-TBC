@@ -767,6 +767,10 @@ public:
 	bool OverrideActions();
 	// Turn-based mode: gives a confused actor its action at the start of its turn
 	void StartConfusedTurn(bool attackOnly);
+	// Turn-based mode: a party member with a dire charm or a domination of an enemy attacks the party in its turn
+	void StartCharmedTurn();
+	// The order of the charm ends with the turn: the charm or the fight can end before the next turn
+	void EndCharmedTurn();
 	// Turn-based mode: an actor in panic runs away from the source of the fear in its turn
 	void StartPanickedTurn();
 	// Turn-based mode: a berserk party member attacks the nearest creature in its turn
