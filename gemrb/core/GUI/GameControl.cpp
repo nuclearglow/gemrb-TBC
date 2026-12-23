@@ -2071,6 +2071,30 @@ bool GameControl::RefuseSpellOutOfTurn(Actor* source)
 	return true;
 }
 
+// In a turn-based fight a character acts only in its own turn. Refuse a move or attack order when no
+// selected actor has the turn and tell the player why. Without this, the order waits in the queue and
+// the start of the next turn clears it (B145).
+static bool RefuseOrderOutOfTurn()
+{
+	if (!core->IsTurnBased()) {
+		return false;
+	}
+	const TurnBasedCombatManager& tbc = core->tbcManager;
+	const std::vector<Actor*>& selected = core->GetGame()->selected;
+	if (selected.empty()) {
+		return false;
+	}
+	for (Actor* actor : selected) {
+		// An opportunity attack interrupts the turn of currentTurnBasedActorOld. An actor out of the fight has no turns.
+		if (actor == tbc.currentTurnBasedActor || actor == tbc.currentTurnBasedActorOld || !actor->InInitiativeList()) {
+			return false;
+		}
+	}
+	String msg = fmt::format(u"{} can act only in its own turn.", GetMainSelectedActor()->GetShortName());
+	displaymsg->DisplayString(std::move(msg), GUIColors::WHITE, nullptr);
+	return true;
+}
+
 //generate action code for source actor to try to disable trap (only trap type active regions)
 void GameControl::TryToDisarm(Actor* source, const InfoPoint* tgt) const
 {
@@ -2633,6 +2657,12 @@ bool GameControl::OnMouseUp(const MouseEvent& me, unsigned short Mod)
 		if (overMe && (overMe->Type == ST_DOOR || overMe->Type == ST_CONTAINER || (overMe->Type == ST_TRAVEL && targetMode == TargetMode::None))) {
 			// move to the object before trying to interact with it
 			// except for pst worldmapping purposes, where we need Actor::UsedExit to be called sooner
+			// a spell or an item has its own message (see RefuseCastInTurn)
+			if (targetMode != TargetMode::Cast && RefuseOrderOutOfTurn()) {
+				ResetTargetMode();
+				ClearMouseState();
+				return true;
+			}
 			Actor* mainActor = GetMainSelectedActor();
 			if (mainActor && overMe->Type != ST_TRAVEL) {
 				CreateMovement(mainActor, p, false, tryToRun); // let one actor handle doors, loot and containers
@@ -2751,6 +2781,10 @@ void GameControl::CommandSelectedMovement(const Point& p, bool formation, bool a
 
 	if (party.empty())
 		return;
+
+	if (RefuseOrderOutOfTurn()) {
+		return;
+	}
 
 	// in turn-based mode, a move order is only for the actor with the turn: it goes to the point, not to a place in the formation
 	Actor* current = core->GetSelectedTurnBasedActor();
@@ -2956,6 +2990,9 @@ void GameControl::PerformActionOn(Actor* actor)
 			}
 			break;
 		case ACT_ATTACK:
+			if (RefuseOrderOutOfTurn()) {
+				break;
+			}
 			//all of them attacks the red circled actor
 			for (Actor* selectee : game->selected) {
 				TryToAttack(selectee, actor);
