@@ -82,6 +82,8 @@ public:
 	inline bool IsBumped() const { return bumped; }
 	PathNode GetNextStep(int x) const;
 	inline const Path& GetPath() const { return path; };
+	// true: the walk ends at a distance from the destination, for example for an attack or a cast
+	inline bool HasGoalDistance() const { return requestedGoalDistance != 0; }
 	inline int GetPathTries() const { return pathTries; }
 	inline void IncrementPathTries() { pathTries++; }
 	inline void ResetPathTries() { pathTries = 0; }

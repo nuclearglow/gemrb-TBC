@@ -822,7 +822,10 @@ void Map::UpdateScripts()
 			unsigned int radius = actor->GetAnims()->GetCircleSize();
 			if (!actor->ValidTarget(GA_CAN_BUMP)) radius = actor->CircleSize2Radius() * 4;
 			const Actor* nearActor = GetActorInRadius(actor->Pos, GA_NO_DEAD | GA_NO_UNSCHEDULED | GA_NO_SELF, radius, actor);
-			if (nearActor) {
+			// TBC: no other actor moves in this turn, so the route stays free. Keep it: the walk must end at the place
+			// that the game shows. A new route ends nearer to the target.
+			bool keepRoute = core->IsTurnBased() && actor == core->tbcManager.currentTurnBasedActor && actor->HasGoalDistance();
+			if (nearActor && !keepRoute) {
 				actor->NewPath();
 			}
 			Point lastPos = actor->Pos;
