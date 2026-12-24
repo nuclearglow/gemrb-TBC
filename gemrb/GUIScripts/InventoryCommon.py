@@ -905,6 +905,13 @@ def OpenErrorWindow (strref):
 def ReadItemWindow (item, pc):
 	"""Tries to learn the mage scroll."""
 
+	# it takes too long for a turn-based fight, also in the turn of the character (docs/RULES.md, B203)
+	tbc = GemRB.GetTurnBasedState ()
+	if tbc["enabled"] and tbc["order"]:
+		GemRB.PlaySound ("EFF_M10") # failure!
+		OpenErrorWindow (GemRB.GetPlayerName (pc) + " cannot copy a spell into the mage book during a fight.")
+		return
+
 	ret = Spellbook.CannotLearnSlotSpell(item, pc)
 	if ret:
 		# these failures are soft - the scroll is not destroyed
