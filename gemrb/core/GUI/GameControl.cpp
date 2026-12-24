@@ -1526,9 +1526,10 @@ bool GameControl::OnKeyRelease(const KeyboardEvent& key, unsigned short mod)
 	switch (key.keycode) {
 		//FIXME: move these to guiscript
 		case GEM_ESCAPE:
+			// Escape does not stop a spell with the status "Casting" (docs/RULES.md, B194).
 			// currentTurnBasedActor is null during the environment phase, when IsTurnBased()
 			// is still true (timeTurnBased < timeTurnBasedNeed with no current actor).
-			if (escapePressed && core->tbcManager.currentTurnBasedActor && core->tbcManager.currentTurnBasedActor->IsPC() && !core->tbcManager.FreeAttackRuns()) {
+			if (escapePressed && core->tbcManager.currentTurnBasedActor && core->tbcManager.currentTurnBasedActor->IsPC() && !core->tbcManager.currentTurnBasedActor->CastingSpell && !core->tbcManager.FreeAttackRuns()) {
 				core->tbcManager.currentTurnBasedActor->ReleaseCurrentAction();
 			}
 			break;
