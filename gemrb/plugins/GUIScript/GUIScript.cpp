@@ -3422,7 +3422,8 @@ Each entry of order has the position (x, y), pos (the same position as a list) a
 route: the route that the game shows before the click, or None. points: the position of the actor,\n\
 then the steps. stop: the movement of this turn ends here, on the line after points[segment].\n\
 complete: the actor can walk the full route in this turn.\n\
-viewport: the area point at the top left corner of the game view.\n\
+viewport: the area point at the top left corner of the game view. zoom: the size of the area on the screen, 1.0 is 100%.\n\
+A point (x, y) of the area is on the screen at ((x - viewport[0]) * zoom, (y - viewport[1]) * zoom).\n\
 target: the global ID of the last target that the lane set. view: the game view, in map coordinates.\n\
 playing: an attack, a spell or an opportunity attack plays.\n\
 opportunity: the global ID of the actor that moves while an opportunity attack runs, else 0.\n\
@@ -3540,7 +3541,7 @@ static PyObject* GemRB_GetTurnBasedState(PyObject* /*self*/, PyObject* /*args*/)
 	}
 	Point origin = gc ? gc->Viewport().origin : Point();
 	PyObject* view = gc ? LaneRect(gc->Viewport()) : (Py_IncRef(Py_None), Py_None);
-	return Py_BuildValue("{s:O,s:O,s:O,s:O,s:i,s:i,s:N,s:N,s:N,s:N,s:[i,i],s:i,s:N,s:I}",
+	return Py_BuildValue("{s:O,s:O,s:O,s:O,s:i,s:i,s:N,s:N,s:N,s:N,s:[i,i],s:d,s:i,s:N,s:I}",
 			     "enabled", core->IsTurnBasedEnabled() ? Py_True : Py_False,
 			     "stopping", tbc.stopPending ? Py_True : Py_False,
 			     "playing", tbc.ActionPlays() ? Py_True : Py_False,
@@ -3552,6 +3553,7 @@ static PyObject* GemRB_GetTurnBasedState(PyObject* /*self*/, PyObject* /*args*/)
 			     "lane", LaneState(),
 			     "route", route,
 			     "viewport", origin.x, origin.y,
+			     "zoom", gc ? gc->Zoom() : 1.0,
 			     "target", tbc.lastTurnBasedTarget,
 			     "view", view,
 			     "opportunity", tbc.currentTurnBasedActorOld ? tbc.opportunity : 0);
@@ -3771,7 +3773,7 @@ PyDoc_STRVAR(GemRB_GetTooltipState__doc,
 **Description:** Returns the tooltip texts at the mouse. Tests use this.\n\
 \n\
 **Return value:** a dictionary. tooltip: the tooltip text of the game window. maptip: the tooltip text\n\
-of the map. viewport: the area point at the top left corner of the game view. pos: the area position\n\
+of the map. viewport: the area point at the top left corner of the game view. zoom: see GetTurnBasedState. pos: the area position\n\
 of each actor of the turn order, by global ID.\n\
 ");
 
@@ -3791,10 +3793,11 @@ static PyObject* GemRB_GetTooltipState(PyObject* /*self*/, PyObject* /*args*/)
 		}
 	}
 	Point origin = gc ? gc->Viewport().origin : Point();
-	return Py_BuildValue("{s:N,s:N,s:[i,i],s:N}",
+	return Py_BuildValue("{s:N,s:N,s:[i,i],s:d,s:N}",
 			     "tooltip", PyString_FromStringObj(gameWin ? gameWin->TooltipText() : String()),
 			     "maptip", PyString_FromStringObj(gc ? gc->TooltipText() : String()),
 			     "viewport", origin.x, origin.y,
+			     "zoom", gc ? gc->Zoom() : 1.0,
 			     "pos", pos);
 }
 

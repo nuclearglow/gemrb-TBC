@@ -195,6 +195,7 @@ IF (BUILD_TESTING)
     tests/core/Test_Map.cpp
     tests/core/Test_MurmurHash.cpp
     tests/core/Test_ConeShape.cpp
+    tests/core/Test_ZoomView.cpp
     tests/core/Test_Orient.cpp
     tests/core/Test_Palette.cpp
     tests/core/Streams/Test_DataStream.cpp

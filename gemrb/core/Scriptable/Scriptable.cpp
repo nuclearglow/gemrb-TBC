@@ -257,7 +257,7 @@ void Scriptable::TickScripting()
 		InternalFlags &= ~IF_FORCEUPDATE;
 	}
 	// also force it for on-screen actors
-	Region vp = core->GetGameControl()->Viewport();
+	Region vp = core->GetGameControl()->RulesViewport();
 	if (!needsUpdate && vp.PointInside(Pos)) {
 		needsUpdate = true;
 	}

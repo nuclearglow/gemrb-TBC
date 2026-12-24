@@ -193,6 +193,29 @@ CoreSettings LoadFromDictionary(InterfaceConfig cfg)
 	CONFIG_INT("Logging", config.Logging);
 	CONFIG_INT("LogColor", config.LogColor);
 
+	// a number that is not in the range does not change the default
+	auto CONFIG_RANGE = [&cfg, &config](const std::string& key, int& field, int min, int max) {
+		if (!cfg.Contains(key)) return;
+		const std::string text = *cfg.Get(key);
+		cfg.Erase(key);
+		char* end = nullptr;
+		const long value = strtol(text.c_str(), &end, 10);
+		while (end && *end == ' ') ++end;
+		if (end == text.c_str() || (end && *end) || value < min || value > max) {
+			config.warnings.push_back(fmt::format("{}={} is not correct: use a number from {} to {}. The value is {}.", key, text, min, max, field));
+			return;
+		}
+		field = static_cast<int>(value);
+	};
+	CONFIG_RANGE("ZoomMin", config.ZoomMin, 25, 100);
+	CONFIG_RANGE("ZoomMax", config.ZoomMax, 100, 400);
+	CONFIG_RANGE("ZoomDefault", config.ZoomDefault, config.ZoomMin, config.ZoomMax);
+	CONFIG_RANGE("ZoomStep", config.ZoomStep, 1, 50);
+	CONFIG_RANGE("ZoomTime", config.ZoomTime, 0, 1000);
+	CONFIG_RANGE("ZoomToPointer", config.ZoomToPointer, 0, 1);
+	CONFIG_RANGE("ZoomMapLimit", config.ZoomMapLimit, 0, 2);
+	CONFIG_RANGE("ZoomInvert", config.ZoomInvert, 0, 1);
+
 	auto CONFIG_STRING = [&cfg](const std::string& key, auto& field) {
 		if (cfg.Contains(key)) {
 			field = *cfg.Get(key);
@@ -298,6 +321,10 @@ CoreSettings LoadFromDictionary(InterfaceConfig cfg)
 	CONFIG_STRING("DelayPlugin", config.DelayPlugin);
 	CONFIG_STRING("Encoding", config.Encoding);
 	CONFIG_STRING("ScaleQuality", config.ScaleQuality);
+	CONFIG_STRING("ZoomFilter", config.ZoomFilter);
+	CONFIG_STRING("ZoomInKey", config.ZoomInKey);
+	CONFIG_STRING("ZoomOutKey", config.ZoomOutKey);
+	CONFIG_STRING("ZoomResetKey", config.ZoomResetKey);
 
 	auto value = cfg.Get("ModPath", "");
 	if (value.length()) {

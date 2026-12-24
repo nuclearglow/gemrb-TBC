@@ -72,6 +72,7 @@ EventMgr::buttonbits EventMgr::controllerButtonStates;
 
 EventMgr::KeyMap EventMgr::HotKeys = KeyMap();
 EventMgr::EventTaps EventMgr::Taps = EventTaps();
+std::map<EventMgr::TapMonitorId, EventMgr::EventCallback> EventMgr::KeyFilters;
 
 MouseEvent MouseEventFromTouch(const TouchEvent& te, bool down)
 {
@@ -221,6 +222,12 @@ void EventMgr::DispatchEvent(Event&& e) const
 		int flags = e.mod << 16;
 		flags |= e.keyboard.keycode;
 		modKeys = e.mod;
+
+		for (const auto& filter : KeyFilters) {
+			if (filter.second(e)) {
+				return;
+			}
+		}
 
 		const auto& range = HotKeys.equal_range(flags);
 		for (auto it = range.first; it != range.second; ++it) {
@@ -381,6 +388,18 @@ EventMgr::TapMonitorId EventMgr::RegisterEventMonitor(const EventCallback& cb, E
 void EventMgr::UnRegisterEventMonitor(TapMonitorId monitor)
 {
 	Taps.erase(monitor);
+}
+
+EventMgr::TapMonitorId EventMgr::RegisterKeyFilter(const EventCallback& cb)
+{
+	static TapMonitorId id = 0;
+	KeyFilters[id] = cb;
+	return id++;
+}
+
+void EventMgr::UnRegisterKeyFilter(TapMonitorId filter)
+{
+	KeyFilters.erase(filter);
 }
 
 Event EventMgr::CreateMouseBtnEvent(const Point& pos, EventButton btn, bool down, int mod)

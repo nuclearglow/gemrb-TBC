@@ -125,7 +125,7 @@ bool DialogHandler::InitDialog(Scriptable* spk, Scriptable* tgt, const ResRef& d
 	}
 
 	core->ToggleViewsEnabled(false, "NOT_DLG");
-	prevViewPortLoc = gc->Viewport().origin;
+	prevViewport = gc->Viewport();
 	gc->MoveViewportTo(tgt->Pos, true, DIALOG_MOVE_SPEED);
 
 	//there are 3 bits, if they are all unset, the dialog freezes scripts
@@ -185,7 +185,10 @@ void DialogHandler::EndDialog(bool try_to_break)
 	core->GetGame()->SetControlStatus(CS_DIALOG, BitOp::NAND);
 	GameControl* gc = core->GetGameControl();
 	gc->SetDialogueFlags(0, BitOp::SET);
-	gc->MoveViewportTo(prevViewPortLoc, false, DIALOG_MOVE_SPEED);
+	// the zoom can change in the dialogue: go back to the same center
+	const Region viewport = gc->Viewport();
+	const Point change((prevViewport.w - viewport.w) / 2, (prevViewport.h - viewport.h) / 2);
+	gc->MoveViewportTo(prevViewport.origin + change, false, DIALOG_MOVE_SPEED);
 	core->SetEventFlag(EF_PORTRAIT);
 }
 

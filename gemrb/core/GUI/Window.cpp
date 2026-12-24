@@ -21,6 +21,7 @@
 #include "Window.h"
 
 #include "Debug.h"
+#include "GameControl.h"
 #include "Interface.h"
 #include "WindowManager.h"
 
@@ -157,7 +158,6 @@ void Window::RecreateBuffer()
 	Video::BufferFormat fmt = (flags & AlphaChannel) ? Video::BufferFormat::DISPLAY_ALPHA : Video::BufferFormat::DISPLAY;
 	backBuffer = VideoDriver->CreateBuffer(frame, fmt);
 
-	UseScaleBuffer(scale, true);
 	// the entire window must be invalidated, because the new buffer is blank
 	// TODO: we *could* optimize this to instead blit the old buffer to the new one
 	MarkDirty();
@@ -165,7 +165,10 @@ void Window::RecreateBuffer()
 
 const VideoBufferPtr& Window::DrawWithoutComposition()
 {
+	composing = true;
+	if (layered) MarkDirty();
 	View::Draw();
+	composing = false;
 
 	VideoDriver->PopDrawingBuffer();
 	return backBuffer;
@@ -175,10 +178,6 @@ void Window::DrawAfterSubviews(const Region& /*drawFrame*/, const Region& /*clip
 {
 	if (IsDisabled()) {
 		Region winrgn(Point(), Dimensions());
-		if (scaleBuffer) {
-			winrgn.size = scaleBuffer->Rect().size;
-		}
-
 		VideoDriver->DrawRect(winrgn, ColorBlack, true, BlitFlags::HALFTRANS | BlitFlags::BLENDED);
 	}
 }
@@ -187,11 +186,6 @@ void Window::WillDraw(const Region& /*drawFrame*/, const Region& /*clip*/)
 {
 	backBuffer->SetOrigin(frame.origin);
 	VideoDriver->PushDrawingBuffer(backBuffer);
-
-	if (scaleBuffer) {
-		scaleBuffer->SetOrigin(frame.origin);
-		VideoDriver->PushDrawingBuffer(scaleBuffer);
-	}
 }
 
 void Window::DidDraw(const Region& /*drawFrame*/, const Region& /*clip*/)
@@ -217,11 +211,6 @@ void Window::DidDraw(const Region& /*drawFrame*/, const Region& /*clip*/)
 			r.ExpandAllSides(-10);
 			VideoDriver->DrawRect(r, ColorRed, false);
 		}
-	}
-
-	if (scaleBuffer) {
-		VideoDriver->PopDrawingBuffer();
-		VideoDriver->BlitVideoBufferFully(scaleBuffer, BlitFlags::NONE);
 	}
 }
 
@@ -574,6 +563,10 @@ bool Window::DispatchEvent(const Event& event)
 			// retarget if NULL or disabled
 			{
 				Point delta = event.mouse.Delta();
+				GameControl* gc = core->GetGameControl();
+				if (!target && gc && gc->GetWindow() == this && gc->ZoomInDialog(event.mouse.Pos(), delta)) {
+					return true;
+				}
 				if (target == nullptr || target->IsDisabled()) {
 					target = this;
 				}
@@ -725,29 +718,24 @@ ViewScriptingRef* Window::CreateScriptingRef(ScriptingId id, ScriptingGroup_t gr
 	return new WindowScriptingRef(this, id, group);
 }
 
-void Window::DropScaleBuffer()
+void Window::LayerOver(const VideoBufferPtr& lower, bool redraw)
 {
-	scale = 100;
-	scaleBuffer = nullptr;
-}
-
-void Window::UseScaleBuffer(unsigned int percent, bool force)
-{
-	if (!((force && percent != 100) || scale != percent)) {
+	layered = true;
+	if (redraw) backBuffer->Clear();
+	if (composing) {
+		// the caller gets one buffer with the full picture
+		VideoDriver->ComposeBuffer(lower);
 		return;
 	}
-
-	DropScaleBuffer();
-	scale = percent;
-	if (percent == 100) {
-		return;
-	}
-
-	auto r = backBuffer->Rect();
-	r.Scale(percent);
-
-	Video::BufferFormat fmt = (flags & AlphaChannel) ? Video::BufferFormat::DISPLAY_ALPHA : Video::BufferFormat::DISPLAY;
-	scaleBuffer = VideoDriver->CreateBuffer(r, fmt);
+	// the display shows the buffers in this sequence
+	backBuffer->SetOverlay(true);
+	VideoDriver->PushDrawingBuffer(lower);
+	VideoDriver->PushDrawingBuffer(backBuffer);
 }
 
+void Window::DropLayers()
+{
+	layered = false;
+	backBuffer->SetOverlay(false);
+}
 }

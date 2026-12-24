@@ -24,6 +24,7 @@
 #include "SDLVideo.h"
 
 #include "Logging/Logging.h"
+#include "Video/Perf.h"
 
 namespace GemRB {
 
@@ -312,6 +313,7 @@ Holder<Sprite2D> SDLTextureSprite2D::copy() const
 SDL_Texture* SDLTextureSprite2D::GetTexture(SDL_Renderer* renderer) const
 {
 	if (texture == nullptr) {
+		Perf::Add("texture.new");
 		SDL_Surface* surface = GetSurface();
 		if (SDL_ISPIXELFORMAT_INDEXED(surface->format->format)) {
 			// SDL 3.4 (sdl2-compat) makes an indexed texture with a copy of the palette.
@@ -327,6 +329,8 @@ SDL_Texture* SDLTextureSprite2D::GetTexture(SDL_Renderer* renderer) const
 		SDL_QueryTexture(texture, &texFormat, nullptr, nullptr, nullptr);
 	} else if (staleTexture) {
 		SDL_Surface* surface = GetSurface();
+		Perf::Add("texture.update");
+		Perf::Add("texture.update.pixels", surface->w * surface->h);
 		if (texFormat == surface->format->format) {
 			SDL_UpdateTexture(texture, nullptr, surface->pixels, surface->pitch);
 		} else {

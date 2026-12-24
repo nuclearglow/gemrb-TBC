@@ -821,7 +821,7 @@ static bool InspectEdges(Point& walkableStartPoint, const Region& vp, int curren
 // this complicated search has been reverse-engineered from the original
 static Point FindOffScreenPoint(const Scriptable* Sender, int flags, int phase)
 {
-	Region vp0 = core->GetGameControl()->Viewport();
+	Region vp0 = core->GetGameControl()->RulesViewport();
 	// go for 640x480, so large viewports are less likely to interfere with scripting
 	Region vp(vp0.x + (vp0.w - 640) / 2, vp0.y + (vp0.h - 480) / 2, 640, 480);
 	Point vpCenter = vp.Center();

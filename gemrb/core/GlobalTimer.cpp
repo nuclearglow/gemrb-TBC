@@ -67,6 +67,7 @@ void GlobalTimer::SetMoveViewPort(Point p, int spd, bool center)
 	}
 	if (goal == p) return;
 	goal = p;
+	goalCenter = goal + currentVP.size.Center();
 
 	speed = spd;
 	if (speed == 0) {
@@ -74,6 +75,12 @@ void GlobalTimer::SetMoveViewPort(Point p, int spd, bool center)
 		gc->MoveViewportTo(goal, false);
 		currentVP = gc->Viewport();
 	}
+}
+
+void GlobalTimer::ViewportResized()
+{
+	currentVP = core->GetGameControl()->Viewport();
+	if (!goal.IsInvalid()) goal = goalCenter - currentVP.size.Center();
 }
 
 void GlobalTimer::DoStep(int count)
@@ -104,6 +111,7 @@ void GlobalTimer::DoStep(int count)
 		// something must have set a goal beyond the map
 		// update the goal just in case we are in a shake
 		goal = gc->Viewport().origin;
+		goalCenter = goal + gc->Viewport().size.Center();
 	}
 
 	// do a possible shake in addition to the standard pan
@@ -297,6 +305,7 @@ void GlobalTimer::SetScreenShake(const Point& shake, int count)
 		const GameControl* gc = core->GetGameControl();
 		currentVP = gc->Viewport();
 		goal = currentVP.origin;
+		goalCenter = goal + currentVP.size.Center();
 		speed = 1000;
 	}
 }

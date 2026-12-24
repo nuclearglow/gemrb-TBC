@@ -44,6 +44,7 @@ private:
 
 	//move viewport to this coordinate
 	Point goal = Point(-1, -1);
+	Point goalCenter; // the center of the view at the goal
 	int speed = 0;
 	Region currentVP;
 
@@ -62,6 +63,8 @@ public:
 	bool ViewportIsMoving() const;
 	void DoStep(int count);
 	void SetMoveViewPort(Point p, int spd, bool center);
+	/** The view got a different size: a scripted movement keeps its center. */
+	void ViewportResized();
 	void SetFadeToColor(tick_t Count, unsigned short factor = 1);
 	void SetFadeFromColor(tick_t Count, unsigned short factor = 1);
 	void SetScreenShake(const Point&, int Count);

@@ -290,6 +290,9 @@ public:
 	static void UnRegisterHotKeyCallback(const EventCallback&, KeyboardKey key, short mod = 0);
 	static TapMonitorId RegisterEventMonitor(const EventCallback&, Event::EventTypeMask mask = Event::AllEventsMask);
 	static void UnRegisterEventMonitor(TapMonitorId monitor);
+	/** The filter gets each key event before the hot keys. If it returns true, no other listener gets the event. */
+	static TapMonitorId RegisterKeyFilter(const EventCallback&);
+	static void UnRegisterKeyFilter(TapMonitorId filter);
 
 private:
 	// FIXME: this shouldnt really be static... but im not sure we want direct access to the EventMgr instance...
@@ -299,6 +302,7 @@ private:
 	using KeyMap = std::multimap<int, EventCallback>;
 
 	static EventTaps Taps;
+	static std::map<TapMonitorId, EventCallback> KeyFilters;
 	static KeyMap HotKeys;
 
 	static buttonbits mouseButtonFlags;
