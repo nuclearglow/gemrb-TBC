@@ -420,6 +420,9 @@ public:
 	void UpdateEnvironmentPhase();
 	bool EnvironmentWalks() const;
 	bool EnvironmentWalkDone(const Actor* actor) const;
+	// The song of a bard in the turn order flies in real time. The phase runs at the normal speed
+	// until it lands, so the song works from the start of the next round (B202).
+	bool SongFlies() const;
 
 	// Reset/clear TBC state
 	void resetTurnBased();

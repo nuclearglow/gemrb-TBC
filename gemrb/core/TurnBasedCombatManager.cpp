@@ -1133,6 +1133,25 @@ bool TurnBasedCombatManager::EnvironmentWalks() const
 	return false;
 }
 
+bool TurnBasedCombatManager::SongFlies() const
+{
+	for (const InitiativeSlot& slot : initiatives[0]) {
+		const Actor* bard = slot.actor;
+		const Map* area = bard && bard->Modal.State == Modal::BattleSong ? bard->GetCurrentArea() : nullptr;
+		if (!area) continue;
+
+		proIterator iter;
+		size_t count = area->GetProjectileCount(iter);
+		while (count--) {
+			const Projectile* pro = area->GetNextProjectile(iter++);
+			if (pro && pro->FliesFrom(bard->GetGlobalID())) {
+				return true;
+			}
+		}
+	}
+	return false;
+}
+
 bool TurnBasedCombatManager::EnvironmentWalkDone(const Actor* actor) const
 {
 	return envWalkDone.count(actor->GetGlobalID()) > 0;

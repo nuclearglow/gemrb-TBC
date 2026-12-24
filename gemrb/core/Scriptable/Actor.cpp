@@ -9000,7 +9000,7 @@ bool Actor::UpdateTurnBasedSong(ieDword gameTime)
 		return false;
 	}
 	if (tbc.InEnvironmentPhase()) {
-		return Modal.SongRound != tbc.roundTurnBased;
+		return Modal.SongRoundEnd != tbc.timeTurnBasedNeed;
 	}
 	if (!Immobile() && ModalSpellSkillCheck()) {
 		SetSongEnd(Modal.Spell, gameTime + core->Time.round_size);
@@ -9122,7 +9122,7 @@ void Actor::ApplyModal(const ResRef& modalSpell)
 		const auto& tbc = core->tbcManager;
 		SetSongEnd(modalSpell, std::max(tbc.timeTurnBased, tbc.timeTurnBasedNeed));
 		if (tbc.InEnvironmentPhase()) {
-			Modal.SongRound = tbc.roundTurnBased;
+			Modal.SongRoundEnd = tbc.timeTurnBasedNeed;
 		}
 	}
 
