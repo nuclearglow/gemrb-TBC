@@ -1176,6 +1176,8 @@ static void pcf_state(Actor* actor, ieDword oldValue, ieDword State)
 	}
 
 	if (actor->InParty) core->SetEventFlag(EF_PORTRAIT);
+	// panic and berserk change the color of the circle, also when they end
+	actor->SetCircleSize();
 	if (State & STATE_PETRIFIED) {
 		actor->SetLockedPalette(fullstone);
 		return;

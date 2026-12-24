@@ -189,9 +189,14 @@ def ConfirmedSaveGame (Pos):
 	GUICommonWindows.CloseTopWindow ()
 
 	if Pos < len(Games):
-		GemRB.SaveGame (Games[Pos], Slotname, sav_version)
+		Result = GemRB.SaveGame (Games[Pos], Slotname, sav_version)
 	else:
-		GemRB.SaveGame (None, Slotname, sav_version)
+		Result = GemRB.SaveGame (None, Slotname, sav_version)
+
+	# The engine shows a message if it did not save. Then the game must stay open.
+	if Result == 0 and GemRB.GetVar ("QuitAfterSave"):
+		GemRB.QuitGame ()
+		GemRB.SetNextScript ("Start")
 	return
 
 def OpenConfirmWindow (btn):
@@ -305,16 +310,11 @@ def DeleteGamePress (btn):
 	ConfirmWindow.Focus()
 	return
 
-# Exit either back to game or to the Start window
 def CloseSaveWindow ():
 	global SaveWindow
 
 	if SaveWindow:
 		SaveWindow.Close ()
 		SaveWindow = None
-
-	if GemRB.GetVar ("QuitAfterSave"):
-		GemRB.QuitGame ()
-		GemRB.SetNextScript ("Start")
 
 	return
