@@ -7024,15 +7024,17 @@ static bool ItemWaitsForFreeAttacks(Actor* act)
 
 // Turn-based mode: a wand, a rod or a scroll gives the opponents in reach a free attack before it works. If the
 // free attack hits, the use fails and the action and one charge are lost (docs/RULES.md, B125, B163).
+// A thrown potion also gives the free attack, but it flies after a hit (B211).
 // Returns true if the item must not work now.
-static bool FreeAttackStopsItem(Actor* act, ieWord itemType, int slot, int header, ieDword flags)
+static bool FreeAttackStopsItem(Actor* act, ieWord itemType, bool thrown, int slot, int header, ieDword flags)
 {
-	if (itemType != 11 && itemType != 35) return false; // 11 = IT_SCROLL, 35 = IT_WAND
+	bool thrownPotion = thrown && itemType == 9; // 9 = IT_POTION
+	if (itemType != 11 && itemType != 35 && !thrownPotion) return false; // 11 = IT_SCROLL, 35 = IT_WAND
 	if (act->CurrentActionState == 0 && core->tbcManager.ProvokeByAction(act)) {
 		act->CurrentActionState = ITEM_PROVOKED;
 		return true;
 	}
-	if (act->CurrentActionState != ITEM_HIT) return false;
+	if (thrownPotion || act->CurrentActionState != ITEM_HIT) return false;
 
 	String msg = fmt::format(u"{} is hit and cannot use the item.", act->GetShortName());
 	displaymsg->DisplayString(std::move(msg), GUIColors::WHITE, nullptr);
@@ -7178,7 +7180,7 @@ void GameScript::UseItem(Scriptable* Sender, Action* parameters)
 			}
 			return;
 		}
-		if (FreeAttackStopsItem(act, itemType, Slot, header, flags)) {
+		if (FreeAttackStopsItem(act, itemType, tar != act, Slot, header, flags)) {
 			return;
 		}
 	}
@@ -7265,7 +7267,7 @@ void GameScript::UseItemPoint(Scriptable* Sender, Action* parameters)
 		if (tbcFreeAction ? !core->tbcManager.HasFreeAction() : !core->tbcManager.HasMainAction()) {
 			return;
 		}
-		if (FreeAttackStopsItem(act, itemType, Slot, header, flags)) {
+		if (FreeAttackStopsItem(act, itemType, true, Slot, header, flags)) {
 			return;
 		}
 	}
