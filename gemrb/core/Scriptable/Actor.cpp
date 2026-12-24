@@ -7318,21 +7318,22 @@ namespace CreatureSize {
 	constexpr int MODIFIER_HUGE = 2;
 }
 
-int Actor::CalculateInitiative(int from)
+int Actor::GetHasteInitiativeModifier() const
 {
-	WeaponInfo& wi = weaponInfo[0];
+	if (fxqueue.HasEffectWithParam(fx_set_haste_state_ref, 0) || fxqueue.HasEffectWithParam(fx_set_haste_state_ref, 1)) {
+		return -2;
+	}
+	return fxqueue.HasEffect(fx_set_slow_state_ref) ? 2 : 0;
+}
+
+int Actor::RollInitiative() const
+{
+	const WeaponInfo& wi = weaponInfo[0];
 	const ITMExtHeader* hittingheader = wi.extHeader;
 
 	// Base initiative: weapon speed + d10 roll
 	int spdfactor = hittingheader ? hittingheader->Speed : 5;
-	spdfactor += LuckyRoll(1, 10, from, LR_NEGATIVE);
-
-	// Haste/Slow modifiers
-	if (fxqueue.HasEffectWithParam(fx_set_haste_state_ref, 0) || fxqueue.HasEffectWithParam(fx_set_haste_state_ref, 1)) {
-		spdfactor -= 2;
-	} else if (fxqueue.HasEffect(fx_set_slow_state_ref)) {
-		spdfactor += 2;
-	}
+	spdfactor += LuckyRoll(1, 10, 0, LR_NEGATIVE);
 
 	// Dexterity reaction bonus
 	spdfactor -= GetAbilityBonus(IE_DEX);
@@ -7368,14 +7369,13 @@ void Actor::MoveToInitiativeList()
 		return;
 	}
 
-	InitiativeSlot* currentSlot = core->GetCurrentTurnBasedSlot();
 	InitiativeSlot slot;
 	slot.actor = this;
 
-	slot.initiative = CalculateInitiative(core->tbcManager.roundTurnBased > 0 && currentSlot ? currentSlot->initiative + 1 : 0);
+	slot.initiative = core->tbcManager.GetInitiative(this);
 	slot.image = LanePicture();
 
-	core->tbcManager.initiatives[0].push_back(slot);
+	core->tbcManager.Join(slot);
 
 	ClearPath();
 }

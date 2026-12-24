@@ -713,7 +713,10 @@ void TurnBasedCombatManager::FirstRoundStart()
 	opportunityAttacks.clear();
 	opportunistID = 0;
 	summonedInRound.clear();
-	leftInRound.clear();
+	if (roundTurnBased == 0) {
+		AddAllies();
+	}
+	joinedInRound.clear();
 	roundTurnBased++;
 
 	if (roundTurnBased == 1) {
@@ -721,11 +724,11 @@ void TurnBasedCombatManager::FirstRoundStart()
 		// timeTurnBased counts GameTime ticks, so the delta baseline must start here
 		// or the first update would add the whole elapsed game time in one step.
 		lastRealTime = timeTurnBased;
-	} else {
-		for (size_t idx = 0; idx < initiatives[0].size(); idx++) {
-			if (!IsDead(initiatives[0][idx].actor)) {
-				initiatives[0][idx].initiative = initiatives[0][idx].actor->CalculateInitiative();
-			}
+	}
+	// No new roll: only Haste and Slow change the number (docs/RULES.md, F218)
+	for (InitiativeSlot& slot : initiatives[0]) {
+		if (!IsDead(slot.actor)) {
+			slot.initiative = GetInitiative(slot.actor);
 		}
 	}
 
@@ -736,8 +739,11 @@ void TurnBasedCombatManager::FirstRoundStart()
 			living.push_back(slot);
 		}
 	}
-	std::stable_sort(living.begin(), living.end(), [](const InitiativeSlot& a, const InitiativeSlot& b) {
-		return a.initiative < b.initiative;
+	std::sort(living.begin(), living.end(), [this](const InitiativeSlot& a, const InitiativeSlot& b) {
+		if (a.initiative != b.initiative) {
+			return a.initiative < b.initiative;
+		}
+		return initiativeRolls[a.actor->GetGlobalID()].order < initiativeRolls[b.actor->GetGlobalID()].order;
 	});
 	auto nextLiving = living.begin();
 	for (InitiativeSlot& slot : initiatives[0]) {
@@ -1011,10 +1017,9 @@ void TurnBasedCombatManager::EndTurn()
 			currentTurnBasedSlot++;
 			continue;
 		}
-		// A creature that was summoned in this round gets its first turn in the next round (B108).
-		// A character that left the party after its turn and came back has no second turn (B167).
-		ieDword nextID = next.actor->GetGlobalID();
-		if (currentTurnBasedList == 0 && (summonedInRound.count(nextID) || leftInRound.count(nextID))) {
+		// A creature that joined in this round gets its first turn in the next round (F218), also a summoned
+		// creature (B108) and a character that left the party and came back (B167).
+		if (currentTurnBasedList == 0 && joinedInRound.count(next.actor->GetGlobalID())) {
 			currentTurnBasedSlot++;
 			continue;
 		}
@@ -1304,6 +1309,7 @@ void TurnBasedCombatManager::UpdateTurnBased()
 	}
 
 	UpdateEnvironmentPhase();
+	UpdateKeptRolls();
 
 	// An enemy that the party can see starts the combat. Do not wait until it attacks.
 	AddVisibleEnemies();
@@ -1570,7 +1576,8 @@ void TurnBasedCombatManager::resetTurnBased()
 	charmedInTurn = 0;
 	summonedInRound.clear();
 	leavers.clear();
-	leftInRound.clear();
+	joinedInRound.clear();
+	initiativeRolls.clear();
 	ReleaseSearch();
 	searchOrdered = false;
 	partySeen.clear();
@@ -1651,6 +1658,90 @@ bool TurnBasedCombatManager::IsLivingSummon(const Actor* actor) const
 	return sex == SEX_SUMMON || sex == SEX_SUMMON_DEMON || summonedInRound.count(actor->GetGlobalID());
 }
 
+int TurnBasedCombatManager::GetInitiative(const Actor* actor)
+{
+	auto found = initiativeRolls.find(actor->GetGlobalID());
+	if (found == initiativeRolls.end()) {
+		InitiativeRoll roll;
+		roll.number = actor->RollInitiative();
+		roll.order = initiativeRolls.size();
+		found = initiativeRolls.emplace(actor->GetGlobalID(), roll).first;
+	}
+	return found->second.number + actor->GetHasteInitiativeModifier();
+}
+
+void TurnBasedCombatManager::UpdateKeptRolls()
+{
+	Game* game = core->GetGame();
+	if (initiativeRolls.empty() || !initiatives[0].empty() || !game) {
+		return;
+	}
+	uint32_t now = game->GetGameTimeReal();
+	std::set<const Map*> areas;
+	for (const Actor* pc : game->GetPCs()) {
+		const Map* area = pc->GetCurrentArea();
+		if (!area || !areas.insert(area).second) {
+			continue;
+		}
+		const auto& actors = area->GetAllActors();
+		if (std::any_of(actors.begin(), actors.end(), [this](const Actor* actor) { return EnemyInView(actor); })) {
+			enemySeenTime = now;
+			return;
+		}
+	}
+	// An enemy of the fight can go out of view for less than one round
+	bool enemyLives = std::any_of(initiativeRolls.begin(), initiativeRolls.end(), [game](const std::pair<const ieDword, InitiativeRoll>& roll) {
+		const Actor* actor = game->GetActorByGlobalID(roll.first);
+		return actor && !IsDead(actor) && actor->Modified[IE_EA] >= EA_EVILCUTOFF;
+	});
+	uint32_t roundTicks = core->Time.defaultTicksPerSec * core->Time.round_sec;
+	if (!enemyLives || now - enemySeenTime >= roundTicks) {
+		initiativeRolls.clear();
+	}
+}
+
+void TurnBasedCombatManager::Join(const InitiativeSlot& slot)
+{
+	if (roundTurnBased) {
+		joinedInRound.insert(slot.actor->GetGlobalID());
+	}
+	auto& slots = initiatives[0];
+	auto pos = std::find_if(slots.begin(), slots.end(), [&slot](const InitiativeSlot& other) {
+		return other.initiative > slot.initiative;
+	});
+	int idx = static_cast<int>(pos - slots.begin());
+	slots.insert(pos, slot);
+	// The current slot and the saved slot keep their creatures
+	if (currentTurnBasedActor && currentTurnBasedList == 0 && idx <= currentTurnBasedSlot) {
+		currentTurnBasedSlot++;
+	}
+	if (currentTurnBasedSaved && currentTurnBasedListOld == 0 && idx <= currentTurnBasedSlotOld) {
+		currentTurnBasedSlotOld++;
+	}
+}
+
+bool TurnBasedCombatManager::IsAlly(const Actor* actor) const
+{
+	Game* game = core->GetGame();
+	// IsPC() is also true for a summoned creature of the party
+	return !game->GetPCs().empty() && (!actor->IsPC() || IsLivingSummon(actor)) && EARelation(actor, game->GetPCs()[0]) == EAR_FRIEND;
+}
+
+void TurnBasedCombatManager::AddAllies() const
+{
+	const Game* game = core->GetGame();
+	const Map* area = game->GetCurrentArea();
+	if (!area) {
+		return;
+	}
+	for (Actor* actor : area->GetAllActors()) {
+		// The same creatures as in Map::UpdateScripts: only a creature that runs its scripts takes part
+		if (!IsDead(actor) && (actor->GetInternalFlag() & IF_ACTIVE) && actor->Schedule(game->GetGameTimeReal(), false) && IsAlly(actor)) {
+			actor->MoveToInitiativeList();
+		}
+	}
+}
+
 void TurnBasedCombatManager::NoteLeave(const Actor* actor)
 {
 	if (!initiatives[0].empty()) {
@@ -1674,9 +1765,6 @@ void TurnBasedCombatManager::UpdateLeavers()
 		}
 
 		Actor* actor = slot->actor;
-		int list = currentTurnBasedSaved ? currentTurnBasedListOld : currentTurnBasedList;
-		int current = currentTurnBasedSaved ? currentTurnBasedSlotOld : currentTurnBasedSlot;
-		bool hadTurn = list > 0 || slot - initiatives[0].begin() <= current;
 		slot->laterPhases = 0;
 
 		if (opportunity == id) {
@@ -1698,9 +1786,6 @@ void TurnBasedCombatManager::UpdateLeavers()
 			}
 		}
 
-		if (hadTurn) {
-			leftInRound.insert(id);
-		}
 		RemoveActor(actor);
 		it = leavers.erase(it);
 	}
@@ -2150,7 +2235,11 @@ void TurnBasedCombatManager::ToggleTurnBased()
 		// An opportunity attack is free: record the actions of the opportunist before it.
 		RestoreOpportunist();
 		KeepSpentActions();
+		// The fight can go on: keep the turn order (docs/RULES.md, F218)
+		auto rolls = std::move(initiativeRolls);
 		resetTurnBased();
+		initiativeRolls = std::move(rolls);
+		enemySeenTime = core->GetGame()->GetGameTimeReal();
 	}
 
 	LogTurnBased(turnBasedEnable ? u"Turn based mode enabled." : u"Turn based mode disabled.");
