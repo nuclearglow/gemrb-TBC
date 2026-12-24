@@ -292,6 +292,7 @@ static EffectRef fx_cant_use_item_type_ref = { "CantUseItemType", -1 };
 static EffectRef fx_item_usability_ref = { "Usability:ItemUsability", -1 };
 static EffectRef fx_remove_invisible_state_ref = { "ForceVisible", -1 };
 static EffectRef fx_remove_sanctuary_ref = { "Cure:Sanctuary", -1 };
+static EffectRef fx_maze_ref = { "Maze", -1 };
 static EffectRef fx_disable_button_ref = { "DisableButton", -1 };
 static EffectRef fx_attacks_per_round_modifier_ref = { "AttacksPerRoundModifier", -1 };
 static EffectRef fx_animation_override_data_ref = { "AnimationOverrideData", -1 };
@@ -9794,8 +9795,22 @@ void Actor::Draw(const Region& vp, Color baseTint, Color tint, BlitFlags flags, 
 		return;
 	}
 
+	// videocells are not dithered, see below
+	BlitFlags vvcFlags = flags & (BlitFlags::STENCIL_MASK | BlitFlags::ALPHA_MOD);
+	if (vvcFlags & BlitFlags::STENCIL_DITHER) {
+		vvcFlags &= ~(BlitFlags::STENCIL_ALPHA | BlitFlags::STENCIL_DITHER);
+		vvcFlags |= BlitFlags::STENCIL_BLUE;
+	}
+
 	//iwd has this flag saved in the creature
 	if (Modified[IE_AVATARREMOVAL]) {
+		// TBC: Maze removes the creature in the turn of the cast. The animation of the spell still plays (B215).
+		if (core->IsTurnBased() && fxqueue.HasEffect(fx_maze_ref)) {
+			for (const ScriptedAnimation* vvc : vfxQueue) {
+				if (vvc->SequenceFlags & IE_VVC_LOOP) continue;
+				vvc->Draw(vp, baseTint, BBox.h, vvcFlags);
+			}
+		}
 		return;
 	}
 
@@ -9828,11 +9843,6 @@ void Actor::Draw(const Region& vp, Color baseTint, Color tint, BlitFlags flags, 
 	// - spell turning: not drawn
 	// - globe: drawn (we don't, which looks fine)
 	// - mirror images: drawn
-	BlitFlags vvcFlags = flags & (BlitFlags::STENCIL_MASK | BlitFlags::ALPHA_MOD);
-	if (vvcFlags & BlitFlags::STENCIL_DITHER) {
-		vvcFlags &= ~(BlitFlags::STENCIL_ALPHA | BlitFlags::STENCIL_DITHER);
-		vvcFlags |= BlitFlags::STENCIL_BLUE;
-	}
 	auto it = vfxQueue.cbegin();
 	for (; it != vfxQueue.cend(); ++it) {
 		const ScriptedAnimation* vvc = *it;
