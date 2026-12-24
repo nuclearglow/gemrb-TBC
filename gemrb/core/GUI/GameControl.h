@@ -123,6 +123,7 @@ private:
 	AreaPreview buttonPreview;
 	AreaPreview attackPreview; // the weapon or the ammunition, with the mouse on an enemy
 	ieDword buttonCaster = 0;
+	CloudBorders cloudBorders;
 	// outside turn-based mode: the walk to the place of the cast
 	TurnBasedRouteKey castRouteKey;
 	TurnBasedRoute castRoute;
@@ -216,6 +217,7 @@ public:
 		if (buttonPreview.IsActive()) return buttonPreview;
 		return attackPreview.IsVisible() ? attackPreview : areaPreview;
 	}
+	const CloudBorders& GetCloudBorders() const { return cloudBorders; }
 	/** Shows the area of a spell or an item that starts at once: the mouse is on its button. */
 	void ShowButtonArea(Actor* caster, const ResRef& name, int itemHeader);
 	void HideButtonArea() { buttonPreview.Stop(); }

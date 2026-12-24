@@ -242,6 +242,7 @@ void Projectile::Setup()
 		displaymsg->DisplayStringName(StrRef, GUIColors::LIGHTGREY, act, STRING_FLAGS::NONE);
 	}
 	SetupZPos();
+	knownArea = knownArea || (act && (act->InParty || act->GetStat(IE_EA) <= EA_CONTROLLABLE));
 
 	//falling = vertical
 	//incoming = right side
@@ -2443,6 +2444,18 @@ bool Projectile::FliesFrom(ieDword caster) const
 	const Game* game = core->GetGame();
 	bool stopped = game && game->IsTimestopActive() && !(TFlags & PTF_TIMELESS);
 	return Caster == caster && InFirstFlight() && !stopped;
+}
+
+bool Projectile::MakesCloud() const
+{
+	if (!Extension || Extension->ExplosionRadius < 16 || IsCone() || ExtFlags & (PEF_LINE | PEF_CONTINUE)) return false;
+	return ExtFlags & PEF_WALL || CalculateExplosionCount() > 1;
+}
+
+bool Projectile::IsKnownCloud() const
+{
+	if (!knownArea || !Extension || !effects) return false;
+	return state == ProjectileState::EXPLODING_AGAIN && !IsCone() && !(ExtFlags & (PEF_LINE | PEF_CONTINUE));
 }
 
 // The turn of the caster does not end before this flame is gone

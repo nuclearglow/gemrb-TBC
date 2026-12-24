@@ -3709,6 +3709,30 @@ static PyObject* GemRB_GetAreaPreview(PyObject* /*self*/, PyObject* args)
 	return AreaPreviewState(preview);
 }
 
+PyDoc_STRVAR(GemRB_GetCloudBorders__doc,
+	     "===== GetCloudBorders =====\n\
+\n\
+**Prototype:** GemRB.GetCloudBorders ()\n\
+\n\
+**Description:** Returns the clouds of the map that show a border now. Tests use this.\n\
+\n\
+**Return value:** a list of dictionaries\n\
+");
+
+static PyObject* GemRB_GetCloudBorders(PyObject* /*self*/, PyObject* /*args*/)
+{
+	GET_GAMECONTROL();
+	PyObject* list = PyList_New(0);
+	for (const auto& cloud : gc->GetCloudBorders().GetClouds()) {
+		const auto& area = cloud.area;
+		PyObject* item = Py_BuildValue("{s:s,s:i,s:(ii),s:(iii)}", "projectile", cloud.projectile.c_str(), "radius", area.radius,
+					       "centre", area.centre.x, area.centre.y, "color", area.color.r, area.color.g, area.color.b);
+		PyList_Append(list, item);
+		Py_DECREF(item);
+	}
+	return list;
+}
+
 PyDoc_STRVAR(GemRB_ShowButtonArea__doc,
 	     "===== ShowButtonArea =====\n\
 \n\
@@ -14104,6 +14128,7 @@ static PyMethodDef GemRBMethods[] = {
 	METHOD(SetTestAttackRolls, METH_VARARGS),
 	METHOD(GetAreaHits, METH_NOARGS),
 	METHOD(GetAreaPreview, METH_VARARGS),
+	METHOD(GetCloudBorders, METH_NOARGS),
 	METHOD(ShowButtonArea, METH_VARARGS),
 	METHOD(SetTurnBasedScrollOffset, METH_VARARGS),
 	METHOD(GetMouseScrollSpeed, METH_NOARGS),

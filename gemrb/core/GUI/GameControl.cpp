@@ -863,6 +863,7 @@ void GameControl::UpdateAreaPreview()
 {
 	Map* area = CurrentArea();
 	bool hidden = !area || InDialog() || screenFlags.Test(ScreenFlags::Cutscene);
+	cloudBorders.Update(hidden ? nullptr : area);
 	areaPreview.Hide();
 	buttonPreview.Hide();
 	attackPreview.Hide();
@@ -971,6 +972,7 @@ void GameControl::DrawTurnBasedRoute() const
 
 void GameControl::DrawTargetReticles() const
 {
+	cloudBorders.Draw(viewport.origin);
 	GetAreaPreview().Draw(viewport.origin);
 	DrawTurnBasedRoute();
 

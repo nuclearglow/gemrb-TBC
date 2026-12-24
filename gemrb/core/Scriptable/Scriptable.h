@@ -438,6 +438,8 @@ private:
 	/* check for and trigger a wild surge */
 	int CheckWildSurge();
 	void SpellcraftCheck(const Actor* caster, const ResRef& spellRef);
+	/* a party member identifies the cloud spell that this enemy casts */
+	bool PartyIdentifiesSpell(const Spell* spl) const;
 };
 }
 

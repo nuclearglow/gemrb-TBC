@@ -139,21 +139,24 @@ bool AreaPreview::Start(const ResRef& name)
 	return true;
 }
 
-static void Correct(const ResRef& name, std::vector<AreaPreview::Area>& areas)
+static void Correct(const ResRef& name, AreaPreview::Area& area)
 {
 	const AutoTable table = gamedata->LoadTable("areaprev", true);
 	if (!table || table->QueryField(TableMgr::key_t(name.c_str()), TableMgr::key_t("KIND")) != "HELP") return;
-	for (auto& area : areas) {
-		area.help = true;
-		area.color = colorHelp;
-	}
+	area.help = true;
+	area.color = colorHelp;
+}
+
+static bool HitsTarget(const Effect& fx)
+{
+	return fx.Target == FX_TARGET_PRESET || fx.Target == FX_TARGET_ORIGINAL;
 }
 
 bool AreaPreview::StartSpell(const ResRef& name, Actor* caster)
 {
 	if (!Start(name) || unknown) return unknown;
 	CollectSpell(name, caster, 0, false, false, 0);
-	Correct(name, areas);
+	for (Area& area : areas) Correct(name, area);
 	slow = SpellTakesRound(name, caster);
 	return IsActive();
 }
@@ -169,7 +172,7 @@ bool AreaPreview::StartItem(const ResRef& name, int header, Actor* caster)
 		Collect(head->ProjectileAnimation, head->features, head->Range, 10, caster, self, false, 0);
 	}
 	gamedata->FreeItem(item, name, false);
-	Correct(name, areas);
+	for (Area& area : areas) Correct(name, area);
 	return IsActive();
 }
 
@@ -239,6 +242,24 @@ bool AreaPreview::CollectSpell(const ResRef& name, Actor* caster, int level, boo
 	return found;
 }
 
+void AreaPreview::Classify(Area& area, const Projectile& pro, const Color* element)
+{
+	const auto& ext = pro.Extension;
+	area.radius = ext ? ext->ExplosionRadius / 16 : 0;
+	if (pro.ExtFlags & PEF_WALL) {
+		area.kind = Kind::Wall;
+	} else if (pro.IsCone()) {
+		area.kind = Kind::Cone;
+	} else if (pro.ExtFlags & (PEF_CONTINUE | (ext ? PEF_LINE : 0))) {
+		area.kind = Kind::Line;
+	} else if (ext->AFlags & PAF_TRIGGER) {
+		area.kind = Kind::Trap;
+		area.trigger = ext->TriggerRadius / 16;
+	}
+	area.help = ext && (ext->AFlags & PAF_TARGET) == PAF_TARGET && !(ext->APFlags & APF_INVERT_TARGET);
+	area.color = element ? *element : (area.help ? colorHelp : colorHarm);
+}
+
 // attack: the projectile of a weapon. It always has the damage of the weapon. spell: its description can give the size
 template<typename Effects>
 bool AreaPreview::Collect(int index, const Effects& effects, unsigned int range, int level, Actor* caster, bool aroundCaster, bool aura, int depth, bool attack, const ResRef& spell)
@@ -257,7 +278,7 @@ bool AreaPreview::Collect(int index, const Effects& effects, unsigned int range,
 	std::vector<SubSpell> subSpells;
 	for (const auto& entry : effects) {
 		ForEachEffect(AsEffect(entry), [&](const Effect& fx) {
-			bool onTarget = fx.Target == FX_TARGET_PRESET || fx.Target == FX_TARGET_ORIGINAL;
+			bool onTarget = HitsTarget(fx);
 			hitsTarget = hitsTarget || onTarget;
 			if (fx.Opcode == OP_DAMAGE && onTarget && !elemental) {
 				elemental = ElementColor(fx.Parameter2 >> 16, element);
@@ -285,21 +306,9 @@ bool AreaPreview::Collect(int index, const Effects& effects, unsigned int range,
 		area.projectile = pro;
 		area.aroundCaster = aroundCaster;
 		area.aura = aura;
-		area.radius = ext ? ext->ExplosionRadius / 16 : 0;
 		pro->SetCaster(caster->GetGlobalID(), level);
 		pro->Range = range;
-		if (pro->ExtFlags & PEF_WALL) {
-			area.kind = Kind::Wall;
-		} else if (pro->IsCone()) {
-			area.kind = Kind::Cone;
-		} else if (line) {
-			area.kind = Kind::Line;
-		} else if (ext->AFlags & PAF_TRIGGER) {
-			area.kind = Kind::Trap;
-			area.trigger = ext->TriggerRadius / 16;
-		}
-		area.help = ext && (ext->AFlags & PAF_TARGET) == PAF_TARGET && !(ext->APFlags & APF_INVERT_TARGET);
-		area.color = elemental ? element : (area.help ? colorHelp : colorHarm);
+		Classify(area, *pro, elemental ? &element : nullptr);
 
 		// one circle for the allies and the same circle for the enemies is one area
 		auto same = std::find_if(areas.begin(), areas.end(), [&area](const Area& other) {
@@ -349,7 +358,7 @@ void AreaPreview::Update(const Place& newPlace)
 		if (moved) {
 			area.projectile->PlaceForPreview(place.map, place.from, target, place.atCreature);
 			area.rounds = area.projectile->PreviewRounds();
-			BuildShape(area);
+			BuildShape(area, *area.projectile, place.map, fullPath);
 		}
 	}
 	FindMarks();
@@ -370,9 +379,8 @@ static Point StopAtWall(const Map* map, const Point& from, const Point& p)
 	return p;
 }
 
-void AreaPreview::BuildShape(Area& area) const
+void AreaPreview::BuildShape(Area& area, const Projectile& pro, const Map* map, bool fullPath)
 {
-	const Projectile& pro = *area.projectile;
 	area.border.clear();
 	area.fill.clear();
 	area.centre = pro.GetPos();
@@ -380,7 +388,7 @@ void AreaPreview::BuildShape(Area& area) const
 	bool walls = !pro.Extension || !(pro.Extension->AFlags & PAF_NO_WALL);
 	auto add = [&](const Point& start, const Point& p) {
 		area.border.push_back(p);
-		area.fill.push_back(walls ? StopAtWall(place.map, start, p) : p);
+		area.fill.push_back(walls ? StopAtWall(map, start, p) : p);
 	};
 
 	if (area.kind == Kind::Circle || area.kind == Kind::Trap) {
@@ -822,4 +830,76 @@ void AreaPreview::DrawText(const Point& mouse) const
 	}
 }
 
+void CloudBorders::Update(const Map* map)
+{
+	constexpr tick_t UPDATE_TIME = 100; // a door can open or close
+	const tick_t now = GetMilliseconds();
+	if (map && map == lastMap && now < nextUpdate) return;
+	lastMap = map;
+	nextUpdate = now + UPDATE_TIME;
+	clouds.clear();
+	if (!map || !core->GetDictionary().Get("Show Spell Areas", 1)) return;
+
+	const AutoTable table = gamedata->LoadTable("areaprev", true);
+	proIterator iter;
+	map->GetProjectileCount(iter);
+	while (const Projectile* pro = map->GetNextProjectile(iter)) {
+		++iter;
+		if (!pro->IsKnownCloud()) continue;
+
+		bool hitsTarget = false;
+		bool elemental = false;
+		Color element;
+		ResRef source;
+		const EffectQueue& effects = pro->GetEffects();
+		auto next = effects.GetFirstEffect();
+		while (const Effect* effect = effects.GetNextEffect(next)) {
+			if (source.IsEmpty()) source = effect->SourceRef;
+			ForEachEffect(*effect, [&](const Effect& fx) {
+				if (!HitsTarget(fx)) return;
+				hitsTarget = true;
+				if (fx.Opcode == OP_DAMAGE && !elemental) elemental = ElementColor(fx.Parameter2 >> 16, element);
+			});
+		}
+		if (!hitsTarget) continue;
+		if (table && table->QueryField(TableMgr::key_t(source.c_str()), TableMgr::key_t("SHOW")) == "NONE") continue;
+
+		Cloud cloud;
+		cloud.projectile = pro->GetName();
+		AreaPreview::Area& area = cloud.area;
+		AreaPreview::Classify(area, *pro, elemental ? &element : nullptr);
+		// the trap is already triggered
+		if (area.kind == AreaPreview::Kind::Trap) area.kind = AreaPreview::Kind::Circle;
+		if (area.radius < 1 || area.radius >= SCREEN_FEET) continue;
+		Correct(source, area);
+		area.centre = pro->GetPos();
+		// one circle for the allies and the same circle for the enemies is one cloud
+		bool same = std::any_of(clouds.begin(), clouds.end(), [&area](const Cloud& other) {
+			return other.area.kind == area.kind && other.area.radius == area.radius && other.area.centre == area.centre && other.area.color == area.color;
+		});
+		if (same) continue;
+		AreaPreview::BuildShape(area, *pro, map);
+		clouds.push_back(std::move(cloud));
+	}
+}
+
+void CloudBorders::Draw(const Point& viewport) const
+{
+	// this is information: more transparent than the border of the target area (230 and 120)
+	constexpr float OPEN = 95;
+	constexpr float BEHIND_WALL = 45;
+	Triangles mesh;
+	for (const Cloud& cloud : clouds) {
+		const auto& border = cloud.area.border;
+		const auto& fill = cloud.area.fill;
+		for (size_t i = 0; i < border.size(); ++i) {
+			const size_t next = (i + 1) % border.size();
+			const bool open = border[i] == fill[i] && border[next] == fill[next];
+			const Point a = border[i] - viewport;
+			const Point b = border[next] - viewport;
+			mesh.Line(a.x, a.y, b.x, b.y, 1, 1, WithAlpha(cloud.area.color, open ? OPEN : BEHIND_WALL));
+		}
+	}
+	mesh.Draw();
+}
 }

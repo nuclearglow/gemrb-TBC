@@ -852,6 +852,7 @@ void Scriptable::CreateProjectile(const ResRef& spellResRef, ieDword tgt, int le
 		}
 	}
 
+	std::vector<Projectile*> clouds;
 	while (projectileCount--) {
 		Projectile* pro = nullptr;
 		// jump through hoops to skip applying selftargeting spells to the caster
@@ -892,6 +893,7 @@ void Scriptable::CreateProjectile(const ResRef& spellResRef, ieDword tgt, int le
 		} else {
 			area->AddProjectile(pro, origin, objects.LastTargetPos);
 		}
+		if (pro->MakesCloud()) clouds.push_back(pro);
 	}
 
 	if (spellnum != 0xffffffff) {
@@ -899,6 +901,9 @@ void Scriptable::CreateProjectile(const ResRef& spellResRef, ieDword tgt, int le
 	}
 	if (showCast) {
 		DisplaySpellCastMessage(tgt, spl);
+	}
+	if (!clouds.empty() && PartyIdentifiesSpell(spl)) {
+		for (Projectile* cloud : clouds) cloud->SetKnownArea();
 	}
 	// only trigger the autopause when in combat or buffing gets very annoying
 	if (core->GetGame()->CombatCounter && caster && caster->IsPartyMember()) {
@@ -944,6 +949,61 @@ void Scriptable::DisplaySpellCastMessage(ieDword tgt, const Spell* spl)
 	}
 	displaymsg->DisplayStringName(std::move(str), GUIColors::WHITE, this);
 	loggedSpell = spl->Name; // an effect on the caster can cast a different spell
+}
+
+static bool HasSpellInBook(const Actor* actor, const Spell* spl, const String& name)
+{
+	const Spellbook& book = actor->spellbook;
+	if (book.KnowSpell(spl->Name)) return true;
+	// mods give enemies a copy of the spell: it has a different resource and the same name
+	for (int type = 0; type < book.GetTypes(); ++type) {
+		for (unsigned int level = 0; level < book.GetSpellLevelCount(type); ++level) {
+			for (unsigned int i = 0; i < book.GetKnownSpellsCount(type, level); ++i) {
+				const ResRef& ref = book.GetKnownSpell(type, level, i)->SpellResRef;
+				const Spell* known = gamedata->GetSpell(ref, true);
+				if (!known) continue;
+				bool same = core->GetString(known->SpellName) == name;
+				gamedata->FreeSpell(known, ref, false);
+				if (same) return true;
+			}
+		}
+	}
+	return false;
+}
+
+// B187: the Spellcraft check of AD&D, a d20 roll of Intelligence - 2 or less
+bool Scriptable::PartyIdentifiesSpell(const Spell* spl) const
+{
+	const Actor* caster = Scriptable::As<Actor>(this);
+	// the party knows its own spells
+	if (!caster || caster->InParty || caster->GetStat(IE_EA) <= EA_CONTROLLABLE) return false;
+	const String& name = core->GetString(spl->SpellName);
+	if (name.empty()) return false;
+
+	const Game* game = core->GetGame();
+	std::vector<const Actor*> witnesses;
+	for (int i = 0; i < game->GetPartySize(false); ++i) {
+		const Actor* pc = game->GetPC(i, false);
+		if (pc->GetStat(IE_STATE_ID) & (STATE_CANTSEE | STATE_SLEEP)) continue;
+		if (CanSee(pc, this, true, GA_NO_DEAD | GA_NO_HIDDEN)) witnesses.push_back(pc);
+	}
+
+	const Actor* expert = nullptr;
+	for (const Actor* pc : witnesses) {
+		if (!HasSpellInBook(pc, spl, name)) continue;
+		expert = pc;
+		break;
+	}
+	for (const Actor* pc : witnesses) {
+		if (expert) break;
+		bool learned = pc->GetMageLevel() || pc->GetSorcererLevel() || pc->GetBardLevel() ||
+			pc->GetClericLevel() || pc->GetDruidLevel() || pc->GetShamanLevel();
+		if (learned && core->Roll(1, 20, 0) <= int(pc->GetStat(IE_INT)) - 2) expert = pc;
+	}
+	if (!expert) return false;
+
+	displaymsg->DisplayString(fmt::format(u"{} has identified the spell {}", expert->GetName(), name), GUIColors::WHITE, nullptr);
+	return true;
 }
 
 // NOTE: currently includes the sender
