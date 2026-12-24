@@ -110,6 +110,8 @@ public:
 	bool currentTurnBasedSaved = false;
 	// A free attack (attack of opportunity) runs: the Old fields hold the turn of the actor that moves
 	bool FreeAttackRuns() const { return currentTurnBasedSaved; }
+	// A conversation runs in a fight. The fight waits for its end.
+	bool TalkRuns() const;
 	// The actor makes a free attack now. No order of the player changes it (docs/RULES.md, B33, B70)
 	bool MakesFreeAttack(const Actor* actor) const { return actor && actor == currentTurnBasedActor && FreeAttackRuns(); }
 

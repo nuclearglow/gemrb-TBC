@@ -342,6 +342,11 @@ void Watch(Actor* actor)
 		return;
 	}
 	Plan& plan = found->second;
+	// The orders wait while a conversation runs.
+	if (tbc.TalkRuns()) {
+		plan.progress = now;
+		return;
+	}
 
 	const bool late = actor->lastInit && now - actor->lastInit > TURN_TICKS;
 	// an attack, a spell or a missile plays

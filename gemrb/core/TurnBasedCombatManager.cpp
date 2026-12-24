@@ -786,8 +786,16 @@ void TurnBasedCombatManager::FirstRoundStart()
 	}
 }
 
+bool TurnBasedCombatManager::TalkRuns() const
+{
+	const GameControl* gc = core->GetGameControl();
+	return gc && gc->InDialog() && !initiatives[0].empty();
+}
+
 void TurnBasedCombatManager::EndTurn()
 {
+	if (TalkRuns()) return;
+
 	if (!currentTurnBasedActor ||
 	    currentTurnBasedActor->InAttack() || currentTurnBasedActor->BlowIsPending() || FlameBurns(currentTurnBasedActor)) {
 		return;
@@ -1137,6 +1145,14 @@ bool TurnBasedCombatManager::EnvironmentWalkDone(const Actor* actor) const
 void TurnBasedCombatManager::UpdateTurnBased()
 {
 	Game* game = core->GetGame();
+
+	// A dialog that does not freeze the scripts must not move the fight on. The clock and the idle
+	// limit of the turn start again after the dialog.
+	if (TalkRuns()) {
+		lastRealTime = game->GetGameTimeReal();
+		if (currentTurnBasedActor) currentTurnBasedActor->lastInit = lastRealTime;
+		return;
+	}
 
 	// Turn-based mode goes off when the action is complete (docs/RULES.md, B44).
 	if (stopPending && !ActionPlays()) {
