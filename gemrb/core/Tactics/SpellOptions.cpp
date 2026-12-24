@@ -126,6 +126,8 @@ namespace {
 		Actor* caster = context.actor;
 		if (Distance(caster->Pos, place) < 1) return true;
 		const float range = static_cast<float>(GetSpellDistance(resref, caster, place));
+		// a spell of a full round does not follow a walk (the rule for the party)
+		if (SpellTakesRound(resref, caster)) return PersonalDistance(place, caster) <= range;
 		// the way around obstacles is longer than the straight line
 		return PersonalDistance(place, caster) <= range + context.movement * 0.7f;
 	}
@@ -153,7 +155,7 @@ namespace {
 		Actor* caster = context.actor;
 		const Spell* spl = gamedata->GetSpell(resref, true);
 		if (!spl) return;
-		const bool silenced = (caster->GetStat(IE_STATE_ID) & STATE_SILENCED) && !(spl->Flags & SF_IGNORES_SILENCE) && spl->SpellType != IE_SPL_INNATE;
+		const bool silenced = caster->IsSilencedFor(spl);
 		const bool provokes = spl->SpellType == IE_SPL_WIZARD || spl->SpellType == IE_SPL_PRIEST;
 		gamedata->FreeSpell(spl, resref, false);
 		if (silenced) return;
@@ -209,6 +211,8 @@ namespace {
 namespace {
 
 	constexpr ieWord POTION = 9; // item type
+	constexpr ieWord SCROLL = 11;
+	constexpr ieWord WAND = 35;
 
 	// Calls use for each ability of an item that has a charge: items in the bag and worn items
 	template<typename F>
@@ -224,7 +228,7 @@ namespace {
 				const ITMExtHeader& header = itm->ext_headers[index];
 				if (header.Location != ITEM_LOC_EQUIPMENT) continue;
 				if (header.Charges && index < CHARGE_COUNTERS && !item->Usages[index]) continue;
-				use(item->ItemResRef, slot, static_cast<int>(index), header, itm->ItemType == POTION);
+				use(item->ItemResRef, slot, static_cast<int>(index), header, itm->ItemType);
 			}
 			gamedata->FreeItem(itm, item->ItemResRef, false);
 		}
@@ -235,8 +239,9 @@ namespace {
 void AddItemOptions(const Context& context, std::vector<Option>& options)
 {
 	Actor* actor = context.actor;
-	ForEachItemUse(actor, [&](const ResRef& resref, int slot, int index, const ITMExtHeader& header, bool potion) {
-		if (potion) return; // a potion is a quick action
+	ForEachItemUse(actor, [&](const ResRef& resref, int slot, int index, const ITMExtHeader& header, ieWord type) {
+		if (type == POTION) return; // a potion is a quick action
+		const bool provokes = type == WAND || type == SCROLL;
 		const SpellFacts facts = ReadItemUse(header, false);
 		const bool helps = facts.purpose == Purpose::Buff || facts.purpose == Purpose::Heal;
 		auto add = [&](StepKind kind, const Actor* target, const Point& point, int value) {
@@ -247,7 +252,7 @@ void AddItemOptions(const Context& context, std::vector<Option>& options)
 			step.header = index;
 			if (target) step.target = target->GetGlobalID();
 			step.point = point;
-			options.push_back({ { step }, value - 10, fmt::format("use {} on {}", resref, target ? target->GetScriptName().c_str() : "a place"), false, facts.slow });
+			options.push_back({ { step }, value - 10, fmt::format("use {} on {}", resref, target ? target->GetScriptName().c_str() : "a place"), provokes, facts.slow });
 		};
 		if (facts.purpose == Purpose::Unknown) return;
 		if (facts.purpose == Purpose::Summon) {
@@ -273,8 +278,8 @@ bool FindQuickStep(const Context& context, Step& step)
 	if (context.mind == Mind::Animal || !core->tbcManager.HasFreeAction()) return false;
 	const bool hurt = actor->GetStat(IE_HITPOINTS) * 2 <= actor->GetStat(IE_MAXHITPOINTS);
 	int best = 0;
-	ForEachItemUse(actor, [&](const ResRef& resref, int slot, int index, const ITMExtHeader& header, bool potion) {
-		if (!potion) return;
+	ForEachItemUse(actor, [&](const ResRef& resref, int slot, int index, const ITMExtHeader& header, ieWord type) {
+		if (type != POTION) return;
 		const SpellFacts facts = ReadItemUse(header, true);
 		int value = 0;
 		if (facts.purpose == Purpose::Heal && hurt) {

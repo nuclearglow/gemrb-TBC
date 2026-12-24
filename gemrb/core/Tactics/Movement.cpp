@@ -140,7 +140,7 @@ void AdjustForMovement(const Context& context, std::vector<Option>& options)
 		const bool distant = (casts || main.kind == StepKind::ItemPoint || shot) && main.target != context.actor->GetGlobalID();
 		if (option.spell && provoked) {
 			// A hit of a free attack stops the spell, a hit during a walk does not: walk first.
-			if (safe) {
+			if (safe && !option.slow) {
 				option.steps.insert(option.steps.begin(), back);
 				option.score = option.score * 9 / 10;
 			} else {
@@ -149,7 +149,7 @@ void AdjustForMovement(const Context& context, std::vector<Option>& options)
 		} else if (shot && provoked) {
 			// the shot costs a free attack: something else is better
 			option.score = option.score * 6 / 10;
-		} else if (distant && placed && !punished) {
+		} else if (distant && placed && !punished && !option.slow) {
 			option.steps.insert(option.steps.begin(), back);
 			option.score += 15;
 		} else if (main.kind == StepKind::Attack && !shoots && punished) {

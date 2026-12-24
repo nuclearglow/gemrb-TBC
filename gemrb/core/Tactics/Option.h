@@ -28,8 +28,7 @@ enum class StepKind {
 	CastPoint, // spell on a point
 	Item, // item on a creature
 	ItemPoint, // item on a point
-	Move, // walk to a point
-	Flee // walk away from a creature
+	Move // walk to a point
 };
 
 struct Step {

@@ -36,8 +36,6 @@ namespace {
 
 	// Chance in percent that an enemy picks one of the three best options and not the best one.
 	constexpr int MISTAKE_PERCENT = 5;
-	// Chance in percent that a panicked enemy runs away and does not stand still.
-	constexpr int FLEE_PERCENT = 80;
 	// Game ticks. A backoff after a collision takes at most 16 ticks.
 	constexpr int STALL_TICKS = 60; // no step and no attack: the actor cannot get to its target
 	constexpr int DONE_TICKS = 20; // nothing runs
@@ -77,29 +75,6 @@ namespace {
 		actor->AddAction(action);
 	}
 
-	// Order a walk away from the threat: straight away first, then to the sides. False: there is no way.
-	bool OrderFlee(Actor* actor, const Actor* threat)
-	{
-		Map* area = actor->GetCurrentArea();
-		if (!area) return false;
-		// The actor blocks its own place. A path search must not see this.
-		area->ClearSearchMapFor(actor);
-		const double away = std::atan2(actor->Pos.y - threat->Pos.y, actor->Pos.x - threat->Pos.x);
-		for (int distance : { 350, 200, 100 }) {
-			for (int turn : { 0, 40, -40, 80, -80, 120, -120 }) {
-				const double angle = away + turn * M_PI / 180;
-				const Point goal(actor->Pos.x + static_cast<int>(distance * std::cos(angle)), actor->Pos.y + static_cast<int>(distance * std::sin(angle)));
-				if (goal.x < 0 || goal.y < 0 || !(area->GetBlockedInRadius(goal, actor->circleSize) & PathMapFlags::PASSABLE)) continue;
-				if (!area->FindPath(actor->Pos, goal, actor->circleSize, 0, 0, actor)) continue;
-				area->BlockSearchMapFor(actor);
-				Order(actor, GenerateAction(fmt::format("MoveToPoint([{}.{}])", goal.x, goal.y)));
-				return true;
-			}
-		}
-		area->BlockSearchMapFor(actor);
-		return false;
-	}
-
 	// Put the action of a step into the queue. False: the step is not possible.
 	bool Issue(Actor* actor, const Step& step)
 	{
@@ -134,8 +109,6 @@ namespace {
 			case StepKind::Move:
 				action = GenerateAction(fmt::format("MoveToPoint([{}.{}])", step.point.x, step.point.y));
 				break;
-			case StepKind::Flee:
-				return OrderFlee(actor, target);
 		}
 		if (step.kind == StepKind::Item || step.kind == StepKind::ItemPoint) {
 			action->int0Parameter = step.slot;
@@ -149,7 +122,7 @@ namespace {
 	// A step that needs the action of the turn
 	bool UsesMainAction(const Step& step)
 	{
-		return step.kind != StepKind::Move && step.kind != StepKind::Flee && !step.quick;
+		return step.kind != StepKind::Move && !step.quick;
 	}
 
 	void Finish(Actor* actor, const char* reason)
@@ -183,27 +156,6 @@ namespace {
 		return RAND<size_t>(0, near - 1);
 	}
 
-	// A panicked actor runs away or stands still.
-	void PlanPanic(Actor* actor, Plan& plan)
-	{
-		const Context context = MakeContext(actor);
-		const Actor* threat = nullptr;
-		for (const Actor* other : context.foes) {
-			if (!threat || Distance(actor->Pos, other->Pos) < Distance(actor->Pos, threat->Pos)) threat = other;
-		}
-		const bool flee = threat && RAND(1, 100) <= FLEE_PERCENT;
-		if (TBXEnabled()) TBXLog(fmt::format("PLAN {} {}", TBXActor(actor), flee ? "flee" : "cower"));
-		if (flee) {
-			Step step;
-			step.kind = StepKind::Flee;
-			step.target = threat->GetGlobalID();
-			plan.steps = { step };
-			Say(actor, u"runs away in panic.");
-		} else {
-			Say(actor, u"cowers in fear.");
-		}
-	}
-
 	// Nothing to do to a foe: walk to the place where one was last seen. Without such a place, walk
 	// to the noise of the fight.
 	void PlanSearch(const Context& context, Plan& plan)
@@ -227,10 +179,6 @@ namespace {
 
 	void MakePlan(Actor* actor, Plan& plan)
 	{
-		if (actor->GetStat(IE_STATE_ID) & STATE_PANIC) {
-			PlanPanic(actor, plan);
-			return;
-		}
 		Context context = MakeContext(actor);
 		if (!context.area) return;
 		context.focus = FocusTarget(context);
@@ -252,7 +200,7 @@ namespace {
 		Step retreat;
 		if (FindRetreat(context, retreat)) {
 			plan.steps = { retreat };
-			const auto far = std::find_if(options.begin(), options.end(), [](const Option& option) { return option.steps.back().kind != StepKind::Attack; });
+			const auto far = std::find_if(options.begin(), options.end(), [](const Option& option) { return option.steps.back().kind != StepKind::Attack && !option.slow; });
 			if (far != options.end()) plan.steps.push_back(far->steps.back());
 			Say(actor, u"retreats.");
 			if (TBXEnabled()) TBXLog("PLAN retreat " + TBXActor(actor));
@@ -350,8 +298,8 @@ bool Handles(const Actor* actor)
 {
 	if (!Enabled() || !core->IsTurnBased() || core->tbcManager.roundTurnBased <= 0) return false;
 	if (actor->IsPC() || actor->GetStat(IE_EA) < EA_EVILCUTOFF) return false;
-	// A confused or berserk creature is not under control. The engine decides for it.
-	if (actor->GetStat(IE_STATE_ID) & (STATE_CONFUSED | STATE_BERSERK)) return false;
+	// A creature that is confused, berserk or in panic is not under control. The engine decides for it.
+	if (actor->GetStat(IE_STATE_ID) & (STATE_CONFUSED | STATE_BERSERK | STATE_PANIC)) return false;
 	return const_cast<Actor*>(actor)->InInitiativeList();
 }
 
@@ -359,7 +307,13 @@ void Update(Actor* actor)
 {
 	const TurnBasedCombatManager& tbc = core->tbcManager;
 	// Only the actor on turn acts. The engine gives an opportunity attack as a queued action.
-	if (tbc.currentTurnBasedActor != actor || tbc.opportunity) return;
+	if (tbc.opportunity) {
+		// the turn of the actor waits for a free attack on it
+		const auto waits = plans.find(actor->GetGlobalID());
+		if (tbc.currentTurnBasedActorOld == actor && waits != plans.end()) waits->second.progress = Now();
+		return;
+	}
+	if (tbc.currentTurnBasedActor != actor) return;
 
 	Plan& plan = plans[actor->GetGlobalID()];
 	const uint64_t key = TurnKey(actor);
@@ -424,16 +378,6 @@ void Watch(Actor* actor)
 	if (plan.step < plan.steps.size()) {
 		const Step& step = plan.steps[plan.step];
 		if (step.kind == StepKind::Attack && tbc.HasMainAction() && Retarget(actor, plan)) return;
-		if (step.kind == StepKind::Flee && actor->Pos != plan.orderPos) {
-			// more movement left: run on
-			const InitiativeSlot* slot = tbc.GetCurrentTurnBasedSlot();
-			if (slot && slot->movesleft > 0.05f) {
-				actor->Stop();
-				plan.orderPos = actor->Pos;
-				plan.progress = now;
-				if (Issue(actor, step)) return;
-			}
-		}
 		plan.step++;
 		plan.issued = false;
 		plan.progress = now;
