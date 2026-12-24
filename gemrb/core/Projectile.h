@@ -335,6 +335,8 @@ public:
 	// the preview of the area and the hit use the same functions
 	bool IsCone() const { return Extension && Extension->AFlags & PAF_CONE; }
 	const ConeShape& GetCone() const { return cone; }
+	// the flame of Burning Hands
+	bool IsGroundFlame() const { return IsCone() && projectileName == "spbrnhnd"; }
 	const Path& GetPath() const { return path; }
 	/** Places the projectile as at its impact, but does not add it to the map. from: where the caster stands. */
 	void PlaceForPreview(Map* map, const Point& from, const Point& to, bool atCreature);
@@ -396,6 +398,10 @@ public:
 		//if projectile is drawn behind target (not behind everyone)
 		if (ExtFlags & PEF_BACKGROUND) {
 			return Pos.y - int(ProHeights::Background);
+		}
+		// a creature in the area does not hide the flame
+		if (IsGroundFlame()) {
+			return Pos.y + int(ProHeights::Flying);
 		}
 
 		return Pos.y + ZPos;

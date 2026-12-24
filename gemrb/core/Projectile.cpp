@@ -2287,6 +2287,12 @@ int Projectile::GetZPos() const
 
 void Projectile::SetupZPos()
 {
+	// bgturn: the flame is on the ground, on the area of the preview and of the hits
+	if (IsGroundFlame()) {
+		ZPos = int(ProHeights::None);
+		return;
+	}
+
 	const Actor* act = area->GetActorByGlobalID(Caster);
 	if (act) {
 		ZPos = int(ProHeights::Normal);
