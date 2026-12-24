@@ -6782,9 +6782,38 @@ void GameScript::BashDoor(Scriptable* Sender, Action* parameters)
 		return;
 	}
 
+	Highlightable* lockMount = static_cast<Highlightable*>(target);
+	// TBC: a try to force a lock costs the action of the turn (docs/RULES.md, B208)
+	bool tbcAction = core->IsTurnBased() && actor->InInitiativeList() && lockMount->IsLocked();
+	if (tbcAction) {
+		const TurnBasedCombatManager& tbc = core->tbcManager;
+		// A free attack interrupts the walk to the lock: wait for its end
+		if (tbc.FreeAttackRuns() && actor == tbc.currentTurnBasedActorOld) {
+			return;
+		}
+		String refusal;
+		if (actor != tbc.currentTurnBasedActor) {
+			refusal = u"Can force a lock only in the own turn";
+		} else if (tbc.FreeAttackRuns() || tbc.currentTurnBasedList != 0) {
+			refusal = u"Can only attack in this turn";
+		} else if (!tbc.HasMainAction()) {
+			refusal = u"No action left to force the lock";
+		}
+		if (!refusal.empty()) {
+			ShowTurnBasedMessage(actor, refusal);
+			Sender->ReleaseCurrentAction();
+			return;
+		}
+	}
+
 	if (distance > MAX_OPERATING_DISTANCE) {
 		MoveNearerTo(Sender, *pos, MAX_OPERATING_DISTANCE, MNT::None);
 		return;
+	}
+
+	if (tbcAction) {
+		core->tbcManager.UseMainAction();
+		actor->RemoveFromAdditionInitiativeLists();
 	}
 
 	//bashing makes the actor visible
@@ -6792,7 +6821,7 @@ void GameScript::BashDoor(Scriptable* Sender, Action* parameters)
 	gc->SetTargetMode(TargetMode::Attack); // for bashing doors too
 
 	// try to bash it
-	static_cast<Highlightable*>(target)->TryBashLock(actor);
+	lockMount->TryBashLock(actor);
 
 	Sender->ReleaseCurrentAction();
 }
