@@ -758,7 +758,7 @@ void TurnBasedCombatManager::FirstRoundStart()
 	}
 
 	core->GetGame()->SelectActor(nullptr, false, SELECT_REPLACE);
-	if (currentTurnBasedActor && currentTurnBasedActor->IsPartyMember()) {
+	if (currentTurnBasedActor && (currentTurnBasedActor->IsPartyMember() || currentTurnBasedActor->ObeysPlayer())) {
 		core->GetGame()->SelectActor(currentTurnBasedActor, true, SELECT_REPLACE);
 	}
 }

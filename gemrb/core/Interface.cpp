@@ -2001,8 +2001,11 @@ void Interface::GameLoop(void)
 			// Show the turn of a creature in the other area of the fight (docs/RULES.md, B97)
 			game->SelectActor(nullptr, false, SELECT_REPLACE);
 			gc->ChangeMap(actor, false);
+			// The turn of a summoned creature waits for an order (docs/RULES.md, B207)
+			if (actor->ObeysPlayer()) game->SelectActor(tbcManager.currentTurnBasedActor, true, SELECT_REPLACE);
 		} else if (gc && !game->selected.empty()) {
-			gc->ChangeMap(GetFirstSelectedPC(true), false);
+			const Actor* current = GetSelectedTurnBasedActor();
+			gc->ChangeMap(current && current->ObeysPlayer() ? current : GetFirstSelectedPC(true), false);
 		}
 		//in multi player (if we ever get to it), only the server must call this
 		if (do_update) {
@@ -4156,8 +4159,7 @@ PauseState Interface::TogglePause() const
 		if (actor) {
 			// A turn-based fight has no pause. Space ends a pause that is on, for example from a script.
 			SetPause(PauseState::Off, PF_QUIET);
-			bool notPlayerControl = actor->Immobile() || (actor->GetStat(IE_EA) != EA_PC && actor->GetStat(IE_EA) != EA_FAMILIAR) || (actor->Modified[IE_STATE_ID] & (STATE_MINDLESS | STATE_BERSERK));
-			if (actor->lastInit && game->GetGameTimeReal() - actor->lastInit > 4 && !notPlayerControl && !actor->InMove() && !actor->InAttack() && !core->tbcManager.ShortSpellPlays(actor)) {
+			if (actor->lastInit && game->GetGameTimeReal() - actor->lastInit > 4 && actor->ObeysPlayer() && !actor->InMove() && !actor->InAttack() && !core->tbcManager.ShortSpellPlays(actor)) {
 				core->EndTurn();
 			}
 			return PauseState::Off;

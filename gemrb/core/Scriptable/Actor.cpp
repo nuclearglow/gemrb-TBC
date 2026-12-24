@@ -4252,6 +4252,18 @@ bool Actor::IsBerserkInFight() const
 	return (Modified[IE_STATE_ID] & (STATE_BERSERK | STATE_MINDLESS)) == STATE_BERSERK;
 }
 
+// The player gives orders to the party, and to its summoned, familiar and charmed creatures (docs/RULES.md, B207).
+// An ally of a different kind acts alone. An actor that lost the control of itself also acts alone. A charm of the
+// party is not such a state.
+bool Actor::ObeysPlayer() const
+{
+	ieDword kind = GetStat(IE_EA);
+	if (kind != EA_PC && kind != EA_FAMILIAR && kind != EA_CONTROLLED && kind != EA_CHARMED) return false;
+	if (Immobile()) return false;
+	constexpr ieDword actsAlone = (STATE_MINDLESS & ~STATE_CHARMED) | STATE_BERSERK;
+	return !((Modified[IE_STATE_ID] | GetBase(IE_STATE_ID)) & actsAlone);
+}
+
 // An actor that acts alone attacks the nearest creature that it sees: friend or enemy, or only a friend of the party.
 // If it sees none, it goes to the nearest creature that the party sees. A flying bird is no target, as for an order
 // of the player.

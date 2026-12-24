@@ -775,6 +775,8 @@ public:
 	void StartPanickedTurn();
 	// Turn-based mode: a berserk party member attacks the nearest creature in its turn
 	bool IsBerserkInFight() const;
+	/** TBC: the turn of this actor waits for an order of the player */
+	bool ObeysPlayer() const;
 	void StartBerserkTurn();
 	/** handle idle actions, that shouldn't mess with scripting */
 	void IdleActions(bool nonidle);

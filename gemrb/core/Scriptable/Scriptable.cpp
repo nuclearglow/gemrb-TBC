@@ -349,6 +349,12 @@ void Scriptable::ExecuteScript(int scriptCount)
 		// if party AI is disabled, don't run non-override scripts
 		// TBC: in a turn-based fight, the party AI is always disabled (docs/RULES.md, B171)
 		if (act->InParty && (!(game->ControlStatus & CS_PARTY_AI) || core->IsTurnBasedFight())) scriptCount = 1;
+		// TBC: a summoned or charmed creature waits for its orders (docs/RULES.md, B207). Its override script can also
+		// attack, so no script runs in its turn or while it casts the spell of an order.
+		if (!act->InParty && core->IsTurnBasedFight() && act->ObeysPlayer()) {
+			bool ordered = act == core->tbcManager.currentTurnBasedActor || act->CastingSpell;
+			scriptCount = ordered ? 0 : 1;
+		}
 
 		// hardcoded action overrides like charm, confusion, panic and berserking
 		if (act->OverrideActions()) {
