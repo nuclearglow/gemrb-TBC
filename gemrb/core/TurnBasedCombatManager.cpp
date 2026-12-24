@@ -612,6 +612,7 @@ void TurnBasedCombatManager::InitTurnBasedSlot()
 	lastTurnBasedTarget = 0;
 	equipmentPaidBy = nullptr;
 	lootPaidBy = nullptr;
+	givePaidBy = nullptr;
 	scriptMessageShown = false;
 	castOrderID = 0;
 
@@ -1416,6 +1417,7 @@ void TurnBasedCombatManager::resetTurnBased()
 	currentTurnBasedActorOld = nullptr;
 	equipmentPaidBy = nullptr;
 	lootPaidBy = nullptr;
+	givePaidBy = nullptr;
 	castOrderID = 0;
 	currentTurnBasedSaved = false;
 	opportunity = 0;
@@ -1624,6 +1626,9 @@ void TurnBasedCombatManager::RemoveActor(Actor* actor)
 	if (lootPaidBy == actor) {
 		lootPaidBy = nullptr;
 	}
+	if (givePaidBy == actor) {
+		givePaidBy = nullptr;
+	}
 	// opportunists holds global IDs, not pointers, so there is nothing to purge there.
 }
 
@@ -1728,6 +1733,23 @@ void TurnBasedCombatManager::PayLoot(Actor* actor, const LootPlace& place)
 	UseMainAction();
 	lootPaidBy = actor;
 	lootPaidFor = place;
+}
+
+bool TurnBasedCombatManager::CanGive(const Actor* giver, const Actor* receiver) const
+{
+	if (!core->IsTurnBased() || !giver->InInitiativeList()) return true;
+	// A free attack and a later phase are an attack only (docs/RULES.md, B63, B70)
+	if (giver != currentTurnBasedActor || FreeAttackRuns() || currentTurnBasedList != 0) return false;
+	return (givePaidBy == giver && givePaidFor == receiver->GetGlobalID()) || HasMainAction();
+}
+
+void TurnBasedCombatManager::PayGive(Actor* giver, const Actor* receiver)
+{
+	if (!core->IsTurnBased() || !giver->InInitiativeList() || giver != currentTurnBasedActor) return;
+	if (givePaidBy == giver && givePaidFor == receiver->GetGlobalID()) return;
+	UseMainAction();
+	givePaidBy = giver;
+	givePaidFor = receiver->GetGlobalID();
 }
 
 bool TurnBasedCombatManager::CanChangeWeapon(const Actor* actor) const

@@ -7573,6 +7573,19 @@ static void OverrideSound(const ResRef& itemRef, ResRef& soundRef, ieDword col)
 	gamedata->FreeItem(item, itemRef, false);
 }
 
+// Turn-based fight: tell why the actor cannot pay the main action of the turn for this now.
+static String TBCNoActionMessage(const Actor* actor, const char16_t* what)
+{
+	const TurnBasedCombatManager& tbc = core->tbcManager;
+	if (actor != tbc.currentTurnBasedActor) {
+		return fmt::format(u"{} can {} only in its own turn.", actor->GetShortName(), what);
+	}
+	if (tbc.FreeAttackRuns() || tbc.currentTurnBasedList != 0) {
+		return fmt::format(u"{} can only attack in this turn.", actor->GetShortName());
+	}
+	return fmt::format(u"{} has no action left to {}.", actor->GetShortName(), what);
+}
+
 // Turn-based fight: to take an item from a container or from the ground, or to put it there, costs the main
 // action of the turn. The action pays for one container only (docs/RULES.md, B182).
 // Show a message and give false if the actor cannot pay for it now.
@@ -7581,19 +7594,10 @@ static void OverrideSound(const ResRef& itemRef, ResRef& soundRef, ieDword col)
 // overHead: also show the message over the actor, because the container window hides the message log.
 static bool TBCCanLoot(Actor* actor, const LootPlace& place, bool put, bool overHead)
 {
-	const char16_t* what = put ? u"put down an item" : u"loot";
-	const TurnBasedCombatManager& tbc = core->tbcManager;
-	if (tbc.CanLoot(actor, place)) {
+	if (core->tbcManager.CanLoot(actor, place)) {
 		return true;
 	}
-	String msg;
-	if (actor != tbc.currentTurnBasedActor) {
-		msg = fmt::format(u"{} can {} only in its own turn.", actor->GetShortName(), what);
-	} else if (tbc.FreeAttackRuns() || tbc.currentTurnBasedList != 0) {
-		msg = fmt::format(u"{} can only attack in this turn.", actor->GetShortName());
-	} else {
-		msg = fmt::format(u"{} has no action left to {}.", actor->GetShortName(), what);
-	}
+	String msg = TBCNoActionMessage(actor, put ? u"put down an item" : u"loot");
 	if (overHead) {
 		actor->overHead.SetText(msg, true, false, Color(255, 100, 100, 255));
 	}
@@ -10080,6 +10084,9 @@ static ieDword tbcDragOwner = 0;
 static ieDword tbcLooter = 0;
 static LootPlace tbcLootPlace;
 
+// The character that dragged the item. In a turn-based fight, only this character can give it away.
+static ieDword dragOwner = 0;
+
 // The dragged item goes back into its slot, or into a different slot of the same type of its owner
 // (for example from one quick weapon slot to another). This is not a change of the equipment.
 static bool TBCSameSlot(const Actor* actor, int slot)
@@ -10138,6 +10145,32 @@ static bool TBCCanChangeEquipment(Actor* actor, bool armour)
 	return false;
 }
 
+// Turn-based fight: the character that gives the dragged item to the actor (nullptr: nobody gives it)
+static Actor* TBCGiver(Actor* actor)
+{
+	Actor* giver = core->GetGame()->GetActorByGlobalID(dragOwner);
+	if (!giver || giver == actor || (!TBCInFight(giver) && !TBCInFight(actor))) {
+		return nullptr;
+	}
+	return giver;
+}
+
+// Turn-based fight: a character gives an item only to a character next to it, and it costs the main
+// action of the giver (docs/RULES.md, B212). Show a message and give false if this is not possible now.
+static bool TBCCanGive(const Actor* giver, const Actor* receiver)
+{
+	String msg;
+	if (!core->tbcManager.CanGive(giver, receiver)) {
+		msg = TBCNoActionMessage(giver, u"give an item");
+	} else if (giver->GetCurrentArea() != receiver->GetCurrentArea() || PersonalDistance(giver, receiver) > MAX_OPERATING_DISTANCE) {
+		msg = fmt::format(u"{} is too far from {} to give an item.", giver->GetShortName(), receiver->GetShortName());
+	} else {
+		return true;
+	}
+	displaymsg->DisplayString(std::move(msg), GUIColors::WHITE, nullptr);
+	return false;
+}
+
 // Pay for the change of the equipment after the dragged item is put down in the slot of the
 // actor. equipment: the slot is an equipment slot.
 static void TBCPayDrop(Actor* actor, int slot, bool equipment)
@@ -10158,6 +10191,11 @@ static void TBCPayDrop(Actor* actor, int slot, bool equipment)
 		core->tbcManager.PayLoot(looter, tbcLootPlace);
 	}
 	tbcLooter = 0;
+	// The same action also pays for the equipment or the loot
+	Actor* giver = TBCGiver(actor);
+	if (giver) {
+		core->tbcManager.PayGive(giver, actor);
+	}
 }
 
 PyDoc_STRVAR(GemRB_DragItem__doc,
@@ -10252,6 +10290,8 @@ static PyObject* GemRB_DragItem(PyObject* /*self*/, PyObject* args)
 		Py_RETURN_NONE;
 	}
 
+	dragOwner = actor->GetGlobalID();
+
 	OverrideSound(si->ItemResRef, Sound, IS_GET);
 	if (!Sound.IsEmpty()) {
 		core->GetAudioPlayback().Play(Sound, AudioPreset::ScreenAction, SFXChannel::GUI);
@@ -10292,7 +10332,8 @@ slot fitting for the item.\n\
     * -1 any equippable slot fitting for the item\n\
     * -2 ground\n\
     * -3 any empty inventory slot\n\
-  * Force   - if nonzero, put the item on the ground also if the actor cannot pay for it in a turn-based fight\n\
+  * Force   - if nonzero, put the item on the ground also if the actor cannot pay for it in a turn-based fight.\n\
+    An item that its owner cannot give to the actor goes back to the owner.\n\
 \n\
 **Return value:** integer, 0 (failure), 1 (partial success), 2 (success) or 3 (swapped item)\n\
 \n\
@@ -10319,6 +10360,16 @@ static PyObject* GemRB_DropDraggedItem(PyObject* /*self*/, PyObject* args)
 
 	GET_GAME();
 	GET_ACTOR_GLOBAL();
+
+	Actor* giver = TBCGiver(actor);
+	if (giver && Slot == -2 && Force) {
+		actor = giver;
+	} else if (giver && !TBCCanGive(giver, actor)) {
+		if (!Force) {
+			return PyLong_FromLong(ASI_FAILED);
+		}
+		actor = giver;
+	}
 
 	int weaponSlot;
 	const CREItem* oldWeapon = actor->inventory.GetUsedWeapon(false, weaponSlot);
@@ -10382,7 +10433,7 @@ static PyObject* GemRB_DropDraggedItem(PyObject* /*self*/, PyObject* args)
 	// too far away?
 	constexpr unsigned int maxPassingDistance = 500; // verified in game
 	const Actor* current = game->FindPC(game->GetSelectedPCSingle());
-	if (current && current != actor &&
+	if (current && current != actor && !Force &&
 	    (actor->GetCurrentArea() != current->GetCurrentArea() ||
 	     SquaredPersonalDistance(actor, current) > maxPassingDistance * maxPassingDistance)) {
 		displaymsg->DisplayConstantString(HCStrings::TooFarAway, GUIColors::WHITE);
@@ -10501,6 +10552,7 @@ static PyObject* GemRB_DropDraggedItem(PyObject* /*self*/, PyObject* args)
 			actor->inventory.AddSlotItem(slotitem, Slot, Slottype);
 			core->ReleaseDraggedItem();
 			DragItem(tmp);
+			dragOwner = actor->GetGlobalID();
 			// switched items, not returned by normal AddSlotItem
 			res = ASI_SWAPPED;
 			//EquipItem (in AddSlotItem) already called RefreshEffects

@@ -157,6 +157,10 @@ public:
 	// Each other item from or into the same container is free in this turn.
 	Actor* lootPaidBy = nullptr;
 	LootPlace lootPaidFor;
+	// The actor that used its main action to give an item in this turn, and the global ID of the receiver.
+	// Each other item for the same receiver is free in this turn.
+	Actor* givePaidBy = nullptr;
+	ieDword givePaidFor = 0;
 	// A message for an order of an AI script showed in this turn. The script repeats the order: show no more.
 	bool scriptMessageShown = false;
 	// Global ID of the actor that got a cast order in this turn, and the time of the order
@@ -369,6 +373,11 @@ public:
 	// turn. One action pays for all items of one container in the same turn (docs/RULES.md, B182).
 	bool CanLoot(const Actor* actor, const LootPlace& place) const;
 	void PayLoot(Actor* actor, const LootPlace& place);
+
+	// To give an item to a different character costs the main action of the turn. One action pays for
+	// all items for one receiver in the same turn (docs/RULES.md, B212).
+	bool CanGive(const Actor* giver, const Actor* receiver) const;
+	void PayGive(Actor* giver, const Actor* receiver);
 
 	// A different weapon from a quick weapon slot costs the free action. If the free action is
 	// used, it costs the main action (docs/RULES.md, F110). Not possible in a free attack.
