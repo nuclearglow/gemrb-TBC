@@ -8989,6 +8989,35 @@ void Actor::UpdateActorState()
 	UpdateModalState(game->GetGameTime());
 }
 
+// Turn-based mode: the round is shorter than the attack round, and Slow and Haste do not change it.
+// The song starts again when all turns of a round are complete. Its effect lasts for each turn
+// of the next round (B202). Returns true when the song must start again.
+bool Actor::UpdateTurnBasedSong(ieDword gameTime)
+{
+	const auto& tbc = core->tbcManager;
+	// the clock of the fight stops for a moment between two rounds
+	if (!core->IsTurnBased()) {
+		return false;
+	}
+	if (tbc.InEnvironmentPhase()) {
+		return Modal.SongRound != tbc.roundTurnBased;
+	}
+	if (!Immobile() && ModalSpellSkillCheck()) {
+		SetSongEnd(Modal.Spell, gameTime + core->Time.round_size);
+	}
+	// a song that did not start with its button
+	return gameTime - Modal.LastApplyTime >= 2 * core->Time.round_size;
+}
+
+// The running effects of a song of this actor end at this time.
+void Actor::SetSongEnd(const ResRef& song, ieDword time) const
+{
+	if (!area) return;
+	for (Actor* listener : area->GetAllActors()) {
+		listener->fxqueue.SetDuration(song, GetGlobalID(), time);
+	}
+}
+
 void Actor::UpdateModalState(ieDword gameTime)
 {
 	if (Modal.LastApplyTime == gameTime) {
@@ -9028,8 +9057,13 @@ void Actor::UpdateModalState(ieDword gameTime)
 	ieDword state = Modified[IE_STATE_ID];
 	const Game* game = core->GetGame();
 
+	bool newRound = roundFraction == 0;
+	if (Modal.State == Modal::BattleSong && core->IsTurnBasedFight() && InInitiativeList()) {
+		newRound = UpdateTurnBasedSong(gameTime);
+	}
+
 	//apply the modal effect on the beginning of each round
-	if (roundFraction == 0) {
+	if (newRound) {
 		// handle lingering modal spells like bardsong in iwd2
 		if (Modal.LingeringCount && !Modal.LingeringSpell.IsEmpty()) {
 			Modal.LingeringCount--;
@@ -9083,6 +9117,15 @@ void Actor::FinishModalCheck(bool passed)
 
 void Actor::ApplyModal(const ResRef& modalSpell)
 {
+	// Turn-based mode: the effect of the last round ends with the round, so the bonus does not count two times (B202)
+	if (Modal.State == Modal::BattleSong && core->IsTurnBased() && InInitiativeList()) {
+		const auto& tbc = core->tbcManager;
+		SetSongEnd(modalSpell, std::max(tbc.timeTurnBased, tbc.timeTurnBasedNeed));
+		if (tbc.InEnvironmentPhase()) {
+			Modal.SongRound = tbc.roundTurnBased;
+		}
+	}
+
 	unsigned int aoe = ModalStates[Modal.State].aoe_spell;
 	if (aoe == 1) {
 		core->ApplySpellPoint(modalSpell, GetCurrentArea(), Pos, this, 0);

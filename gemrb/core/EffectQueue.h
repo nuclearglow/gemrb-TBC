@@ -257,6 +257,8 @@ public:
 	/* removes all effects of a given spell */
 	void RemoveAllEffects(const ResRef& Removed);
 	void RemoveAllEffects(const ResRef& Removed, ieByte timing);
+	/* the running timed effects of a spell of this caster end at this time */
+	void SetDuration(const ResRef& source, ieDword casterID, ieDword time);
 	/* removes all effects of type */
 	void RemoveAllEffects(EffectRef& effectReference);
 	/* removes expired or to be expired effects */

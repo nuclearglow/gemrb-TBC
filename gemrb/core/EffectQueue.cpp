@@ -1559,6 +1559,16 @@ void EffectQueue::RemoveAllEffects(const ResRef& removed)
 	gamedata->FreeSpell(spell, removed, false);
 }
 
+void EffectQueue::SetDuration(const ResRef& source, ieDword casterID, ieDword time)
+{
+	const ieDword now = core->GetGame()->GetGameTime();
+	for (auto& fx : effects) {
+		if (fx.TimingMode == FX_DURATION_ABSOLUTE && fx.Duration > now && fx.CasterID == casterID && fx.SourceRef == source) {
+			fx.Duration = time;
+		}
+	}
+}
+
 //remove effects belonging to a given spell, but only if they match timing method x
 void EffectQueue::RemoveAllEffects(const ResRef& removed, ieByte timing)
 {

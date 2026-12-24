@@ -12117,6 +12117,10 @@ static PyObject* GemRB_SetModalState(PyObject* /*self*/, PyObject* args)
 	bool passed = actor->ModalSpellSkillCheck();
 	if (passed) {
 		actor->ApplyModal(actor->Modal.Spell); // force immediate effect
+		// Turn-based mode: the next song effect is one round later (B202)
+		if (modal == Modal::BattleSong && core->IsTurnBased() && actor->InInitiativeList()) {
+			actor->Modal.LastApplyTime = game->GetGameTime();
+		}
 	}
 	// Turn-based mode: the next check is at the end of the round. Show the result of Stealth now.
 	if (enteringModal && modal == Modal::Stealth && core->IsTurnBased() && actor->InInitiativeList()) {

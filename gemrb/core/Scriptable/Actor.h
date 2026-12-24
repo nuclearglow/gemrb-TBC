@@ -309,6 +309,7 @@ struct ModalState {
 	char LingeringCount = 0; // the count of rounds for which the modal spell will be reapplied after the state ends
 	ieDword LastApplyTime = 0; // last time the modal spell was applied
 	bool FirstApply = true; // running for the first time?
+	int SongRound = 0; // turn-based mode: the last round at whose end the song started again
 };
 
 struct SaveInfo {
@@ -616,6 +617,8 @@ public:
 	bool AdvanceAnimations();
 	/* applies modal spell etc, if needed */
 	void UpdateModalState(ieDword gameTime);
+	bool UpdateTurnBasedSong(ieDword gameTime);
+	void SetSongEnd(const ResRef& song, ieDword time) const;
 	/* shows the result of a modal skill check; a failure ends the modal state */
 	void FinishModalCheck(bool passed);
 
