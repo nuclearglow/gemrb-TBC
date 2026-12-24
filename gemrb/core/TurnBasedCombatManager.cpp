@@ -640,7 +640,7 @@ void TurnBasedCombatManager::InitTurnBasedSlot()
 		return;
 	}
 
-	if (currentTurnBasedActor->IsPC() && currentTurnBasedActor->GetStance() != IE_ANI_CAST) {
+	if (currentTurnBasedActor->IsPC() && currentTurnBasedActor->GetStance() != IE_ANI_CAST && !currentTurnBasedActor->TurnBasedSpell) {
 		currentTurnBasedActor->ClearPath(true);
 		currentTurnBasedActor->ClearActions();
 	}
@@ -721,7 +721,10 @@ void TurnBasedCombatManager::FirstRoundStart()
 		// Stop all movement at combat start
 		if (roundTurnBased == 1) {
 			initiatives[0][idx].actor->ClearPath(true);
-			initiatives[0][idx].actor->ClearActions();
+			// A spell of the fight stays when turn-based mode goes off and on (B213)
+			if (!initiatives[0][idx].actor->TurnBasedSpell) {
+				initiatives[0][idx].actor->ClearActions();
+			}
 			// The fight clock does not count down the item and spell delay of real time.
 			// RestoreSpentActions marks a potion of the last round as the free action (B43).
 			initiatives[0][idx].actor->AuraCooldown = 0;

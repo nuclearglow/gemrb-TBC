@@ -319,6 +319,8 @@ public:
 	bool CastingSpell = false;
 	// CurrentActionState is the countdown of a spell, not of a different action
 	bool SpellCountdown = false;
+	// The spell started in a turn-based fight: it already used the action of the round
+	bool TurnBasedSpell = false;
 
 public:
 	template<class RETURN, class PARAM>
