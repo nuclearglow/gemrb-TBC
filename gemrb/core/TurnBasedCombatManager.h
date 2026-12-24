@@ -31,6 +31,7 @@ namespace GemRB {
 
 class Action;
 class Actor;
+class Container;
 class Map;
 
 // =============================================================================
@@ -50,6 +51,20 @@ struct InitiativeSlot {
 	bool meleeAttack = false; // The actor made a melee attack in this phase
 	int laterPhases = 0; // List 0 only: the number of later phases that the attacks of the round can give
 	int CurrentActionStateDescrease = 0; // Timer for action state decrease
+};
+
+// The container that an actor loots. An empty pile on the ground goes away and a new one replaces it:
+// the cell of the search map identifies a pile, the global ID a different container.
+struct GEM_EXPORT LootPlace {
+	ieDword containerID = 0; // 0: a pile on the ground
+	SearchmapPoint cell;
+
+	LootPlace() = default;
+	explicit LootPlace(const Container& container);
+	bool operator==(const LootPlace& other) const
+	{
+		return containerID == other.containerID && cell == other.cell;
+	}
 };
 
 // The route of an actor in its turn
@@ -137,8 +152,10 @@ public:
 	// The actor that used its main action for a change of its equipment in this turn.
 	// Each other change of its equipment in the same turn is free.
 	Actor* equipmentPaidBy = nullptr;
-	// The actor that used its main action to loot in this turn. It takes each other item in the same turn free.
+	// The actor that used its main action to loot in this turn, and the container that the action pays for.
+	// Each other item from or into the same container is free in this turn.
 	Actor* lootPaidBy = nullptr;
+	LootPlace lootPaidFor;
 	// A message for an order of an AI script showed in this turn. The script repeats the order: show no more.
 	bool scriptMessageShown = false;
 	// Global ID of the actor that got a cast order in this turn, and the time of the order
@@ -346,10 +363,10 @@ public:
 	bool CanChangeEquipment(Actor* actor) const;
 	void PayEquipmentChange(Actor* actor);
 
-	// To take an item from a container or from the ground costs the main action of the turn. One action
-	// pays for all items in the same turn (docs/RULES.md, B182).
-	bool CanLoot(const Actor* actor) const;
-	void PayLoot(Actor* actor);
+	// To take an item from a container or from the ground, or to put it there, costs the main action of the
+	// turn. One action pays for all items of one container in the same turn (docs/RULES.md, B182).
+	bool CanLoot(const Actor* actor, const LootPlace& place) const;
+	void PayLoot(Actor* actor, const LootPlace& place);
 
 	// A different weapon from a quick weapon slot costs the free action. If the free action is
 	// used, it costs the main action (docs/RULES.md, F110). Not possible in a free attack.

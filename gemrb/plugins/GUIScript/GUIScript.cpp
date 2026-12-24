@@ -7550,14 +7550,16 @@ static void OverrideSound(const ResRef& itemRef, ResRef& soundRef, ieDword col)
 }
 
 // Turn-based fight: to take an item from a container or from the ground, or to put it there, costs the main
-// action of the turn (docs/RULES.md, B182). Show a message and give false if the actor cannot pay for it now.
+// action of the turn. The action pays for one container only (docs/RULES.md, B182).
+// Show a message and give false if the actor cannot pay for it now.
+// place: the container or the pile on the ground.
 // put: the actor puts the item into the container or on the ground.
 // overHead: also show the message over the actor, because the container window hides the message log.
-static bool TBCCanLoot(Actor* actor, bool put, bool overHead)
+static bool TBCCanLoot(Actor* actor, const LootPlace& place, bool put, bool overHead)
 {
 	const char16_t* what = put ? u"put down an item" : u"loot";
 	const TurnBasedCombatManager& tbc = core->tbcManager;
-	if (tbc.CanLoot(actor)) {
+	if (tbc.CanLoot(actor, place)) {
 		return true;
 	}
 	String msg;
@@ -7632,6 +7634,7 @@ static PyObject* GemRB_ChangeContainerItem(PyObject* /*self*/, PyObject* args)
 		return RuntimeError("No current container!");
 	}
 
+	const LootPlace place(*container);
 	ResRef Sound;
 	CREItem* si;
 	int res;
@@ -7657,7 +7660,7 @@ static PyObject* GemRB_ChangeContainerItem(PyObject* /*self*/, PyObject* args)
 			}
 		}
 
-		if (!TBCCanLoot(actor, false, true)) {
+		if (!TBCCanLoot(actor, place, false, true)) {
 			Py_RETURN_NONE;
 		}
 
@@ -7670,7 +7673,7 @@ static PyObject* GemRB_ChangeContainerItem(PyObject* /*self*/, PyObject* args)
 		OverrideSound(si->ItemResRef, Sound, IS_DROP);
 		if (res != -1) { //it is gold!
 			game->PartyGold += res;
-			core->tbcManager.PayLoot(actor);
+			core->tbcManager.PayLoot(actor, place);
 			delete si;
 		} else {
 			res = actor->inventory.AddSlotItem(si, SLOT_ONLYINVENTORY);
@@ -7678,7 +7681,7 @@ static PyObject* GemRB_ChangeContainerItem(PyObject* /*self*/, PyObject* args)
 				container->AddItem(si);
 			}
 			if (res != ASI_FAILED) { // also a part of a stack
-				core->tbcManager.PayLoot(actor);
+				core->tbcManager.PayLoot(actor, place);
 			}
 		}
 	} else { //put stuff in container, simple!
@@ -7687,7 +7690,7 @@ static PyObject* GemRB_ChangeContainerItem(PyObject* /*self*/, PyObject* args)
 			Log(MESSAGE, "GUIScript", "Cannot move item, it is undroppable!");
 			Py_RETURN_NONE;
 		}
-		if (res == -1 && !TBCCanLoot(actor, true, true)) { // not gold
+		if (res == -1 && !TBCCanLoot(actor, place, true, true)) { // not gold
 			Py_RETURN_NONE;
 		}
 
@@ -7704,7 +7707,7 @@ static PyObject* GemRB_ChangeContainerItem(PyObject* /*self*/, PyObject* args)
 			delete si;
 		} else {
 			container->AddItem(si);
-			core->tbcManager.PayLoot(actor);
+			core->tbcManager.PayLoot(actor, place);
 		}
 	}
 
@@ -10051,6 +10054,7 @@ static ieDword tbcDragOwner = 0;
 // The character that dragged an item from the ground in a turn-based fight (0: none). The cost is paid
 // when the item is put down, so an item that goes back to the ground costs nothing.
 static ieDword tbcLooter = 0;
+static LootPlace tbcLootPlace;
 
 // The dragged item goes back into its slot, or into a different slot of the same type of its owner
 // (for example from one quick weapon slot to another). This is not a change of the equipment.
@@ -10127,7 +10131,7 @@ static void TBCPayDrop(Actor* actor, int slot, bool equipment)
 	// Pay for the equipment first: if the item goes from the ground into an equipment slot, one action pays for both.
 	Actor* looter = tbcLooter && slot != -2 ? core->GetGame()->GetActorByGlobalID(tbcLooter) : nullptr;
 	if (looter) {
-		core->tbcManager.PayLoot(looter);
+		core->tbcManager.PayLoot(looter, tbcLootPlace);
 	}
 	tbcLooter = 0;
 }
@@ -10188,13 +10192,15 @@ static PyObject* GemRB_DragItem(PyObject* /*self*/, PyObject* args)
 		if (!cc) {
 			return RuntimeError("No current container!");
 		}
-		if (!TBCCanLoot(actor, false, false)) {
+		const LootPlace place(*cc);
+		if (!TBCCanLoot(actor, place, false, false)) {
 			Py_RETURN_NONE;
 		}
 		si = cc->RemoveItem(Slot, Count);
 		tbcDragSlot = -1;
 		dragWeaponOwner = 0;
 		tbcLooter = si && TBCInFight(actor) ? actor->GetGlobalID() : 0;
+		tbcLootPlace = place;
 	} else {
 		if ((unsigned int) Slot > core->GetInventorySize()) {
 			return AttributeError("Invalid slot");
@@ -10232,7 +10238,7 @@ static PyObject* GemRB_DragItem(PyObject* /*self*/, PyObject* args)
 	if (res > 0) {
 		game->AddGold(res);
 		if (Type) {
-			core->tbcManager.PayLoot(actor);
+			core->tbcManager.PayLoot(actor, tbcLootPlace);
 			tbcLooter = 0;
 		}
 		delete si;
@@ -10302,11 +10308,12 @@ static PyObject* GemRB_DropDraggedItem(PyObject* /*self*/, PyObject* args)
 		if (!cc) {
 			return RuntimeError("No current container!");
 		}
+		const LootPlace place(*cc);
 		// An item that goes back to the ground costs nothing
 		bool pay = tbcLooter != actor->GetGlobalID();
 		if (pay && Force) {
-			pay = core->tbcManager.CanLoot(actor);
-		} else if (pay && !TBCCanLoot(actor, true, false)) {
+			pay = core->tbcManager.CanLoot(actor, place);
+		} else if (pay && !TBCCanLoot(actor, place, true, false)) {
 			return PyLong_FromLong(ASI_FAILED);
 		}
 		CREItem* si = core->GetDraggedItem()->item;
@@ -10315,7 +10322,7 @@ static PyObject* GemRB_DropDraggedItem(PyObject* /*self*/, PyObject* args)
 			TBCPayDrop(actor, Slot, false);
 			// Pay for the equipment first: if the item comes from an equipment slot, one action pays for both.
 			if (pay) {
-				core->tbcManager.PayLoot(actor);
+				core->tbcManager.PayLoot(actor, place);
 			}
 			LogWeaponAfterDrop(actor, oldWeapon);
 		}

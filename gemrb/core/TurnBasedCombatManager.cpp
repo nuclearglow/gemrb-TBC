@@ -22,12 +22,14 @@
 #include "Interface.h"
 #include "Map.h"
 #include "Projectile.h"
+#include "TileMap.h"
 
 #include "GUI/GameControl.h"
 #include "GameScript/GSUtils.h"
 #include "GameScript/GameScript.h"
 #include "Logging/Logging.h"
 #include "Scriptable/Actor.h"
+#include "Scriptable/Container.h"
 
 #include <algorithm>
 #include <cmath>
@@ -1683,20 +1685,26 @@ void TurnBasedCombatManager::PayEquipmentChange(Actor* actor)
 	equipmentPaidBy = actor;
 }
 
-bool TurnBasedCombatManager::CanLoot(const Actor* actor) const
+LootPlace::LootPlace(const Container& container)
+	: containerID(container.containerType == IE_CONTAINER_PILE ? 0 : container.GetGlobalID()), cell(container.Pos)
+{
+}
+
+bool TurnBasedCombatManager::CanLoot(const Actor* actor, const LootPlace& place) const
 {
 	if (!core->IsTurnBased() || !actor->InInitiativeList()) return true;
 	// A free attack and a later phase are an attack only (docs/RULES.md, B63, B70)
 	if (actor != currentTurnBasedActor || FreeAttackRuns() || currentTurnBasedList != 0) return false;
-	return lootPaidBy == actor || HasMainAction();
+	return (lootPaidBy == actor && lootPaidFor == place) || HasMainAction();
 }
 
-void TurnBasedCombatManager::PayLoot(Actor* actor)
+void TurnBasedCombatManager::PayLoot(Actor* actor, const LootPlace& place)
 {
-	if (!core->IsTurnBased() || !actor->InInitiativeList() || lootPaidBy == actor) return;
-	if (actor != currentTurnBasedActor) return;
+	if (!core->IsTurnBased() || !actor->InInitiativeList()) return;
+	if (actor != currentTurnBasedActor || (lootPaidBy == actor && lootPaidFor == place)) return;
 	UseMainAction();
 	lootPaidBy = actor;
+	lootPaidFor = place;
 }
 
 bool TurnBasedCombatManager::CanChangeWeapon(const Actor* actor) const
