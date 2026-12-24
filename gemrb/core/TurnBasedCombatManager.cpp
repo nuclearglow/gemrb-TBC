@@ -1302,6 +1302,7 @@ void TurnBasedCombatManager::UpdateTurnBased()
 			}
 		}
 
+		UpdateSurrenders();
 		UpdateLeavers();
 
 		// remove dead actors
@@ -1525,6 +1526,7 @@ void TurnBasedCombatManager::resetTurnBased()
 	charmedInTurn = 0;
 	summonedInRound.clear();
 	leavers.clear();
+	foes.clear();
 	leftInRound.clear();
 	ReleaseSearch();
 	Tactics::Reset();
@@ -1608,6 +1610,22 @@ void TurnBasedCombatManager::NoteLeave(const Actor* actor)
 {
 	if (!initiatives[0].empty()) {
 		leavers.insert(actor->GetGlobalID());
+	}
+}
+
+// An enemy that stops being hostile has no turn any more. A neutral creature that the party attacks
+// was not hostile before: it keeps its slot.
+void TurnBasedCombatManager::UpdateSurrenders()
+{
+	for (const InitiativeSlot& slot : initiatives[0]) {
+		if (!slot.actor) continue;
+		const ieDword ea = slot.actor->Modified[IE_EA];
+		const ieDword id = slot.actor->GetGlobalID();
+		if (ea >= EA_EVILCUTOFF) {
+			foes.insert(id);
+		} else if (ea > EA_GOODCUTOFF && foes.erase(id)) {
+			leavers.insert(id);
+		}
 	}
 }
 
