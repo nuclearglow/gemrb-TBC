@@ -106,9 +106,8 @@ enum MapEnv : ieWord {
 #define ADIRF_CENTER 0x10 //not in the original engine
 
 //getline flags
-#define GL_NORMAL  0
-#define GL_PASS    1
-#define GL_REBOUND 2
+#define GL_NORMAL 0
+#define GL_PASS   1
 
 //sparkle types
 #define SPARKLE_PUFF      1
@@ -567,10 +566,13 @@ public:
 	PathNode RandomWalk(const Point& s, int size, int radius, const Actor* caller) const;
 	/* returns true if there is enemy visible */
 	bool AnyPCSeesEnemy() const;
-	/* Finds straight path from s, length l and orientation o, f=1 passes wall, f=2 rebounds from wall*/
+	/* Finds straight path from s, length l and orientation o, f=1 passes wall */
 	PathNode GetLineEnd(const Point& start, int steps, orient_t orient) const;
 	Path GetLinePath(const Point& start, int Steps, orient_t Orientation, int flags) const;
 	Path GetLinePath(const Point& start, const Point& dest, int speed, orient_t Orientation, int flags) const;
+	/* As GetLinePath, but it bounces from walls and keeps its length. origin: the feet of the caster.
+	 * bounces: the index of the first node after each bounce */
+	Path GetBouncePath(const Point& origin, const Point& start, const Point& dest, std::vector<size_t>& bounces) const;
 	/* Finds the path which leads to near d */
 	Path FindPath(const Point& s, const Point& d, unsigned int size, unsigned int minDistance = 0, int flags = PF_SIGHT, const Actor* caller = nullptr, const GoalRange& range = GoalRange());
 	/* As FindPath. If that path ends out of the range, finds a path that ends in the range */

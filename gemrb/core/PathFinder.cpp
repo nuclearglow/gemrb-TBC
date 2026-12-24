@@ -197,19 +197,166 @@ Path Map::GetLinePath(const Point& start, const Point& dest, int Speed, orient_t
 		}
 
 		bool wall = bool(GetBlocked(p) & (PathMapFlags::DOOR_IMPASSABLE | PathMapFlags::SIDEWALL));
-		if (wall) switch (flags) {
-				case GL_REBOUND:
-					Orientation = ReflectOrientation(Orientation);
-					// TODO: recalculate dest (mirror it)
-					break;
-				case GL_PASS:
-					break;
-				default: //premature end
-					return path;
-			}
+		// premature end
+		if (wall && flags != GL_PASS) return path;
 	}
 
 	return path;
+}
+
+// A direction on the ground, in feet. The screen shows the ground from the side: 1 foot is 16 x 12 pixels.
+struct GroundVector {
+	float_t x;
+	float_t y;
+
+	float_t Dot(const GroundVector& other) const { return x * other.x + y * other.y; }
+	Point ToPixels() const { return Point(static_cast<int>(std::lround(x * 16)), static_cast<int>(std::lround(y * 12))); }
+};
+
+static bool IsWall(const Map* map, const SearchmapPoint& p)
+{
+	return bool(map->GetBlockedTile(p) & (PathMapFlags::DOOR_IMPASSABLE | PathMapFlags::SIDEWALL));
+}
+
+static bool IsWall(const Map* map, const Point& p)
+{
+	return IsWall(map, SearchmapPoint(p));
+}
+
+// The direction from the wall to the open side, not normalized. The cells of the search map make steps along a wall:
+// use the middle of the open cells around the hit cell. Only the cells that connect with the last open cell count.
+static GroundVector GetWallNormal(const Map* map, const SearchmapPoint& open, const SearchmapPoint& hit)
+{
+	// a straight wall along the cells: exact
+	for (const Point& side : { Point(1, 0), Point(0, 1) }) {
+		const GroundVector normal { float_t(side.y ? open.x - hit.x : 0), float_t(side.x ? open.y - hit.y : 0) };
+		bool straight = normal.x != 0 || normal.y != 0;
+		for (int i = -2; i <= 2 && straight; ++i) {
+			const SearchmapPoint wall(hit.x + side.x * i, hit.y + side.y * i);
+			const SearchmapPoint front(wall.x + int(normal.x), wall.y + int(normal.y));
+			straight = IsWall(map, wall) && !IsWall(map, front);
+		}
+		if (straight) return normal;
+	}
+
+	constexpr int RADIUS = 4;
+	constexpr int SIZE = 2 * RADIUS + 1;
+	bool seen[SIZE][SIZE] = {};
+	std::vector<SearchmapPoint> todo { open };
+	seen[open.y - hit.y + RADIUS][open.x - hit.x + RADIUS] = true;
+	GroundVector normal { 0, 0 };
+	while (!todo.empty()) {
+		const SearchmapPoint cell = todo.back();
+		todo.pop_back();
+		normal.x += cell.x - hit.x;
+		normal.y += cell.y - hit.y;
+		for (const Point& side : { Point(1, 0), Point(-1, 0), Point(0, 1), Point(0, -1) }) {
+			const SearchmapPoint next(cell.x + side.x, cell.y + side.y);
+			const int dx = next.x - hit.x;
+			const int dy = next.y - hit.y;
+			if (dx * dx + dy * dy > RADIUS * RADIUS || seen[dy + RADIUS][dx + RADIUS]) continue;
+			seen[dy + RADIUS][dx + RADIUS] = true;
+			if (!IsWall(map, next)) todo.push_back(next);
+		}
+	}
+	return normal;
+}
+
+// The direction after a hit. open: the last point before the wall, hit: the first point in the wall
+static GroundVector ReflectFromWall(const Map* map, const Point& open, const Point& hit, const GroundVector& way)
+{
+	// the next pixels in this direction are open
+	auto isFree = [&](const GroundVector& v) {
+		constexpr int PIXELS = 6;
+		const float_t length = std::hypot(v.x * 16, v.y * 12);
+		for (int i = 1; i <= PIXELS; ++i) {
+			const Point step(static_cast<int>(std::lround(v.x * 16 * i / length)), static_cast<int>(std::lround(v.y * 12 * i / length)));
+			if (IsWall(map, open + step)) return false;
+		}
+		return true;
+	};
+
+	const SearchmapPoint a(open);
+	const SearchmapPoint b(hit);
+	const GroundVector normal = GetWallNormal(map, a, b);
+	const float_t into = way.Dot(normal);
+	if (into < 0) {
+		const float_t factor = 2 * into / normal.Dot(normal);
+		const GroundVector mirrored { way.x - factor * normal.x, way.y - factor * normal.y };
+		if (isFree(mirrored)) return mirrored;
+	}
+
+	// a narrow place: use the side of the cell
+	const bool sideX = a.x != b.x && IsWall(map, SearchmapPoint(b.x, a.y));
+	const bool sideY = a.y != b.y && IsWall(map, SearchmapPoint(a.x, b.y));
+	if (sideX != sideY) {
+		const GroundVector mirrored { sideX ? -way.x : way.x, sideY ? -way.y : way.y };
+		if (isFree(mirrored)) return mirrored;
+	}
+	return { -way.x, -way.y };
+}
+
+Path Map::GetBouncePath(const Point& origin, const Point& start, const Point& dest, std::vector<size_t>& bounces) const
+{
+	constexpr size_t MAX_BOUNCES = 100;
+	const Size& mapSize = PropsSize();
+	bounces.clear();
+	Path path;
+
+	Point from = start;
+	bool inWall = IsWall(this, origin);
+	if (inWall) {
+		// a trap or a door: the path starts in the wall and leaves it
+		inWall = IsWall(this, start);
+	} else {
+		// a caster next to a wall: do not start in the wall or behind it
+		const Point diff = start - origin;
+		const int length = Distance(origin, start);
+		Point open = origin;
+		for (int step = 1; step <= length; ++step) {
+			const Point p(origin.x + diff.x * step / length, origin.y + diff.y * step / length);
+			if (IsWall(this, p)) {
+				from = open;
+				break;
+			}
+			open = p;
+		}
+	}
+
+	GroundVector way { (dest.x - from.x) / float_t(16), (dest.y - from.y) / float_t(12) };
+	path.AppendStep(PathNode { from, GetOrient(from, dest) });
+	while (true) {
+		const Point diff = way.ToPixels();
+		const int length = Distance(from, from + diff);
+		const orient_t orient = GetOrient(from, from + diff);
+		Point open = from;
+		Point hit;
+		int step = 0;
+		for (; step < length; ++step) {
+			const Point p(from.x + diff.x * step / length, from.y + diff.y * step / length);
+			// the path ends at the border of the area
+			if (p.x < 0 || p.y < 0 || p.x > mapSize.w * 16 || p.y > mapSize.h * 12) return path;
+			const bool wall = IsWall(this, p);
+			if (wall && !inWall) {
+				hit = p;
+				break;
+			}
+			inWall = wall;
+			// one node for two pixels, as GetLinePath
+			if (step % 2) {
+				path.nodes.back().point = p;
+			} else {
+				path.AppendStep(PathNode { p, orient });
+			}
+			open = p;
+		}
+		if (step >= length || bounces.size() == MAX_BOUNCES) return path;
+
+		const float_t rest = 1 - float_t(std::max(0, step - 1)) / length;
+		way = ReflectFromWall(this, open, hit, { way.x * rest, way.y * rest });
+		from = open;
+		bounces.push_back(path.Size());
+	}
 }
 
 PathNode Map::GetLineEnd(const Point& p, int steps, orient_t orient) const

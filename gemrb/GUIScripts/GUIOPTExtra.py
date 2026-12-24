@@ -66,6 +66,7 @@ def OpenGUIEnhancementsWindow ():
 		"",
 		"",
 		"",
+		"",
 		""
 	]
 
@@ -80,13 +81,14 @@ def OpenGUIEnhancementsWindow ():
 		"",
 		"",
 		"",
+		"",
 		""
 	]
 
 	controlIDs = { 'win' : 10, 'help' : 15, 'done' : 11, 'cancel' : 14,
 							 '1' : 1, '2' : 2, '3' : 3, '4' : 4,  '5' : 5, '6' : 13, '7' : 25, '8' : 26,
 							 '1t' : 17, '2t' : 18, '3t' : 19, '4t' : 20,  '5t' : 21, '6t' : 22, '7t' : 24, '8t' : 27,
-							 '9' : 31, '9t' : 33, '10' : 34, '10t' : 30
+							 '9' : 31, '9t' : 33, '10' : 34, '10t' : 30, '11' : 37, '11t' : 36
 							 }
 	if GameCheck.IsPST ():
 		controlIDs = { 'win' : 9, 'help' : 1, 'done' : 16, 'cancel' : 17,
@@ -118,6 +120,7 @@ def OpenGUIEnhancementsWindow ():
 	GUIOPTControls.OptCheckbox (desc[6], controlIDs["6"], controlIDs["6t"], title[6], 'GUIEnhancements', None, GE_PERSISTENT_IDENTIFICATION)
 	# bgturn: the entries of bgturn go to the slots from 7. The icons, the graphics and the portraits show only if
 	# the game has their folder. The slots 9 and 10 are the fifth row of the window (BG2, BGT).
+	# The slot 11 is above the first row.
 	optional = []
 	if GemRB.GetVar ("Improved Icons Set"):
 		iconText = "Show the improved icons for spells, scrolls and items. Clear the box to show the original icons. The change shows at once."
@@ -140,9 +143,13 @@ def OpenGUIEnhancementsWindow ():
 	if GameCheck.IsPST ():
 		optional = []
 	fancyText = "Fill the area of a spell with slow waves of color while you select the target. Clear the box to show a soft fill with a bright border. The change shows at once."
-	free = [slot for slot in ("7", "8", "9", "10") if controlIDs.get (slot) and Window.GetControl (controlIDs[slot])]
+	free = [slot for slot in ("7", "8", "9", "10", "11") if controlIDs.get (slot) and Window.GetControl (controlIDs[slot])]
 	# this entry always shows, also in a window with few slots
 	optional.insert (len (free) - 1, ("Fancy Spell Area Effect", fancyText, 'Fancy Spell Area Effect', None))
+	# in BG1 the bolt has no line and does not bounce
+	if not GameCheck.IsBG1 ():
+		boltText = "Show the full way of a lightning bolt while you select the target, with each bounce from a wall. Clear the box to show the bolt only to the first wall. The bolt always bounces. The change shows at once."
+		optional.append (("Show Lightning Bolt full path", boltText, 'Show Lightning Bolt full path', None))
 	slots = tuple (free[:len(optional)])
 	for slot, (name, text, variable, handler) in zip(slots, optional):
 		title[int(slot)] = name
@@ -151,13 +158,13 @@ def OpenGUIEnhancementsWindow ():
 
 	# only pst lacks the silly labels and sets the button text directly (otherwise there would be alignment issues)
 	if not GameCheck.IsPST ():
-		for cid in enumerate([5, 6, 7, 8, 9, 11, 22, 27, 28, 31]):
+		for cid in enumerate([5, 6, 7, 8, 9, 11, 22, 27, 28, 31, 34]):
 			label = Window.GetControl (cid[1] + 0x10000000)
-			if label and cid[0] < 10:
+			if label and cid[0] < 11:
 				label.SetText (title[cid[0] + 1])
 	# remove all the other entries
 	# shift the ranges when new buttons will be needed
-	labels = { "7" : 22, "8" : 27, "9" : 28, "10" : 31 }
+	labels = { "7" : 22, "8" : 27, "9" : 28, "10" : 31, "11" : 34 }
 	keep = [controlIDs[s] for s in slots] + [controlIDs[s + "t"] for s in slots] + [labels[s] + 0x10000000 for s in slots]
 	unused = [22 + 0x10000000] + list(range(24, 40)) + [cid + 0x10000000 for cid in range(24, 40)]
 	for cid in unused:

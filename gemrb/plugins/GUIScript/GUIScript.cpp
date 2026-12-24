@@ -3628,13 +3628,21 @@ static PyObject* AreaPreviewState(const AreaPreview& preview)
 	PyObject* areas = PyList_New(0);
 	for (const auto& area : preview.GetAreas()) {
 		const Projectile& pro = *area.projectile;
-		PyObject* item = Py_BuildValue("{s:s,s:s,s:i,s:i,s:(ii),s:i,s:O,s:O,s:O,s:(iii),s:f,s:f}",
+		PyObject* line = PyList_New(0);
+		if (area.kind == AreaPreview::Kind::Line) {
+			for (const Point& p : area.border) {
+				PyObject* corner = Py_BuildValue("(ii)", p.x, p.y);
+				PyList_Append(line, corner);
+				Py_DECREF(corner);
+			}
+		}
+		PyObject* item = Py_BuildValue("{s:s,s:s,s:i,s:i,s:(ii),s:i,s:O,s:O,s:O,s:(iii),s:f,s:f,s:N}",
 					       "projectile", pro.GetName().c_str(), "kind", kinds[int(area.kind)], "radius", area.radius,
 					       "trigger", area.trigger, "centre", pro.GetPos().x, pro.GetPos().y, "rounds", area.rounds,
 					       "caster", area.aroundCaster ? Py_True : Py_False, "aura", area.aura ? Py_True : Py_False,
 					       "help", area.help ? Py_True : Py_False, "color", area.color.r, area.color.g, area.color.b,
 					       "axis", pro.IsCone() ? pro.GetCone().axis * 180 / M_PI : 0.0,
-					       "width", pro.IsCone() ? pro.GetCone().halfWidth * 360 / M_PI : 0.0);
+					       "width", pro.IsCone() ? pro.GetCone().halfWidth * 360 / M_PI : 0.0, "line", line);
 		PyList_Append(areas, item);
 		Py_DECREF(item);
 	}

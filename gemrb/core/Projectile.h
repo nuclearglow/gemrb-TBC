@@ -285,6 +285,7 @@ private:
 	orient_t Orientation = S;
 	orient_t NewOrientation = S;
 	Path path; // whole path
+	std::vector<size_t> bounces; // PEF_BOUNCE: the first node of the path after each bounce from a wall
 	//similar to normal actors
 	Map* area = nullptr;
 	Point Pos = Point(-1, -1);
@@ -337,11 +338,12 @@ public:
 	const ConeShape& GetCone() const { return cone; }
 	// the flame of Burning Hands
 	bool IsGroundFlame() const { return IsCone() && projectileName == "spbrnhnd"; }
-	const Path& GetPath() const { return path; }
+	/** The start, each bounce from a wall and the end of the path. onlyFirst: stop at the first wall. */
+	std::vector<Point> GetPathCorners(bool onlyFirst = false) const;
 	/** Places the projectile as at its impact, but does not add it to the map. from: where the caster stands. */
 	void PlaceForPreview(Map* map, const Point& from, const Point& to, bool atCreature);
-	/** The creatures that the area hits now. It does not examine immunity. */
-	std::vector<Actor*> PreviewTargets() const;
+	/** The creatures that the area hits now. It does not examine immunity. onlyFirst: a line stops at the first wall. */
+	std::vector<Actor*> PreviewTargets(bool onlyFirst = false) const;
 	/** The number of rounds in which the area acts in turn-based mode. */
 	int PreviewRounds() const;
 	/** The creatures in the area. For a wall: the creatures near it. */

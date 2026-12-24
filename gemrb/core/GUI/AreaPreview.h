@@ -110,6 +110,7 @@ private:
 	bool unknown = false; // a random spell
 	bool slow = false; // the spell takes effect at the end of the round
 	bool fancy = false; // the moving fill, else the soft fill
+	bool fullPath = false; // show a bolt also after its first bounce from a wall
 
 	bool Start(const ResRef& name);
 	template<typename Effects>

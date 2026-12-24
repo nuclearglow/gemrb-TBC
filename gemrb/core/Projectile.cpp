@@ -929,7 +929,21 @@ Point Projectile::GetContinuedEnd(const Point& target) const
 	return Point(Origin.x + adjustedRange * std::cos(angle), Origin.y + adjustedRange * std::sin(angle));
 }
 
-std::vector<Actor*> Projectile::PreviewTargets() const
+std::vector<Point> Projectile::GetPathCorners(bool onlyFirst) const
+{
+	std::vector<Point> corners;
+	if (!path) return corners;
+	corners.push_back(path.nodes.front().point);
+	for (size_t bounce : bounces) {
+		if (bounce >= path.Size()) break;
+		corners.push_back(path.nodes[bounce - 1].point);
+		if (onlyFirst) return corners;
+	}
+	corners.push_back(path.nodes.back().point);
+	return corners;
+}
+
+std::vector<Actor*> Projectile::PreviewTargets(bool onlyFirst) const
 {
 	std::vector<Actor*> targets;
 	auto add = [&targets](Actor* actor) {
@@ -937,8 +951,9 @@ std::vector<Actor*> Projectile::PreviewTargets() const
 	};
 	if (path && ExtFlags & (PEF_LINE | PEF_CONTINUE)) {
 		auto iter = path.cbegin();
-		while (iter != path.cend()) {
-			for (Actor* actor : FindLineTargets(iter, path.cend())) add(actor);
+		const auto end = onlyFirst && !bounces.empty() ? iter + bounces[0] : path.cend();
+		while (iter != end) {
+			for (Actor* actor : FindLineTargets(iter, end)) add(actor);
 		}
 	}
 	if (Extension) {
@@ -969,6 +984,7 @@ void Projectile::NextTarget(const Point& p)
 		return;
 	}
 	path.Clear();
+	bounces.clear();
 	Destination = p;
 	if (!Speed) {
 		Pos = Destination;
@@ -991,9 +1007,12 @@ void Projectile::NextTarget(const Point& p)
 		fakeDestination -= offset;
 	}
 
-	int flags = (ExtFlags & PEF_BOUNCE) ? GL_REBOUND : GL_PASS;
+	if (ExtFlags & PEF_BOUNCE && !(ExtFlags & PEF_LINE)) {
+		path = area->GetBouncePath(Origin, Pos, fakeDestination, bounces);
+		return;
+	}
 	int stepping = (ExtFlags & PEF_LINE) ? Speed : 1;
-	path = area->GetLinePath(Pos, fakeDestination, stepping, Orientation, flags);
+	path = area->GetLinePath(Pos, fakeDestination, stepping, Orientation, GL_PASS);
 }
 
 void Projectile::SetTarget(const Point& p)
@@ -1184,7 +1203,7 @@ bool Projectile::HasBeenHitRecently(ieDword targetID, uint32_t time) const
 	}
 	// TBC: a flame hits each creature one time (docs/RULES.md, B121)
 	if (turnBasedLine) return true;
-	// TBC: a bolt hits each creature one time (B193)
+	// TBC: a bolt hits each creature one time (B193), also when it comes back from a wall (F191)
 	if (!(ExtFlags & (PEF_LINE | PEF_WALL))) return true;
 	// hit recently?
 	uint32_t threshold = targeted->second + Extension->Delay;
@@ -1238,29 +1257,38 @@ void Projectile::LineTarget(Path::const_iterator beg, Path::const_iterator end)
 std::vector<Actor*> Projectile::FindLineTargets(Path::const_iterator& iter, Path::const_iterator end) const
 {
 	std::vector<Actor*> targets;
-	auto first = iter;
-	auto last = iter;
-	int orient = first->orient;
-	while (iter != end && iter->orient == orient) {
-		last = iter;
-		++iter;
-	}
+	// the straight part of the path with this node: leg is the number of bounces before it
+	const size_t first = iter - path.cbegin();
+	const size_t leg = std::upper_bound(bounces.begin(), bounces.end(), first) - bounces.begin();
+	const size_t legFirst = leg ? bounces[leg - 1] : 0;
+	const size_t legLast = (leg < bounces.size() ? bounces[leg] : path.Size()) - 1;
+	const size_t last = std::min<size_t>(legLast, end - path.cbegin() - 1);
+	iter = path.cbegin() + last + 1;
 
-	const Point s = first->point;
-	const Point d = last->point;
+	// Measure from the full straight part, as the preview does. The direction of a short piece is not exact:
+	// a creature at the edge of the line can be before one piece and behind the next piece.
+	const Point s = path.nodes[legFirst].point;
+	const Point d = path.nodes[legLast].point;
+	const float_t steps = std::max<size_t>(1, legLast - legFirst);
+	const float_t from = (first - legFirst) / steps;
+	const float_t to = (last - legFirst) / steps;
 	int targetFlags = CalculateTargetFlag();
 	for (Actor* target : area->GetAllActors()) {
-		if (target->GetGlobalID() == Caster) {
+		// only a bolt that comes back from a wall hits its caster
+		if (target->GetGlobalID() == Caster && !leg) {
 			continue;
 		}
 		if (!target->ValidTarget(targetFlags)) {
 			continue;
 		}
 
-		// TBC: a target can be near two parts of the path. LineTarget hits it one time (B193).
-		if (PersonalLineDistance(s, d, target, nullptr) > 1) {
+		float_t t = 0.0;
+		if (PersonalLineDistance(s, d, target, &t) > 1) {
 			continue;
 		}
+		t = Clamp<float_t>(t, 0, 1);
+		// we hit the target before, or we hit it later
+		if (t < from || (t >= to && last != legLast)) continue;
 		targets.push_back(target);
 	}
 	return targets;
