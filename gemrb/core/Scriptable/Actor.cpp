@@ -8990,9 +8990,10 @@ void Actor::UpdateActorState()
 }
 
 // Turn-based mode: the round is shorter than the attack round, and Slow and Haste do not change it.
-// The song starts again when all turns of a round are complete. Its effect lasts for each turn
-// of the next round (B202). Returns true when the song must start again.
-bool Actor::UpdateTurnBasedSong(ieDword gameTime)
+// Bard Song, Turn Undead and Find Traps work one time when all turns of a round are complete (B206).
+// The effect of a song lasts for each turn of the next round (B202).
+// Returns true when the ability must work now.
+bool Actor::UpdateTurnBasedModal(ieDword gameTime)
 {
 	const auto& tbc = core->tbcManager;
 	// the clock of the fight stops for a moment between two rounds
@@ -9000,12 +9001,12 @@ bool Actor::UpdateTurnBasedSong(ieDword gameTime)
 		return false;
 	}
 	if (tbc.InEnvironmentPhase()) {
-		return Modal.SongRoundEnd != tbc.timeTurnBasedNeed;
+		return Modal.RoundEnd != tbc.timeTurnBasedNeed;
 	}
-	if (!Immobile() && ModalSpellSkillCheck()) {
+	if (Modal.State == Modal::BattleSong && !Immobile() && ModalSpellSkillCheck()) {
 		SetSongEnd(Modal.Spell, gameTime + core->Time.round_size);
 	}
-	// a song that did not start with its button
+	// an ability that did not start with its button
 	return gameTime - Modal.LastApplyTime >= 2 * core->Time.round_size;
 }
 
@@ -9058,8 +9059,8 @@ void Actor::UpdateModalState(ieDword gameTime)
 	const Game* game = core->GetGame();
 
 	bool newRound = roundFraction == 0;
-	if (Modal.State == Modal::BattleSong && core->IsTurnBasedFight() && InInitiativeList()) {
-		newRound = UpdateTurnBasedSong(gameTime);
+	if (WorksEachRound() && core->IsTurnBasedFight() && InInitiativeList()) {
+		newRound = UpdateTurnBasedModal(gameTime);
 	}
 
 	//apply the modal effect on the beginning of each round
@@ -9081,6 +9082,7 @@ void Actor::UpdateModalState(ieDword gameTime)
 
 		//we can set this to 0
 		Modal.LastApplyTime = gameTime;
+		Modal.RoundEnd = core->tbcManager.timeTurnBasedNeed;
 
 		if (Modal.Spell.IsEmpty()) {
 			Log(WARNING, "Actor", "Modal Spell Effect was not set!");
@@ -9122,7 +9124,6 @@ void Actor::ApplyModal(const ResRef& modalSpell)
 		const auto& tbc = core->tbcManager;
 		ieDword end = tbc.timeTurnBased;
 		if (tbc.InEnvironmentPhase()) {
-			Modal.SongRoundEnd = tbc.timeTurnBasedNeed;
 			// before the last update of the phase: the first turn starts with the correct stats
 			end = tbc.timeTurnBasedNeed - 2;
 		}
