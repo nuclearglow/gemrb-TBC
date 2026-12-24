@@ -48,6 +48,7 @@ struct InitiativeSlot {
 	bool delayaction = false; // Action was delayed
 	int delayCount = 0;
 	bool freeActionKept = false; // The free action is used before turn-based mode went off and on
+	float movesKept = 1.0f; // List 0 only: the movement at the start of the turn, less than 1 after turn-based mode off and on
 	bool meleeAttack = false; // The actor made a melee attack in this phase
 	int laterPhases = 0; // List 0 only: the number of later phases that the attacks of the round can give
 	int CurrentActionStateDescrease = 0; // Timer for action state decrease
@@ -184,6 +185,7 @@ public:
 		uint32_t time = 0; // game time when turn-based mode went off
 		uint32_t lists = 0; // bit n: the action of initiative list n is used
 		bool freeAction = false; // the free action is used
+		float movesleft = 1.0f; // the movement that is left (docs/RULES.md, B209)
 		std::vector<ieDword> opportunityTargets; // the targets of the opportunity attacks of the actor
 	};
 	std::map<ieDword, SpentActions> spentActions; // key: global ID of the actor
@@ -446,10 +448,10 @@ public:
 	// A flame (agannazar's scorcher) of this actor burns. The turn of the actor does not end before it.
 	static bool FlameBurns(const Actor* actor);
 
-	// Record the used actions of each actor in the initiative lists
+	// Record the used actions and the used movement of each actor in the initiative lists
 	void KeepSpentActions();
 
-	// Remove the actions that are used less than one round of game time ago
+	// Remove the actions and the movement that are used less than one round of game time ago
 	void RestoreSpentActions();
 
 	// Record the free action of an actor that drinks a potion out of a fight.

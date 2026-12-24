@@ -617,7 +617,7 @@ void TurnBasedCombatManager::InitTurnBasedSlot()
 
 	if (slot && !slot->delayaction) {
 		if (currentTurnBasedList == 0) {
-			slot->movesleft = 1.0f;
+			slot->movesleft = slot->movesKept;
 			slot->havefreeaction = !slot->freeActionKept;
 		} else {
 			// A later phase is an attack only: no movement (docs/RULES.md, B63)
@@ -714,6 +714,7 @@ void TurnBasedCombatManager::FirstRoundStart()
 		initiatives[0][idx].delayaction = false;
 		initiatives[0][idx].delayCount = 0;
 		initiatives[0][idx].movesleft = 1.0f;
+		initiatives[0][idx].movesKept = 1.0f;
 		initiatives[0][idx].meleeAttack = false;
 		// The later phases come only after a melee attack (docs/RULES.md, B63)
 		initiatives[0][idx].laterPhases = std::min(std::max(initiatives[0][idx].actor->attackcount - 1, 0), MAX_ATTACK_LISTS - 1);
@@ -1757,7 +1758,9 @@ void TurnBasedCombatManager::KeepSpentActions()
 			if (!slot.actor) continue;
 			// The free action of a list is valid only after the fight reached this list.
 			bool freeUsed = list <= currentTurnBasedList && !slot.havefreeaction;
-			if (slot.haveaction && !freeUsed) continue;
+			// A later phase has no movement: only list 0 counts.
+			bool walked = list == 0 && slot.movesleft < 1.0f;
+			if (slot.haveaction && !freeUsed && !walked) continue;
 
 			// An older record of the actor keeps its time: the round starts at the first action.
 			auto found = spentActions.find(slot.actor->GetGlobalID());
@@ -1770,6 +1773,9 @@ void TurnBasedCombatManager::KeepSpentActions()
 			}
 			if (freeUsed) {
 				found->second.freeAction = true;
+			}
+			if (walked) {
+				found->second.movesleft = std::min(found->second.movesleft, slot.movesleft);
 			}
 		}
 	}
@@ -1810,6 +1816,10 @@ void TurnBasedCombatManager::RestoreSpentActions()
 				if (it->second.freeAction) {
 					slot.havefreeaction = false;
 					slot.freeActionKept = true;
+				}
+				if (list == 0) {
+					slot.movesleft = it->second.movesleft;
+					slot.movesKept = it->second.movesleft;
 				}
 			}
 		}
