@@ -121,6 +121,7 @@ private:
 	// the area of the selected spell or item at the mouse, and of the button below the mouse
 	AreaPreview areaPreview;
 	AreaPreview buttonPreview;
+	AreaPreview attackPreview; // the weapon or the ammunition, with the mouse on an enemy
 	ieDword buttonCaster = 0;
 	// outside turn-based mode: the walk to the place of the cast
 	TurnBasedRouteKey castRouteKey;
@@ -184,8 +185,13 @@ private:
 	Actor* GetCastTarget() const;
 	/** True if the caster must walk before the cast. walk: the distance to the target where the walk ends. */
 	bool CasterMustWalk(Actor* caster, const Actor* target, const Point& dest, int& walk, GoalRange& goal) const;
+	/** True if the attacker must walk before the attack. walk: the distance to the target where the walk ends. */
+	bool AttackerMustWalk(Actor* attacker, const Actor* target, int& walk, GoalRange& goal) const;
+	/** The caster or the attacker walks first: the place where the walk ends. */
+	void PlaceAfterWalk(AreaPreview::Place& place, const Actor* target, int walk, const GoalRange& goal);
 	void StartAreaPreview();
 	void UpdateAreaPreview();
+	void UpdateAttackPreview();
 	void WarnPortraits();
 	void ScaleViewport(unsigned int);
 
@@ -205,7 +211,11 @@ public:
 	// GameControl always needs to redraw unless we arent in a game (disabled)
 	bool IsAnimated() const override { return !IsDisabled(); }
 	void DrawTargetReticles() const;
-	const AreaPreview& GetAreaPreview() const { return buttonPreview.IsActive() ? buttonPreview : areaPreview; }
+	const AreaPreview& GetAreaPreview() const
+	{
+		if (buttonPreview.IsActive()) return buttonPreview;
+		return attackPreview.IsVisible() ? attackPreview : areaPreview;
+	}
 	/** Shows the area of a spell or an item that starts at once: the mouse is on its button. */
 	void ShowButtonArea(Actor* caster, const ResRef& name, int itemHeader);
 	void HideButtonArea() { buttonPreview.Stop(); }

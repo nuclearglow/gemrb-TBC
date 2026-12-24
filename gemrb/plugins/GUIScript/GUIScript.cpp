@@ -3644,10 +3644,16 @@ static PyObject* AreaPreviewState(const AreaPreview& preview)
 		PyList_Append(marks, item);
 		Py_DECREF(item);
 	}
+	PyObject* causes = PyList_New(0);
+	for (const auto& cause : preview.GetCauses()) {
+		PyObject* item = Py_BuildValue("(Ni)", PyString_FromStringObj(cause.name), cause.chance);
+		PyList_Append(causes, item);
+		Py_DECREF(item);
+	}
 	const auto& place = preview.GetPlace();
-	return Py_BuildValue("{s:O,s:O,s:N,s:N,s:(ii),s:(ii),s:O,s:O}",
+	return Py_BuildValue("{s:O,s:O,s:N,s:N,s:N,s:(ii),s:(ii),s:O,s:O}",
 			     "visible", preview.IsVisible() ? Py_True : Py_False, "unknown", preview.IsUnknown() ? Py_True : Py_False,
-			     "areas", areas, "marks", marks, "from", place.from.x, place.from.y, "at", place.at.x, place.at.y,
+			     "areas", areas, "marks", marks, "causes", causes, "from", place.from.x, place.from.y, "at", place.at.x, place.at.y,
 			     "later", place.later ? Py_True : Py_False, "blocked", place.blocked ? Py_True : Py_False);
 }
 

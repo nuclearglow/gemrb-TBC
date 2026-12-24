@@ -9,6 +9,7 @@
 
 #include "GameData.h"
 #include "Interface.h"
+#include "Inventory.h"
 #include "Item.h"
 #include "Map.h"
 #include "ProjectileServer.h"
@@ -116,6 +117,12 @@ static void ForEachEffect(const Effect& fx, const std::function<void(const Effec
 	ForEachEffect(copy, work, depth + 1);
 }
 
+// the random value of an effect is 0 to 99
+static int EffectChance(const Effect& fx)
+{
+	return Clamp<int>(std::min<int>(fx.ProbabilityRangeMax, 99) - fx.ProbabilityRangeMin + 1, 1, 100);
+}
+
 AreaPreview::AreaPreview() = default;
 
 bool AreaPreview::Start(const ResRef& name)
@@ -166,33 +173,78 @@ bool AreaPreview::StartItem(const ResRef& name, int header, Actor* caster)
 	return IsActive();
 }
 
+bool AreaPreview::StartWeapon(Actor* attacker)
+{
+	const int show = core->GetDictionary().Get("Show Spell Areas", 1);
+	const int hands = attacker->IsDualWielding() ? 2 : 1;
+	std::string key = fmt::format("{} {}", attacker->GetGlobalID(), show);
+	const CREItem* weapons[2] {};
+	for (int hand = 0; hand < hands; ++hand) {
+		const WeaponInfo& info = attacker->weaponInfo[hand];
+		if (!info.extHeader) continue;
+		weapons[hand] = attacker->inventory.GetSlotItem(info.slot);
+		if (weapons[hand]) AppendFormat(key, " {} {} {}", weapons[hand]->ItemResRef, weapons[hand]->Flags & IE_INV_ITEM_IDENTIFIED, info.wflags & WEAPON_RANGED);
+	}
+	if (key == weaponKey) return IsActive();
+
+	Stop();
+	weaponKey = std::move(key);
+	if (!show) return false;
+	static const int level = gamedata->GetMiscRule("ITEM_CASTERLEVEL");
+	for (int hand = 0; hand < hands; ++hand) {
+		if (!weapons[hand]) continue;
+		const ResRef name = weapons[hand]->ItemResRef;
+		const Item* item = gamedata->GetItem(name, true);
+		if (!item) continue;
+		// the ability that UseItem takes for an attack
+		const ITMExtHeader* head = item->GetWeaponHeader(attacker->weaponInfo[hand].wflags & WEAPON_RANGED);
+		const size_t first = causes.size();
+		if (head) Collect(head->ProjectileAnimation, head->features, head->Range, level, attacker, false, false, 0, true);
+		const bool known = weapons[hand]->Flags & IE_INV_ITEM_IDENTIFIED || !item->LoreToID;
+		for (size_t i = first; i < causes.size(); ++i) {
+			if (causes[i].name.empty()) causes[i].name = core->GetString(item->GetItemName(known));
+			TrimString(causes[i].name);
+			if (!known && causes[i].chance < 100) causes[i].chance = 0;
+		}
+		gamedata->FreeItem(item, name, false);
+	}
+	return IsActive();
+}
+
 void AreaPreview::Stop()
 {
 	areas.clear();
 	marks.clear();
+	causes.clear();
+	weaponKey.clear();
 	visible = false;
 	unknown = false;
 	slow = false;
 }
 
-void AreaPreview::CollectSpell(const ResRef& name, Actor* caster, int level, bool aroundCaster, bool aura, int depth)
+// true if the spell has an area
+bool AreaPreview::CollectSpell(const ResRef& name, Actor* caster, int level, bool aroundCaster, bool aura, int depth)
 {
 	const Spell* spell = gamedata->GetSpell(name, true);
-	if (!spell) return;
+	if (!spell) return false;
+	bool found = false;
 	if (!level) level = std::max<int>(1, caster->GetCasterLevel(spell->SpellType));
 	const SPLExtHeader* head = spell->GetExtHeader(spell->GetHeaderIndexFromLevel(level));
 	if (head) {
 		if (depth == 0) aroundCaster = head->Target == TARGET_SELF || head->Target == TARGET_NONE;
 		unsigned int range = std::min<unsigned int>(head->Range, caster->GetVisualRange());
-		Collect(head->ProjectileAnimation, head->features, range, level, caster, aroundCaster, aura, depth);
+		found = Collect(head->ProjectileAnimation, head->features, range, level, caster, aroundCaster, aura, depth);
 	}
 	gamedata->FreeSpell(spell, name, false);
+	return found;
 }
 
+// attack: the projectile of a weapon. It always has the damage of the weapon.
 template<typename Effects>
-void AreaPreview::Collect(int index, const Effects& effects, unsigned int range, int level, Actor* caster, bool aroundCaster, bool aura, int depth)
+bool AreaPreview::Collect(int index, const Effects& effects, unsigned int range, int level, Actor* caster, bool aroundCaster, bool aura, int depth, bool attack)
 {
-	bool hitsTarget = false;
+	bool found = false;
+	bool hitsTarget = attack;
 	Color element;
 	bool elemental = false;
 	struct SubSpell {
@@ -200,6 +252,7 @@ void AreaPreview::Collect(int index, const Effects& effects, unsigned int range,
 		int level;
 		bool aroundCaster;
 		bool aura;
+		int chance;
 	};
 	std::vector<SubSpell> subSpells;
 	for (const auto& entry : effects) {
@@ -216,7 +269,10 @@ void AreaPreview::Collect(int index, const Effects& effects, unsigned int range,
 			}
 			bool self = aroundCaster || ((fx.Opcode == OP_CAST || fx.Opcode == OP_CONDITION) && (fx.Target == FX_TARGET_SELF || fx.Target == FX_TARGET_ORIGINAL));
 			int subLevel = casts && !fx.Parameter2 && fx.Parameter1 ? fx.Parameter1 : level;
-			subSpells.push_back({ fx.Resource, subLevel, self, aura || fx.Opcode == OP_CONDITION });
+			// an effect of an EFF file has its own roll
+			int chance = EffectChance(AsEffect(entry));
+			if (&fx != &AsEffect(entry)) chance = std::max(1, chance * EffectChance(fx) / 100);
+			subSpells.push_back({ fx.Resource, subLevel, self, aura || fx.Opcode == OP_CONDITION, chance });
 		});
 	}
 
@@ -249,12 +305,25 @@ void AreaPreview::Collect(int index, const Effects& effects, unsigned int range,
 			return other.kind == area.kind && other.radius == area.radius && other.aroundCaster == area.aroundCaster && other.help == area.help;
 		});
 		if (same == areas.end()) areas.push_back(std::move(area));
+		found = true;
+		if (attack) causes.emplace_back();
 	}
 
-	if (depth > 4) return;
+	if (depth > 4) return found;
 	for (const auto& sub : subSpells) {
-		CollectSpell(sub.name, caster, sub.level, sub.aroundCaster, sub.aura, depth + 1);
+		if (!CollectSpell(sub.name, caster, sub.level, sub.aroundCaster, sub.aura, depth + 1)) continue;
+		found = true;
+		if (!attack) continue;
+		Cause cause;
+		cause.chance = sub.chance;
+		const Spell* spell = gamedata->GetSpell(sub.name, true);
+		if (spell) {
+			cause.name = core->GetString(spell->SpellName);
+			gamedata->FreeSpell(spell, sub.name, false);
+		}
+		causes.push_back(std::move(cause));
 	}
+	return found;
 }
 
 bool AreaPreview::StartsAtCaster() const
@@ -680,6 +749,11 @@ void AreaPreview::DrawText(const Point& mouse) const
 {
 	if (!IsVisible()) return;
 	std::vector<std::pair<String, Color>> lines;
+	for (const Cause& cause : causes) {
+		String line = cause.name;
+		if (cause.chance > 0 && cause.chance < 100) line += fmt::format(u" ({} %)", cause.chance);
+		lines.emplace_back(std::move(line), Color(232, 212, 152, 255));
+	}
 	if (unknown) {
 		lines.emplace_back(u"?", colorEnemy);
 	} else if (!place.blocked) {

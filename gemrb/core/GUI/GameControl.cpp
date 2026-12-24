@@ -649,14 +649,19 @@ void GameControl::DrawSelf(const Region& screen, const Region& /*clip*/)
 	}
 }
 
+// TBC: only in the turn of a party member: not in the turn of an enemy, not in an opportunity attack
+static bool WaitsForOrder(const Actor* actor, const Map* area)
+{
+	return area && core->IsTurnBased() && actor && actor->IsPC() && actor->IsSelected() && !core->tbcManager.currentTurnBasedActorOld &&
+		actor->GetCurrentArea() == area && !actor->InMove() && !actor->GetCurrentAction() && !actor->CastingSpell;
+}
+
 // TBC: find the route of the current party member to the target under the pointer
 void GameControl::UpdateTurnBasedRoute()
 {
 	Map* area = CurrentArea();
 	Actor* actor = core->tbcManager.currentTurnBasedActor;
-	// only in the turn of a party member: not in the turn of an enemy, not in an opportunity attack
-	bool show = area && core->IsTurnBased() && actor && actor->IsPC() && actor->IsSelected() && !core->tbcManager.currentTurnBasedActorOld &&
-		actor->GetCurrentArea() == area && !actor->InMove() && !actor->GetCurrentAction() && !actor->CastingSpell &&
+	bool show = WaitsForOrder(actor, area) &&
 		!InDialog() && !isSelectionRect && !isFormationRotation &&
 		lastCursor != IE_CURSOR_BLOCKED && !(lastCursor & IE_CURSOR_GRAY);
 	// the turn order lane covers the map: a pointer on the lane is not on the ground behind it
@@ -675,17 +680,8 @@ void GameControl::UpdateTurnBasedRoute()
 				show = CasterMustWalk(actor, target, dest, distance, goalRange);
 			}
 		} else if (target && (lastCursor & ~IE_CURSOR_GRAY) == IE_CURSOR_ATTACK && (targetMode == TargetMode::None || targetMode == TargetMode::Attack)) {
-			// the distance of AttackCore and MoveNearerTo
-			// a character does not walk for a shot (docs/RULES.md, B183)
-			show = actor->GetWeapon(false) && !actor->ShootsInFight();
-			if (show) {
-				unsigned int weaponRange = actor->GetWeaponRange(false);
-				show = !WithinPersonalRange(actor, target, weaponRange) || !area->IsVisibleLOS(actor->Pos, target->Pos, actor);
-				dest = target->Pos;
-				distance = static_cast<int>(Feet2Pixels(weaponRange, AngleFromPoints(actor->Pos, target->Pos)));
-				distance += actor->CircleSize2Radius() * 3 + target->CircleSize2Radius() * 3;
-				goalRange = GetAttackGoalRange(weaponRange, actor, target);
-			}
+			show = actor->GetWeapon(false) && AttackerMustWalk(actor, target, distance, goalRange);
+			dest = target->Pos;
 		} else if (target && (lastCursor & ~IE_CURSOR_GRAY) == IE_CURSOR_TALK && (targetMode == TargetMode::None || targetMode == TargetMode::Talk)) {
 			// the distance of BeginDialog
 			unsigned int range = MAX_OPERATING_DISTANCE + actor->GetBase(IE_DIALOGRANGE);
@@ -766,6 +762,18 @@ bool GameControl::CasterMustWalk(Actor* caster, const Actor* target, const Point
 	return now > range || (needsSight && !CurrentArea()->IsVisibleLOS(caster->SMPos, SearchmapPoint(dest), caster));
 }
 
+// the distance of AttackCore and MoveNearerTo
+bool GameControl::AttackerMustWalk(Actor* attacker, const Actor* target, int& walk, GoalRange& goal) const
+{
+	// a character does not walk for a shot (docs/RULES.md, B183)
+	if (attacker->ShootsInFight()) return false;
+	unsigned int weaponRange = attacker->GetWeaponRange(false);
+	walk = static_cast<int>(Feet2Pixels(weaponRange, AngleFromPoints(attacker->Pos, target->Pos)));
+	walk += attacker->CircleSize2Radius() * 3 + target->CircleSize2Radius() * 3;
+	goal = GetAttackGoalRange(weaponRange, attacker, target);
+	return !WithinPersonalRange(attacker, target, weaponRange) || !CurrentArea()->IsVisibleLOS(attacker->Pos, target->Pos, attacker);
+}
+
 void GameControl::ShowButtonArea(Actor* caster, const ResRef& name, int itemHeader)
 {
 	buttonCaster = caster->GetGlobalID();
@@ -776,12 +784,88 @@ void GameControl::ShowButtonArea(Actor* caster, const ResRef& name, int itemHead
 	}
 }
 
+void GameControl::PlaceAfterWalk(AreaPreview::Place& place, const Actor* target, int walk, const GoalRange& goal)
+{
+	Actor* walker = place.caster;
+	const TurnBasedRoute* route = &tbcRoute;
+	if (!core->IsTurnBased()) {
+		TurnBasedRouteKey key { walker->GetGlobalID(), walker->Pos, target ? place.at : Point(SearchmapPoint(place.at).x, SearchmapPoint(place.at).y), walk, 0 };
+		if (!(key == castRouteKey)) {
+			castRouteKey = key;
+			Path path = TurnBasedCombatManager::FindRoute(walker, place.at, walk, goal);
+			castRoute = path ? core->tbcManager.MeasureRoute(walker, path) : TurnBasedRoute();
+		} else {
+			castRoute.points = castRoutePoints;
+		}
+		castRoutePoints = castRoute.points;
+		castRoute.complete = true;
+		route = &castRoute;
+	}
+	if (route->points.size() > 1) {
+		place.from = route->points.back();
+		place.walks = route->stop != walker->Pos;
+		place.later = !route->complete;
+	} else {
+		place.later = true;
+	}
+}
+
+// TBC: the shot of AttackCore. Without it, the character stays.
+static bool HasClearShot(const Actor* shooter, const Actor* target)
+{
+	return WithinPersonalRange(shooter, target, shooter->GetWeaponRange(false, target)) &&
+		shooter->GetCurrentArea()->IsVisibleLOS(shooter->Pos, target->Pos, shooter) &&
+		CanSee(shooter, target, !shooter->HasLongShot(target), 0);
+}
+
+// the area of the equipped weapon or ammunition, with the mouse on a creature to attack
+void GameControl::UpdateAttackPreview()
+{
+	if ((targetMode != TargetMode::None && targetMode != TargetMode::Attack) || lastCursor != IE_CURSOR_ATTACK || isSelectionRect || isFormationRotation) return;
+	Map* area = CurrentArea();
+	const Actor* target = lastActorID ? area->GetActorByGlobalID(lastActorID) : nullptr;
+	if (!target) return;
+
+	Actor* attacker = nullptr;
+	if (core->IsTurnBased()) {
+		Actor* actor = core->tbcManager.currentTurnBasedActor;
+		const InitiativeSlot* slot = core->GetCurrentTurnBasedSlot();
+		if (WaitsForOrder(actor, area) && slot && slot->haveaction && attackPreview.StartWeapon(actor)) attacker = actor;
+	} else {
+		// all selected characters attack: show the first area
+		for (Actor* actor : core->GetGame()->selected) {
+			if (actor->GetCurrentArea() != area || !attackPreview.StartWeapon(actor)) continue;
+			attacker = actor;
+			break;
+		}
+	}
+	if (!attacker || attacker == target) return;
+
+	AreaPreview::Place place;
+	place.map = area;
+	place.caster = attacker;
+	place.from = attacker->Pos;
+	place.at = target->Pos;
+	place.atCreature = true;
+	int walk = 0;
+	GoalRange goal;
+	if (AttackerMustWalk(attacker, target, walk, goal)) {
+		PlaceAfterWalk(place, target, walk, goal);
+		// outside turn-based mode, no line shows the walk to an attack
+		castRoute.points.clear();
+	} else if (attacker->ShootsInFight()) {
+		place.blocked = !HasClearShot(attacker, target);
+	}
+	attackPreview.Update(place);
+}
+
 void GameControl::UpdateAreaPreview()
 {
 	Map* area = CurrentArea();
 	bool hidden = !area || InDialog() || screenFlags.Test(ScreenFlags::Cutscene);
 	areaPreview.Hide();
 	buttonPreview.Hide();
+	attackPreview.Hide();
 	castRoute.points.clear();
 	// false: the mouse is on a panel or on the turn order lane
 	const Window* hoverWindow = core->GetWindowManager()->GetHoverWindow();
@@ -820,32 +904,14 @@ void GameControl::UpdateAreaPreview()
 		int walk = 0;
 		GoalRange goal;
 		if (!place.blocked && CasterMustWalk(caster, target, place.at, walk, goal)) {
-			const TurnBasedRoute* route = &tbcRoute;
-			if (!core->IsTurnBased()) {
-				TurnBasedRouteKey key { caster->GetGlobalID(), caster->Pos, target ? place.at : Point(SearchmapPoint(place.at).x, SearchmapPoint(place.at).y), walk, 0 };
-				if (!(key == castRouteKey)) {
-					castRouteKey = key;
-					Path path = TurnBasedCombatManager::FindRoute(caster, place.at, walk, goal);
-					castRoute = path ? core->tbcManager.MeasureRoute(caster, path) : TurnBasedRoute();
-				} else {
-					castRoute.points = castRoutePoints;
-				}
-				castRoutePoints = castRoute.points;
-				castRoute.complete = true;
-				route = &castRoute;
-			}
-			if (route->points.size() > 1) {
-				place.from = route->points.back();
-				place.walks = route->stop != caster->Pos;
-				place.later = !route->complete || (core->IsTurnBased() && spellOrItem >= 0 && SpellTakesRound(spellName, caster));
-			} else {
-				place.later = true;
-			}
+			PlaceAfterWalk(place, target, walk, goal);
+			place.later = place.later || (core->IsTurnBased() && spellOrItem >= 0 && SpellTakesRound(spellName, caster));
 		} else if (!place.blocked && areaPreview.TakesRound() && HasWalkedInTurn(caster)) {
 			place.walked = place.later = true;
 		}
 		if (!noTarget || areaPreview.StartsAtCaster()) areaPreview.Update(place);
 	}
+	if (!hidden && !buttonPreview.IsVisible() && mouseInside) UpdateAttackPreview();
 	WarnPortraits();
 }
 

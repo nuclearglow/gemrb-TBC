@@ -15,6 +15,7 @@
 #include "Region.h"
 
 #include <memory>
+#include <string>
 #include <vector>
 
 namespace GemRB {
@@ -48,6 +49,12 @@ public:
 		Point centre;
 	};
 
+	/** Why a weapon has an area */
+	struct Cause {
+		String name; // the spell, or the weapon if it has no spell
+		int chance = 100; // percent, 0: the party does not know it
+	};
+
 	struct Mark {
 		ieDword id = 0;
 		bool friendly = false;
@@ -71,6 +78,8 @@ public:
 	/** False if the spell or the item has no area, or if the areas are not shown. */
 	bool StartSpell(const ResRef& spell, Actor* caster);
 	bool StartItem(const ResRef& item, int header, Actor* caster);
+	/** The areas of an attack with the equipped weapons or ammunition. Fast when nothing changed since the last call. */
+	bool StartWeapon(Actor* attacker);
 	void Stop();
 	bool IsActive() const { return !areas.empty() || unknown; }
 	/** The place for this frame. The preview is hidden until the next call. */
@@ -84,6 +93,7 @@ public:
 
 	const std::vector<Area>& GetAreas() const { return areas; }
 	const std::vector<Mark>& GetMarks() const { return marks; }
+	const std::vector<Cause>& GetCauses() const { return causes; }
 	const Place& GetPlace() const { return place; }
 	bool StartsAtCaster() const;
 	/** The spell takes effect at the end of the round */
@@ -93,6 +103,8 @@ public:
 private:
 	std::vector<Area> areas;
 	std::vector<Mark> marks;
+	std::vector<Cause> causes; // only for an attack
+	std::string weaponKey;
 	Place place;
 	bool visible = false;
 	bool unknown = false; // a random spell
@@ -101,8 +113,8 @@ private:
 
 	bool Start(const ResRef& name);
 	template<typename Effects>
-	void Collect(int projectile, const Effects& effects, unsigned int range, int level, Actor* caster, bool aroundCaster, bool aura, int depth);
-	void CollectSpell(const ResRef& name, Actor* caster, int level, bool aroundCaster, bool aura, int depth);
+	bool Collect(int projectile, const Effects& effects, unsigned int range, int level, Actor* caster, bool aroundCaster, bool aura, int depth, bool attack = false);
+	bool CollectSpell(const ResRef& name, Actor* caster, int level, bool aroundCaster, bool aura, int depth);
 	void BuildShape(Area& area) const;
 	void FindMarks();
 	void DrawFill(const Area& area, const Point& viewport, const Color& color) const;
