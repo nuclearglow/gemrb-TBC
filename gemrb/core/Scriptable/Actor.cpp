@@ -9120,10 +9120,13 @@ void Actor::ApplyModal(const ResRef& modalSpell)
 	// Turn-based mode: the effect of the last round ends with the round, so the bonus does not count two times (B202)
 	if (Modal.State == Modal::BattleSong && core->IsTurnBased() && InInitiativeList()) {
 		const auto& tbc = core->tbcManager;
-		SetSongEnd(modalSpell, std::max(tbc.timeTurnBased, tbc.timeTurnBasedNeed));
+		ieDword end = tbc.timeTurnBased;
 		if (tbc.InEnvironmentPhase()) {
 			Modal.SongRoundEnd = tbc.timeTurnBasedNeed;
+			// before the last update of the phase: the first turn starts with the correct stats
+			end = tbc.timeTurnBasedNeed - 2;
 		}
+		SetSongEnd(modalSpell, end);
 	}
 
 	unsigned int aoe = ModalStates[Modal.State].aoe_spell;
