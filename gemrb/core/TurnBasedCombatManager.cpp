@@ -1871,11 +1871,10 @@ bool TurnBasedCombatManager::ActionPlays() const
 		if (actor->InAttack()) {
 			return true;
 		}
-		// A short spell counts down in the turn of the actor. A long spell (status "Casting") waits for
-		// the end of the round: nothing plays. SpellResRef can be left from a spell that did not start (B99).
+		// A short spell counts down in the turn of the actor. A long spell waits for the end of the round,
+		// also a forced spell or an innate ability without the status "Casting": nothing plays (B200).
 		// A spell that waits for a free attack also plays nothing (docs/RULES.md, B85).
-		bool waits = FreeAttackRuns() && actor == currentTurnBasedActorOld;
-		if (!waits && actor->SpellCountdown && actor->CurrentActionState > 0 && !actor->CastingSpell) {
+		if (actor == currentTurnBasedActor && SpellCountsDownInTurn(actor)) {
 			return true;
 		}
 		// The release of a spell. The animation of an immobile actor stands still and does not end (B120).
