@@ -328,8 +328,9 @@ void Update(Actor* actor)
 	plan.startPos = actor->Pos;
 	plan.orderPos = actor->Pos;
 	plan.progress = Now();
-	// a spell that is not complete keeps its action
-	if (!IsPreparing(actor)) MakePlan(actor, plan);
+	// A spell that is not complete keeps its action. A creature that cannot act loses the turn: a
+	// plan would tell the player about actions that do not occur.
+	if (!IsPreparing(actor) && !actor->Immobile()) MakePlan(actor, plan);
 }
 
 void Watch(Actor* actor)
