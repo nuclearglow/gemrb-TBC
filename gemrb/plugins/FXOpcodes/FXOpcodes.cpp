@@ -6136,6 +6136,8 @@ int fx_imprisonment(Scriptable* /*Owner*/, Actor* target, Effect* fx)
 	target->SendDiedTrigger();
 	target->Stop();
 	if (target->InParty) core->GetGame()->LeaveParty(target);
+	// TBC: an imprisoned creature has no turns (B222)
+	core->tbcManager.NoteLeave(target);
 	return FX_APPLIED;
 }
 

@@ -293,6 +293,7 @@ static EffectRef fx_item_usability_ref = { "Usability:ItemUsability", -1 };
 static EffectRef fx_remove_invisible_state_ref = { "ForceVisible", -1 };
 static EffectRef fx_remove_sanctuary_ref = { "Cure:Sanctuary", -1 };
 static EffectRef fx_maze_ref = { "Maze", -1 };
+static EffectRef fx_imprisonment_ref = { "State:Imprisonment", -1 };
 static EffectRef fx_disable_button_ref = { "DisableButton", -1 };
 static EffectRef fx_attacks_per_round_modifier_ref = { "AttacksPerRoundModifier", -1 };
 static EffectRef fx_animation_override_data_ref = { "AnimationOverrideData", -1 };
@@ -7357,6 +7358,10 @@ void Actor::MoveToInitiativeList()
 	// initiative lists, which drove the whole TBC state machine on vanilla settings.
 	Map* currentArea = GetCurrentArea();
 	if (!core->IsTurnBasedEnabled() || core->InCutSceneMode() || InInitiativeList() || !core->tbcManager.IsFightArea(currentArea) || !GetCurrentStanceAnim().size() || !GetCurrentStanceAnim()[0].first->GetFrame(0)) {
+		return;
+	}
+	// An imprisoned creature is not in the fight. A mazed creature comes back: it stays in the turn order.
+	if (fxqueue.HasEffect(fx_imprisonment_ref)) {
 		return;
 	}
 
