@@ -12662,6 +12662,10 @@ static PyObject* GemRB_HasSpecialItem(PyObject* /*self*/, PyObject* args)
 	GET_GAME();
 	GET_ACTOR_GLOBAL();
 
+	if (useup && (itemtype & 1) && GameControl::RefuseIdentifyInFight(actor, true)) {
+		return PyLong_FromLong(0);
+	}
+
 	size_t i = SpecialItems.size();
 	int slot = -1;
 	while (i--) {

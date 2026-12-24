@@ -2272,15 +2272,16 @@ static bool RefuseOrder()
 	return true;
 }
 
-// The spell Identify takes too long for a fight. Refuse it for each character, also in its own turn,
-// and tell the player why (docs/RULES.md, B177).
+// The spell Identify takes too long for a fight, also from a scroll. Refuse it for each character,
+// also in its own turn, and tell the player why (docs/RULES.md, B177, B184).
 // IsTurnBased() is false for a moment between two rounds, so examine the turn order.
-bool GameControl::RefuseIdentifyInFight(const Actor* source)
+bool GameControl::RefuseIdentifyInFight(const Actor* source, bool useItem)
 {
 	if (!core->IsTurnBasedEnabled() || core->tbcManager.initiatives[0].empty()) {
 		return false;
 	}
-	String msg = fmt::format(u"{} cannot cast Identify during a fight.", source->GetShortName());
+	String name = source->GetShortName();
+	String msg = useItem ? fmt::format(u"{} cannot identify an item during a fight.", name) : fmt::format(u"{} cannot cast Identify during a fight.", name);
 	displaymsg->DisplayString(std::move(msg), GUIColors::WHITE, nullptr);
 	return true;
 }
