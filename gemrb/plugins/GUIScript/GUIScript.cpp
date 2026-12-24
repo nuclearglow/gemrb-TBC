@@ -3427,6 +3427,7 @@ target: the global ID of the last target that the lane set. view: the game view,
 playing: an attack, a spell or an opportunity attack plays.\n\
 opportunity: the global ID of the actor that moves while an opportunity attack runs, else 0.\n\
 lane slots: free is True for the extra slot that marks a free attack (attack of opportunity).\n\
+Each entry of order has icons: the status icons that the lane shows, the same values as GetPlayerStates.\n\
 lane round: the square of the round ring. lane bar: the stone bar from the centre of the ring. lane posts: one before each group of extra attacks.\n\
 A lane wider than 3/4 of the window has arrows (left and right button) and hidden (the hidden slots at each side).\n\
 ");
@@ -3486,9 +3487,15 @@ static PyObject* GemRB_GetTurnBasedState(PyObject* /*self*/, PyObject* /*args*/)
 
 			bool isCurrent = actor == tbc.currentTurnBasedActor && list == tbc.currentTurnBasedList;
 			String text = actor->overHead.IsDisplaying() ? actor->overHead.GetText() : String();
+			PyObject* icons = PyList_New(0);
+			for (char icon : actor->GetStateString()) {
+				PyObject* value = PyLong_FromLong(static_cast<unsigned char>(icon));
+				PyList_Append(icons, value);
+				Py_DecRef(value);
+			}
 			// picture: the size of the slot picture (a portrait), or None (the lane draws the animation)
 			PyObject* picture = slot.image ? Py_BuildValue("[i,i]", slot.image->Frame.w, slot.image->Frame.h) : (Py_IncRef(Py_None), Py_None);
-			PyObject* entry = Py_BuildValue("{s:i,s:N,s:I,s:i,s:O,s:d,s:O,s:O,s:i,s:i,s:N,s:N,s:N}",
+			PyObject* entry = Py_BuildValue("{s:i,s:N,s:I,s:i,s:O,s:d,s:O,s:O,s:i,s:i,s:N,s:N,s:N,s:N}",
 							"list", list,
 							"name", PyString_FromStringObj(actor->GetShortName()),
 							"id", actor->GetGlobalID(),
@@ -3501,7 +3508,8 @@ static PyObject* GemRB_GetTurnBasedState(PyObject* /*self*/, PyObject* /*args*/)
 							"y", actor->Pos.y,
 							"text", PyString_FromStringObj(text),
 							"pos", Py_BuildValue("[i,i]", actor->Pos.x, actor->Pos.y),
-							"picture", picture);
+							"picture", picture,
+							"icons", icons);
 			PyList_Append(order, entry);
 			Py_DecRef(entry);
 		}
@@ -3620,13 +3628,21 @@ static PyObject* AreaPreviewState(const AreaPreview& preview)
 	PyObject* areas = PyList_New(0);
 	for (const auto& area : preview.GetAreas()) {
 		const Projectile& pro = *area.projectile;
-		PyObject* item = Py_BuildValue("{s:s,s:s,s:i,s:i,s:(ii),s:i,s:O,s:O,s:O,s:(iii),s:f,s:f}",
+		PyObject* line = PyList_New(0);
+		if (area.kind == AreaPreview::Kind::Line) {
+			for (const Point& p : area.border) {
+				PyObject* corner = Py_BuildValue("(ii)", p.x, p.y);
+				PyList_Append(line, corner);
+				Py_DECREF(corner);
+			}
+		}
+		PyObject* item = Py_BuildValue("{s:s,s:s,s:i,s:i,s:(ii),s:i,s:O,s:O,s:O,s:(iii),s:f,s:f,s:N}",
 					       "projectile", pro.GetName().c_str(), "kind", kinds[int(area.kind)], "radius", area.radius,
 					       "trigger", area.trigger, "centre", pro.GetPos().x, pro.GetPos().y, "rounds", area.rounds,
 					       "caster", area.aroundCaster ? Py_True : Py_False, "aura", area.aura ? Py_True : Py_False,
 					       "help", area.help ? Py_True : Py_False, "color", area.color.r, area.color.g, area.color.b,
 					       "axis", pro.IsCone() ? pro.GetCone().axis * 180 / M_PI : 0.0,
-					       "width", pro.IsCone() ? pro.GetCone().halfWidth * 360 / M_PI : 0.0);
+					       "width", pro.IsCone() ? pro.GetCone().halfWidth * 360 / M_PI : 0.0, "line", line);
 		PyList_Append(areas, item);
 		Py_DECREF(item);
 	}
@@ -3636,10 +3652,16 @@ static PyObject* AreaPreviewState(const AreaPreview& preview)
 		PyList_Append(marks, item);
 		Py_DECREF(item);
 	}
+	PyObject* causes = PyList_New(0);
+	for (const auto& cause : preview.GetCauses()) {
+		PyObject* item = Py_BuildValue("(Ni)", PyString_FromStringObj(cause.name), cause.chance);
+		PyList_Append(causes, item);
+		Py_DECREF(item);
+	}
 	const auto& place = preview.GetPlace();
-	return Py_BuildValue("{s:O,s:O,s:N,s:N,s:(ii),s:(ii),s:O,s:O}",
+	return Py_BuildValue("{s:O,s:O,s:N,s:N,s:N,s:(ii),s:(ii),s:O,s:O}",
 			     "visible", preview.IsVisible() ? Py_True : Py_False, "unknown", preview.IsUnknown() ? Py_True : Py_False,
-			     "areas", areas, "marks", marks, "from", place.from.x, place.from.y, "at", place.at.x, place.at.y,
+			     "areas", areas, "marks", marks, "causes", causes, "from", place.from.x, place.from.y, "at", place.at.x, place.at.y,
 			     "later", place.later ? Py_True : Py_False, "blocked", place.blocked ? Py_True : Py_False);
 }
 
@@ -7527,22 +7549,24 @@ static void OverrideSound(const ResRef& itemRef, ResRef& soundRef, ieDword col)
 	gamedata->FreeItem(item, itemRef, false);
 }
 
-// Turn-based fight: to take an item from a container or from the ground costs the main action of the
-// turn (docs/RULES.md, B182). Show a message and give false if the actor cannot pay for it now.
+// Turn-based fight: to take an item from a container or from the ground, or to put it there, costs the main
+// action of the turn (docs/RULES.md, B182). Show a message and give false if the actor cannot pay for it now.
+// put: the actor puts the item into the container or on the ground.
 // overHead: also show the message over the actor, because the container window hides the message log.
-static bool TBCCanLoot(Actor* actor, bool overHead)
+static bool TBCCanLoot(Actor* actor, bool put, bool overHead)
 {
+	const char16_t* what = put ? u"put down an item" : u"loot";
 	const TurnBasedCombatManager& tbc = core->tbcManager;
 	if (tbc.CanLoot(actor)) {
 		return true;
 	}
 	String msg;
 	if (actor != tbc.currentTurnBasedActor) {
-		msg = fmt::format(u"{} can loot only in its own turn.", actor->GetShortName());
+		msg = fmt::format(u"{} can {} only in its own turn.", actor->GetShortName(), what);
 	} else if (tbc.FreeAttackRuns() || tbc.currentTurnBasedList != 0) {
 		msg = fmt::format(u"{} can only attack in this turn.", actor->GetShortName());
 	} else {
-		msg = fmt::format(u"{} has no action left to loot.", actor->GetShortName());
+		msg = fmt::format(u"{} has no action left to {}.", actor->GetShortName(), what);
 	}
 	if (overHead) {
 		actor->overHead.SetText(msg, true, false, Color(255, 100, 100, 255));
@@ -7633,7 +7657,7 @@ static PyObject* GemRB_ChangeContainerItem(PyObject* /*self*/, PyObject* args)
 			}
 		}
 
-		if (!TBCCanLoot(actor, true)) {
+		if (!TBCCanLoot(actor, false, true)) {
 			Py_RETURN_NONE;
 		}
 
@@ -7663,6 +7687,9 @@ static PyObject* GemRB_ChangeContainerItem(PyObject* /*self*/, PyObject* args)
 			Log(MESSAGE, "GUIScript", "Cannot move item, it is undroppable!");
 			Py_RETURN_NONE;
 		}
+		if (res == -1 && !TBCCanLoot(actor, true, true)) { // not gold
+			Py_RETURN_NONE;
+		}
 
 		si = actor->inventory.RemoveItem(core->QuerySlot(Slot));
 		if (!si) {
@@ -7677,6 +7704,7 @@ static PyObject* GemRB_ChangeContainerItem(PyObject* /*self*/, PyObject* args)
 			delete si;
 		} else {
 			container->AddItem(si);
+			core->tbcManager.PayLoot(actor);
 		}
 	}
 
@@ -10160,7 +10188,7 @@ static PyObject* GemRB_DragItem(PyObject* /*self*/, PyObject* args)
 		if (!cc) {
 			return RuntimeError("No current container!");
 		}
-		if (!TBCCanLoot(actor, false)) {
+		if (!TBCCanLoot(actor, false, false)) {
 			Py_RETURN_NONE;
 		}
 		si = cc->RemoveItem(Slot, Count);
@@ -10218,7 +10246,7 @@ static PyObject* GemRB_DragItem(PyObject* /*self*/, PyObject* args)
 PyDoc_STRVAR(GemRB_DropDraggedItem__doc,
 	     "===== DropDraggedItem =====\n\
 \n\
-**Prototype:** GemRB.DropDraggedItem (PartyID, Slot)\n\
+**Prototype:** GemRB.DropDraggedItem (PartyID, Slot, [Force=0])\n\
 \n\
 **Description:** Put currently dragged item to specified PC and slot. Stop \n\
 dragging. Dropping the item in an invalid slot will result in 0. Partial \n\
@@ -10234,6 +10262,7 @@ slot fitting for the item.\n\
     * -1 any equippable slot fitting for the item\n\
     * -2 ground\n\
     * -3 any empty inventory slot\n\
+  * Force   - if nonzero, put the item on the ground also if the actor cannot pay for it in a turn-based fight\n\
 \n\
 **Return value:** integer, 0 (failure), 1 (partial success), 2 (success) or 3 (swapped item)\n\
 \n\
@@ -10244,7 +10273,8 @@ static PyObject* GemRB_DropDraggedItem(PyObject* /*self*/, PyObject* args)
 {
 	ResRef Sound;
 	int globalID, Slot;
-	PARSE_ARGS(args, "ii", &globalID, &Slot);
+	int Force = 0;
+	PARSE_ARGS(args, "ii|i", &globalID, &Slot, &Force);
 
 	// FIXME
 	if (!core->GetDraggedItem()) {
@@ -10272,10 +10302,21 @@ static PyObject* GemRB_DropDraggedItem(PyObject* /*self*/, PyObject* args)
 		if (!cc) {
 			return RuntimeError("No current container!");
 		}
+		// An item that goes back to the ground costs nothing
+		bool pay = tbcLooter != actor->GetGlobalID();
+		if (pay && Force) {
+			pay = core->tbcManager.CanLoot(actor);
+		} else if (pay && !TBCCanLoot(actor, true, false)) {
+			return PyLong_FromLong(ASI_FAILED);
+		}
 		CREItem* si = core->GetDraggedItem()->item;
 		int res = cc->AddItem(si);
 		if (res != ASI_FAILED) {
 			TBCPayDrop(actor, Slot, false);
+			// Pay for the equipment first: if the item comes from an equipment slot, one action pays for both.
+			if (pay) {
+				core->tbcManager.PayLoot(actor);
+			}
 			LogWeaponAfterDrop(actor, oldWeapon);
 		}
 		OverrideSound(si->ItemResRef, Sound, IS_DROP);
@@ -12634,6 +12675,10 @@ static PyObject* GemRB_HasSpecialItem(PyObject* /*self*/, PyObject* args)
 
 	GET_GAME();
 	GET_ACTOR_GLOBAL();
+
+	if (useup && (itemtype & 1) && GameControl::RefuseIdentifyInFight(actor, true)) {
+		return PyLong_FromLong(0);
+	}
 
 	size_t i = SpecialItems.size();
 	int slot = -1;

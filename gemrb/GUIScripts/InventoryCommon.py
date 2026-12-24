@@ -51,7 +51,7 @@ def InventoryClosed(win):
 		GemRB.DropDraggedItem (pc, -3)
 		#dropping on ground if cannot store in inventory
 		if GemRB.IsDraggingItem () == 1:
-			GemRB.DropDraggedItem (pc, -2)
+			GemRB.DropDraggedItem (pc, -2, 1) # else the item gets lost if no action is left
 	
 	import GUICommonWindows
 	GUICommonWindows.TopWindowClosed(win)
@@ -993,8 +993,10 @@ def IdentifyUseSpell (slotItem, pc):
 def IdentifyUseScroll (slotItem, pc):
 	"""Identifies the item with a scroll or other item."""
 
-	if GemRB.HasSpecialItem (pc, 1, 1):
-		MarkAsIdentified (pc, slotItem["Slot"], slotItem)
+	# the engine refuses the item during a turn-based fight and shows a message
+	if not GemRB.HasSpecialItem (pc, 1, 1):
+		return
+	MarkAsIdentified (pc, slotItem["Slot"], slotItem)
 	if GameCheck.IsPST ():
 		strRef = GetPSTPersonalizedRef (pc, 35685)
 		GemRB.GetString (strRef, 2) # play the attached sound

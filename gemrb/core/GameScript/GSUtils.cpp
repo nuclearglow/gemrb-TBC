@@ -1653,7 +1653,7 @@ void AttackCore(Scriptable* Sender, Scriptable* target, int flags)
 		return;
 	}
 
-	unsigned int weaponRange = attacker->GetWeaponRange(leftOrRight);
+	unsigned int weaponRange = tar ? attacker->GetWeaponRange(leftOrRight, tar) : attacker->GetWeaponRange(leftOrRight);
 	if (target->Type == ST_DOOR || target->Type == ST_CONTAINER) {
 		weaponRange += 10;
 	}
@@ -1678,9 +1678,15 @@ void AttackCore(Scriptable* Sender, Scriptable* target, int flags)
 	if (attacker->GetCurrentArea() != target->GetCurrentArea() ||
 	    !WithinPersonalRange(attacker, target, weaponRange) ||
 	    !attacker->GetCurrentArea()->IsVisibleLOS(attacker->Pos, target->Pos, attacker) ||
-	    !CanSee(attacker, target, true, 0)) {
+	    !CanSee(attacker, target, !(tar && attacker->HasLongShot(tar)), 0)) {
 		// TBC: the turn limit is for an order of the player. A confused or berserk actor walks as far as possible.
 		bool actsAlone = attacker->GetStat(IE_STATE_ID) & STATE_CONFUSED || attacker->IsBerserkInFight();
+		// TBC: a character does not walk for a shot (docs/RULES.md, B183)
+		if (tar && attacker->IsPC() && !actsAlone && attacker->ShootsInFight() && attacker->GetCurrentArea() == tar->GetCurrentArea()) {
+			ShowTurnBasedMessage(attacker, u"No clear shot");
+			Sender->ReleaseCurrentAction();
+			return;
+		}
 		MNT limit = actsAlone ? MNT::None : MNT::TurnLimit;
 		// TBC: walk to a point from which the attack is possible. Else each new route can end out of reach, and the
 		// attacker walks to and fro until its turn ends (B169).
@@ -2528,6 +2534,14 @@ static bool RefuseRoundSpellAfterWalk(Scriptable* Sender, int flags)
 	return true;
 }
 
+bool SpellCountsDownInTurn(const Scriptable* Sender)
+{
+	if (!Sender->SpellCountdown || Sender->CastingSpell || Sender->CurrentActionState <= 0) return false;
+	int castingTime = SpellCastingTime(Sender);
+	// The last tick is also for a spell with no casting time that waited for a free attack (B85)
+	return (castingTime >= 1 && castingTime <= 8) || Sender->CurrentActionState == 1;
+}
+
 // Turn-based mode: a short spell (casting time 1 to 8) of the actor on its turn counts down
 // in real time, as in real-time mode. The spell takes effect in the same turn and the animation
 // runs to the end. The countdown keeps the turn open (lastInit), as an attack does.
@@ -2535,13 +2549,9 @@ static int DecreaseCastingTime(Scriptable* Sender)
 {
 	int duration = Sender->DecreaseActionState();
 	Actor* act = Scriptable::As<Actor>(Sender);
-	if (duration > 0 && act && !Sender->CastingSpell && core->IsTurnBased() && act == core->tbcManager.currentTurnBasedActor) {
-		int castingTime = SpellCastingTime(Sender);
-		// The last tick is also for a spell with no casting time that waited for a free attack (B85)
-		if ((castingTime >= 1 && castingTime <= 8) || duration == 1) {
-			act->lastInit = core->GetGame()->GetGameTimeReal();
-			duration = --Sender->CurrentActionState;
-		}
+	if (act && core->IsTurnBased() && act == core->tbcManager.currentTurnBasedActor && SpellCountsDownInTurn(Sender)) {
+		act->lastInit = core->GetGame()->GetGameTimeReal();
+		duration = --Sender->CurrentActionState;
 	}
 	return duration;
 }
@@ -3099,8 +3109,8 @@ unsigned int NumImmuneToSpellLevelCore(Scriptable* Sender, const Trigger* parame
 // A free attack stops the walk. After it, the actor runs on.
 static void RunAwayInTurn(Actor* actor, const Point& source)
 {
-	// A creature that cannot move does not run. Its walk must not keep the turn open.
-	if (actor->Immobile() || actor->GetStat(IE_STATE_ID) & STATE_CANTMOVE) {
+	// A held actor keeps its path but makes no step: the flight ends, so that the turn can end (B195)
+	if (actor->Immobile() || !actor->GetSpeed() || actor->GetStat(IE_STATE_ID) & STATE_CANTMOVE) {
 		actor->ClearPath(true);
 		actor->CurrentActionState = 0;
 		actor->ReleaseCurrentAction();

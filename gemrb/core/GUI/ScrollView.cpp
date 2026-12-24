@@ -34,11 +34,11 @@ void ScrollView::ContentView::SizeChanged(const Size& oldsize)
 	ScrollView* sv = static_cast<ScrollView*>(superView);
 
 	// keep the same position
-	int dx = frame.w - oldsize.w;
-	int dy = frame.h - oldsize.h;
+	// calculate it first: the update of the scrollbars can also move the content
+	const Point newPos = frame.origin + Point(frame.w - oldsize.w, frame.h - oldsize.h);
 
 	ResizeToSubviews();
-	sv->ScrollDelta(Point(dx, dy));
+	sv->ScrollTo(newPos);
 }
 
 void ScrollView::ContentView::SubviewAdded(View* /*view*/, View* /*parent*/)

@@ -2655,20 +2655,105 @@ bool Actor::SetBaseBit(unsigned int StatIndex, stat_t Value, bool setreset)
 	return true;
 }
 
-void Actor::AddPortraitIcon(ieByte icon) const
+void Actor::AddPortraitIcon(ieByte icon)
 {
+	if (!InParty && applyingEffect && KnowsEffect(*applyingEffect)) {
+		PCStatsStruct::state_t state = icon;
+		if (std::find(knownStates.begin(), knownStates.end(), state) == knownStates.end() && knownStates.size() < MAX_PORTRAIT_ICONS) {
+			knownStates.push_back(state);
+		}
+	}
 	if (!PCStats) {
 		return;
 	}
 	PCStats->EnableState(icon);
 }
 
-void Actor::DisablePortraitIcon(ieByte icon) const
+void Actor::DisablePortraitIcon(ieByte icon)
 {
+	PCStatsStruct::state_t state = icon;
+	knownStates.erase(std::remove(knownStates.begin(), knownStates.end(), state), knownStates.end());
 	if (!PCStats) {
 		return;
 	}
 	PCStats->DisableState(icon);
+}
+
+std::string Actor::GetStateString() const
+{
+	if (InParty) {
+		return PCStats ? PCStats->GetStateString() : std::string();
+	}
+	std::string str;
+	for (PCStatsStruct::state_t state : knownStates) {
+		str.push_back(state + 66);
+	}
+	return str;
+}
+
+void Actor::LearnEffect(const Effect& fx)
+{
+	// the members of the party show all their icons
+	if (InParty || KnowsEffect(fx)) return;
+	const Effect& origin = GetOriginEffect(fx);
+	KnownSource known;
+	known.source = origin.SourceRef;
+	known.casterID = origin.CasterID;
+	known.opcode = origin.Opcode;
+	known.time = core->GetGame()->GetGameTime();
+	knownSources.push_back(known);
+}
+
+bool Actor::KnowsEffect(const Effect& fx) const
+{
+	const Effect& origin = GetOriginEffect(fx);
+	return std::any_of(knownSources.begin(), knownSources.end(), [&origin](const KnownSource& known) {
+		return known.Matches(origin);
+	});
+}
+
+bool Actor::KnownSource::Matches(const Effect& fx) const
+{
+	if (source != fx.SourceRef || casterID != fx.CasterID) return false;
+	return !source.IsEmpty() || opcode == fx.Opcode;
+}
+
+// An effect from an EFF file has no source. It belongs to the effect that applies the file.
+const Effect& Actor::GetOriginEffect(const Effect& fx) const
+{
+	return fx.SourceRef.IsEmpty() && applyingEffect ? *applyingEffect : fx;
+}
+
+const Effect* Actor::BeginEffect(const Effect& fx)
+{
+	const Effect* outer = applyingEffect;
+	applyingEffect = &GetOriginEffect(fx);
+	return outer;
+}
+
+void Actor::EndEffect(const Effect* outer)
+{
+	applyingEffect = outer;
+}
+
+// Without this, the same spell of the same caster shows later, when the party does not know about it.
+void Actor::ForgetEndedEffects()
+{
+	if (knownSources.empty()) return;
+	// the other effects of a new source can come after the first one
+	ieDword now = core->GetGame()->GetGameTime();
+	const EffectQueue& queue = fxqueue;
+	auto ended = [&queue, now](const KnownSource& known) {
+		if (known.time == now) return false;
+		auto f = queue.GetFirstEffect();
+		const Effect* fx = queue.GetNextEffect(f);
+		while (fx) {
+			if (known.Matches(*fx)) return false;
+			fx = queue.GetNextEffect(f);
+		}
+		return true;
+	};
+	knownSources.erase(std::remove_if(knownSources.begin(), knownSources.end(), ended), knownSources.end());
 }
 
 
@@ -2727,6 +2812,8 @@ Actor::stats_t Actor::ResetStats(bool init)
 	if (PCStats) {
 		PCStats->States = PCStatsStruct::StateArray();
 	}
+	knownStates.clear();
+	ForgetEndedEffects();
 	if (SpellStatesSize) {
 		memset(spellStates, 0, sizeof(ieDword) * SpellStatesSize);
 	}
@@ -4033,15 +4120,12 @@ static void ForceOverrideAction(Actor* actor, std::string actionString, const Sc
 	actor->AddAction(action);
 }
 
-static bool CheckCharmOverride(Actor* actor)
+// A dire charm or a domination of an enemy, not a regular charm
+static bool HasDireCharm(const Actor* actor)
 {
 	if (!(actor->GetStat(IE_STATE_ID) & STATE_CHARMED)) return false;
 	if (actor->GetBase(IE_EA) > EA_GOODCUTOFF) return false;
 	if (actor->GetStat(IE_EA) != EA_CHARMEDPC) return false; // the original apparently didn't use EA_CHARMEDPC
-	// already running AttackReevaluate?
-	// the original ignored this condition for IE_EA > EA_GOODCUTOFF!?
-	constexpr unsigned short AttackReevaluateID = 134;
-	if (actor->GetCurrentAction() && actor->GetCurrentAction()->actionID == AttackReevaluateID) return false;
 
 	const Effect* charm = actor->fxqueue.HasEffect(fx_set_charmed_state_ref);
 	if (!charm) return false;
@@ -4054,14 +4138,25 @@ static bool CheckCharmOverride(Actor* actor)
 		case 1002:
 		case 1003:
 		case 1005:
-			ForceOverrideAction(actor, "AttackReevaluate([GOODCUTOFF],10)");
-			// EEs also marked a field as true to render the weapon over the portrait for slightly
-			// longer than the action itself (m_bJustAttacked in Bubb's dump)
 			return true;
 		default:
 			break;
 	}
 	return false;
+}
+
+static bool CheckCharmOverride(Actor* actor)
+{
+	// already running AttackReevaluate?
+	// the original ignored this condition for IE_EA > EA_GOODCUTOFF!?
+	constexpr unsigned short AttackReevaluateID = 134;
+	if (actor->GetCurrentAction() && actor->GetCurrentAction()->actionID == AttackReevaluateID) return false;
+	if (!HasDireCharm(actor)) return false;
+
+	ForceOverrideAction(actor, "AttackReevaluate([GOODCUTOFF],10)");
+	// EEs also marked a field as true to render the weapon over the portrait for slightly
+	// longer than the action itself (m_bJustAttacked in Bubb's dump)
+	return true;
 }
 
 // a confused actor attacks the nearest creature that it sees, friend or enemy
@@ -4162,9 +4257,10 @@ bool Actor::IsBerserkInFight() const
 	return (Modified[IE_STATE_ID] & (STATE_BERSERK | STATE_MINDLESS)) == STATE_BERSERK;
 }
 
-// A berserk actor attacks the nearest creature that it sees, friend or enemy. If it sees none, it goes to the
-// nearest creature that the party sees. A flying bird is no target, as for an order of the player.
-static const Actor* NearestBerserkTarget(const Actor* actor)
+// An actor that acts alone attacks the nearest creature that it sees: friend or enemy, or only a friend of the party.
+// If it sees none, it goes to the nearest creature that the party sees. A flying bird is no target, as for an order
+// of the player.
+static const Actor* NearestTurnTarget(const Actor* actor, bool friendsOnly)
 {
 	const Map* map = actor->GetCurrentArea();
 	if (!map) return nullptr;
@@ -4174,6 +4270,7 @@ static const Actor* NearestBerserkTarget(const Actor* actor)
 	bool nearestSeen = false;
 	for (const Actor* other : map->GetAllActors()) {
 		if (!other->ValidTarget(flags, actor) || other->GetStat(IE_DONOTJUMP) == DNJ_BIRD) continue;
+		if (friendsOnly && other->GetStat(IE_EA) > EA_GOODCUTOFF) continue;
 		bool seen = CanSee(actor, other, true, 0);
 		if (!seen && (nearestSeen || !map->IsVisible(other->Pos))) continue;
 		if (nearest && seen == nearestSeen && SquaredDistance(other->Pos, actor->Pos) >= SquaredDistance(nearest->Pos, actor->Pos)) continue;
@@ -4189,10 +4286,30 @@ void Actor::StartBerserkTurn()
 	if (CastingSpell || GetStance() == IE_ANI_CAST) return;
 	if (!IsBerserkInFight() || Immobile() || GetStat(IE_STATE_ID) & STATE_CANTMOVE) return;
 
-	const Actor* target = NearestBerserkTarget(this);
+	const Actor* target = NearestTurnTarget(this, false);
 	if (target) {
 		ForceOverrideAction(this, "Attack([-1])", target);
 	}
+}
+
+// AttackReevaluate ends after some ticks, also while the actor walks, and it finds only a target in view.
+// So the turn uses Attack: the actor walks to its target and then attacks it.
+void Actor::StartCharmedTurn()
+{
+	// A spell that the actor casts continues
+	if (CastingSpell || GetStance() == IE_ANI_CAST) return;
+	if (!HasDireCharm(this) || Immobile() || GetStat(IE_STATE_ID) & STATE_CANTMOVE) return;
+
+	const Actor* target = NearestTurnTarget(this, true);
+	if (target) {
+		ForceOverrideAction(this, "Attack([-1])", target);
+	}
+}
+
+void Actor::EndCharmedTurn()
+{
+	if (CastingSpell || GetStance() == IE_ANI_CAST || !HasDireCharm(this)) return;
+	Stop();
 }
 
 // forced actions that mess with scripting, eg. panic, confusion, berserking
@@ -4211,6 +4328,8 @@ bool Actor::OverrideActions()
 	}
 
 	// domination and dire charm: force the actors to be useful (trivial ai)
+	// TBC: StartCharmedTurn gives the action. No script runs.
+	if (turnBased && HasDireCharm(this)) return true;
 	if (CheckCharmOverride(this)) return true;
 
 	// berserking
@@ -8469,7 +8588,7 @@ void Actor::AttackTurnBased()
 		wi = weaponInfo[0];
 	}
 
-	if (!WithinPersonalRange(this, target, GetWeaponRange(usedLeftHand)) || GetCurrentArea() != target->GetCurrentArea()) {
+	if (!WithinPersonalRange(this, target, GetWeaponRange(usedLeftHand, target)) || GetCurrentArea() != target->GetCurrentArea()) {
 		// this is a temporary double-check, remove when bugfixed
 		Log(ERROR, "Actor", "Attack action didn't bring us close enough!");
 		return;
@@ -8507,6 +8626,22 @@ void Actor::AttackTurnBased()
 unsigned int Actor::GetWeaponRange(bool leftOrRight) const
 {
 	return std::min(weaponInfo[leftOrRight].range, GetVisualRange());
+}
+
+// In turn-based mode, a missile weapon shoots to its own range (docs/RULES.md, B183)
+unsigned int Actor::GetWeaponRange(bool leftOrRight, const Scriptable* target) const
+{
+	return HasLongShot(target) ? weaponInfo[leftOrRight].range : GetWeaponRange(leftOrRight);
+}
+
+bool Actor::ShootsInFight() const
+{
+	return core->IsTurnBased() && InInitiativeList() && weaponInfo[0].extHeader && weaponInfo[0].wflags & WEAPON_RANGED;
+}
+
+bool Actor::HasLongShot(const Scriptable* target) const
+{
+	return ShootsInFight() && core->tbcManager.SideSees(this, target);
 }
 
 int Actor::WeaponDamageBonus(const WeaponInfo& wi) const

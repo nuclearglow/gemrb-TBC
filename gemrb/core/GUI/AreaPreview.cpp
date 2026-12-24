@@ -9,6 +9,7 @@
 
 #include "GameData.h"
 #include "Interface.h"
+#include "Inventory.h"
 #include "Item.h"
 #include "Map.h"
 #include "ProjectileServer.h"
@@ -116,6 +117,12 @@ static void ForEachEffect(const Effect& fx, const std::function<void(const Effec
 	ForEachEffect(copy, work, depth + 1);
 }
 
+// the random value of an effect is 0 to 99
+static int EffectChance(const Effect& fx)
+{
+	return Clamp<int>(std::min<int>(fx.ProbabilityRangeMax, 99) - fx.ProbabilityRangeMin + 1, 1, 100);
+}
+
 AreaPreview::AreaPreview() = default;
 
 bool AreaPreview::Start(const ResRef& name)
@@ -166,33 +173,78 @@ bool AreaPreview::StartItem(const ResRef& name, int header, Actor* caster)
 	return IsActive();
 }
 
+bool AreaPreview::StartWeapon(Actor* attacker)
+{
+	const int show = core->GetDictionary().Get("Show Spell Areas", 1);
+	const int hands = attacker->IsDualWielding() ? 2 : 1;
+	std::string key = fmt::format("{} {}", attacker->GetGlobalID(), show);
+	const CREItem* weapons[2] {};
+	for (int hand = 0; hand < hands; ++hand) {
+		const WeaponInfo& info = attacker->weaponInfo[hand];
+		if (!info.extHeader) continue;
+		weapons[hand] = attacker->inventory.GetSlotItem(info.slot);
+		if (weapons[hand]) AppendFormat(key, " {} {} {}", weapons[hand]->ItemResRef, weapons[hand]->Flags & IE_INV_ITEM_IDENTIFIED, info.wflags & WEAPON_RANGED);
+	}
+	if (key == weaponKey) return IsActive();
+
+	Stop();
+	weaponKey = std::move(key);
+	if (!show) return false;
+	static const int level = gamedata->GetMiscRule("ITEM_CASTERLEVEL");
+	for (int hand = 0; hand < hands; ++hand) {
+		if (!weapons[hand]) continue;
+		const ResRef name = weapons[hand]->ItemResRef;
+		const Item* item = gamedata->GetItem(name, true);
+		if (!item) continue;
+		// the ability that UseItem takes for an attack
+		const ITMExtHeader* head = item->GetWeaponHeader(attacker->weaponInfo[hand].wflags & WEAPON_RANGED);
+		const size_t first = causes.size();
+		if (head) Collect(head->ProjectileAnimation, head->features, head->Range, level, attacker, false, false, 0, true);
+		const bool known = weapons[hand]->Flags & IE_INV_ITEM_IDENTIFIED || !item->LoreToID;
+		for (size_t i = first; i < causes.size(); ++i) {
+			if (causes[i].name.empty()) causes[i].name = core->GetString(item->GetItemName(known));
+			TrimString(causes[i].name);
+			if (!known && causes[i].chance < 100) causes[i].chance = 0;
+		}
+		gamedata->FreeItem(item, name, false);
+	}
+	return IsActive();
+}
+
 void AreaPreview::Stop()
 {
 	areas.clear();
 	marks.clear();
+	causes.clear();
+	weaponKey.clear();
 	visible = false;
 	unknown = false;
 	slow = false;
 }
 
-void AreaPreview::CollectSpell(const ResRef& name, Actor* caster, int level, bool aroundCaster, bool aura, int depth)
+// true if the spell has an area
+bool AreaPreview::CollectSpell(const ResRef& name, Actor* caster, int level, bool aroundCaster, bool aura, int depth)
 {
 	const Spell* spell = gamedata->GetSpell(name, true);
-	if (!spell) return;
+	if (!spell) return false;
+	bool found = false;
 	if (!level) level = std::max<int>(1, caster->GetCasterLevel(spell->SpellType));
 	const SPLExtHeader* head = spell->GetExtHeader(spell->GetHeaderIndexFromLevel(level));
 	if (head) {
 		if (depth == 0) aroundCaster = head->Target == TARGET_SELF || head->Target == TARGET_NONE;
 		unsigned int range = std::min<unsigned int>(head->Range, caster->GetVisualRange());
-		Collect(head->ProjectileAnimation, head->features, range, level, caster, aroundCaster, aura, depth);
+		found = Collect(head->ProjectileAnimation, head->features, range, level, caster, aroundCaster, aura, depth);
 	}
 	gamedata->FreeSpell(spell, name, false);
+	return found;
 }
 
+// attack: the projectile of a weapon. It always has the damage of the weapon.
 template<typename Effects>
-void AreaPreview::Collect(int index, const Effects& effects, unsigned int range, int level, Actor* caster, bool aroundCaster, bool aura, int depth)
+bool AreaPreview::Collect(int index, const Effects& effects, unsigned int range, int level, Actor* caster, bool aroundCaster, bool aura, int depth, bool attack)
 {
-	bool hitsTarget = false;
+	bool found = false;
+	bool hitsTarget = attack;
 	Color element;
 	bool elemental = false;
 	struct SubSpell {
@@ -200,6 +252,7 @@ void AreaPreview::Collect(int index, const Effects& effects, unsigned int range,
 		int level;
 		bool aroundCaster;
 		bool aura;
+		int chance;
 	};
 	std::vector<SubSpell> subSpells;
 	for (const auto& entry : effects) {
@@ -216,7 +269,10 @@ void AreaPreview::Collect(int index, const Effects& effects, unsigned int range,
 			}
 			bool self = aroundCaster || ((fx.Opcode == OP_CAST || fx.Opcode == OP_CONDITION) && (fx.Target == FX_TARGET_SELF || fx.Target == FX_TARGET_ORIGINAL));
 			int subLevel = casts && !fx.Parameter2 && fx.Parameter1 ? fx.Parameter1 : level;
-			subSpells.push_back({ fx.Resource, subLevel, self, aura || fx.Opcode == OP_CONDITION });
+			// an effect of an EFF file has its own roll
+			int chance = EffectChance(AsEffect(entry));
+			if (&fx != &AsEffect(entry)) chance = std::max(1, chance * EffectChance(fx) / 100);
+			subSpells.push_back({ fx.Resource, subLevel, self, aura || fx.Opcode == OP_CONDITION, chance });
 		});
 	}
 
@@ -249,12 +305,25 @@ void AreaPreview::Collect(int index, const Effects& effects, unsigned int range,
 			return other.kind == area.kind && other.radius == area.radius && other.aroundCaster == area.aroundCaster && other.help == area.help;
 		});
 		if (same == areas.end()) areas.push_back(std::move(area));
+		found = true;
+		if (attack) causes.emplace_back();
 	}
 
-	if (depth > 4) return;
+	if (depth > 4) return found;
 	for (const auto& sub : subSpells) {
-		CollectSpell(sub.name, caster, sub.level, sub.aroundCaster, sub.aura, depth + 1);
+		if (!CollectSpell(sub.name, caster, sub.level, sub.aroundCaster, sub.aura, depth + 1)) continue;
+		found = true;
+		if (!attack) continue;
+		Cause cause;
+		cause.chance = sub.chance;
+		const Spell* spell = gamedata->GetSpell(sub.name, true);
+		if (spell) {
+			cause.name = core->GetString(spell->SpellName);
+			gamedata->FreeSpell(spell, sub.name, false);
+		}
+		causes.push_back(std::move(cause));
 	}
+	return found;
 }
 
 bool AreaPreview::StartsAtCaster() const
@@ -270,6 +339,9 @@ void AreaPreview::Update(const Place& newPlace)
 	place = newPlace;
 	visible = true;
 	fancy = core->GetDictionary().Get("Fancy Spell Area Effect", 0) != 0;
+	const bool showFull = core->GetDictionary().Get("Show Lightning Bolt full path", 0) != 0;
+	moved = moved || showFull != fullPath;
+	fullPath = showFull;
 	for (Area& area : areas) {
 		// also when nothing moved: a door can open. The shape needs new rays only sometimes.
 		const Point& target = area.aroundCaster ? place.from : place.at;
@@ -336,9 +408,9 @@ void AreaPreview::BuildShape(Area& area) const
 	} else if (area.kind == Kind::Wall) {
 		area.border = pro.Extension->wall.vertices;
 		area.fill = area.border;
-	} else if (!pro.GetPath().Empty()) {
-		// a line goes through walls, as the projectile does
-		area.border = { pro.GetPath().nodes.front().point, pro.GetPath().nodes.back().point };
+	} else {
+		// the same way as the projectile: a bolt bounces from walls, the other lines go through them
+		area.border = pro.GetPathCorners(!fullPath);
 		area.fill = area.border;
 	}
 }
@@ -359,7 +431,7 @@ void AreaPreview::FindMarks()
 	const Point casterPos = place.caster->Pos;
 	place.caster->Pos = place.from;
 	for (const Area& area : areas) {
-		for (const Actor* actor : area.projectile->PreviewTargets()) {
+		for (const Actor* actor : area.projectile->PreviewTargets(!fullPath)) {
 			if (!IsKnown(place.map, actor)) continue;
 			ieDword id = actor->GetGlobalID();
 			auto old = std::find_if(marks.begin(), marks.end(), [id](const Mark& mark) { return mark.id == id; });
@@ -431,15 +503,15 @@ void AreaPreview::DrawFill(const Area& area, const Point& viewport, const Color&
 	const float strength = place.blocked ? 0.6F : (place.later ? 0.75F : 1.0F);
 	const float time = Seconds();
 	const float slowTime = time * FANCY_SPEED;
-	// the moving look of a strip. p: the corners, the long side is from p[0] to p[1]
-	auto liveStrip = [&](const Point(&p)[4]) {
+	// the moving look of a strip. p: the corners, the long side is from p[0] to p[1]. before: the length before the strip
+	auto liveStrip = [&](const Point(&p)[4], float before = 0) {
 		const float length = std::hypot(float(p[1].x - p[0].x), float(p[1].y - p[0].y));
 		const int parts = std::max(1, static_cast<int>(length / 8));
 		constexpr int ROWS = 6;
 		auto x = [&p](float u, float v) { return (p[0].x + (p[1].x - p[0].x) * u) * (1 - v) + (p[3].x + (p[2].x - p[3].x) * u) * v; };
 		auto y = [&p](float u, float v) { return (p[0].y + (p[1].y - p[0].y) * u) * (1 - v) + (p[3].y + (p[2].y - p[3].y) * u) * v; };
 		auto shade = [&](float u, float v) {
-			float wave = std::sin(u * length / 14 - slowTime * 5 + std::sin(v * 5 + slowTime * 2) * 0.9F);
+			float wave = std::sin((before + u * length) / 14 - slowTime * 5 + std::sin(v * 5 + slowTime * 2) * 0.9F);
 			return WithAlpha(color, std::max(12.0F, 95 + 75 * wave) * strength);
 		};
 		for (int i = 0; i < parts; ++i) {
@@ -453,24 +525,25 @@ void AreaPreview::DrawFill(const Area& area, const Point& viewport, const Color&
 					  { shade(u0, v0), shade(u1, v0), shade(u1, v1), shade(u0, v1) });
 			}
 		}
-		mesh.Draw();
 	};
 	const bool closed = area.kind != Kind::Cone;
 	const size_t count = area.fill.size();
 	const Point c = area.centre - viewport;
 
 	if (area.kind == Kind::Line) {
-		if (count != 2) return;
-		Point a = area.fill[0] - viewport;
-		Point b = area.fill[1] - viewport;
-		if (fancy) {
-			float length = std::max(1.0F, std::hypot(float(b.x - a.x), float(b.y - a.y)));
-			Point side(std::lround(-(b.y - a.y) / length * LINE_HALF), std::lround((b.x - a.x) / length * LINE_HALF));
-			liveStrip({ a + side, b + side, b - side, a - side });
-			return;
+		float before = 0;
+		for (size_t i = 0; i + 1 < count; ++i) {
+			Point a = area.fill[i] - viewport;
+			Point b = area.fill[i + 1] - viewport;
+			if (fancy) {
+				float length = std::max(1.0F, std::hypot(float(b.x - a.x), float(b.y - a.y)));
+				Point side(std::lround(-(b.y - a.y) / length * LINE_HALF), std::lround((b.x - a.x) / length * LINE_HALF));
+				liveStrip({ a + side, b + side, b - side, a - side }, before);
+				before += length;
+			} else {
+				mesh.Line(a.x, a.y, b.x, b.y, LINE_HALF, LINE_HALF / 2, WithAlpha(color, 120 * strength));
+			}
 		}
-		float alpha = 120 * strength;
-		mesh.Line(a.x, a.y, b.x, b.y, LINE_HALF, LINE_HALF / 2, WithAlpha(color, alpha));
 		mesh.Draw();
 		return;
 	}
@@ -480,6 +553,7 @@ void AreaPreview::DrawFill(const Area& area, const Point& viewport, const Color&
 		const Point p[4] = { area.fill[0] - viewport, area.fill[1] - viewport, area.fill[2] - viewport, area.fill[3] - viewport };
 		if (fancy) {
 			liveStrip(p);
+			mesh.Draw();
 			return;
 		}
 		mesh.Quad({ float(p[0].x), float(p[1].x), float(p[2].x), float(p[3].x) },
@@ -549,14 +623,17 @@ void AreaPreview::DrawBorder(const Area& area, const Point& viewport, const Colo
 	};
 
 	if (area.kind == Kind::Line) {
-		if (count != 2) return;
-		float dx = area.border[1].x - area.border[0].x;
-		float dy = area.border[1].y - area.border[0].y;
-		float length = std::max(1.0F, std::hypot(dx, dy));
-		Point side(std::lround(-dy / length * LINE_HALF), std::lround(dx / length * LINE_HALF));
-		line(area.border[0] + side, area.border[1] + side, 1, WithAlpha(bright, 220));
-		line(area.border[0] - side, area.border[1] - side, 1, WithAlpha(bright, 220));
-		line(area.border[1] + side, area.border[1] - side, 1, WithAlpha(bright, 220));
+		for (size_t i = 0; i + 1 < count; ++i) {
+			const Point& a = area.border[i];
+			const Point& b = area.border[i + 1];
+			float dx = b.x - a.x;
+			float dy = b.y - a.y;
+			float length = std::max(1.0F, std::hypot(dx, dy));
+			Point side(std::lround(-dy / length * LINE_HALF), std::lround(dx / length * LINE_HALF));
+			line(a + side, b + side, 1, WithAlpha(bright, 220));
+			line(a - side, b - side, 1, WithAlpha(bright, 220));
+			if (i + 2 == count) line(b + side, b - side, 1, WithAlpha(bright, 220));
+		}
 		mesh.Draw();
 		return;
 	}
@@ -680,6 +757,11 @@ void AreaPreview::DrawText(const Point& mouse) const
 {
 	if (!IsVisible()) return;
 	std::vector<std::pair<String, Color>> lines;
+	for (const Cause& cause : causes) {
+		String line = cause.name;
+		if (cause.chance > 0 && cause.chance < 100) line += fmt::format(u" ({} %)", cause.chance);
+		lines.emplace_back(std::move(line), Color(232, 212, 152, 255));
+	}
 	if (unknown) {
 		lines.emplace_back(u"?", colorEnemy);
 	} else if (!place.blocked) {

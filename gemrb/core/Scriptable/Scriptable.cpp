@@ -848,6 +848,11 @@ void Scriptable::CreateProjectile(const ResRef& spellResRef, ieDword tgt, int le
 	Spell* spl = gamedata->GetSpell(spellResRef);
 	Actor* caster = Scriptable::As<Actor>(this);
 
+	ieDword spellnum = ResolveSpellNumber(spellResRef);
+	const bool showCast = ShowsSpellCast(spl, spellnum);
+	// F181: GetProjectile applies the effects on the caster before the message
+	if (showCast) loggedSpell = spl->Name;
+
 	//PST has a weird effect, called Enoll Eva's duplication
 	//it creates every projectile of the affected actor twice
 	int projectileCount = 1;
@@ -908,16 +913,12 @@ void Scriptable::CreateProjectile(const ResRef& spellResRef, ieDword tgt, int le
 		}
 	}
 
-	ieDword spellnum = ResolveSpellNumber(spellResRef);
 	if (TBXEnabled()) TBXLog(fmt::format("CAST-RELEASE {} res={}", TBXActor(this), spellResRef.c_str()));
 	if (spellnum != 0xffffffff) {
 		area->SeeSpellCast(this, spellnum);
-
-		// spellcasting feedback
-		// iwd2: only display it for party friendly creatures - enemies require a successful spellcraft check
-		if (!third || (caster && caster->GetStat(IE_EA) <= EA_CONTROLLABLE)) {
-			DisplaySpellCastMessage(tgt, spl);
-		}
+	}
+	if (showCast) {
+		DisplaySpellCastMessage(tgt, spl);
 	}
 	// only trigger the autopause when in combat or buffing gets very annoying
 	if (core->GetGame()->CombatCounter && caster && caster->IsPartyMember()) {
@@ -927,10 +928,17 @@ void Scriptable::CreateProjectile(const ResRef& spellResRef, ieDword tgt, int le
 	gamedata->FreeSpell(spl, spellResRef, false);
 }
 
-void Scriptable::DisplaySpellCastMessage(ieDword tgt, const Spell* spl) const
+// spellcasting feedback
+bool Scriptable::ShowsSpellCast(const Spell* spl, ieDword spellnum) const
 {
-	if (!core->HasFeedback(FT_CASTING)) return;
+	if (Type != ST_ACTOR || spellnum == 0xffffffff || !core->HasFeedback(FT_CASTING)) return false;
+	// iwd2: only display it for party friendly creatures - enemies require a successful spellcraft check
+	if (third && static_cast<const Actor*>(this)->GetStat(IE_EA) > EA_CONTROLLABLE) return false;
+	return !core->GetString(spl->SpellName).empty();
+}
 
+void Scriptable::DisplaySpellCastMessage(ieDword tgt, const Spell* spl)
+{
 	// caster - Casts spellname : target OR
 	// caster - spellname : target (repeating spells)
 	const Scriptable* target = nullptr;
@@ -942,21 +950,20 @@ void Scriptable::DisplaySpellCastMessage(ieDword tgt, const Spell* spl) const
 	}
 
 	const String& spell = core->GetString(spl->SpellName);
-	if (!spell.empty() && Type == ST_ACTOR) {
-		String str;
-		if (target) {
-			// no "Casts " prefix for special powers (the originals erroneously left the space in)
-			if (spl->SpellType == IE_SPL_INNATE) {
-				str = fmt::format(u"{} : {}", spell, target->GetName());
-			} else {
-				const String msg = core->GetString(HCStrings::ActionCast, STRING_FLAGS::NONE);
-				str = fmt::format(u"{} {} : {}", msg, spell, target->GetName());
-			}
+	String str;
+	if (target) {
+		// no "Casts " prefix for special powers (the originals erroneously left the space in)
+		if (spl->SpellType == IE_SPL_INNATE) {
+			str = fmt::format(u"{} : {}", spell, target->GetName());
 		} else {
-			str = fmt::format(u"{} : {}", spell, GetName());
+			const String msg = core->GetString(HCStrings::ActionCast, STRING_FLAGS::NONE);
+			str = fmt::format(u"{} {} : {}", msg, spell, target->GetName());
 		}
-		displaymsg->DisplayStringName(std::move(str), GUIColors::WHITE, this);
+	} else {
+		str = fmt::format(u"{} : {}", spell, GetName());
 	}
+	displaymsg->DisplayStringName(std::move(str), GUIColors::WHITE, this);
+	loggedSpell = spl->Name; // an effect on the caster can cast a different spell
 }
 
 // NOTE: currently includes the sender

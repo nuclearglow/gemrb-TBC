@@ -376,6 +376,8 @@ public:
 	EncodingStruct TLKEncoding;
 	PluginHolder<StringMgr> strings;
 	PluginHolder<StringMgr> strings2;
+	// parts of the game text that are wrong: the old and the new text
+	std::map<ieStrRef, std::vector<std::pair<String, String>>> descriptionFixes;
 	GlobalTimer timer;
 	int QuitFlag = QF_NORMAL;
 	int EventFlag = EF_CONTROL;
@@ -689,6 +691,7 @@ private:
 	bool ReadDamageTypeTable();
 	bool ReadGameTimeTable();
 	bool ReadSoundChannelsTable();
+	void ReadDescriptionFixes();
 
 	/*returns true if the file should never be deleted accidentally */
 	bool ProtectedExtension(const path_t& filename) const;

@@ -285,6 +285,7 @@ private:
 	orient_t Orientation = S;
 	orient_t NewOrientation = S;
 	Path path; // whole path
+	std::vector<size_t> bounces; // PEF_BOUNCE: the first node of the path after each bounce from a wall
 	//similar to normal actors
 	Map* area = nullptr;
 	Point Pos = Point(-1, -1);
@@ -335,11 +336,14 @@ public:
 	// the preview of the area and the hit use the same functions
 	bool IsCone() const { return Extension && Extension->AFlags & PAF_CONE; }
 	const ConeShape& GetCone() const { return cone; }
-	const Path& GetPath() const { return path; }
+	// the flame of Burning Hands
+	bool IsGroundFlame() const { return IsCone() && projectileName == "spbrnhnd"; }
+	/** The start, each bounce from a wall and the end of the path. onlyFirst: stop at the first wall. */
+	std::vector<Point> GetPathCorners(bool onlyFirst = false) const;
 	/** Places the projectile as at its impact, but does not add it to the map. from: where the caster stands. */
 	void PlaceForPreview(Map* map, const Point& from, const Point& to, bool atCreature);
-	/** The creatures that the area hits now. It does not examine immunity. */
-	std::vector<Actor*> PreviewTargets() const;
+	/** The creatures that the area hits now. It does not examine immunity. onlyFirst: a line stops at the first wall. */
+	std::vector<Actor*> PreviewTargets(bool onlyFirst = false) const;
 	/** The number of rounds in which the area acts in turn-based mode. */
 	int PreviewRounds() const;
 	/** The creatures in the area. For a wall: the creatures near it. */
@@ -352,10 +356,13 @@ public:
 	bool IsWaitingForTrigger() const;
 	// The projectile flies, hits or explodes the first time (not a trap or a cloud that stays)
 	bool InFirstFlight() const;
+	// This actor made the projectile, and it did not take effect yet. A time stop holds the projectile.
+	bool FliesFrom(ieDword caster) const;
 	// A flame of a turn-based fight that this actor cast
-	bool IsTurnBasedLineOf(ieDword caster) const { return turnBasedLine && Caster == caster; }
+	bool IsFlameOf(ieDword caster) const;
 	// End the hold that the spell of the flame put on its caster. The turn clock does not end it in a turn.
 	void ReleaseLineCaster() const;
+	void ReleaseCaster() const;
 	void SetTarget(ieDword t, bool fake);
 	void SetTarget(const Point& p);
 	bool PointInRadius(const Point& p) const;
@@ -393,6 +400,10 @@ public:
 		//if projectile is drawn behind target (not behind everyone)
 		if (ExtFlags & PEF_BACKGROUND) {
 			return Pos.y - int(ProHeights::Background);
+		}
+		// a creature in the area does not hide the flame
+		if (IsGroundFlame()) {
+			return Pos.y + int(ProHeights::Flying);
 		}
 
 		return Pos.y + ZPos;

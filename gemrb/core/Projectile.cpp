@@ -929,7 +929,21 @@ Point Projectile::GetContinuedEnd(const Point& target) const
 	return Point(Origin.x + adjustedRange * std::cos(angle), Origin.y + adjustedRange * std::sin(angle));
 }
 
-std::vector<Actor*> Projectile::PreviewTargets() const
+std::vector<Point> Projectile::GetPathCorners(bool onlyFirst) const
+{
+	std::vector<Point> corners;
+	if (!path) return corners;
+	corners.push_back(path.nodes.front().point);
+	for (size_t bounce : bounces) {
+		if (bounce >= path.Size()) break;
+		corners.push_back(path.nodes[bounce - 1].point);
+		if (onlyFirst) return corners;
+	}
+	corners.push_back(path.nodes.back().point);
+	return corners;
+}
+
+std::vector<Actor*> Projectile::PreviewTargets(bool onlyFirst) const
 {
 	std::vector<Actor*> targets;
 	auto add = [&targets](Actor* actor) {
@@ -937,8 +951,9 @@ std::vector<Actor*> Projectile::PreviewTargets() const
 	};
 	if (path && ExtFlags & (PEF_LINE | PEF_CONTINUE)) {
 		auto iter = path.cbegin();
-		while (iter != path.cend()) {
-			for (Actor* actor : FindLineTargets(iter, path.cend())) add(actor);
+		const auto end = onlyFirst && !bounces.empty() ? iter + bounces[0] : path.cend();
+		while (iter != end) {
+			for (Actor* actor : FindLineTargets(iter, end)) add(actor);
 		}
 	}
 	if (Extension) {
@@ -969,6 +984,7 @@ void Projectile::NextTarget(const Point& p)
 		return;
 	}
 	path.Clear();
+	bounces.clear();
 	Destination = p;
 	if (!Speed) {
 		Pos = Destination;
@@ -991,9 +1007,12 @@ void Projectile::NextTarget(const Point& p)
 		fakeDestination -= offset;
 	}
 
-	int flags = (ExtFlags & PEF_BOUNCE) ? GL_REBOUND : GL_PASS;
+	if (ExtFlags & PEF_BOUNCE && !(ExtFlags & PEF_LINE)) {
+		path = area->GetBouncePath(Origin, Pos, fakeDestination, bounces);
+		return;
+	}
 	int stepping = (ExtFlags & PEF_LINE) ? Speed : 1;
-	path = area->GetLinePath(Pos, fakeDestination, stepping, Orientation, flags);
+	path = area->GetLinePath(Pos, fakeDestination, stepping, Orientation, GL_PASS);
 }
 
 void Projectile::SetTarget(const Point& p)
@@ -1175,7 +1194,7 @@ void Projectile::SetEffectsCopy(const EffectQueue& eq, const Point& source)
 bool Projectile::HasBeenHitRecently(ieDword targetID, uint32_t time) const
 {
 	// not relevant
-	if (!(ExtFlags & (PEF_LINE | PEF_WALL))) return false;
+	if (!(ExtFlags & (PEF_CONTINUE | PEF_LINE | PEF_WALL))) return false;
 
 	auto targeted = lineTargets.find(targetID);
 	if (targeted == lineTargets.end()) {
@@ -1184,6 +1203,8 @@ bool Projectile::HasBeenHitRecently(ieDword targetID, uint32_t time) const
 	}
 	// TBC: a flame hits each creature one time (docs/RULES.md, B121)
 	if (turnBasedLine) return true;
+	// TBC: a bolt hits each creature one time (B193), also when it comes back from a wall (F191)
+	if (!(ExtFlags & (PEF_LINE | PEF_WALL))) return true;
 	// hit recently?
 	uint32_t threshold = targeted->second + Extension->Delay;
 	if (ExtFlags & PEF_LINE) threshold /= 2;
@@ -1236,19 +1257,25 @@ void Projectile::LineTarget(Path::const_iterator beg, Path::const_iterator end)
 std::vector<Actor*> Projectile::FindLineTargets(Path::const_iterator& iter, Path::const_iterator end) const
 {
 	std::vector<Actor*> targets;
-	auto first = iter;
-	auto last = iter;
-	int orient = first->orient;
-	while (iter != end && iter->orient == orient) {
-		last = iter;
-		++iter;
-	}
+	// the straight part of the path with this node: leg is the number of bounces before it
+	const size_t first = iter - path.cbegin();
+	const size_t leg = std::upper_bound(bounces.begin(), bounces.end(), first) - bounces.begin();
+	const size_t legFirst = leg ? bounces[leg - 1] : 0;
+	const size_t legLast = (leg < bounces.size() ? bounces[leg] : path.Size()) - 1;
+	const size_t last = std::min<size_t>(legLast, end - path.cbegin() - 1);
+	iter = path.cbegin() + last + 1;
 
-	const Point s = first->point;
-	const Point d = last->point;
+	// Measure from the full straight part, as the preview does. The direction of a short piece is not exact:
+	// a creature at the edge of the line can be before one piece and behind the next piece.
+	const Point s = path.nodes[legFirst].point;
+	const Point d = path.nodes[legLast].point;
+	const float_t steps = std::max<size_t>(1, legLast - legFirst);
+	const float_t from = (first - legFirst) / steps;
+	const float_t to = (last - legFirst) / steps;
 	int targetFlags = CalculateTargetFlag();
 	for (Actor* target : area->GetAllActors()) {
-		if (target->GetGlobalID() == Caster) {
+		// only a bolt that comes back from a wall hits its caster
+		if (target->GetGlobalID() == Caster && !leg) {
 			continue;
 		}
 		if (!target->ValidTarget(targetFlags)) {
@@ -1259,13 +1286,9 @@ std::vector<Actor*> Projectile::FindLineTargets(Path::const_iterator& iter, Path
 		if (PersonalLineDistance(s, d, target, &t) > 1) {
 			continue;
 		}
-		if (t < 0.0 && first != path.cbegin() && std::prev(first)->orient == orient) {
-			// skip; assume we've hit the target before
-			continue;
-		} else if (t > 1.0 && last != std::prev(path.cend()) && std::next(last)->orient == orient) {
-			// skip; assume we'll hit it after
-			continue;
-		}
+		t = Clamp<float_t>(t, 0, 1);
+		// we hit the target before, or we hit it later
+		if (t < from || (t >= to && last != legLast)) continue;
 		targets.push_back(target);
 	}
 	return targets;
@@ -1480,6 +1503,7 @@ void Projectile::Update()
 		SetTarget(Target, false);
 	}
 
+	bool exploding = state == ProjectileState::EXPLODING;
 	switch (state) {
 		case ProjectileState::TRAVELLING:
 		case ProjectileState::HIT:
@@ -1495,6 +1519,10 @@ void Projectile::Update()
 			// may have been revoked
 			if (state == ProjectileState::EXPLODING || state == ProjectileState::EXPLODING_AGAIN) {
 				state = GetNextExplosionState();
+			}
+			// TBC: the flame of a cone is gone. The turn of a held caster would end with no Space (B196).
+			if (exploding && !InFirstFlight() && IsCone() && core->IsTurnBased()) {
+				ReleaseCaster();
 			}
 			break;
 		case ProjectileState::BURNING_DOWN:
@@ -1572,7 +1600,8 @@ void Projectile::Draw(const Region& viewport, BlitFlags flags)
 		case ProjectileState::EXPLODING_AGAIN:
 			//This extension flag is to enable the travel projectile at
 			//trigger/explosion time
-			if (Extension->AFlags & PAF_VISIBLE) {
+			//A projectile with no travel phase plays its animation before the first explosion (burning hands)
+			if (Extension->AFlags & PAF_VISIBLE || (ExtFlags & PEF_NO_TRAVEL && state == ProjectileState::EXPLODING && extensionDelay)) {
 				DrawTravel(viewport, flags);
 			}
 
@@ -1886,15 +1915,13 @@ Projectile::ProjectileState Projectile::GetNextExplosionState()
 
 	// delay explosion, it could even be revoked with PAF_DELAYED (see skull trap)
 	if (extensionDelay) {
-		// TBC: the turn clock stands still in a turn, but a flame burns down
-		if (core->IsTurnBased() && !turnBasedLine) {
+		// TBC: the turn clock stands still in a turn, but a flame burns down.
+		// The delay of the first explosion is the length of the travel animation (burning hands).
+		if (core->IsTurnBased() && !turnBasedLine && state == ProjectileState::EXPLODING_AGAIN) {
 			if (timeTurnBasedExtencionDelay <= core->tbcManager.timeTurnBased) {
 				if (timeTurnBasedExtencionDelay) {
-					extensionDelay -= 5 * core->Time.defaultTicksPerSec;
 					// TBC: a cloud acts one time in each round, also with a longer delay
-					if (extensionDelay < 0 || state == ProjectileState::EXPLODING_AGAIN) {
-						extensionDelay = 0;
-					}
+					extensionDelay = 0;
 				}
 				timeTurnBasedExtencionDelay = core->tbcManager.timeTurnBased + 6 * core->Time.defaultTicksPerSec;
 			}
@@ -2288,6 +2315,12 @@ int Projectile::GetZPos() const
 
 void Projectile::SetupZPos()
 {
+	// bgturn: the flame is on the ground, on the area of the preview and of the hits
+	if (IsGroundFlame()) {
+		ZPos = int(ProHeights::None);
+		return;
+	}
+
 	const Actor* act = area->GetActorByGlobalID(Caster);
 	if (act) {
 		ZPos = int(ProHeights::Normal);
@@ -2355,6 +2388,21 @@ bool Projectile::InFirstFlight() const
 		state == ProjectileState::EXPLODING;
 }
 
+bool Projectile::FliesFrom(ieDword caster) const
+{
+	const Game* game = core->GetGame();
+	bool stopped = game && game->IsTimestopActive() && !(TFlags & PTF_TIMELESS);
+	return Caster == caster && InFirstFlight() && !stopped;
+}
+
+// The turn of the caster does not end before this flame is gone
+bool Projectile::IsFlameOf(ieDword caster) const
+{
+	if (Caster != caster) return false;
+	// TBC: a cone does its damage when its flame ends (burning hands)
+	return turnBasedLine || (IsCone() && FliesFrom(caster));
+}
+
 int Projectile::LineDelay(int delay) const
 {
 	return turnBasedLine ? std::min<int>(delay, 3 * core->Time.defaultTicksPerSec) : delay;
@@ -2362,7 +2410,12 @@ int Projectile::LineDelay(int delay) const
 
 void Projectile::ReleaseLineCaster() const
 {
-	Actor* caster = turnBasedLine ? area->GetActorByGlobalID(Caster) : nullptr;
+	if (turnBasedLine) ReleaseCaster();
+}
+
+void Projectile::ReleaseCaster() const
+{
+	Actor* caster = area->GetActorByGlobalID(Caster);
 	if (!caster) return;
 
 	static EffectRef pauseRef = { "PauseTarget", -1 };

@@ -305,6 +305,7 @@ public:
 	// more scripting state
 	ieVarsMap locals;
 	OverHeadText overHead { this };
+	ResRef loggedSpell; // the last spell of this caster that the message log showed
 	StoredObjects objects {};
 	ieDword UnselectableTimer = 0;
 	ieDword UnselectableType = 0;
@@ -431,7 +432,8 @@ private:
 	bool HandleHardcodedSurge(const ResRef& surgeSpell, const Spell* spl, Actor* caster);
 	void ModifyProjectile(Projectile*& pro, Spell* spl, ieDword tgt, int level);
 	void ResetCastingState(Actor* caster);
-	void DisplaySpellCastMessage(ieDword tgt, const Spell* spl) const;
+	bool ShowsSpellCast(const Spell* spl, ieDword spellnum) const;
+	void DisplaySpellCastMessage(ieDword tgt, const Spell* spl);
 	/* check for and trigger a wild surge */
 	int CheckWildSurge();
 	void SpellcraftCheck(const Actor* caster, const ResRef& spellRef);

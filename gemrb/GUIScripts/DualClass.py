@@ -161,7 +161,7 @@ def DumpUnusableItems (pc):
 				GemRB.DragItem (pc, slot, Item["ItemIcon"])
 				if not GemRB.DropDraggedItem (pc, -3): # ASI_FAILED
 					# inventory was probably too full, drop to ground
-					GemRB.DropDraggedItem (pc, -2)
+					GemRB.DropDraggedItem (pc, -2, 1)
 
 def DCMainDonePress ():
 	"""Saves our dualclass changes and closes the window.

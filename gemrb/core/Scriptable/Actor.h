@@ -449,6 +449,8 @@ public:
 
 	std::unique_ptr<PCStatsStruct> PCStats;
 	PCStatsStruct::StateArray previousStates;
+	// F181: the state icons of a creature that is not in the party
+	std::vector<PCStatsStruct::state_t> knownStates;
 	ResRef SmallPortrait;
 	ResRef LargePortrait;
 	/** 0: NPC, 1+: party slot */
@@ -521,6 +523,20 @@ public:
 	uint32_t lastInit = 0;
 
 private:
+	// F181: a spell or an item with effects on this creature that the party knows
+	struct KnownSource {
+		ResRef source;
+		ieDword casterID = 0;
+		ieDword opcode = 0; // only for an effect with no source
+		ieDword time = 0; // the game time when the party learned it
+		bool Matches(const Effect& fx) const;
+	};
+	std::vector<KnownSource> knownSources;
+	const Effect* applyingEffect = nullptr;
+	const Effect& GetOriginEffect(const Effect& fx) const;
+	bool KnowsEffect(const Effect& fx) const;
+	void ForgetEndedEffects();
+
 	// game time of the last effect refresh, and if that refresh is the first at this game time
 	ieDword lastEffectTime = ieDword(-1);
 	bool newEffectTime = false;
@@ -751,6 +767,10 @@ public:
 	bool OverrideActions();
 	// Turn-based mode: gives a confused actor its action at the start of its turn
 	void StartConfusedTurn(bool attackOnly);
+	// Turn-based mode: a party member with a dire charm or a domination of an enemy attacks the party in its turn
+	void StartCharmedTurn();
+	// The order of the charm ends with the turn: the charm or the fight can end before the next turn
+	void EndCharmedTurn();
 	// Turn-based mode: an actor in panic runs away from the source of the fear in its turn
 	void StartPanickedTurn();
 	// Turn-based mode: a berserk party member attacks the nearest creature in its turn
@@ -894,6 +914,12 @@ public:
 	void PerformAttack(ieDword gameTime);
 	/* returns the adjusted weapon range, since items have odd values stored */
 	unsigned int GetWeaponRange(bool leftOrRight) const;
+	/* TBC: a missile weapon also hits a target that only the side of the actor sees */
+	unsigned int GetWeaponRange(bool leftOrRight, const Scriptable* target) const;
+	/* TBC: the actor holds a missile weapon in a turn-based fight */
+	bool ShootsInFight() const;
+	/* TBC: the sight of the actor does not limit its shot at the target */
+	bool HasLongShot(const Scriptable* target) const;
 	/* filter out any damage reduction that is cancelled by high weapon enchantment and return the resulting resistance */
 	int GetDamageReduction(int resist_stat, ieDword weaponEnchantment) const;
 	/* calculates strength (dexterity) based damage adjustment */
@@ -986,9 +1012,17 @@ public:
 	void Rest(int hours);
 	int GetConHealAmount() const;
 	/* adds a state icon to the list */
-	void AddPortraitIcon(ieByte icon) const;
+	void AddPortraitIcon(ieByte icon);
 	/* disables a state icon in the list, doesn't remove it! */
-	void DisablePortraitIcon(ieByte icon) const;
+	void DisablePortraitIcon(ieByte icon);
+	/* the characters of the state icons in the states font. A creature that is not in the party
+	has only the icons of the effects that the party knows. */
+	std::string GetStateString() const;
+	/* the party knows this effect of the creature, and all effects with the same source and caster */
+	void LearnEffect(const Effect& fx);
+	/* sets the effect that adds state icons now, returns the outer effect for EndEffect */
+	const Effect* BeginEffect(const Effect& fx);
+	void EndEffect(const Effect* outer);
 	/* returns which slot belongs to the quickweapon slot */
 	int GetQuickSlot(int slot) const;
 	/* Sets equipped Quick slot, if header is -1, then use the current one */

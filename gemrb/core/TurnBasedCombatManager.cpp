@@ -506,6 +506,23 @@ bool TurnBasedCombatManager::UpdatePartySightings()
 	return found;
 }
 
+bool TurnBasedCombatManager::SideSees(const Actor* actor, const Scriptable* target) const
+{
+	const Map* area = actor->GetCurrentArea();
+	if (!area || !target || target->GetCurrentArea() != area) return false;
+	if (CanSee(actor, target, true, 0)) return true;
+	if (actor->GetStat(IE_STATE_ID) & STATE_BLIND) return false;
+	// the player can select each target that the map shows
+	if (actor->GetStat(IE_EA) <= EA_GOODCUTOFF && area->IsVisible(target->Pos)) return true;
+	for (const InitiativeSlot& slot : initiatives[0]) {
+		const Actor* other = slot.actor;
+		if (!other || other == actor || IsDead(other) || EARelation(actor, other) != EAR_FRIEND) continue;
+		if (other->GetStat(IE_STATE_ID) & (STATE_CANTSEE | STATE_BLIND)) continue;
+		if (CanSee(other, target, true, 0)) return true;
+	}
+	return false;
+}
+
 bool TurnBasedCombatManager::PartySearched() const
 {
 	for (const InitiativeSlot& slot : initiatives[0]) {
@@ -567,6 +584,20 @@ void TurnBasedCombatManager::OrderSearch()
 	}
 	searchOrdered = true;
 
+	// An archer shoots at a character that only its side sees (docs/RULES.md, B183)
+	const Actor* target = nullptr;
+	for (const Actor* pc : core->GetGame()->GetPCs()) {
+		if (IsDead(pc) || !enemy->HasLongShot(pc) || !CanSee(enemy, pc, false, GA_NO_DEAD | GA_NO_HIDDEN)) continue;
+		if (!WithinPersonalRange(enemy, pc, enemy->GetWeaponRange(false, pc))) continue;
+		if (!target || SquaredDistance(enemy->Pos, pc->Pos) < SquaredDistance(enemy->Pos, target->Pos)) {
+			target = pc;
+		}
+	}
+	if (target) {
+		OrderInTurn(enemy, GenerateActionDirect("AttackOneRound([-1])", target));
+		return;
+	}
+
 	// Go to the last known position. If the enemy is there, or if the way is blocked, look around it.
 	const Point& last = seen->second.pos;
 	int range = enemy->GetVisualRange() * 8;
@@ -582,20 +613,26 @@ void TurnBasedCombatManager::OrderSearch()
 		Action* walk = GenerateAction("MoveToPoint([0.0])");
 		if (!walk) return;
 		walk->pointParameter = dest;
-		// The current action continues after the walk
-		Action* current = enemy->GetCurrentAction();
-		if (current) {
-			enemy->AddActionInFront(current);
-			enemy->ReleaseCurrentAction();
-		}
-		enemy->SetWait(0);
-		enemy->AddActionInFront(walk);
-		walk->IncRef();
-		searchAction = walk;
-		searchActorID = enemy->GetGlobalID();
-		enemy->lastInit = now;
+		OrderInTurn(enemy, walk);
 		return;
 	}
+}
+
+void TurnBasedCombatManager::OrderInTurn(Actor* enemy, Action* order)
+{
+	if (!order) return;
+	// The current action continues after the order
+	Action* current = enemy->GetCurrentAction();
+	if (current) {
+		enemy->AddActionInFront(current);
+		enemy->ReleaseCurrentAction();
+	}
+	enemy->SetWait(0);
+	enemy->AddActionInFront(order);
+	order->IncRef();
+	searchAction = order;
+	searchActorID = enemy->GetGlobalID();
+	enemy->lastInit = core->GetGame()->GetGameTimeReal();
 }
 
 void TurnBasedCombatManager::ReleaseSearch()
@@ -631,6 +668,7 @@ void TurnBasedCombatManager::InitTurnBasedSlot()
 	if (currentTurnBasedActor) {
 		RNG::getInstance().reseedRules((3ULL << 60) | (static_cast<uint64_t>(roundTurnBased) << 40) | (static_cast<uint64_t>(currentTurnBasedList) << 32) | currentTurnBasedActor->GetGlobalID());
 	}
+	castOrderID = 0;
 
 	if (slot && !slot->delayaction) {
 		if (currentTurnBasedList == 0) {
@@ -671,6 +709,7 @@ void TurnBasedCombatManager::InitTurnBasedSlot()
 		gc->MoveViewportTo(currentTurnBasedActor->Pos, true);
 	}
 
+	currentTurnBasedActor->StartCharmedTurn();
 	// A later phase is an attack only
 	currentTurnBasedActor->StartConfusedTurn(currentTurnBasedList > 0);
 	currentTurnBasedActor->StartPanickedTurn();
@@ -798,6 +837,37 @@ bool TurnBasedCombatManager::TalkRuns() const
 	return gc && gc->InDialog() && !initiatives[0].empty();
 }
 
+void TurnBasedCombatManager::NoteCastOrder(const Actor* actor)
+{
+	castOrderID = actor->GetGlobalID();
+	castOrderTime = core->GetGame()->GetGameTimeReal();
+}
+
+bool TurnBasedCombatManager::ShortSpellPlays(const Actor* caster) const
+{
+	if (SpellCountsDownInTurn(caster) || FlameBurns(caster)) {
+		return true;
+	}
+	const Map* area = caster->GetCurrentArea();
+	if (caster->CastingSpell || castOrderID != caster->GetGlobalID() || !area) {
+		return false;
+	}
+	// The action starts a moment after the order. An action that cannot start must not hold the turn.
+	bool ordered = caster->GetCurrentAction() || caster->GetNextAction();
+	if (ordered && core->GetGame()->GetGameTimeReal() - castOrderTime <= 8) {
+		return true;
+	}
+	proIterator iter;
+	size_t count = area->GetProjectileCount(iter);
+	while (count--) {
+		const Projectile* pro = area->GetNextProjectile(iter++);
+		if (pro && pro->FliesFrom(castOrderID)) {
+			return true;
+		}
+	}
+	return false;
+}
+
 void TurnBasedCombatManager::EndTurn()
 {
 	if (TalkRuns()) return;
@@ -850,6 +920,9 @@ void TurnBasedCombatManager::EndTurn()
 	}
 
 	Actor* actor = currentTurnBasedActor;
+	if (!IsDead(actor)) {
+		actor->EndCharmedTurn();
+	}
 
 	// A target mode (spell, item, Guard, Thieving, Attack, Talk) belongs to the turn that ends.
 	// The next character must not use it (B135, B173).
@@ -1222,6 +1295,13 @@ void TurnBasedCombatManager::UpdateTurnBased()
 			timeTurnBasedNeed = 0;
 		}
 
+		if (currentTurnBasedActor && charmedInTurn == currentTurnBasedActor->GetGlobalID()) {
+			charmedInTurn = 0;
+			if (HasMainAction() && !IsDead(currentTurnBasedActor)) {
+				currentTurnBasedActor->StartCharmedTurn();
+			}
+		}
+
 		UpdateLeavers();
 
 		// remove dead actors
@@ -1434,6 +1514,7 @@ void TurnBasedCombatManager::resetTurnBased()
 	currentTurnBasedActorOld = nullptr;
 	equipmentPaidBy = nullptr;
 	lootPaidBy = nullptr;
+	castOrderID = 0;
 	currentTurnBasedSaved = false;
 	opportunity = 0;
 	opportunists.clear();
@@ -1441,6 +1522,7 @@ void TurnBasedCombatManager::resetTurnBased()
 	ReleaseOpportunityAttack();
 	opportunistID = 0;
 	unconsciousAttacked.clear();
+	charmedInTurn = 0;
 	summonedInRound.clear();
 	leavers.clear();
 	leftInRound.clear();
@@ -1494,6 +1576,16 @@ void TurnBasedCombatManager::ShiftSavedSlot(size_t list, ptrdiff_t idx)
 	if (currentTurnBasedSaved && static_cast<int>(list) == currentTurnBasedListOld && idx < currentTurnBasedSlotOld) {
 		currentTurnBasedSlotOld--;
 	}
+}
+
+void TurnBasedCombatManager::NoteCharm(const Actor* actor)
+{
+	if (!currentTurnBasedActor || (actor != currentTurnBasedActor && actor != currentTurnBasedActorOld)) {
+		return;
+	}
+	charmedInTurn = actor->GetGlobalID();
+	// The turn does not end before the order starts
+	currentTurnBasedActor->lastInit = core->GetGame()->GetGameTimeReal();
 }
 
 void TurnBasedCombatManager::NoteSummon(const Actor* actor)
@@ -1875,7 +1967,7 @@ bool TurnBasedCombatManager::FlameBurns(const Actor* actor)
 	size_t count = area->GetProjectileCount(iter);
 	while (count--) {
 		const Projectile* pro = area->GetNextProjectile(iter++);
-		if (pro && pro->IsTurnBasedLineOf(actor->GetGlobalID())) {
+		if (pro && pro->IsFlameOf(actor->GetGlobalID())) {
 			return true;
 		}
 	}
@@ -1900,11 +1992,10 @@ bool TurnBasedCombatManager::ActionPlays() const
 		if (actor->InAttack()) {
 			return true;
 		}
-		// A short spell counts down in the turn of the actor. A long spell (status "Casting") waits for
-		// the end of the round: nothing plays. SpellResRef can be left from a spell that did not start (B99).
+		// A short spell counts down in the turn of the actor. A long spell waits for the end of the round,
+		// also a forced spell or an innate ability without the status "Casting": nothing plays (B200).
 		// A spell that waits for a free attack also plays nothing (docs/RULES.md, B85).
-		bool waits = FreeAttackRuns() && actor == currentTurnBasedActorOld;
-		if (!waits && actor->SpellCountdown && actor->CurrentActionState > 0 && !actor->CastingSpell) {
+		if (actor == currentTurnBasedActor && SpellCountsDownInTurn(actor)) {
 			return true;
 		}
 		// The release of a spell. The animation of an immobile actor stands still and does not end (B120).

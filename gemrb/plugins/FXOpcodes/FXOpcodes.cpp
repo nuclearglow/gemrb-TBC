@@ -1228,6 +1228,7 @@ int fx_set_charmed_state(Scriptable* Owner, Actor* target, Effect* fx)
 	if (fx->FirstApply) {
 		//when charmed, the target forgets its current action
 		target->ClearActions();
+		core->tbcManager.NoteCharm(target);
 
 		Scriptable* caster = GetCasterObject();
 		if (!caster) caster = Owner;
@@ -1246,6 +1247,9 @@ int fx_set_charmed_state(Scriptable* Owner, Actor* target, Effect* fx)
 		playercharmed = fx->DiceSides;
 	}
 
+
+	// the message log shows the types below 1000
+	if (fx->FirstApply && fx->Parameter2 <= 5) target->LearnEffect(*fx);
 
 	switch (fx->Parameter2) {
 		case 0: //charmed (target neutral after charm)
@@ -2041,6 +2045,7 @@ int fx_set_poisoned_state(Scriptable* /*Owner*/, Actor* target, Effect* fx)
 			STATE_SET(STATE_HELPLESS);
 			if (fx->FirstApply) {
 				displaymsg->DisplayConstantStringName(HCStrings::StateHeld, GUIColors::WHITE, target);
+				target->LearnEffect(*fx);
 			}
 			break;
 		case RPD_7:
@@ -4619,6 +4624,7 @@ int fx_display_string(Scriptable* /*Owner*/, Actor* target, Effect* fx)
 				fx->Parameter1 = ieDword(str);
 				DisplayStringCore(target, str, DS_HEAD);
 				target->overColor = Color(fx->Parameter2);
+				target->LearnEffect(*fx);
 			}
 			return FX_NOT_APPLIED;
 		}
@@ -4632,6 +4638,7 @@ int fx_display_string(Scriptable* /*Owner*/, Actor* target, Effect* fx)
 
 	if (!target->fxqueue.HasEffectWithParamPair(fx_protection_from_display_string_ref, fx->Parameter1, 0)) {
 		displaymsg->DisplayStringName(ieStrRef(fx->Parameter1), GUIColors::WHITE, target, STRING_FLAGS::SOUND | STRING_FLAGS::SPEECH);
+		target->LearnEffect(*fx);
 	}
 	return FX_NOT_APPLIED;
 }

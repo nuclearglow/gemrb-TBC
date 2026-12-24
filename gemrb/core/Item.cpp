@@ -23,6 +23,9 @@
 
 #include "Item.h"
 
+#include "ie_stats.h"
+
+#include "DisplayMessage.h"
 #include "Interface.h"
 #include "Projectile.h"
 #include "ProjectileServer.h"
@@ -84,6 +87,20 @@ static void StartPotionDelayNow(Effect* fx)
 	}
 }
 
+// Tell the player how many hit points a healing potion gives (B198).
+static void ApplyPotion(EffectQueue& effects, Actor* drinker, Scriptable* caster)
+{
+	static EffectRef healRef = { "CurrentHPModifier", -1 };
+	bool heals = effects.HasEffect(healRef) != nullptr;
+	auto oldHP = static_cast<ieDwordSigned>(drinker->GetBase(IE_HITPOINTS));
+	core->ApplyEffectQueue(&effects, drinker, caster);
+
+	auto points = static_cast<ieDwordSigned>(drinker->GetBase(IE_HITPOINTS)) - oldHP;
+	if (!heals || points < 0 || !core->HasFeedback(FT_STATES)) return;
+	String msg = fmt::format(u"{} heals {} Hit Point{}.", drinker->GetShortName(), points, points == 1 ? u"" : u"s");
+	displaymsg->DisplayString(msg, GUIColors::WHITE, nullptr);
+}
+
 // In turn-based mode the Wand of Lightning fires one bolt for each use, not six. The bolt does
 // 6d6 damage, not 3d6 (B96). The saving throw stays as it is.
 static bool IsStrongBolt(const Item* item, int usage, Actor* user)
@@ -117,7 +134,8 @@ EffectQueue Item::GetEffectBlock(Scriptable* self, const Point& pos, int usage, 
 	EffectQueue selfqueue;
 	Actor* target = Scriptable::As<Actor>(self);
 	static int casterLevel = gamedata->GetMiscRule("ITEM_CASTERLEVEL");
-	bool potionNow = usage >= 0 && ItemType == 9 && core->IsTurnBased(); // 9: IT_POTION
+	bool potion = usage >= 0 && ItemType == 9; // 9: IT_POTION
+	bool potionNow = potion && core->IsTurnBased();
 	bool strongBolt = IsStrongBolt(this, usage, target);
 	static EffectRef damageRef = { "Damage", -1 };
 	const ieDword damageOpcode = EffectQueue::ResolveEffect(damageRef);
@@ -156,7 +174,11 @@ EffectQueue Item::GetEffectBlock(Scriptable* self, const Point& pos, int usage, 
 		}
 	}
 	if (target && selfqueue.GetEffectsCount()) {
-		core->ApplyEffectQueue(&selfqueue, target, self);
+		if (potion) {
+			ApplyPotion(selfqueue, target, self);
+		} else {
+			core->ApplyEffectQueue(&selfqueue, target, self);
+		}
 	}
 
 	//adding a pulse effect for weapons (PST)
