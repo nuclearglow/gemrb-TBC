@@ -51,7 +51,7 @@ def InventoryClosed(win):
 		GemRB.DropDraggedItem (pc, -3)
 		#dropping on ground if cannot store in inventory
 		if GemRB.IsDraggingItem () == 1:
-			GemRB.DropDraggedItem (pc, -2)
+			GemRB.DropDraggedItem (pc, -2, 1) # else the item gets lost if no action is left
 	
 	import GUICommonWindows
 	GUICommonWindows.TopWindowClosed(win)
