@@ -786,6 +786,12 @@ void TurnBasedCombatManager::FirstRoundStart()
 	}
 }
 
+// Write the message only into the message log.
+static void LogTurnBased(const String& text)
+{
+	displaymsg->DisplayMarkupString(fmt::format(u"[p][color={:08X}]{}[/color][/p]", displaymsg->GetColor(GUIColors::GOLD).Packed(), text));
+}
+
 bool TurnBasedCombatManager::TalkRuns() const
 {
 	const GameControl* gc = core->GetGameControl();
@@ -1145,6 +1151,18 @@ bool TurnBasedCombatManager::EnvironmentWalkDone(const Actor* actor) const
 void TurnBasedCombatManager::UpdateTurnBased()
 {
 	Game* game = core->GetGame();
+
+	// A cutscene moves creatures out of the turn order. End the fight: a new fight starts after the
+	// cutscene, when an enemy is in view.
+	const GameControl* control = core->GetGameControl();
+	if (control && control->GetScreenFlags().Test(ScreenFlags::Cutscene)) {
+		if (!initiatives[0].empty()) {
+			if (roundTurnBased > 0) LogTurnBased(u"A scene starts. The fight stops.");
+			RestoreOpportunist();
+			resetTurnBased();
+		}
+		return;
+	}
 
 	// A dialog that does not freeze the scripts must not move the fight on. The clock and the idle
 	// limit of the turn start again after the dialog.
@@ -1845,12 +1863,6 @@ void TurnBasedCombatManager::KeepPotionBeforeFight(const Actor* actor)
 		found->second.time = now;
 	}
 	found->second.freeAction = true;
-}
-
-// Write the message only into the message log.
-static void LogTurnBased(const String& text)
-{
-	displaymsg->DisplayMarkupString(fmt::format(u"[p][color={:08X}]{}[/color][/p]", displaymsg->GetColor(GUIColors::GOLD).Packed(), text));
 }
 
 bool TurnBasedCombatManager::FlameBurns(const Actor* actor)
