@@ -4935,6 +4935,9 @@ int fx_find_traps(Scriptable* /*Owner*/, Actor* target, Effect* fx)
 	//reveal trapped containers, doors, triggers that are in the visible range
 	ieDword id = target->GetGlobalID();
 	ieDword range = target->GetVisualRange() / 2;
+	// the priest spell has its own distance
+	const SpellSize size = SpellSize::Get(fx->SourceRef, fx->CasterLevel);
+	if (size.feet) range = size.feet;
 	ieDword skill;
 	ieDword diSkill = 9999;
 	bool detecttraps = true;

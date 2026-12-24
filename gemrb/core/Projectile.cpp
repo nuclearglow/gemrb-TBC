@@ -830,6 +830,38 @@ void Projectile::SetCaster(ieDword caster, int level)
 	Level = level;
 }
 
+SpellSize SpellSize::Get(const ResRef& spell, int level)
+{
+	SpellSize size;
+	const AutoTable table = gamedata->LoadTable("splsize", true);
+	if (!table) return size;
+	const auto row = table->GetRowIndex(spell);
+	if (row == TableMgr::npos) return size;
+	size.feet = table->QueryFieldSigned<int>(row, 0) + table->QueryFieldSigned<int>(row, 1) * std::max(1, level);
+	size.degrees = table->QueryFieldSigned<int>(row, 2);
+	return size;
+}
+
+void Projectile::SetSize(const SpellSize& size)
+{
+	if (!Extension || (!size.feet && !size.degrees)) return;
+	if (ExtFlags & PEF_LINE) {
+		lineLength = size.feet;
+		return;
+	}
+
+	// the extension is shared with all projectiles of this type
+	Extension = MakeHolder<ProjectileExtension>(*Extension);
+	if (size.degrees) Extension->ConeWidth = size.degrees;
+	if (!size.feet) return;
+	const int radius = std::min(size.feet * 16, 0xffff);
+	// a longer cone does not need more time
+	if (IsCone() && Extension->ExplosionRadius) {
+		Speed = std::max(1, Speed * radius / Extension->ExplosionRadius);
+	}
+	Extension->ExplosionRadius = radius;
+}
+
 ieDword Projectile::GetCaster() const
 {
 	return Caster;
@@ -1011,8 +1043,22 @@ void Projectile::NextTarget(const Point& p)
 		path = area->GetBouncePath(Origin, Pos, fakeDestination, bounces);
 		return;
 	}
+	const bool jet = lineLength && Pos != Destination;
+	if (jet) {
+		const float_t angle = AngleFromPoints(Destination, Pos, true);
+		const float_t length = Feet2Pixels(lineLength, angle);
+		fakeDestination = Point(Pos.x + length * std::cos(angle), Pos.y + length * std::sin(angle));
+	}
 	int stepping = (ExtFlags & PEF_LINE) ? Speed : 1;
 	path = area->GetLinePath(Pos, fakeDestination, stepping, Orientation, GL_PASS);
+	if (jet) {
+		// behind the target, a wall stops the jet
+		const unsigned int reach = Distance(Pos, Destination);
+		const auto wall = std::find_if(path.begin(), path.end(), [this, reach](const PathNode& node) {
+			return Distance(Pos, node.point) > reach && bool(area->GetBlocked(node.point) & (PathMapFlags::DOOR_IMPASSABLE | PathMapFlags::SIDEWALL));
+		});
+		path.nodes.erase(wall, path.end());
+	}
 }
 
 void Projectile::SetTarget(const Point& p)
@@ -1555,6 +1601,10 @@ Region Projectile::DrawingRegion(const Region& viewPort) const
 
 	for (const auto& child : children) {
 		r.ExpandToRegion(child.DrawingRegion(viewPort));
+	}
+	// a long jet shows also when its caster is out of view
+	if (lineLength && path) {
+		r.ExpandToPoint(path.nodes.back().point);
 	}
 
 	orient_t face = GetOrientation();

@@ -1,0 +1,42 @@
+2DA V1.0
+0
+           FEET   PER_LEVEL   DEGREES
+# The size that the description of a spell gives. 0: the size of the projectile stays.
+# FEET: the radius, the length of a cone or the length of a jet. PER_LEVEL: feet for each caster level.
+# DEGREES: the width of a cone. The copies of a spell have the same description.
+# Color Spray
+SPWI105    0      0           60
+# Invisibility 10' Radius
+SPWI307    10     0           0
+# Power Word, Blind
+SPWI815    10     0           0
+SPIN613    10     0           0
+# Protection From Evil 10' Radius
+SPPR408    10     0           0
+SPCL233    10     0           0
+# Prismatic Spray
+SPWI714    70     0           0
+# Agannazar's Scorcher
+SPWI217    60     0           0
+# Mass Healing
+BHAAL1A    30     0           0
+# Cone of Cold: 5 feet long and 1 foot in diameter for each level
+SPWI503    0      5           11
+SPCRYO01   0      5           11
+UBSNOBR    0      5           11
+# War Cry
+SPCL908    30     0           0
+# Web
+SPWI215    30     0           0
+SPDR201    30     0           0
+# Confusion: a cube of 60 feet
+SPWI401    30     0           0
+# Cloak of Fear
+SPPR416    3      0           0
+SPIN203    3      0           0
+# Creeping Doom
+SPPR717    30     0           0
+SPIN689    30     0           0
+# Find Traps: the distance to a trap
+SPPR205    30     0           0
+SPPR205D   30     0           0

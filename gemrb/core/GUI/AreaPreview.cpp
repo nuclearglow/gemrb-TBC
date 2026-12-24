@@ -233,15 +233,15 @@ bool AreaPreview::CollectSpell(const ResRef& name, Actor* caster, int level, boo
 	if (head) {
 		if (depth == 0) aroundCaster = head->Target == TARGET_SELF || head->Target == TARGET_NONE;
 		unsigned int range = std::min<unsigned int>(head->Range, caster->GetVisualRange());
-		found = Collect(head->ProjectileAnimation, head->features, range, level, caster, aroundCaster, aura, depth);
+		found = Collect(head->ProjectileAnimation, head->features, range, level, caster, aroundCaster, aura, depth, false, name);
 	}
 	gamedata->FreeSpell(spell, name, false);
 	return found;
 }
 
-// attack: the projectile of a weapon. It always has the damage of the weapon.
+// attack: the projectile of a weapon. It always has the damage of the weapon. spell: its description can give the size
 template<typename Effects>
-bool AreaPreview::Collect(int index, const Effects& effects, unsigned int range, int level, Actor* caster, bool aroundCaster, bool aura, int depth, bool attack)
+bool AreaPreview::Collect(int index, const Effects& effects, unsigned int range, int level, Actor* caster, bool aroundCaster, bool aura, int depth, bool attack, const ResRef& spell)
 {
 	bool found = false;
 	bool hitsTarget = attack;
@@ -277,6 +277,7 @@ bool AreaPreview::Collect(int index, const Effects& effects, unsigned int range,
 	}
 
 	std::shared_ptr<Projectile> pro(core->GetProjectileServer()->GetProjectileByIndex(index));
+	if (!spell.IsEmpty()) pro->SetSize(SpellSize::Get(spell, level));
 	const auto& ext = pro->Extension;
 	bool line = pro->ExtFlags & (PEF_CONTINUE | (ext ? PEF_LINE : 0));
 	if (hitsTarget && (line || (ext && (ext->ExplosionRadius >= 16 || pro->ExtFlags & PEF_WALL)))) {
@@ -316,10 +317,10 @@ bool AreaPreview::Collect(int index, const Effects& effects, unsigned int range,
 		if (!attack) continue;
 		Cause cause;
 		cause.chance = sub.chance;
-		const Spell* spell = gamedata->GetSpell(sub.name, true);
-		if (spell) {
-			cause.name = core->GetString(spell->SpellName);
-			gamedata->FreeSpell(spell, sub.name, false);
+		const Spell* subSpell = gamedata->GetSpell(sub.name, true);
+		if (subSpell) {
+			cause.name = core->GetString(subSpell->SpellName);
+			gamedata->FreeSpell(subSpell, sub.name, false);
 		}
 		causes.push_back(std::move(cause));
 	}

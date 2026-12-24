@@ -184,6 +184,14 @@ struct AreaHit {
 	ieDword target = 0;
 };
 
+// The size that the description of a spell gives (splsize.2da). 0: the size of the projectile stays
+struct GEM_EXPORT SpellSize {
+	int feet = 0; // the radius, or the length of a cone or a jet
+	int degrees = 0; // the width of a cone
+
+	static SpellSize Get(const ResRef& spell, int level);
+};
+
 struct ProjectileExtension {
 	ieDword AFlags;
 	ieWord TriggerRadius;
@@ -325,6 +333,8 @@ private:
 	Holder<PlaybackHandle> travelHandle;
 	// time-based duration for walls, instead of tracking ExplosionCount
 	uint32_t duration = 0;
+	// feet: a jet has this length, also behind its target. 0: it stops at the target
+	int lineLength = 0;
 	// TBC: a PEF_LINE projectile that burns in a turn-based fight
 	bool turnBasedLine = false;
 	// a cone goes exactly from the caster to the target point
@@ -351,6 +361,7 @@ public:
 	static std::vector<AreaHit> testHits;
 	static bool testRecord;
 	void SetCaster(ieDword t, int level);
+	void SetSize(const SpellSize& size);
 	ieDword GetCaster() const;
 	bool FailedIDS(const Actor* target) const;
 	bool IsWaitingForTrigger() const;

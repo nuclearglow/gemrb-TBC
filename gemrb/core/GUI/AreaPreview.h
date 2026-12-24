@@ -114,7 +114,7 @@ private:
 
 	bool Start(const ResRef& name);
 	template<typename Effects>
-	bool Collect(int projectile, const Effects& effects, unsigned int range, int level, Actor* caster, bool aroundCaster, bool aura, int depth, bool attack = false);
+	bool Collect(int projectile, const Effects& effects, unsigned int range, int level, Actor* caster, bool aroundCaster, bool aura, int depth, bool attack = false, const ResRef& spell = ResRef());
 	bool CollectSpell(const ResRef& name, Actor* caster, int level, bool aroundCaster, bool aura, int depth);
 	void BuildShape(Area& area) const;
 	void FindMarks();

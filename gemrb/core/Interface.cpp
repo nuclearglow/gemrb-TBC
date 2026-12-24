@@ -576,8 +576,6 @@ Interface::Interface(CoreSettings&& cfg)
 		}
 	}
 
-	ReadDescriptionFixes();
-
 	Log(MESSAGE, "Core", "Loading palettes...");
 	LoadPalette<16>(Palette16, palettes16);
 	LoadPalette<32>(Palette32, palettes32);
@@ -987,23 +985,6 @@ bool Interface::ReadMusicTable(const ResRef& tablename, int col)
 	}
 
 	return true;
-}
-
-// A description can give a different size than the game uses. A text that does not match stays as it is.
-void Interface::ReadDescriptionFixes()
-{
-	AutoTable tm = gamedata->LoadTable("descfix", true);
-	if (!tm) return;
-
-	auto cell = [&tm](TableMgr::index_t row, TableMgr::index_t column) {
-		std::string text = tm->QueryField(row, column);
-		std::replace(text.begin(), text.end(), '_', ' ');
-		return StringFromASCII(text);
-	};
-	for (TableMgr::index_t i = 0; i < tm->GetRowCount(); ++i) {
-		const ieStrRef strref = ieStrRef(strtounsigned<ieDword>(tm->GetRowName(i).c_str()));
-		descriptionFixes[strref].emplace_back(cell(i, 0), cell(i, 1));
-	}
 }
 
 bool Interface::ReadDamageTypeTable()
@@ -1452,19 +1433,9 @@ String Interface::GetString(ieStrRef strref, STRING_FLAGS options) const
 
 	if (strings2 && strref != ieStrRef::INVALID && bool(strref & ieStrRef::ALTREF)) {
 		return strings2->GetString(strref, flags | options);
+	} else {
+		return strings->GetString(strref, flags | options);
 	}
-
-	String text = strings->GetString(strref, flags | options);
-	const auto fixes = descriptionFixes.find(strref);
-	if (fixes == descriptionFixes.end()) return text;
-	for (const auto& fix : fixes->second) {
-		size_t pos = 0;
-		while ((pos = text.find(fix.first, pos)) != String::npos) {
-			text.replace(pos, fix.first.length(), fix.second);
-			pos += fix.second.length();
-		}
-	}
-	return text;
 }
 
 String Interface::GetString(HCStrings idx, STRING_FLAGS options) const
