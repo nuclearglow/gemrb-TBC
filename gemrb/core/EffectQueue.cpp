@@ -176,6 +176,7 @@ static EffectRef fx_spell_focus_ref = { "SpellFocus", -1 };
 static EffectRef fx_spell_resistance_ref = { "SpellResistance", -1 };
 static EffectRef fx_protection_from_display_string_ref = { "Protection:String", -1 };
 static EffectRef fx_activate_spell_sequencer_ref = { "Sequencer:Activate", -1 };
+static EffectRef fx_dimension_door_ref = { "DimensionDoor", -1 };
 
 // immunity effects (setters of IE_IMMUNITY)
 static EffectRef fx_level_immunity_ref = { "Protection:SpellLevel", -1 };
@@ -1190,6 +1191,15 @@ static bool PartyKnowsCast(const Effect& fx)
 	return !fx.SourceRef.IsEmpty() && caster->loggedSpell == fx.SourceRef;
 }
 
+// TBC: the clock stands still in a turn, so a jump with a delay would wait for the next round (B210).
+// A delay shorter than one round starts at once.
+static bool JumpsInTurn(const Effect& fx)
+{
+	if (!core->IsTurnBased() || core->tbcManager.InEnvironmentPhase()) return false;
+	if (DelayType(fx.TimingMode) != TimingType::Delayed || fx.SecondaryDelay >= core->Time.round_sec) return false;
+	return fx.Opcode == EffectQueue::ResolveEffect(fx_dimension_door_ref);
+}
+
 // this function is called two different ways
 // when FirstApply is set, then the effect isn't stuck on the target
 // this happens when a new effect comes in contact with the target.
@@ -1267,6 +1277,9 @@ int EffectQueue::ApplyEffect(Actor* target, Effect* fx, ieDword first_apply, ieD
 				fx->Duration = (fx->Duration ? fx->Duration : 1) + GameTime;
 			} else {
 				fx->PrepareDuration(GameTime);
+			}
+			if (JumpsInTurn(*fx)) {
+				fx->Duration = GameTime;
 			}
 		}
 	}
