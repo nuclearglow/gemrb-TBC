@@ -1158,9 +1158,77 @@ bool TurnBasedCombatManager::EnvironmentWalkDone(const Actor* actor) const
 	return envWalkDone.count(actor->GetGlobalID()) > 0;
 }
 
+void TurnBasedCombatManager::StartCutscene(const Scriptable* runner)
+{
+	if (cutscenePlays || !roundTurnBased) {
+		return;
+	}
+	cutscenePlays = true;
+	cutsceneAreas.clear();
+	cutsceneWaiters.clear();
+	for (const Actor* pc : core->GetGame()->GetPCs()) {
+		if (!IsDead(pc)) cutsceneAreas.push_back(pc->AreaName);
+	}
+	for (const InitiativeSlot& slot : initiatives[0]) {
+		Actor* actor = slot.actor;
+		if (!actor || actor == runner) continue;
+		const Action* current = actor->GetCurrentAction();
+		const Action* next = actor->GetNextAction();
+		if (!current) {
+			// Real time does not permit the state of an old action
+			actor->ReleaseCurrentAction();
+		}
+		// The script of a different creature can give an order for the cutscene before it starts
+		if ((current && current->flags & ACF_OVERRIDE) || (next && next->flags & ACF_OVERRIDE)) continue;
+		if (current || next) {
+			actor->ClearPath(true);
+			cutsceneWaiters.insert(actor->GetGlobalID());
+		}
+	}
+}
+
+void TurnBasedCombatManager::EndCutscene()
+{
+	cutscenePlays = false;
+	cutsceneWaiters.clear();
+	Game* game = core->GetGame();
+	const auto& pcs = game->GetPCs();
+	bool stayed = std::any_of(pcs.begin(), pcs.end(), [this](const Actor* pc) {
+		return !IsDead(pc) && std::find(cutsceneAreas.begin(), cutsceneAreas.end(), pc->AreaName) != cutsceneAreas.end();
+	});
+	if (!stayed) {
+		resetTurnBased();
+		return;
+	}
+
+	for (const InitiativeSlot& slot : initiatives[0]) {
+		// The fight clock does not count down the item and spell delay of real time
+		if (slot.actor) slot.actor->AuraCooldown = 0;
+	}
+	if (currentTurnBasedActor && !IsDead(currentTurnBasedActor)) {
+		currentTurnBasedActor->lastInit = game->GetGameTimeReal();
+		if (currentTurnBasedActor->ObeysPlayer()) {
+			game->SelectActor(currentTurnBasedActor, true, SELECT_REPLACE);
+		}
+	}
+}
+
 void TurnBasedCombatManager::UpdateTurnBased()
 {
 	Game* game = core->GetGame();
+
+	bool cutscene = core->InCutSceneMode(false);
+	if (cutscenePlays) {
+		// The clock of the fight follows the game time: the effects and the scripts continue
+		uint32_t realNow = game->GetGameTimeReal();
+		timeTurnBased += realNow - lastRealTime;
+		lastRealTime = realNow;
+		if (!cutscene) EndCutscene();
+	}
+	// No round starts in a cutscene
+	if (cutscene && (cutscenePlays || !roundTurnBased)) {
+		return;
+	}
 
 	// Turn-based mode goes off when the action is complete (docs/RULES.md, B44).
 	if (stopPending && !ActionPlays()) {
@@ -1438,6 +1506,9 @@ void TurnBasedCombatManager::resetTurnBased()
 	// when lasOpportunityPos != Pos, so a leftover value from a previous fight would
 	// suppress the check for that tile forever.
 	lasOpportunityPos.Invalidate();
+	cutscenePlays = false;
+	cutsceneAreas.clear();
+	cutsceneWaiters.clear();
 	roundTurnBased = 0;
 	timeTurnBased = 0;
 	timeTurnBasedNeed = 0;

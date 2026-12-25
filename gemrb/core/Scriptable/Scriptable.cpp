@@ -202,7 +202,7 @@ void Scriptable::Update()
 	Ticks++;
 	AdjustedTicks++;
 
-	if (AuraCooldown && !(Type == ST_ACTOR && ((Actor*) this)->InInitiativeList())) {
+	if (AuraCooldown && (core->tbcManager.cutscenePlays || !(Type == ST_ACTOR && ((Actor*) this)->InInitiativeList()))) {
 		AuraCooldown--;
 	}
 
@@ -400,6 +400,7 @@ void Scriptable::AddAction(Action* aC)
 		Log(WARNING, "Scriptable", "AA: NULL action encountered for {}!", scriptName);
 		return;
 	}
+	core->tbcManager.cutsceneWaiters.erase(globalID);
 
 	InternalFlags |= IF_ACTIVE;
 	if (startActive) {
@@ -437,6 +438,7 @@ void Scriptable::AddActionInFront(Action* aC)
 		Log(WARNING, "Scriptable", "AAIF: null action encountered for {}!", scriptName);
 		return;
 	}
+	core->tbcManager.cutsceneWaiters.erase(globalID);
 	InternalFlags |= IF_ACTIVE;
 	actionQueue.push_front(aC);
 	aC->IncRef();
@@ -532,6 +534,9 @@ void Scriptable::ReleaseCurrentAction()
 
 void Scriptable::ProcessActions()
 {
+	// TBC: the orders of the fight wait for the end of a cutscene (docs/RULES.md, B228)
+	if (core->tbcManager.cutsceneWaiters.count(globalID)) return;
+
 	if (WaitCounter) {
 		WaitCounter--;
 		if (WaitCounter) return;

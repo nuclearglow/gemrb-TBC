@@ -258,6 +258,20 @@ public:
 	void NoteLeave(const Actor* actor);
 	void UpdateLeavers();
 
+	// -------------------------------------------------------------------------
+	// Cutscene in a fight (docs/RULES.md, B228)
+	// The cutscene plays in real time. The fight waits and keeps its round and turn.
+	// -------------------------------------------------------------------------
+
+	bool cutscenePlays = false;
+	std::vector<ResRef> cutsceneAreas; // the areas of the party at the start of the cutscene
+	// Global IDs of the creatures in the turn order whose orders of the fight wait. An order of the
+	// cutscene ends the wait of the creature.
+	std::set<ieDword> cutsceneWaiters;
+	// runner: the scriptable that starts the cutscene. Its orders do not wait.
+	void StartCutscene(const Scriptable* runner);
+	void EndCutscene();
+
 	// Global IDs of the creatures outside the turn order that walk in this environment phase,
 	// and of the creatures that ended their walk in this phase.
 	std::set<ieDword> envWalkers;
@@ -280,13 +294,13 @@ public:
 	// (e.g. the environment phase), so the frozen-time abstraction stays in effect.
 	bool IsTurnBased() const
 	{
-		return turnBasedEnable && (currentTurnBasedActor != nullptr || timeTurnBased < timeTurnBasedNeed);
+		return turnBasedEnable && !cutscenePlays && (currentTurnBasedActor != nullptr || timeTurnBased < timeTurnBasedNeed);
 	}
 
 	// The environment phase: no actor has the turn, and the clock runs to the end of the round.
 	bool InEnvironmentPhase() const
 	{
-		return turnBasedEnable && currentTurnBasedActor == nullptr && timeTurnBased < timeTurnBasedNeed;
+		return turnBasedEnable && !cutscenePlays && currentTurnBasedActor == nullptr && timeTurnBased < timeTurnBasedNeed;
 	}
 
 	// Get current slot info
