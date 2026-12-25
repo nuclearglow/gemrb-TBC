@@ -409,6 +409,11 @@ Window* WindowManager::NextEventWindow(const Event& event, WindowList::const_ite
 				// we still need to update which window is under the mouse and block events from reaching the windows below
 				return win;
 			}
+			if (win->IsDrawnAt(win->ConvertPointFromScreen(ScreenPosFromEvent(event)))) {
+				// the frame of a panel ignores the mouse, but it also covers the windows below
+				current = windows.end();
+				return nullptr;
+			}
 		}
 	} else {
 		current = windows.end(); // invalidate the iterator, no other target is possible.
@@ -494,6 +499,8 @@ bool WindowManager::DispatchEvent(const Event& event)
 		}
 	}
 
+	// no window takes a screen event on the frame of a panel
+	if (event.isScreen) hoverWin = nullptr;
 	return false;
 }
 
