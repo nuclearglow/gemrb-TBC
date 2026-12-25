@@ -7608,6 +7608,39 @@ static bool TBCCanLoot(Actor* actor, const LootPlace& place, bool put, bool over
 	return false;
 }
 
+static bool TBCInFight(Actor* actor)
+{
+	return core->IsTurnBased() && actor->InInitiativeList();
+}
+
+// Turn-based fight: tell why the giver cannot give an item to the receiver now (docs/RULES.md, B212).
+// An empty string: it is possible.
+static String TBCGiveProblem(const Actor* giver, const Actor* receiver)
+{
+	if (!core->tbcManager.CanGive(giver, receiver)) {
+		return TBCNoActionMessage(giver, u"give an item");
+	}
+	if (giver->GetCurrentArea() != receiver->GetCurrentArea() || PersonalDistance(giver, receiver) > MAX_OPERATING_DISTANCE) {
+		return fmt::format(u"{} is too far from {} to give an item.", giver->GetShortName(), receiver->GetShortName());
+	}
+	return u"";
+}
+
+// Turn-based fight: the owner of the open bag, if the actor is a different character (nullptr: no cost).
+// An item that goes between the two is a gift (docs/RULES.md, B212).
+static Actor* TBCBagOwner(const Store* store, Actor* actor)
+{
+	if (rhstore || (store->Type != StoreType::BG2Cont && store->Type != StoreType::IWD2Cont && store->Type != StoreType::Bag)) {
+		return nullptr;
+	}
+	// The character that opened the bag
+	Actor* owner = core->GetGame()->FindPC(core->GetDictionary().Get("BARTER_PC", 0));
+	if (!owner || owner == actor || (!TBCInFight(owner) && !TBCInFight(actor))) {
+		return nullptr;
+	}
+	return owner;
+}
+
 PyDoc_STRVAR(GemRB_ChangeContainerItem__doc,
 	     "===== ChangeContainerItem =====\n\
 \n\
@@ -8247,9 +8280,17 @@ static PyObject* ChangeStoreItem(Store* store, int slot, Actor* actor, StoreActi
 					si->PurchasedAmount = 1;
 				}
 				if (!rhstore) {
+					Actor* owner = TBCBagOwner(store, actor);
+					if (owner && !TBCGiveProblem(owner, actor).empty()) {
+						break;
+					}
+					const ieWord wanted = si->PurchasedAmount;
 					//the amount of items is stored in si->PurchasedAmount
 					//it will adjust AmountInStock/PurchasedAmount
 					actor->inventory.AddStoreItem(si, action == StoreActionFlags::Steal ? StoreActionType::Steal : StoreActionType::BuySell);
+					if (owner && si->PurchasedAmount < wanted) {
+						core->tbcManager.PayGive(owner, actor);
+					}
 				} else {
 					SellBetweenStores(si, action, rhstore);
 				}
@@ -8320,10 +8361,17 @@ static PyObject* ChangeStoreItem(Store* store, int slot, Actor* actor, StoreActi
 						delete si;
 					}
 				} else {
+					Actor* owner = TBCBagOwner(store, actor);
+					if (owner && !TBCGiveProblem(actor, owner).empty()) {
+						break;
+					}
 					//this is removeitem, because the item leaves our inventory
 					CREItem* si = actor->inventory.RemoveItem(core->QuerySlot(slot));
 					if (!si) {
 						return RuntimeError("Item not found!");
+					}
+					if (owner) {
+						core->tbcManager.PayGive(actor, owner);
 					}
 					//well, it shouldn't be sold at all, but if it is here
 					//it will vanish!!!
@@ -8362,6 +8410,44 @@ static PyObject* GemRB_ChangeStoreItem(PyObject* /*self*/, PyObject* args)
 	}
 
 	return ChangeStoreItem(store, slot, actor, action);
+}
+
+PyDoc_STRVAR(GemRB_GetBagItemProblem__doc,
+	     "===== GetBagItemProblem =====\n\
+\n\
+**Prototype:** GemRB.GetBagItemProblem (PartyID, action)\n\
+\n\
+**Description:** Tells why a character cannot move an item from or to the open bag \n\
+of a different character in a turn-based fight. ChangeStoreItem fails then.\n\
+\n\
+**Parameters:**\n\
+  * PartyID - the PC's position in the party\n\
+  * action  - 1 (from the bag to the PC) or 2 (from the PC to the bag)\n\
+\n\
+**Return value:** the message, or an empty string if it is possible\n\
+\n\
+**See also:** [ChangeStoreItem](ChangeStoreItem.md)\n\
+");
+
+static PyObject* GemRB_GetBagItemProblem(PyObject* /*self*/, PyObject* args)
+{
+	int globalID;
+	int action;
+	PARSE_ARGS(args, "ii", &globalID, &action);
+	GET_GAME();
+	GET_ACTOR_GLOBAL();
+
+	const Store* store = core->GetCurrentStore();
+	if (!store) {
+		return RuntimeError("No current store!");
+	}
+	String problem;
+	const Actor* owner = TBCBagOwner(store, actor);
+	if (owner) {
+		bool sell = static_cast<StoreActionFlags>(action) == StoreActionFlags::Sell;
+		problem = sell ? TBCGiveProblem(actor, owner) : TBCGiveProblem(owner, actor);
+	}
+	return PyString_FromStringObj(problem);
 }
 
 PyDoc_STRVAR(GemRB_GetStoreItem__doc,
@@ -10118,11 +10204,6 @@ static void LogWeaponAfterDrop(const Actor* actor, const CREItem* oldWeapon)
 	dragWeaponOwner = 0;
 }
 
-static bool TBCInFight(Actor* actor)
-{
-	return core->IsTurnBased() && actor->InInitiativeList();
-}
-
 static bool TBCIsEquipmentSlot(int slot)
 {
 	return slot >= 0 && !(core->QuerySlotType(slot) & SLOT_INVENTORY);
@@ -10162,12 +10243,8 @@ static Actor* TBCGiver(Actor* actor)
 // action of the giver (docs/RULES.md, B212). Show a message and give false if this is not possible now.
 static bool TBCCanGive(const Actor* giver, const Actor* receiver)
 {
-	String msg;
-	if (!core->tbcManager.CanGive(giver, receiver)) {
-		msg = TBCNoActionMessage(giver, u"give an item");
-	} else if (giver->GetCurrentArea() != receiver->GetCurrentArea() || PersonalDistance(giver, receiver) > MAX_OPERATING_DISTANCE) {
-		msg = fmt::format(u"{} is too far from {} to give an item.", giver->GetShortName(), receiver->GetShortName());
-	} else {
+	String msg = TBCGiveProblem(giver, receiver);
+	if (msg.empty()) {
 		return true;
 	}
 	displaymsg->DisplayString(std::move(msg), GUIColors::WHITE, nullptr);
@@ -14022,6 +14099,7 @@ static PyMethodDef GemRBMethods[] = {
 	METHOD(GetAbilityBonus, METH_VARARGS),
 	METHOD(GetAreaInfo, METH_NOARGS),
 	METHOD(GetAvatarsValue, METH_VARARGS),
+	METHOD(GetBagItemProblem, METH_VARARGS),
 	METHOD(GetCastingSpellIcon, METH_VARARGS),
 	METHOD(GetCombatDetails, METH_VARARGS),
 	METHOD(GetConHPBonus, METH_VARARGS),
