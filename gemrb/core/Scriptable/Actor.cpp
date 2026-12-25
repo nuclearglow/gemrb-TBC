@@ -7363,6 +7363,13 @@ void Actor::MoveToInitiativeList()
 	slot.initiative = CalculateInitiative(core->tbcManager.roundTurnBased > 0 && currentSlot ? currentSlot->initiative + 1 : 0);
 	slot.image = LanePicture();
 
+	// The start of a round sets the attacks. A creature that joins in a round needs them now, else
+	// it walks to its target and does not attack.
+	if (core->tbcManager.roundTurnBased > 0) {
+		InitRound(core->tbcManager.timeTurnBased);
+		slot.laterPhases = std::min(std::max(static_cast<int>(attackcount) - 1, 0), TurnBasedCombatManager::MAX_ATTACK_LISTS - 1);
+	}
+
 	core->tbcManager.initiatives[0].push_back(slot);
 
 	ClearPath();
