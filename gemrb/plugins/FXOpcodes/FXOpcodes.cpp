@@ -6162,10 +6162,10 @@ int fx_maze(Scriptable* /*Owner*/, Actor* target, Effect* fx)
 		}
 	} else {
 		if (fx->FirstApply) {
-			//get the maze dice number (column 3)
+			// column 3 is the number of dice, column 4 is their size
 			int stat = target->GetSafeStat(IE_INT);
-			int size = core->GetIntelligenceBonus(3, stat);
-			int dice = core->GetIntelligenceBonus(4, stat);
+			int dice = core->GetIntelligenceBonus(3, stat);
+			int size = core->GetIntelligenceBonus(4, stat);
 			fx->Duration = game->GetGameTime() + target->LuckyRoll(dice, size, 0, LR_NEGATIVE) * core->Time.round_size;
 
 			// fix the effect from being FX_DURATION_DELAY_PERMANENT to a non-oneshot
