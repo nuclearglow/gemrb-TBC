@@ -11179,7 +11179,12 @@ static PyObject* GemRB_GamePause(PyObject* /*self*/, PyObject* args)
 	//this will trigger when pause is not 0 or 1
 	switch (pause) {
 		case PauseState::Toggle:
-			ret = int(core->TogglePause());
+			// The clock button does nothing in a turn-based fight (docs/RULES.md, B230).
+			if (core->IsTurnBasedFight()) {
+				ret = gc->GetDialogueFlags() & DF_FREEZE_SCRIPTS;
+			} else {
+				ret = int(core->TogglePause());
+			}
 			break;
 		case PauseState::Off:
 		case PauseState::On:
