@@ -29,7 +29,10 @@
 
 #include "GUI/GameControl.h"
 #include "GUI/TextEdit.h"
+#include "GUI/Window.h"
 #include "Scriptable/Actor.h"
+
+#include <cmath>
 
 namespace GemRB {
 
@@ -39,6 +42,12 @@ MapControl::MapControl(const Region& frame, std::shared_ptr<const AnimationFacto
 	ControlType = IE_GUI_MAP;
 	SetValueRange({ NO_NOTES, EDIT_NOTE });
 	UpdateMap();
+	zoomKeyFilter = EventMgr::RegisterKeyFilter(METHOD_CALLBACK(&MapControl::OnZoomKey, this));
+}
+
+MapControl::~MapControl()
+{
+	EventMgr::UnRegisterKeyFilter(zoomKeyFilter);
 }
 
 void MapControl::UpdateMap()
@@ -150,6 +159,22 @@ Region MapControl::GetViewport() const
 	return vp;
 }
 
+Region MapControl::GetOutline() const
+{
+	const GameControl* gc = core->GetGameControl();
+	if (gc->Zoom() == 1.0) return GetViewport();
+
+	const Region vp = gc->Viewport();
+	const Size& mapsize = MyMap->GetSize();
+	const double scaleX = double(mosRgn.w) / mapsize.w;
+	const double scaleY = double(mosRgn.h) / mapsize.h;
+	const Point topLeft(int(std::lround(vp.x * scaleX)), int(std::lround(vp.y * scaleY)));
+	const Point bottomRight(int(std::lround((vp.x + vp.w) * scaleX)), int(std::lround((vp.y + vp.h) * scaleY)));
+	const Region outline(mosRgn.origin + topLeft, Size(bottomRight.x - topLeft.x, bottomRight.y - topLeft.y));
+	// at the border of the area the view can be larger than this control
+	return outline.Intersect(Region(Origin(), Dimensions()));
+}
+
 /** Draws the Control on the Output Display */
 void MapControl::DrawSelf(const Region& rgn, const Region& /*clip*/)
 {
@@ -166,8 +191,7 @@ void MapControl::DrawSelf(const Region& rgn, const Region& /*clip*/)
 	if ((GameControl::DebugFlags & DEBUG_SHOW_FOG_UNEXPLORED) == 0)
 		DrawFog(mosRgn);
 
-	Region vp = GetViewport();
-	VideoDriver->DrawRect(vp, ColorGreen, false);
+	VideoDriver->DrawRect(GetOutline(), ColorGreen, false);
 
 	// Draw PCs' ellipses
 	const Game* game = core->GetGame();
@@ -374,6 +398,21 @@ bool MapControl::OnMouseUp(const MouseEvent& me, unsigned short mod)
 	Control::OnMouseUp(me, mod);
 	UpdateCursor();
 	return true;
+}
+
+bool MapControl::OnMouseWheelScroll(const Point& delta)
+{
+	GameControl* gc = core->GetGameControl();
+	if (MyMap && gc && gc->ZoomByWheel(delta)) return true;
+	return Control::OnMouseWheelScroll(delta);
+}
+
+bool MapControl::OnZoomKey(const Event& event) const
+{
+	// not in the text of a map note
+	if (!MyMap || !window || !window->IsVisible() || !window->HasFocus() || GetValue() == EDIT_NOTE) return false;
+	GameControl* gc = core->GetGameControl();
+	return gc && gc->ZoomByKey(event);
 }
 
 bool MapControl::OnKeyPress(const KeyboardEvent& key, unsigned short mod)

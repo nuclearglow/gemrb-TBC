@@ -189,9 +189,10 @@ bool OverHeadMsg::Draw(int heightOffset, const Point& fallbackPos, int ownerType
 	}
 
 	Point p = pos.IsInvalid() ? fallbackPos : pos;
-	Region vp = core->GetGameControl()->Viewport();
+	const GameControl* gc = core->GetGameControl();
 	// NOTE: in case we just printed a message, should we reduce the offset, so we can draw immediately without interference?
-	Region rgn(p - Point(100, heightOffset) - vp.origin, Size(200, 400));
+	// the position is on the map, the text has always the same size
+	Region rgn(gc->ConvertPointFromMap(p - Point(0, heightOffset)) - Point(100, 0), Size(200, 400));
 	if (delay != maxDelay) {
 		rgn.y -= maxScrollOffset - scrollOffset.y;
 		// rgn.h will be adjusted automatically, we don't need to worry about accidentally hiding other msgs

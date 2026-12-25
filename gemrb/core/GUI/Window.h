@@ -160,8 +160,11 @@ public:
 	bool PerformAction(const ActionKey& action) override;
 	bool SupportsAction(const ActionKey& action) override;
 
-	void DropScaleBuffer();
-	void UseScaleBuffer(unsigned int percent, bool force = false);
+	/** Show the buffer of the window in front of another buffer. redraw: the window starts with a transparent buffer.
+	 * After this call, the drawing buffer is the buffer of the window. */
+	void LayerOver(const VideoBufferPtr& lower, bool redraw);
+	/** The window has only its own buffer. */
+	void DropLayers();
 
 private: // Private attributes
 	using KeyMap = std::map<KeyboardKey, EventMgr::EventCallback>;
@@ -178,8 +181,8 @@ private: // Private attributes
 	tick_t lastMouseMoveTime;
 
 	VideoBufferPtr backBuffer = nullptr;
-	VideoBufferPtr scaleBuffer = nullptr;
-	unsigned int scale = 100;
+	bool layered = false; // a second buffer shows below backBuffer
+	bool composing = false; // draw all layers on backBuffer
 	WindowManager& manager;
 
 	WindowEventHandler eventHandlers[3];

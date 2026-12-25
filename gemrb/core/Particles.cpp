@@ -27,6 +27,9 @@
 
 #include "Video/Video.h"
 
+#include <algorithm>
+#include <cmath>
+
 namespace GemRB {
 
 Color sparkcolors[MAX_SPARK_COLOR][MAX_SPARK_PHASE] {};
@@ -155,13 +158,17 @@ bool Particles::AddNew(const Point& point)
 	return true;
 }
 
-void Particles::Draw(Point p)
+void Particles::Draw(Point p, double zoom)
 {
 	const Game* game = core->GetGame();
 
 	if (owner) {
 		p -= pos.origin;
 	}
+	const auto scale = [zoom](int value) {
+		return static_cast<int>(std::lround(value / zoom));
+	};
+	const int thickness = std::max(1, scale(1));
 	ieWord i = size;
 	while (i--) {
 		if (points[i].state == -1) {
@@ -225,13 +232,20 @@ void Particles::Draw(Point p)
 				break;
 			case SP_TYPE_POINT:
 			default:
-				VideoDriver->DrawPoint(points[i].pos - p, clr);
+				if (thickness > 1) {
+					VideoDriver->DrawRect(Region(scale(points[i].pos.x) - p.x, scale(points[i].pos.y) - p.y, thickness, thickness), clr);
+				} else {
+					VideoDriver->DrawPoint(Point(scale(points[i].pos.x), scale(points[i].pos.y)) - p, clr);
+				}
 				break;
 			// this is more like a raindrop
 			case SP_TYPE_LINE:
-				if (length) {
+				if (length && thickness > 1) {
+					VideoDriver->DrawRect(Region(scale(points[i].pos.x) - p.x, scale(points[i].pos.y) - p.y, thickness, scale(length)), clr);
+				} else if (length) {
 					int y = length > 3 ? i & 1 : 0;
-					VideoDriver->DrawLine(points[i].pos - p, points[i].pos - p + Point(y, length), clr);
+					const Point top = Point(scale(points[i].pos.x), scale(points[i].pos.y)) - p;
+					VideoDriver->DrawLine(top, top + Point(y, scale(length)), clr);
 				}
 				break;
 		}

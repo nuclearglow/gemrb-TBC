@@ -128,6 +128,23 @@ struct CoreSettings {
 	std::string SystemEncoding = "UTF-8";
 	std::string ScaleQuality = "best";
 
+	// the zoom of the area, in percent. The game option "Smooth Zooming" switches it on and off.
+	int ZoomMin = 50;
+	int ZoomMax = 200;
+	int ZoomDefault = 100;
+	int ZoomStep = 10; // one step of the wheel or of a key
+	int ZoomTime = 150; // the time for one step, in ms. 0: at once
+	int ZoomToPointer = 1; // 1: the wheel zooms to the place below the pointer, 0: to the center
+	int ZoomMapLimit = 1; // stop to zoom out on a small map. 0: no, 1: when it fits in one more direction, 2: when it fits
+	int ZoomInvert = 0; // 1: the wheel zooms in the opposite direction
+	std::string ZoomFilter = "sharp"; // sharp, linear or nearest
+	std::string ZoomInKey = "PageUp";
+	std::string ZoomOutKey = "PageDown";
+	std::string ZoomResetKey = "Home";
+
+	// wrong values in the configuration: the log does not run yet when the file is read
+	std::vector<std::string> warnings;
+
 	variables_t vars;
 };
 

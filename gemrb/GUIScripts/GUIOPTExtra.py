@@ -54,6 +54,31 @@ def CloseConfigWindow ():
 	GemRB.GetView ("SUB_WIN", 1).Close()
 	GemRB.SaveConfig ()
 
+SLOT12 = 40
+def AddSlot12 (Window, controlIDs):
+	"""The row of the slot 11 gets two columns, as the row below it. The slot 12 is the right column."""
+
+	left = [controlIDs["11"], controlIDs["11t"], 34 + 0x10000000]
+	below = [controlIDs["1"], controlIDs["1t"], 5 + 0x10000000]
+	right = [controlIDs["2"], controlIDs["2t"], 6 + 0x10000000]
+	new = [SLOT12, SLOT12 + 1, SLOT12 + 0x10000000]
+	for i in range(3):
+		control = Window.GetControl (left[i])
+		frame = control.GetFrame ()
+		frame["x"] = Window.GetControl (below[i]).GetFrame ()["x"]
+		control.SetPos (frame["x"], frame["y"])
+		x = Window.GetControl (right[i]).GetFrame ()["x"]
+		if i == 2:
+			# the text of the slot 11 is in the center: make it the same as the others
+			Window.DeleteControl (left[i])
+			Window.CreateLabel (left[i], frame["x"], frame["y"], frame["w"], frame["h"], "STONESML", "", IE_FONT_ALIGN_RIGHT | IE_FONT_ALIGN_MIDDLE)
+			Window.CreateLabel (new[i], x, frame["y"], frame["w"], frame["h"], "STONESML", "", IE_FONT_ALIGN_RIGHT | IE_FONT_ALIGN_MIDDLE)
+		else:
+			Window.CreateButton (new[i], x, frame["y"], frame["w"], frame["h"])
+	Window.GetControl (SLOT12).SetSprites ("ROUNDBUT", 0, 0, 1, 2, 0)
+	controlIDs["12"] = SLOT12
+	controlIDs["12t"] = SLOT12 + 1
+
 def OpenGUIEnhancementsWindow ():
 	title = [
 		"",
@@ -120,7 +145,7 @@ def OpenGUIEnhancementsWindow ():
 	GUIOPTControls.OptCheckbox (desc[6], controlIDs["6"], controlIDs["6t"], title[6], 'GUIEnhancements', None, GE_PERSISTENT_IDENTIFICATION)
 	# bgturn: the entries of bgturn go to the slots from 7. The icons, the graphics and the portraits show only if
 	# the game has their folder. The slots 9 and 10 are the fifth row of the window (BG2, BGT).
-	# The slot 11 is above the first row.
+	# The slot 11 is above the first row. The slot 12 is new: it goes to the right of the slot 11.
 	optional = []
 	if GemRB.GetVar ("Improved Icons Set"):
 		iconText = "Show the improved icons for spells, scrolls and items. Clear the box to show the original icons. The change shows at once."
@@ -144,13 +169,22 @@ def OpenGUIEnhancementsWindow ():
 		optional = []
 	fancyText = "Fill the area of a spell with slow waves of color while you select the target. Clear the box to show a soft fill with a bright border. The change shows at once."
 	free = [slot for slot in ("7", "8", "9", "10", "11") if controlIDs.get (slot) and Window.GetControl (controlIDs[slot])]
-	# this entry always shows, also in a window with few slots
-	optional.insert (len (free) - 1, ("Fancy Spell Area Effect", fancyText, 'Fancy Spell Area Effect', None))
+	if "11" in free:
+		free.append ("12")
+	# these entries always show, also in a window with few slots
+	optional.insert (max (len (free) - 2, 0), ("Fancy Spell Area Effect", fancyText, 'Fancy Spell Area Effect', None))
+	if len (free) > 1:
+		zoomText = "Zoom the area with the mouse wheel, or with the keys Page Up and Page Down. The key Home and a click with the mouse wheel show 100%. Clear the box to show always 100%. The change shows at once."
+		optional.insert (len (free) - 1, ("Smooth Zooming", zoomText, 'Smooth Zooming', None))
 	# in BG1 the bolt has no line and does not bounce
 	if not GameCheck.IsBG1 ():
 		boltText = "Show the full way of a lightning bolt while you select the target, with each bounce from a wall. Clear the box to show the bolt only to the first wall. The bolt always bounces. The change shows at once."
 		optional.append (("Show Lightning Bolt full path", boltText, 'Show Lightning Bolt full path', None))
 	slots = tuple (free[:len(optional)])
+	if "12" in slots:
+		AddSlot12 (Window, controlIDs)
+		title += [""] * (13 - len (title))
+		desc += [""] * (13 - len (desc))
 	for slot, (name, text, variable, handler) in zip(slots, optional):
 		title[int(slot)] = name
 		desc[int(slot)] = text
@@ -162,9 +196,11 @@ def OpenGUIEnhancementsWindow ():
 			label = Window.GetControl (cid[1] + 0x10000000)
 			if label and cid[0] < 11:
 				label.SetText (title[cid[0] + 1])
+	if "12" in slots:
+		Window.GetControl (SLOT12 + 0x10000000).SetText (title[12])
 	# remove all the other entries
 	# shift the ranges when new buttons will be needed
-	labels = { "7" : 22, "8" : 27, "9" : 28, "10" : 31, "11" : 34 }
+	labels = { "7" : 22, "8" : 27, "9" : 28, "10" : 31, "11" : 34, "12" : SLOT12 }
 	keep = [controlIDs[s] for s in slots] + [controlIDs[s + "t"] for s in slots] + [labels[s] + 0x10000000 for s in slots]
 	unused = [22 + 0x10000000] + list(range(24, 40)) + [cid + 0x10000000 for cid in range(24, 40)]
 	for cid in unused:

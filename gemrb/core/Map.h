@@ -408,6 +408,8 @@ public:
 	void MoveVisibleGroundPiles(const Point& Pos);
 
 	void DrawMap(const Region& viewport, FogRenderer& fogRenderer, uint32_t debugFlags);
+	/** Draws the texts above all things on the map. The positions and the size are of the screen, not of the map. */
+	void DrawOverheadText() const;
 	void PlayAreaSong(int SongType, bool restart = true, bool hard = false) const;
 	void AddAnimation(AreaAnimation anim);
 	aniIterator GetFirstAnimation() { return animations.begin(); }
@@ -656,7 +658,6 @@ private:
 	void DrawDebugOverlay(const Region& vp, uint32_t dFlags) const;
 	void DrawPortal(const InfoPoint* ip, int enable);
 	void DrawHighlightables(const Region& viewport) const;
-	void DrawOverheadText() const;
 	void DrawWallPolygons(const Region& viewport) const;
 
 	Size PropsSize() const noexcept;

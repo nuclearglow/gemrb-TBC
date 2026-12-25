@@ -47,6 +47,7 @@
 #include "Scriptable/Container.h"
 #include "Scriptable/Door.h"
 #include "Scriptable/InfoPoint.h"
+#include "Video/Perf.h"
 #include "Video/Video.h"
 #include "fmt/ranges.h"
 
@@ -95,6 +96,29 @@ static const ResRef TestSpell = "SPWI207";
 
 uint32_t GameControl::DebugFlags = 0;
 uint8_t GameControl::DebugPropVal = 0;
+double GameControl::zoomWish = 0;
+
+// The name of a key in the configuration. 0: no key.
+static KeyboardKey ZoomKey(const std::string& option, const std::string& name)
+{
+	static const std::map<std::string, KeyboardKey> names {
+		{ "pageup", GEM_PGUP }, { "pagedown", GEM_PGDOWN }, { "home", GEM_HOME }, { "end", GEM_END }, { "delete", GEM_DELETE }
+	};
+	std::string lower;
+	for (char c : name) {
+		if (c != ' ') lower += static_cast<char>(tolower(static_cast<unsigned char>(c)));
+	}
+	if (lower.empty() || lower == "none") return 0;
+	const auto it = names.find(lower);
+	if (it != names.end()) return it->second;
+	if (lower.length() == 1 && lower[0] > ' ' && lower[0] < 0x7f) return static_cast<KeyboardKey>(lower[0]);
+	if (lower[0] == 'f') {
+		const int number = atoi(lower.c_str() + 1);
+		if (number >= 1 && number <= 16 && lower == fmt::format("f{}", number)) return GEM_FUNCTIONX(number);
+	}
+	Log(WARNING, "GameControl", "{}={} is not a key: use PageUp, PageDown, Home, End, Delete, F1 to F16, one character, or none.", option, name);
+	return 0;
+}
 
 static Actor* GetMainSelectedActor()
 {
@@ -117,7 +141,7 @@ void GameControl::SetTracker(const Actor* actor, ieDword dist)
 }
 
 GameControl::GameControl(const Region& frame)
-	: View(frame), viewport(Point { 0, 0 }, frame.size)
+	: View(frame), zoomView(frame.size), viewport(Point { 0, 0 }, frame.size)
 {
 	this->AlwaysRun = core->GetDictionary().Get("Always Run", 0);
 
@@ -135,6 +159,21 @@ GameControl::GameControl(const Region& frame)
 	eventMonitors[0] = EventMgr::RegisterEventMonitor(cb, Event::MouseMoveMask);
 	EventMgr::EventCallback cb2 = METHOD_CALLBACK(&GameControl::DispatchEvent, this);
 	eventMonitors[1] = EventMgr::RegisterEventMonitor(cb2, Event::KeyDownMask);
+
+	const auto& config = core->config;
+	if (zoomWish == 0) zoomWish = config.ZoomDefault / 100.0;
+	zoomInKey = ZoomKey("ZoomInKey", config.ZoomInKey);
+	zoomOutKey = ZoomKey("ZoomOutKey", config.ZoomOutKey);
+	zoomResetKey = ZoomKey("ZoomResetKey", config.ZoomResetKey);
+	using Filter = VideoBuffer::Placement::Filter;
+	if (config.ZoomFilter == "linear") {
+		zoomFilter = Filter::Linear;
+	} else if (config.ZoomFilter == "nearest") {
+		zoomFilter = Filter::Nearest;
+	} else if (config.ZoomFilter != "sharp") {
+		Log(WARNING, "GameControl", "ZoomFilter={} is not correct: use sharp, linear or nearest. The value is sharp.", config.ZoomFilter);
+	}
+	zoomKeyFilter = EventMgr::RegisterKeyFilter(METHOD_CALLBACK(&GameControl::OnZoomKey, this));
 }
 
 GameControl::~GameControl()
@@ -142,6 +181,7 @@ GameControl::~GameControl()
 	for (unsigned long eventMonitor : eventMonitors) {
 		EventMgr::UnRegisterEventMonitor(eventMonitor);
 	}
+	EventMgr::UnRegisterKeyFilter(zoomKeyFilter);
 
 	delete dialoghandler;
 }
@@ -332,7 +372,7 @@ void GameControl::DrawArrowMarker(const Point& p, const Color& color) const
 	orient_t dir = GetOrient(bounds.Center(), p);
 	Holder<Sprite2D> arrow = core->GetScrollCursorSprite(dir, 0);
 
-	const Point& dp = bounds.Intercept(p) - bounds.origin;
+	const Point& dp = ConvertPointFromMap(bounds.Intercept(p));
 	VideoDriver->BlitGameSprite(arrow, dp, BlitFlags::COLOR_MOD | BlitFlags::BLENDED, color);
 }
 
@@ -427,18 +467,22 @@ void GameControl::DrawTargetReticle(const Movable* target, const Point& p, int o
 
 void GameControl::WillDraw(const Region& /*drawFrame*/, const Region& /*clip*/)
 {
-	auto scale = GetScalePercent();
-	if (scale != 100) {
-		auto screenSize = VideoDriver->GetScreenSize();
-		screenSize.w = (screenSize.w * scale) / 100;
-		screenSize.h = (screenSize.h * scale) / 100;
-		Region r(Point {}, screenSize);
-		VideoDriver->SetScreenClip(&r, false);
+	{
+		Perf::Zone zone("zoom");
+		UpdateZoom();
 	}
-
-	UpdateCursor();
-	UpdateTurnBasedRoute();
-	UpdateAreaPreview();
+	{
+		Perf::Zone zone("cursor");
+		UpdateCursor();
+	}
+	{
+		Perf::Zone zone("route");
+		UpdateTurnBasedRoute();
+	}
+	{
+		Perf::Zone zone("areapreview");
+		UpdateAreaPreview();
+	}
 
 	bool update_scripts = !(DialogueFlags & DF_FREEZE_SCRIPTS);
 
@@ -446,7 +490,7 @@ void GameControl::WillDraw(const Region& /*drawFrame*/, const Region& /*clip*/)
 	if (screenFlags.Test(ScreenFlags::AlwaysCenter) && update_scripts) {
 		const Actor* star = core->GetFirstSelectedActor();
 		if (star) {
-			vpVector = star->Pos - viewport.origin - Point(frame.w / 2, frame.h / 2);
+			vpVector = ConvertPointFromMap(star->Pos) - Point(frame.w / 2, frame.h / 2);
 		}
 	}
 
@@ -456,7 +500,7 @@ void GameControl::WillDraw(const Region& /*drawFrame*/, const Region& /*clip*/)
 		vpVector.reset();
 	}
 
-	if (!vpVector.IsZero() && MoveViewportTo(viewport.origin + vpVector, false)) {
+	if (!vpVector.IsZero() && MoveViewportBy(vpVector)) {
 		if ((Flags() & IgnoreEvents) == 0 && !scrollKeysActive && core->GetMouseScrollSpeed() && !screenFlags.Test(ScreenFlags::AlwaysCenter)) {
 			orient_t orient = GetOrient(Point(), vpVector);
 			// set these cursors on game window so they are universal
@@ -470,6 +514,11 @@ void GameControl::WillDraw(const Region& /*drawFrame*/, const Region& /*clip*/)
 
 	const Map* area = CurrentArea();
 	if (!area) return;
+
+	if (zoomView.Zoom() != 1.0 && worldBuffer && !NeedsDraw()) {
+		// the map does not change: show the last frame again
+		window->LayerOver(worldBuffer, false);
+	}
 
 	int flags = GA_NO_DEAD | GA_NO_UNSCHEDULED | GA_SELECT | GA_NO_ENEMY | GA_NO_NEUTRAL;
 	auto ab = area->GetActorsInRect(SelectionRect(), flags);
@@ -600,7 +649,7 @@ void GameControl::DrawTrackingArrows()
 }
 
 /** Draws the Control on the Output Display */
-void GameControl::DrawSelf(const Region& screen, const Region& /*clip*/)
+void GameControl::DrawSelf(const Region& screen, const Region& clip)
 {
 	const Game* game = core->GetGame();
 	Map* area = game->GetCurrentArea();
@@ -615,8 +664,18 @@ void GameControl::DrawSelf(const Region& screen, const Region& /*clip*/)
 		tmpflags |= DEBUG_SHOW_CONTAINERS | DEBUG_SHOW_DOORS;
 	}
 	//drawmap should be here so it updates fog of war
-	area->DrawMap(viewport, core->GetFogRenderer(), tmpflags);
+	{
+		Perf::Zone zone("map");
+		if (zoomView.Zoom() == 1.0) {
+			window->DropLayers();
+			area->DrawMap(viewport, core->GetFogRenderer(), tmpflags);
+		} else {
+			DrawZoomedMap(area, tmpflags, clip);
+		}
+	}
 
+	// The texts, the arrows and all things below are not on the map. The zoom does not change their size.
+	area->DrawOverheadText();
 	DrawTrackingArrows();
 	GetAreaPreview().DrawText(ConvertPointFromScreen(screenMousePos));
 
@@ -629,10 +688,10 @@ void GameControl::DrawSelf(const Region& screen, const Region& /*clip*/)
 
 	// Draw selection rect
 	if (isSelectionRect) {
-		Region r = SelectionRect();
-		r.x -= viewport.origin.x;
-		r.y -= viewport.origin.y;
-		VideoDriver->DrawRect(r, ColorGreen, false);
+		const Region map = SelectionRect();
+		const Point corner = ConvertPointFromMap(map.origin);
+		const Point opposite = ConvertPointFromMap(map.Maximum());
+		VideoDriver->DrawRect(Region(corner, Size(opposite.x - corner.x, opposite.y - corner.y)), ColorGreen, false);
 	}
 
 	if (core->HasFeature(GFFlags::ONSCREEN_TEXT) && !DisplayText.empty()) {
@@ -659,6 +718,10 @@ static bool WaitsForOrder(const Actor* actor, const Map* area)
 // TBC: find the route of the current party member to the target under the pointer
 void GameControl::UpdateTurnBasedRoute()
 {
+	// In a zoom animation the place below the pointer changes in each frame.
+	// A search for a route in each frame makes the animation slow. Search when the zoom stops.
+	if (zoomView.IsAnimating()) return;
+
 	Map* area = CurrentArea();
 	Actor* actor = core->tbcManager.currentTurnBasedActor;
 	bool show = WaitsForOrder(actor, area) &&
@@ -1730,7 +1793,7 @@ bool GameControl::OnMouseOver(const MouseEvent& me)
 	}
 
 	// GameMousePos() has the position of the previous event here: OnGlobalMouseMove runs after this function
-	Point gameMousePos = viewport.origin + ConvertPointFromScreen(me.Pos());
+	Point gameMousePos = ConvertPointToMap(me.Pos());
 	// let us target party members even if they are invisible
 	lastActor = area->GetActor(gameMousePos, GA_NO_DEAD | GA_NO_UNSCHEDULED);
 	// In turn-based mode, the body of a creature is also a target, not only the circle at its feet
@@ -1962,22 +2025,12 @@ void GameControl::DebugPaint(const Point& p, bool sample) const noexcept
 bool GameControl::OnMouseDrag(const MouseEvent& me)
 {
 	if (EventMgr::ModState(GEM_MOD_CTRL)) {
-		Point p = ConvertPointFromScreen(me.Pos());
-		DebugPaint(p + viewport.origin, false);
+		DebugPaint(ConvertPointToMap(me.Pos()), false);
 		return true;
 	}
 
-	auto furtherAwayFromZero = [this](int a) {
-		// at closer zoom, mouse and move speed may not be colinear due to hitting almost 0 here
-		int b = a * static_cast<int>(GetScalePercent()) / 100;
-		return std::abs(a) > std::abs(b) ? a : b;
-	};
-
 	if (me.ButtonState(GEM_MB_MIDDLE)) {
-		auto delta = me.Delta();
-		delta.x = furtherAwayFromZero(delta.x);
-		delta.y = furtherAwayFromZero(delta.y);
-		Scroll(delta);
+		Scroll(me.Delta());
 		return true;
 	}
 
@@ -2060,7 +2113,7 @@ bool GameControl::OnTouchGesture(const GestureEvent& gesture)
 				InitFormation(screenMousePos, true);
 			}
 		} else { // scroll viewport
-			MoveViewportTo(viewport.origin - gesture.Delta(), false);
+			MoveViewportBy(Point() - gesture.Delta());
 		}
 	} else if (gesture.numFingers == 3) { // keyboard/console
 		enum class SWIPE { DOWN = -1,
@@ -2100,7 +2153,7 @@ bool GameControl::OnTouchGesture(const GestureEvent& gesture)
 
 Point GameControl::GameMousePos() const
 {
-	return viewport.origin + ConvertPointFromScreen(screenMousePos);
+	return ConvertPointToMap(screenMousePos);
 }
 
 bool GameControl::OnGlobalMouseMove(const Event& e)
@@ -2122,9 +2175,8 @@ bool GameControl::OnGlobalMouseMove(const Event& e)
 	mask.ExpandAllSides(-1 * core->config.EdgeScrollOffset);
 
 	screenMousePos = e.mouse.Pos();
-	Point mp = View::ConvertPointFromScreen(e.mouse.Pos());
+	Point mp = ConvertPointFromScreen(e.mouse.Pos());
 	int mousescrollspd = core->GetMouseScrollSpeed();
-	mousescrollspd = (mousescrollspd * GetScalePercent()) / 100;
 
 	if (mp.x < mask.x) {
 		vpVector.x = -mousescrollspd;
@@ -2146,7 +2198,7 @@ bool GameControl::OnGlobalMouseMove(const Event& e)
 		// cancel any scripted moves
 		// we are not in dialog or cutscene mode anymore
 		// and the user is attempting to move the viewport
-		core->timer.SetMoveViewPort(viewport.origin, 0, false);
+		core->timer.SetMoveViewPort(Viewport().origin, 0, false);
 	}
 
 	return true;
@@ -2154,84 +2206,85 @@ bool GameControl::OnGlobalMouseMove(const Event& e)
 
 void GameControl::MoveViewportUnlockedTo(Point p, bool center)
 {
-	Point half(viewport.w / 2, viewport.h / 2);
 	if (center) {
-		p -= half;
+		p -= Viewport().size.Center();
 	}
 
-	core->GetAudioDrv()->SetListenerPosition(p + half);
-	viewport.origin = p;
+	zoomView.SetOrigin(p.x, p.y);
+	CameraChanged();
+}
+
+void GameControl::CameraChanged()
+{
+	viewport = zoomView.DrawingViewport();
+	const Region view = Viewport();
+	core->GetAudioDrv()->SetListenerPosition(view.origin + view.size.Center());
+}
+
+int GameControl::MessageWindowHeight() const
+{
+	const TextArea* mta = core->GetMessageTextArea();
+	return mta ? mta->GetWindow()->Frame().h : 0;
 }
 
 bool GameControl::MoveViewportTo(Point p, bool center, int speed)
 {
-	const Map* area = CurrentArea();
-	bool canMove = area != nullptr;
-	int mwinh = 0;
-
-	if (center || (!(updateVPTimer && speed) && canMove && p != viewport.origin)) {
-		const TextArea* mta = core->GetMessageTextArea();
-		if (mta) {
-			mwinh = (mta->GetWindow()->Frame().h * GetScalePercent()) / 100;
-		}
-	}
-
 	if (updateVPTimer && speed) {
 		updateVPTimer = false;
 		if (center) {
 			// also account for message window height, since it can cover the center of the
 			// window at lowest resolutions and we want to center in the visible map space
 			// GlobalTimer does its own centering, so we only offset
-			p.y += mwinh / 2;
+			p.y += static_cast<int>(MessageWindowHeight() / zoomView.Target()) / 2;
 		}
 		core->timer.SetMoveViewPort(p, speed, center);
-	} else if (canMove && p != viewport.origin) {
-		updateVPTimer = true;
-
-		Size mapsize = area->GetSize();
-
-		if (center) {
-			// should we account for the message window height here too?
-			p.x -= viewport.w / 2;
-			p.y -= viewport.h / 2;
-		}
-
-		// TODO: make the overflow more dynamic
-		if (viewport.w >= mapsize.w + 64) {
-			p.x = (mapsize.w - viewport.w) / 2;
-			canMove = false;
-		} else if (p.x + viewport.w >= mapsize.w + 64) {
-			p.x = mapsize.w - viewport.w + 64;
-			canMove = false;
-		} else if (p.x < -64) {
-			p.x = -64;
-			canMove = false;
-		}
-
-		constexpr int padding = 50;
-		if (viewport.h >= mapsize.h + mwinh + padding) {
-			p.y = (mapsize.h - viewport.h) / 2 + padding;
-			canMove = false;
-		} else if (p.y + viewport.h >= mapsize.h + mwinh + padding) {
-			p.y = mapsize.h - viewport.h + mwinh + padding;
-			canMove = false;
-		} else if (core->IsTurnBased() ? (p.y < 0 - mwinh - padding) : (p.y < 0)) {
-			p.y = core->IsTurnBased() ? -mwinh - padding : 0;
-			canMove = false;
-		}
-
-		MoveViewportUnlockedTo(p, false); // we already handled centering
-	} else {
-		updateVPTimer = true;
-		canMove = (p != viewport.origin);
+		return CurrentArea() != nullptr;
 	}
+	return MoveViewportTo(p.x, p.y, center);
+}
 
+bool GameControl::MoveViewportTo(double x, double y, bool center)
+{
+	updateVPTimer = true;
+	const auto& origin = zoomView.Origin();
+	if (x == origin.x && y == origin.y) return false;
+	const Map* area = CurrentArea();
+	if (!area) return true;
+
+	const ZoomView::Position middle { x, y };
+	if (center) {
+		// should we account for the message window height here too?
+		const Point half = Viewport().size.Center();
+		x -= half.x;
+		y -= half.y;
+	}
+	const bool canMove = zoomView.Clamp(x, y, area->GetSize(), MessageWindowHeight(), core->IsTurnBased());
+	zoomView.SetOrigin(x, y);
+	if (center) KeepZoomCenter(middle);
+	CameraChanged();
 	return canMove;
 }
 
-Region GameControl::Viewport() const
+void GameControl::KeepZoomCenter(const ZoomView::Position& p)
 {
-	return viewport;
+	// a zoom to the mouse pointer must not move the camera away from its new center
+	if (zoomView.IsAnimating()) zoomView.KeepCenter(p.x, p.y);
+}
+
+Point GameControl::CorrectOrigin(const Point& p) const
+{
+	const Map* area = CurrentArea();
+	if (!area) return p;
+	double x = p.x;
+	double y = p.y;
+	zoomView.Clamp(x, y, area->GetSize(), MessageWindowHeight(), core->IsTurnBased());
+	return Point(static_cast<int>(std::floor(x)), static_cast<int>(std::floor(y)));
+}
+
+bool GameControl::MoveViewportBy(const Point& distance)
+{
+	const auto& origin = zoomView.Origin();
+	return MoveViewportTo(origin.x + distance.x / zoomView.Zoom(), origin.y + distance.y / zoomView.Zoom(), false);
 }
 
 //generate action code for source actor to try to attack a target
@@ -2804,7 +2857,7 @@ bool GameControl::OnMouseDown(const MouseEvent& me, unsigned short Mod)
 	}
 
 	Point p = ConvertPointFromScreen(me.Pos());
-	gameClickPoint = p + viewport.origin;
+	gameClickPoint = ConvertPointToMap(me.Pos());
 
 	switch (me.button) {
 		case GEM_MB_MENU: //right click.
@@ -2869,15 +2922,14 @@ bool GameControl::ShouldTriggerWorldMap(const Actor* pc) const
 bool GameControl::OnMouseUp(const MouseEvent& me, unsigned short Mod)
 {
 	if (Mod & GEM_MOD_CTRL) {
-		Point p = ConvertPointFromScreen(me.Pos());
-		DebugPaint(p + viewport.origin, me.button == GEM_MB_MENU);
+		DebugPaint(ConvertPointToMap(me.Pos()), me.button == GEM_MB_MENU);
 		return true;
 	}
 
 	//heh, i found no better place
 	core->CloseCurrentContainer();
 
-	Point p = ConvertPointFromScreen(me.Pos()) + viewport.origin;
+	Point p = ConvertPointToMap(me.Pos());
 	bool isDoubleClick = me.repeats == 2;
 	bool tryToRun = isDoubleClick;
 	if (core->HasFeature(GFFlags::HAS_FLOAT_MENU)) {
@@ -2903,7 +2955,7 @@ bool GameControl::OnMouseUp(const MouseEvent& me, unsigned short Mod)
 		// do nothing, so middle button panning doesn't trigger a move
 		// except reset zoom if there's no panning
 		if (me.Pos() == screenMousePos) {
-			SetScalePercent(100, true);
+			ResetZoom();
 		}
 		return true;
 	} else {
@@ -3150,41 +3202,164 @@ void GameControl::CommandSelectedMovement(const Point& p, bool formation, bool a
 
 bool GameControl::OnMouseWheelScroll(const Point& delta)
 {
-	if (core->IsTurnBased()) {
-		// The TBC initiative panel consumes wheel scrolling itself
-		// (see TBCPanelControl::OnMouseWheelScroll); here we just make sure
-		// the wheel never triggers real-time zoom while in turn-based mode.
-		return true;
+	// The turn order lane uses the wheel itself (see TBCPanelControl::OnMouseWheelScroll).
+	const Point anchor = core->config.ZoomToPointer ? ConvertPointFromScreen(EventMgr::MousePos()) : frame.size.Center();
+	return ZoomByWheel(delta, anchor) || core->IsTurnBased();
+}
+
+bool GameControl::ZoomByWheel(const Point& delta)
+{
+	return ZoomByWheel(delta, frame.size.Center());
+}
+
+bool GameControl::ZoomByWheel(const Point& delta, const Point& anchor)
+{
+	if (!CanZoom()) return false;
+
+	if (delta.y != 0) {
+		ZoomStep((delta.y > 0) != (core->config.ZoomInvert != 0) ? 1 : -1, anchor);
 	}
-
-	if (core->GetDictionary().Get("Zoom Lock", 0) == 1) return false;
-
-	auto lastScale = GetScalePercent();
-	// EEs have 27 zoom steps
-	if (delta.y > 0 && zoomLevel > 1) {
-		zoomLevel--;
-	} else if (delta.y < 0 && zoomLevel < 27) {
-		zoomLevel++;
-	}
-
-	ScaleViewport(lastScale);
-
 	return true;
 }
 
-void GameControl::ScaleViewport(unsigned int lastScale)
+bool GameControl::ZoomInDialog(const Point& screenPos, const Point& delta)
 {
-	// reset to 100% first
-	if (lastScale != 100) {
-		viewport.Unscale(lastScale);
-	}
+	if (!InDialog() || screenFlags.Test(ScreenFlags::Cutscene) || !CanZoom()) return false;
+	// the turn order lane covers the map
+	if (!SubviewAt(ConvertPointFromScreen(screenPos))) OnMouseWheelScroll(delta);
+	return true;
+}
 
-	auto scale = GetScalePercent();
-	if (scale == 100) {
+bool GameControl::OnZoomKey(const Event& event)
+{
+	// with a different window in front, the key keeps its other function
+	if (!window || !window->IsVisible() || window->IsDisabled()) return false;
+	return ZoomByKey(event);
+}
+
+bool GameControl::ZoomByKey(const Event& event)
+{
+	const KeyboardKey key = event.keyboard.keycode;
+	if (event.mod || !key || (key != zoomInKey && key != zoomOutKey && key != zoomResetKey)) return false;
+	// with the option off or in a cutscene, the key keeps its other function
+	if (screenFlags.Test(ScreenFlags::Cutscene) || !CanZoom()) return false;
+	if (VideoDriver->InTextInput()) return false;
+
+	if (event.type == Event::KeyDown) {
+		if (key == zoomResetKey) {
+			ResetZoom();
+		} else {
+			ZoomStep(key == zoomInKey ? 1 : -1, frame.size.Center());
+		}
+	}
+	return true;
+}
+
+bool GameControl::CanZoom() const
+{
+	const auto& vars = core->GetDictionary();
+	// the scripts of the enhanced editions set "Zoom Lock"
+	return vars.Get("Smooth Zooming", 1) && vars.Get("Zoom Lock", 0) != 1 && VideoDriver->CanPlaceBuffers();
+}
+
+double GameControl::FarthestZoom(const Map* area) const
+{
+	return zoomView.Farthest(area->GetSize(), core->config.ZoomMin / 100.0, static_cast<ZoomView::MapLimit>(core->config.ZoomMapLimit));
+}
+
+double GameControl::NearestZoom() const
+{
+	return core->config.ZoomMax / 100.0;
+}
+
+void GameControl::ZoomStep(int direction, const Point& anchor)
+{
+	const Map* area = CurrentArea();
+	if (!area) return;
+	const double farthest = FarthestZoom(area);
+	const double nearest = NearestZoom();
+	// a small map can show the area larger than the player selected before
+	const double from = Clamp(zoomWish, farthest, nearest);
+	const double next = ZoomView::NextLevel(from, direction, core->config.ZoomStep / 100.0, farthest, nearest);
+	if (next == from) return;
+	zoomWish = next;
+	zoomView.ZoomTo(next, anchor);
+}
+
+void GameControl::ResetZoom()
+{
+	if (!CanZoom()) return;
+	zoomWish = 1.0;
+	zoomView.ZoomTo(1.0, frame.size.Center());
+}
+
+void GameControl::ApplyZoom(const Map* area)
+{
+	zoomArea = area->GetScriptRef();
+	const double zoom = CanZoom() ? Clamp(zoomWish, FarthestZoom(area), NearestZoom()) : 1.0;
+	if (zoom == zoomView.Zoom() && !zoomView.IsAnimating()) return;
+	zoomView.SetZoom(zoom);
+	zoomView.ClampOrigin(area->GetSize(), MessageWindowHeight(), core->IsTurnBased());
+	CameraChanged();
+	core->timer.ViewportResized();
+}
+
+void GameControl::UpdateZoom()
+{
+	const tick_t now = GetMilliseconds();
+	const auto elapsed = static_cast<uint32_t>(std::min<tick_t>(now - zoomTime, 100));
+	zoomTime = now;
+
+	const Map* area = CurrentArea();
+	if (!area) return;
+	if (!CanZoom()) {
+		// the option is off: the zoom is always 100%
+		zoomWish = 1.0;
+		ApplyZoom(area);
 		return;
 	}
+	if (zoomArea != area->GetScriptRef()) {
+		ApplyZoom(area);
+		return;
+	}
+	if (!zoomView.IsAnimating()) return;
 
-	viewport.Scale(scale);
+	Perf::Add("zoom.frame");
+	zoomView.Step(elapsed, core->config.ZoomTime);
+	zoomView.ClampOrigin(area->GetSize(), MessageWindowHeight(), core->IsTurnBased());
+	CameraChanged();
+	core->timer.ViewportResized();
+}
+
+// The map goes to a buffer of its own size. The display shows this buffer larger or smaller.
+// The texts, the turn order lane and the other parts of the screen go to a buffer in front of it.
+void GameControl::DrawZoomedMap(Map* area, uint32_t debugFlags, const Region& clip)
+{
+	const Size size = worldBuffer ? worldBuffer->Size() : Size();
+	if (size.w < viewport.w || size.h < viewport.h) {
+		// some room, so that a zoom does not make a buffer in each frame
+		const Region rect(0, 0, std::max(size.w, viewport.w + 256), std::max(size.h, viewport.h + 256));
+		worldBuffer = VideoDriver->CreateBuffer(rect, Video::BufferFormat::DISPLAY);
+	}
+
+	const Region mapClip(Point(), viewport.size);
+	VideoDriver->PushDrawingBuffer(worldBuffer);
+	worldBuffer->Clear();
+	VideoDriver->SetScreenClip(&mapClip, false);
+	area->DrawMap(viewport, core->GetFogRenderer(), debugFlags);
+	VideoDriver->PopDrawingBuffer();
+	VideoDriver->SetScreenClip(&clip);
+
+	const auto& origin = zoomView.Origin();
+	const double zoom = zoomView.Zoom();
+	VideoBuffer::Placement placement;
+	placement.source = mapClip;
+	placement.x = static_cast<float>((viewport.x - origin.x) * zoom);
+	placement.y = static_cast<float>((viewport.y - origin.y) * zoom);
+	placement.scale = static_cast<float>(zoom);
+	placement.filter = zoomFilter;
+	worldBuffer->SetPlacement(placement);
+	window->LayerOver(worldBuffer, true);
 }
 
 bool GameControl::OnControllerButtonDown(const ControllerEvent& ce)
@@ -3224,7 +3399,7 @@ void GameControl::ApplyKeyScrolling()
 
 void GameControl::Scroll(const Point& amt)
 {
-	MoveViewportTo(viewport.origin + amt, false);
+	MoveViewportBy(amt);
 }
 
 // only party members and familiars can start conversations from the GUI
@@ -3474,6 +3649,9 @@ void GameControl::ChangeMap(const Actor* pc, bool forced)
 
 		SetDisabled(false);
 
+		const Map* area = game->GetCurrentArea();
+		if (area) ApplyZoom(area);
+
 		if (window) {
 			window->Focus();
 		}
@@ -3557,7 +3735,7 @@ void GameControl::SetLastActor(Actor* lastActor)
 bool GameControl::IsOverLastActor(const Point& pos) const
 {
 	const Actor* lastActor = lastActorID != 0 ? GetLastActor() : nullptr;
-	return lastActor && lastActor->IsOver(pos + viewport.origin);
+	return lastActor && lastActor->IsOver(zoomView.ScreenToMap(pos));
 }
 
 Scriptable* GameControl::GetHoverObject() const
@@ -3645,32 +3823,16 @@ int GameControl::GetOverheadOffset() const
 	return 0;
 }
 
-void GameControl::SetScalePercent(unsigned int level, bool force)
+void GameControl::SetScalePercent(unsigned int percent)
 {
-	unsigned int oldScale = GetScalePercent();
-	auto value = Clamp(level, 25u, 160u);
-	zoomLevel = (value - 20) / 5;
-
-	ScaleViewport(force ? oldScale : 100);
+	zoomWish = 100.0 / Clamp(percent, 25u, 400u);
+	const Map* area = CurrentArea();
+	if (area) ApplyZoom(area);
 }
 
 unsigned int GameControl::GetScalePercent() const
 {
-	return 20 + zoomLevel * 5;
-}
-
-Point GameControl::ConvertPointFromScreen(const Point& p) const
-{
-	auto scale = GetScalePercent();
-	if (scale == 100) {
-		return View::ConvertPointFromScreen(p);
-	}
-
-	auto offset = p;
-	offset.x = (offset.x * scale) / 100;
-	offset.y = (offset.y * scale) / 100;
-
-	return offset;
+	return static_cast<unsigned int>(std::lround(100.0 / zoomView.Target()));
 }
 
 }

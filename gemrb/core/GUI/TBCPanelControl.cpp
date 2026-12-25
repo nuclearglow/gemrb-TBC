@@ -1799,8 +1799,9 @@ bool TBCPanelControl::OnMouseWheelScroll(const Point& delta)
 	int screenWidth = core->config.Width;
 	if (Art().ok) {
 		TBCLaneLayout layout = CurrentLayout();
+		// The wheel on the lane never zooms the map below it.
 		if (!layout.arrows || !layout.bar.PointInside(gc->ScreenMousePos())) {
-			return false;
+			return true;
 		}
 		// One slot for each turn of the wheel. Up or left shows the slots at the left.
 		int dir = delta.y != 0 ? delta.y : delta.x;
@@ -1820,7 +1821,7 @@ bool TBCPanelControl::OnMouseWheelScroll(const Point& delta)
 	bool panelExceedsScreen = !(panelBounds.x > screenMargin &&
 				    panelBounds.x + panelBounds.w < screenWidth - screenMargin);
 	if (!panelExceedsScreen || !panelBounds.PointInside(gc->ScreenMousePos())) {
-		return false;
+		return true;
 	}
 
 	// Dispatch scroll to Python handler (offset adjustment).

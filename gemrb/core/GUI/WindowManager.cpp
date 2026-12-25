@@ -30,6 +30,7 @@
 #include "GUI/GUIFactory.h"
 #include "GUI/GUIScriptInterface.h"
 #include "GUI/GameControl.h"
+#include "Video/Perf.h"
 
 #include <ctime>
 
@@ -639,17 +640,10 @@ void WindowManager::DrawWindows() const
 
 	// draw the game window now (beneath everything else); it's not part of the windows collection
 	if (gameWin->IsVisible()) {
-		auto gameControl = core->GetGameControl();
-		if (gameControl) {
-			auto scale = gameControl->GetScalePercent();
-			if (scale != 100) {
-				gameWin->UseScaleBuffer(scale);
-			} else {
-				gameWin->DropScaleBuffer();
-			}
+		{
+			Perf::Zone zone("gamewin");
+			gameWin->Draw();
 		}
-
-		gameWin->Draw();
 
 		if (FadeColor.a > 0) {
 			video->DrawRect(screen, FadeColor, true, BlitFlags::BLENDED);
@@ -696,6 +690,7 @@ void WindowManager::DrawWindows() const
 			drawFrame = true;
 		}
 
+		Perf::Zone zone("windows");
 		win->Draw();
 	}
 

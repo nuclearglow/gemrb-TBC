@@ -67,6 +67,7 @@
 #include "Scriptable/Container.h"
 #include "Streams/FileStream.h"
 #include "System/FileFilters.h"
+#include "Video/Perf.h"
 #include "Video/Video.h"
 
 #include <utility>
@@ -300,6 +301,9 @@ Interface::Interface(CoreSettings&& cfg)
 	: config(std::move(cfg))
 {
 	Log(MESSAGE, "Core", "GemRB core version v" VERSION_GEMRB " loading ...");
+	for (const auto& warning : config.warnings) {
+		Log(WARNING, "Core", "{}", warning);
+	}
 
 	core = this;
 
@@ -926,7 +930,9 @@ void Interface::HandleFlags() noexcept
 			if (actor) {
 				gc->ChangeMap(actor, true);
 			}
-			gc->SetScalePercent(GetGame()->zoomLevel);
+			if (HasFeature(GFFlags::HAS_EE_EFFECTS)) {
+				gc->SetScalePercent(GetGame()->zoomLevel);
+			}
 
 			Window* gamewin = winmgr->GetGameWindow();
 			gamewin->AddSubviewInFrontOfView(gc);
@@ -1115,6 +1121,7 @@ void Interface::Main()
 		static const tick_t oneTick = 1000 / Time.ticksPerSec;
 		bool doGameStateUpdate = time - lastGameUpdate >= oneTick;
 		if (doGameStateUpdate) {
+			Perf::Zone zone("game");
 			GameLoop();
 			// In the environment phase no actor of the turn order acts. Only the game time runs to the end of the round.
 			// Do more game updates in this frame, for the time of one update at most. Each game time
@@ -1133,7 +1140,10 @@ void Interface::Main()
 			lastGameUpdate = time;
 		}
 
-		winmgr->DrawWindows();
+		{
+			Perf::Zone zone("draw");
+			winmgr->DrawWindows();
+		}
 		if (config.DrawFPS) {
 			frame++;
 			if (time - timebase > 1000) {
