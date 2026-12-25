@@ -24,6 +24,9 @@ namespace Tactics {
 	// True if the planner controls this actor in the running turn-based fight.
 	GEM_EXPORT bool Handles(const Actor* actor);
 
+	// True if the actor is on turn and has no plan yet
+	GEM_EXPORT bool Waits(const Actor* actor);
+
 	// Plans the turn of the actor at the start of its turn. The script step of the actor calls it.
 	GEM_EXPORT void Update(Actor* actor);
 

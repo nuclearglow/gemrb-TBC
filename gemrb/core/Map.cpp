@@ -777,7 +777,10 @@ void Map::UpdateScripts()
 				if (Tactics::Handles(actor) && !core->tbcManager.opportunity && !actor->Immobile()) {
 					Tactics::Watch(actor);
 				} else if ((notPlayerControl || freeAttack) && cantMove && notAttackNow) {
-					if (actor->lastInit && game->GetGameTimeReal() - actor->lastInit > 20) {
+					// A held creature has nothing to do. Its turn ends soon after the camera is on it.
+					const bool still = actor->Immobile() && !freeAttack;
+					if (still && core->timer.ViewportIsMoving()) actor->lastInit = game->GetGameTimeReal();
+					if (actor->lastInit && game->GetGameTimeReal() - actor->lastInit > (still ? 8u : 20u)) {
 						if (TBXEnabled()) TBXLog("ENDCALL idle " + TBXActor(actor));
 						core->EndTurn();
 					}

@@ -37,8 +37,8 @@ namespace {
 	// Chance in percent that an enemy picks one of the three best options and not the best one.
 	constexpr int MISTAKE_PERCENT = 5;
 	// Game ticks. A backoff after a collision takes at most 16 ticks.
-	constexpr int STALL_TICKS = 60; // no step and no attack: the actor cannot get to its target
-	constexpr int DONE_TICKS = 20; // nothing runs
+	constexpr int STALL_TICKS = 20; // no step and no attack: the actor cannot get to its target
+	constexpr int DONE_TICKS = 5; // nothing runs
 	constexpr int NO_PLAN_TICKS = 60; // the script of the actor did not run
 	constexpr int TURN_TICKS = 900; // a turn does not take longer
 	constexpr int MISSILE_TICKS = 200; // the longest wait for a missile
@@ -50,7 +50,7 @@ namespace {
 		size_t step = 0;
 		bool issued = false; // the action of the step is in the queue
 		std::vector<ScriptID> targets; // other targets for an attack, best first
-		size_t target = 0;
+		std::vector<ScriptID> noWay; // targets that the actor cannot get to from here
 		Point lastPos;
 		Point startPos;
 		Point orderPos; // place of the actor at the last order
@@ -227,20 +227,36 @@ namespace {
 		}
 	}
 
+	// An attack with no movement left and a target out of range: there is nothing to wait for
+	bool CannotStrike(Actor* actor, const Plan& plan)
+	{
+		const InitiativeSlot* slot = core->tbcManager.GetCurrentTurnBasedSlot();
+		const Map* area = actor->GetCurrentArea();
+		if (plan.step >= plan.steps.size() || plan.steps[plan.step].kind != StepKind::Attack || !slot || slot->movesleft > 0.05f || !area) return false;
+		const Actor* target = area->GetActorByGlobalID(plan.steps[plan.step].target);
+		return target && !CanStrike(actor, target, false);
+	}
+
 	// The attack does not get to its target: take the order again or the next target.
 	bool Retarget(Actor* actor, Plan& plan)
 	{
 		const InitiativeSlot* slot = core->tbcManager.GetCurrentTurnBasedSlot();
 		const Map* area = actor->GetCurrentArea();
-		if (!area || !slot || slot->movesleft <= 0.05f || !core->tbcManager.HasMainAction()) return false;
-		// After some steps, the same target can have a way now.
-		if (actor->Pos == plan.orderPos) plan.target++;
-		for (; plan.target < plan.targets.size(); plan.target++) {
+		if (!area || !slot || !core->tbcManager.HasMainAction()) return false;
+		// Take only a target that the weapon can reach in this turn
+		const bool walk = slot->movesleft > 0.05f;
+		// Without a step, there is no way to the target of the order. After some steps, there can be one.
+		if (actor->Pos == plan.orderPos) plan.noWay.push_back(plan.steps[plan.step].target);
+		for (const ScriptID id : plan.targets) {
+			if (std::find(plan.noWay.begin(), plan.noWay.end(), id) != plan.noWay.end()) continue;
+			const Actor* foe = area->GetActorByGlobalID(id);
+			if (!foe || !CanStrike(actor, foe, walk)) continue;
 			Step step;
-			step.target = plan.targets[plan.target];
+			step.target = id;
 			actor->Stop();
 			if (!Issue(actor, step)) continue;
 			if (TBXEnabled()) TBXLog(fmt::format("PLAN {} retarget #{}", TBXActor(actor), step.target));
+			plan.steps[plan.step] = step;
 			plan.orderPos = actor->Pos;
 			plan.progress = Now();
 			return true;
@@ -255,7 +271,7 @@ namespace {
 		// Some missiles stay in their first flight (Agannazar's Scorcher): wait for a missile only for
 		// a limited time.
 		const bool waitForMissiles = actor->lastInit && Now() - actor->lastInit <= MISSILE_TICKS;
-		if (actor->InAttack()) return true;
+		if (actor->InAttack() || actor->BlowIsPending()) return true;
 		if (actor->CurrentActionState > 0 && !actor->CastingSpell && !actor->SpellResRef.IsEmpty() && !actor->Immobile()) return true;
 		if (actor->GetStance() == IE_ANI_CONJURE && !actor->GetCurrentStanceAnim().empty()) return true;
 		const Map* area = actor->GetCurrentArea();
@@ -301,6 +317,14 @@ bool Handles(const Actor* actor)
 	// A creature that is confused, berserk or in panic is not under control. The engine decides for it.
 	if (actor->GetStat(IE_STATE_ID) & (STATE_CONFUSED | STATE_BERSERK | STATE_PANIC)) return false;
 	return const_cast<Actor*>(actor)->InInitiativeList();
+}
+
+bool Waits(const Actor* actor)
+{
+	const TurnBasedCombatManager& tbc = core->tbcManager;
+	if (tbc.opportunity || tbc.currentTurnBasedActor != actor || !Handles(actor)) return false;
+	const auto found = plans.find(actor->GetGlobalID());
+	return found == plans.end() || !found->second.planned || found->second.turnKey != TurnKey(actor);
 }
 
 void Update(Actor* actor)
@@ -379,7 +403,7 @@ void Watch(Actor* actor)
 		return;
 	}
 
-	if (idle <= (busy ? STALL_TICKS : DONE_TICKS)) return;
+	if (idle <= (busy && !CannotStrike(actor, plan) ? STALL_TICKS : DONE_TICKS)) return;
 
 	if (plan.step < plan.steps.size()) {
 		const Step& step = plan.steps[plan.step];

@@ -46,6 +46,9 @@ namespace Tactics {
 
 	Context MakeContext(Actor* actor);
 
+	// True if the weapon reaches the target now, or after a walk in this turn
+	bool CanStrike(Actor* actor, const Actor* target, bool walk);
+
 	// Each function adds the options of one kind.
 	void AddAttackOptions(const Context& context, std::vector<Option>& options);
 	void AddSpellOptions(const Context& context, std::vector<Option>& options);

@@ -10,12 +10,14 @@
 #include "ie_stats.h"
 
 #include "Context.h"
+#include "Geometry.h"
 #include "Interface.h"
 #include "Item.h"
 #include "Knowledge.h"
 #include "Map.h"
 #include "TurnBasedCombatManager.h"
 
+#include "GameScript/GSUtils.h"
 #include "Scriptable/Actor.h"
 
 #include <algorithm>
@@ -87,18 +89,37 @@ Context MakeContext(Actor* actor)
 	return context;
 }
 
+bool CanStrike(Actor* actor, const Actor* target, bool walk)
+{
+	bool leftOrRight = false;
+	if (!actor->GetWeapon(leftOrRight)) return false;
+	const unsigned int range = actor->GetWeaponRange(leftOrRight, target);
+	if (WithinPersonalRange(actor, target, range)) return true;
+	if (!walk) return false;
+	const float_t angle = AngleFromPoints(actor->Pos, target->Pos);
+	const Path path = TurnBasedCombatManager::FindRoute(actor, target->Pos, Feet2Pixels(range, angle), GetAttackGoalRange(range, actor, target));
+	return path && core->tbcManager.MeasureRoute(actor, path).complete;
+}
+
 void AddAttackOptions(const Context& context, std::vector<Option>& options)
 {
 	Actor* actor = context.actor;
 	const bool animal = context.mind == Mind::Animal;
 	const bool ranged = Shoots(actor);
 
+	// A melee attacker takes a foe that it can get to in this turn
+	std::vector<const Actor*> reach;
+	if (!ranged) {
+		for (const Actor* other : context.foes) {
+			if (CanStrike(actor, other, context.movement > 0)) reach.push_back(other);
+		}
+	}
+
 	for (Actor* other : context.foes) {
 		// a clever actor does not hit again with a weapon that did nothing
 		if (context.mind == Mind::High && WeaponIsUseless(actor, other)) continue;
 		const int distance = static_cast<int>(Distance(actor->Pos, other->Pos));
 		int score = 100 - distance / 20;
-		if (!ranged && distance > context.movement + 60) score -= 40; // not this turn
 		if (!animal) {
 			const float damage = ExpectedDamage(actor, other);
 			score += static_cast<int>(damage * 8);
@@ -110,6 +131,10 @@ void AddAttackOptions(const Context& context, std::vector<Option>& options)
 			if (other->GetGlobalID() == context.focus) score += 40; // the group shares one target
 			// a helpless target can wait while another one still fights
 			if (other->Immobile() && context.foes.size() > 1) score -= 30;
+		}
+		if (!ranged && std::find(reach.begin(), reach.end(), other) == reach.end()) {
+			score -= 40; // not this turn
+			if (!reach.empty()) score /= 3;
 		}
 		Step step;
 		step.kind = StepKind::Attack;

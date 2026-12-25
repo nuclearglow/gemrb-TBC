@@ -232,7 +232,12 @@ void Scriptable::TickScripting()
 {
 	// Stagger script updates.
 	// but not for just loaded area scripts, ensuring they run first
-	if (Ticks % 16 != globalID % 16 && (Type != ST_AREA || Ticks > 1)) {
+	// An enemy on turn does not wait for its script update. It acts when the camera is on it.
+	const bool onTurn = Type == ST_ACTOR && core->IsTurnBased() && Tactics::Waits(static_cast<Actor*>(this));
+	if (onTurn && core->timer.ViewportIsMoving()) {
+		return;
+	}
+	if (!onTurn && Ticks % 16 != globalID % 16 && (Type != ST_AREA || Ticks > 1)) {
 		return;
 	}
 
@@ -261,6 +266,10 @@ void Scriptable::TickScripting()
 	// also force it for on-screen actors
 	Region vp = core->GetGameControl()->Viewport();
 	if (!needsUpdate && vp.PointInside(Pos)) {
+		needsUpdate = true;
+	}
+
+	if (onTurn) {
 		needsUpdate = true;
 	}
 
