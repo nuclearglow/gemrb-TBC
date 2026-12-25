@@ -53,13 +53,36 @@ bool GlobalTimer::IsFading() const
 
 bool GlobalTimer::ViewportIsMoving() const
 {
-	return shakeCounter || (!goal.IsInvalid() && goal != currentVP.origin);
+	return glideLength || shakeCounter || (!goal.IsInvalid() && goal != currentVP.origin);
+}
+
+void GlobalTimer::GlideViewport(const Point& from, const Point& to, tick_t length)
+{
+	goal.Invalidate();
+	glideFrom = from;
+	glideTo = to;
+	glideStart = GetMilliseconds();
+	glideLength = length;
+}
+
+// One step in each frame: a step in each tick is not smooth
+void GlobalTimer::DoGlide(tick_t thisTime)
+{
+	GameControl* gc = core->GetGameControl();
+	if (!glideLength || !gc) return;
+	const float t = std::min(1.0f, float(thisTime - glideStart) / glideLength);
+	const float part = t * t * (3 - 2 * t); // slow at the start and at the end
+	const Point p(glideFrom.x + std::lround((glideTo.x - glideFrom.x) * part), glideFrom.y + std::lround((glideTo.y - glideFrom.y) * part));
+	gc->MoveViewportTo(p, false);
+	currentVP = gc->Viewport();
+	if (t >= 1.0f) glideLength = 0;
 }
 
 void GlobalTimer::SetMoveViewPort(Point p, int spd, bool center)
 {
 	GameControl* gc = core->GetGameControl();
 	currentVP = gc->Viewport();
+	glideLength = 0;
 
 	if (center) {
 		p.x -= currentVP.w / 2;
@@ -156,6 +179,8 @@ bool GlobalTimer::Update()
 	if (lastFadeDuration == 0) {
 		lastFadeDuration = core->Time.fade_default;
 	}
+
+	DoGlide(thisTime);
 
 	if (UpdateViewport(thisTime) == false) {
 		// In the environment phase, Interface::Main does more game updates in one frame.

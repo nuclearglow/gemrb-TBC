@@ -46,9 +46,15 @@ private:
 	Point goal = Point(-1, -1);
 	int speed = 0;
 	Region currentVP;
+	// a smooth move of the viewport in a given time
+	Point glideFrom;
+	Point glideTo;
+	tick_t glideStart = 0;
+	tick_t glideLength = 0;
 
 	void DoFadeStep(ieDword count);
 	bool UpdateViewport(tick_t time);
+	void DoGlide(tick_t time);
 
 public:
 	GlobalTimer() noexcept = default;
@@ -62,6 +68,7 @@ public:
 	bool ViewportIsMoving() const;
 	void DoStep(int count);
 	void SetMoveViewPort(Point p, int spd, bool center);
+	void GlideViewport(const Point& from, const Point& to, tick_t length);
 	void SetFadeToColor(tick_t Count, unsigned short factor = 1);
 	void SetFadeFromColor(tick_t Count, unsigned short factor = 1);
 	void SetScreenShake(const Point&, int Count);
