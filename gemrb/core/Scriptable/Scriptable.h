@@ -319,6 +319,8 @@ public:
 	bool CastingSpell = false;
 	// CurrentActionState is the countdown of a spell, not of a different action
 	bool SpellCountdown = false;
+	// The spell started in a turn-based fight: it already used the action of the round
+	bool TurnBasedSpell = false;
 
 public:
 	template<class RETURN, class PARAM>
@@ -436,6 +438,8 @@ private:
 	/* check for and trigger a wild surge */
 	int CheckWildSurge();
 	void SpellcraftCheck(const Actor* caster, const ResRef& spellRef);
+	/* a party member identifies the cloud spell that this enemy casts */
+	bool PartyIdentifiesSpell(const Spell* spl) const;
 };
 }
 

@@ -28,6 +28,8 @@ namespace GemRB {
 
 // balance between memory, number of calls and slow I/O
 static constexpr uint32_t CHUNK_BUFFER_SIZE_MS = 125;
+// the number of chunks that wait in the queue
+static constexpr size_t QUEUE_LEAD = 8;
 
 MusicLoop::MusicLoop()
 {
@@ -110,13 +112,16 @@ void MusicLoop::Loop()
 
 		streamHandle->SetVolume(core->GetAudioSettings().GetMusicVolume());
 
+		// Keep the lead constant. If each part of a song adds to it, the music that you hear
+		// is late by one second for each part, and it plays long after the fight (B178).
+		size_t queued = streamHandle->GetNumQueued();
 		if (rampUp) {
-			FillBuffers(8);
+			if (queued < QUEUE_LEAD) FillBuffers(uint16_t(QUEUE_LEAD - queued));
 			rampUp = false;
 			continue;
 		}
 
-		if (streamHandle->HasProcessed() && !FillBuffers(1)) {
+		if (queued < QUEUE_LEAD && streamHandle->HasProcessed() && !FillBuffers(1)) {
 			core->GetMusicMgr()->PlayNext();
 			if (currentMusic) {
 				FillBuffers(1);

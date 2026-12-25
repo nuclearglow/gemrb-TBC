@@ -100,6 +100,11 @@ public:
 	bool TakesRound() const { return slow; }
 	bool IsUnknown() const { return unknown; }
 
+	/** Sets the kind, the size and the color. element: the color of the damage, or null */
+	static void Classify(Area& area, const Projectile& pro, const Color* element);
+	/** Sets the border and the fill for the place of the projectile. fullPath: a bolt also after its first bounce */
+	static void BuildShape(Area& area, const Projectile& pro, const Map* map, bool fullPath = false);
+
 private:
 	std::vector<Area> areas;
 	std::vector<Mark> marks;
@@ -114,9 +119,8 @@ private:
 
 	bool Start(const ResRef& name);
 	template<typename Effects>
-	bool Collect(int projectile, const Effects& effects, unsigned int range, int level, Actor* caster, bool aroundCaster, bool aura, int depth, bool attack = false);
+	bool Collect(int projectile, const Effects& effects, unsigned int range, int level, Actor* caster, bool aroundCaster, bool aura, int depth, bool attack = false, const ResRef& spell = ResRef());
 	bool CollectSpell(const ResRef& name, Actor* caster, int level, bool aroundCaster, bool aura, int depth);
-	void BuildShape(Area& area) const;
 	void FindMarks();
 	void DrawFill(const Area& area, const Point& viewport, const Color& color) const;
 	void DrawBorder(const Area& area, const Point& viewport, const Color& color) const;
@@ -124,6 +128,25 @@ private:
 	void DrawMark(const Mark& mark, const Point& viewport) const;
 };
 
+/** A faint border around each cloud that stays on the map, if the party knows its spell. */
+class GEM_EXPORT CloudBorders {
+public:
+	struct Cloud {
+		ResRef projectile;
+		AreaPreview::Area area;
+	};
+
+	/** Examines the clouds of the map. Null: no border shows. */
+	void Update(const Map* map);
+	/** Below the creatures */
+	void Draw(const Point& viewport) const;
+	const std::vector<Cloud>& GetClouds() const { return clouds; }
+
+private:
+	std::vector<Cloud> clouds;
+	const Map* lastMap = nullptr;
+	tick_t nextUpdate = 0;
+};
 }
 
 #endif

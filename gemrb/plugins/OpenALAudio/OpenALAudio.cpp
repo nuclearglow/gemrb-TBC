@@ -354,6 +354,16 @@ bool OpenALSoundStreamHandle::HasProcessed()
 	return processed > 0;
 }
 
+size_t OpenALSoundStreamHandle::GetNumQueued() const
+{
+	ALint queued = 0;
+	ALint processed = 0;
+	alGetSourcei(source, AL_BUFFERS_QUEUED, &queued);
+	alGetSourcei(source, AL_BUFFERS_PROCESSED, &processed);
+
+	return queued > processed ? size_t(queued - processed) : 0;
+}
+
 void OpenALSoundStreamHandle::Pause()
 {
 	alSourcePause(source);

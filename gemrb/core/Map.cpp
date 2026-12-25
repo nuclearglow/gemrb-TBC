@@ -766,7 +766,7 @@ void Map::UpdateScripts()
 
 		if (core->IsTurnBased() && actor->InInitiativeList()) {
 			if (core->tbcManager.currentTurnBasedActor == actor) {
-				bool notPlayerControl = actor->Immobile() || (actor->GetStat(IE_EA) != EA_PC && actor->GetStat(IE_EA) != EA_FAMILIAR) || (actor->Modified[IE_STATE_ID] & (STATE_MINDLESS | STATE_BERSERK)) || (actor->GetBase(IE_STATE_ID) & (STATE_MINDLESS | STATE_BERSERK));
+				bool notPlayerControl = !actor->ObeysPlayer();
 				bool cantMove = core->tbcManager.opportunity || actor->GetRandomBackoff() || !actor->InMove() || actor->Immobile() || !actor->GetPath() || (actor->Modified[IE_STATE_ID] & STATE_CANTMOVE);
 				bool notAttackNow = !actor->InAttack();
 				// A free attack plays and ends with no order, also for a party member (docs/RULES.md, B33, B70)
@@ -2566,17 +2566,18 @@ void Map::PlayAreaSong(int SongType, bool restart, bool hard) const
 	// * -2 for current area's day/night song
 	// Eg. bg1 AR2607 (intro candlekeep ambush south), AR2302 (friendly arm inn 2nd floor)
 	const PluginHolder<MusicMgr>& musicMgr = core->GetMusicMgr();
-	static std::set<ResRef> silentAreas;
-	if (silentAreas.find(scriptName) != silentAreas.end()) {
-		// already gave up on this one before, avoid reloading master area every script update
-		musicMgr->End();
-		return;
-	}
 	if (SongType == 0xffff || SongList[SongType] == ieDword(-2)) {
 		// select SONG_DAY or SONG_NIGHT
 		Trigger parameters;
 		parameters.int0Parameter = 0; // TIMEOFDAY_DAY, while dusk, dawn and night we treat as night
 		SongType = int(GameScript::TimeOfDay(nullptr, &parameters) != 1);
+	}
+	// An area with no day song can have a battle song (B178).
+	static std::set<std::pair<ResRef, int>> silentAreas;
+	if (silentAreas.find({ scriptName, SongType }) != silentAreas.end()) {
+		// already gave up on this one before, avoid reloading master area every script update
+		musicMgr->End();
+		return;
 	}
 	size_t pl = SongList[SongType];
 
@@ -2593,7 +2594,7 @@ void Map::PlayAreaSong(int SongType, bool restart, bool hard) const
 		const Map* lastMasterArea = game->GetMap(game->LastMasterArea, false);
 		pl = lastMasterArea ? lastMasterArea->SongList[SongType] : bc1Idx;
 		poi = core->GetMusicPlaylist(pl);
-		if (IsStar(poi)) silentAreas.insert(scriptName);
+		if (IsStar(poi)) silentAreas.insert({ scriptName, SongType });
 	}
 
 	if (IsStar(poi)) {

@@ -74,6 +74,8 @@ public:
 
 	virtual bool Feed(const AudioBufferFormat& format, const char* memory, size_t size) = 0;
 	virtual bool HasProcessed() = 0;
+	// the number of buffers that still have to play; 0 if the backend limits its queue itself
+	virtual size_t GetNumQueued() const { return 0; }
 	virtual void Pause() = 0;
 	virtual void Reclaim() { /* for SDLAudio */ }
 	virtual void Resume() = 0;

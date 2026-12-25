@@ -22,12 +22,14 @@
 #include "Interface.h"
 #include "Map.h"
 #include "Projectile.h"
+#include "TileMap.h"
 
 #include "GUI/GameControl.h"
 #include "GameScript/GSUtils.h"
 #include "GameScript/GameScript.h"
 #include "Logging/Logging.h"
 #include "Scriptable/Actor.h"
+#include "Scriptable/Container.h"
 
 #include <algorithm>
 #include <cmath>
@@ -610,12 +612,13 @@ void TurnBasedCombatManager::InitTurnBasedSlot()
 	lastTurnBasedTarget = 0;
 	equipmentPaidBy = nullptr;
 	lootPaidBy = nullptr;
+	givePaidBy = nullptr;
 	scriptMessageShown = false;
 	castOrderID = 0;
 
 	if (slot && !slot->delayaction) {
 		if (currentTurnBasedList == 0) {
-			slot->movesleft = 1.0f;
+			slot->movesleft = slot->movesKept;
 			slot->havefreeaction = !slot->freeActionKept;
 		} else {
 			// A later phase is an attack only: no movement (docs/RULES.md, B63)
@@ -638,7 +641,7 @@ void TurnBasedCombatManager::InitTurnBasedSlot()
 		return;
 	}
 
-	if (currentTurnBasedActor->IsPC() && currentTurnBasedActor->GetStance() != IE_ANI_CAST) {
+	if (currentTurnBasedActor->IsPC() && currentTurnBasedActor->GetStance() != IE_ANI_CAST && !currentTurnBasedActor->TurnBasedSpell) {
 		currentTurnBasedActor->ClearPath(true);
 		currentTurnBasedActor->ClearActions();
 	}
@@ -712,13 +715,17 @@ void TurnBasedCombatManager::FirstRoundStart()
 		initiatives[0][idx].delayaction = false;
 		initiatives[0][idx].delayCount = 0;
 		initiatives[0][idx].movesleft = 1.0f;
+		initiatives[0][idx].movesKept = 1.0f;
 		initiatives[0][idx].meleeAttack = false;
 		// The later phases come only after a melee attack (docs/RULES.md, B63)
 		initiatives[0][idx].laterPhases = std::min(std::max(initiatives[0][idx].actor->attackcount - 1, 0), MAX_ATTACK_LISTS - 1);
 		// Stop all movement at combat start
 		if (roundTurnBased == 1) {
 			initiatives[0][idx].actor->ClearPath(true);
-			initiatives[0][idx].actor->ClearActions();
+			// A spell of the fight stays when turn-based mode goes off and on (B213)
+			if (!initiatives[0][idx].actor->TurnBasedSpell) {
+				initiatives[0][idx].actor->ClearActions();
+			}
 			// The fight clock does not count down the item and spell delay of real time.
 			// RestoreSpentActions marks a potion of the last round as the free action (B43).
 			initiatives[0][idx].actor->AuraCooldown = 0;
@@ -755,7 +762,7 @@ void TurnBasedCombatManager::FirstRoundStart()
 	}
 
 	core->GetGame()->SelectActor(nullptr, false, SELECT_REPLACE);
-	if (currentTurnBasedActor && currentTurnBasedActor->IsPartyMember()) {
+	if (currentTurnBasedActor && (currentTurnBasedActor->IsPartyMember() || currentTurnBasedActor->ObeysPlayer())) {
 		core->GetGame()->SelectActor(currentTurnBasedActor, true, SELECT_REPLACE);
 	}
 }
@@ -1127,6 +1134,25 @@ bool TurnBasedCombatManager::EnvironmentWalks() const
 	return false;
 }
 
+bool TurnBasedCombatManager::ModalFlies() const
+{
+	for (const InitiativeSlot& slot : initiatives[0]) {
+		const Actor* actor = slot.actor;
+		const Map* area = actor && actor->WorksEachRound() ? actor->GetCurrentArea() : nullptr;
+		if (!area) continue;
+
+		proIterator iter;
+		size_t count = area->GetProjectileCount(iter);
+		while (count--) {
+			const Projectile* pro = area->GetNextProjectile(iter++);
+			if (pro && pro->FliesFrom(actor->GetGlobalID())) {
+				return true;
+			}
+		}
+	}
+	return false;
+}
+
 bool TurnBasedCombatManager::EnvironmentWalkDone(const Actor* actor) const
 {
 	return envWalkDone.count(actor->GetGlobalID()) > 0;
@@ -1391,6 +1417,7 @@ void TurnBasedCombatManager::resetTurnBased()
 	currentTurnBasedActorOld = nullptr;
 	equipmentPaidBy = nullptr;
 	lootPaidBy = nullptr;
+	givePaidBy = nullptr;
 	castOrderID = 0;
 	currentTurnBasedSaved = false;
 	opportunity = 0;
@@ -1599,6 +1626,9 @@ void TurnBasedCombatManager::RemoveActor(Actor* actor)
 	if (lootPaidBy == actor) {
 		lootPaidBy = nullptr;
 	}
+	if (givePaidBy == actor) {
+		givePaidBy = nullptr;
+	}
 	// opportunists holds global IDs, not pointers, so there is nothing to purge there.
 }
 
@@ -1683,20 +1713,43 @@ void TurnBasedCombatManager::PayEquipmentChange(Actor* actor)
 	equipmentPaidBy = actor;
 }
 
-bool TurnBasedCombatManager::CanLoot(const Actor* actor) const
+LootPlace::LootPlace(const Container& container)
+	: containerID(container.containerType == IE_CONTAINER_PILE ? 0 : container.GetGlobalID()), cell(container.Pos)
+{
+}
+
+bool TurnBasedCombatManager::CanLoot(const Actor* actor, const LootPlace& place) const
 {
 	if (!core->IsTurnBased() || !actor->InInitiativeList()) return true;
 	// A free attack and a later phase are an attack only (docs/RULES.md, B63, B70)
 	if (actor != currentTurnBasedActor || FreeAttackRuns() || currentTurnBasedList != 0) return false;
-	return lootPaidBy == actor || HasMainAction();
+	return (lootPaidBy == actor && lootPaidFor == place) || HasMainAction();
 }
 
-void TurnBasedCombatManager::PayLoot(Actor* actor)
+void TurnBasedCombatManager::PayLoot(Actor* actor, const LootPlace& place)
 {
-	if (!core->IsTurnBased() || !actor->InInitiativeList() || lootPaidBy == actor) return;
-	if (actor != currentTurnBasedActor) return;
+	if (!core->IsTurnBased() || !actor->InInitiativeList()) return;
+	if (actor != currentTurnBasedActor || (lootPaidBy == actor && lootPaidFor == place)) return;
 	UseMainAction();
 	lootPaidBy = actor;
+	lootPaidFor = place;
+}
+
+bool TurnBasedCombatManager::CanGive(const Actor* giver, const Actor* receiver) const
+{
+	if (!core->IsTurnBased() || !giver->InInitiativeList()) return true;
+	// A free attack and a later phase are an attack only (docs/RULES.md, B63, B70)
+	if (giver != currentTurnBasedActor || FreeAttackRuns() || currentTurnBasedList != 0) return false;
+	return (givePaidBy == giver && givePaidFor == receiver->GetGlobalID()) || HasMainAction();
+}
+
+void TurnBasedCombatManager::PayGive(Actor* giver, const Actor* receiver)
+{
+	if (!core->IsTurnBased() || !giver->InInitiativeList() || giver != currentTurnBasedActor) return;
+	if (givePaidBy == giver && givePaidFor == receiver->GetGlobalID()) return;
+	UseMainAction();
+	givePaidBy = giver;
+	givePaidFor = receiver->GetGlobalID();
 }
 
 bool TurnBasedCombatManager::CanChangeWeapon(const Actor* actor) const
@@ -1749,7 +1802,9 @@ void TurnBasedCombatManager::KeepSpentActions()
 			if (!slot.actor) continue;
 			// The free action of a list is valid only after the fight reached this list.
 			bool freeUsed = list <= currentTurnBasedList && !slot.havefreeaction;
-			if (slot.haveaction && !freeUsed) continue;
+			// A later phase has no movement: only list 0 counts.
+			bool walked = list == 0 && slot.movesleft < 1.0f;
+			if (slot.haveaction && !freeUsed && !walked) continue;
 
 			// An older record of the actor keeps its time: the round starts at the first action.
 			auto found = spentActions.find(slot.actor->GetGlobalID());
@@ -1762,6 +1817,9 @@ void TurnBasedCombatManager::KeepSpentActions()
 			}
 			if (freeUsed) {
 				found->second.freeAction = true;
+			}
+			if (walked) {
+				found->second.movesleft = std::min(found->second.movesleft, slot.movesleft);
 			}
 		}
 	}
@@ -1802,6 +1860,10 @@ void TurnBasedCombatManager::RestoreSpentActions()
 				if (it->second.freeAction) {
 					slot.havefreeaction = false;
 					slot.freeActionKept = true;
+				}
+				if (list == 0) {
+					slot.movesleft = it->second.movesleft;
+					slot.movesKept = it->second.movesleft;
 				}
 			}
 		}

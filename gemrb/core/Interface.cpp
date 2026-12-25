@@ -580,8 +580,6 @@ Interface::Interface(CoreSettings&& cfg)
 		}
 	}
 
-	ReadDescriptionFixes();
-
 	Log(MESSAGE, "Core", "Loading palettes...");
 	LoadPalette<16>(Palette16, palettes16);
 	LoadPalette<32>(Palette32, palettes32);
@@ -995,23 +993,6 @@ bool Interface::ReadMusicTable(const ResRef& tablename, int col)
 	return true;
 }
 
-// A description can give a different size than the game uses. A text that does not match stays as it is.
-void Interface::ReadDescriptionFixes()
-{
-	AutoTable tm = gamedata->LoadTable("descfix", true);
-	if (!tm) return;
-
-	auto cell = [&tm](TableMgr::index_t row, TableMgr::index_t column) {
-		std::string text = tm->QueryField(row, column);
-		std::replace(text.begin(), text.end(), '_', ' ');
-		return StringFromASCII(text);
-	};
-	for (TableMgr::index_t i = 0; i < tm->GetRowCount(); ++i) {
-		const ieStrRef strref = ieStrRef(strtounsigned<ieDword>(tm->GetRowName(i).c_str()));
-		descriptionFixes[strref].emplace_back(cell(i, 0), cell(i, 1));
-	}
-}
-
 bool Interface::ReadDamageTypeTable()
 {
 	AutoTable tm = gamedata->LoadTable("dmginfo");
@@ -1146,8 +1127,8 @@ void Interface::Main()
 			// Do more game updates in this frame, for the time of one update at most. Each game time
 			// still gets one update, but the phase is shorter in wall-clock time.
 			// While a creature outside the turn order that the party can see walks, do not do this.
-			// The player must see the walk (B40).
-			while (game && IsTurnBased() && tbcManager.InEnvironmentPhase() && !tbcManager.EnvironmentWalks() && GetMilliseconds() - time < oneTick) {
+			// The player must see the walk (B40). Also not while an ability of the round flies (B202, B206).
+			while (game && IsTurnBased() && tbcManager.InEnvironmentPhase() && !tbcManager.EnvironmentWalks() && !tbcManager.ModalFlies() && GetMilliseconds() - time < oneTick) {
 				const uint32_t before = game->GetGameTimeReal();
 				GameLoop();
 				// Stop if the game time did not move (a dialog or a fade stops it).
@@ -1462,19 +1443,9 @@ String Interface::GetString(ieStrRef strref, STRING_FLAGS options) const
 
 	if (strings2 && strref != ieStrRef::INVALID && bool(strref & ieStrRef::ALTREF)) {
 		return strings2->GetString(strref, flags | options);
+	} else {
+		return strings->GetString(strref, flags | options);
 	}
-
-	String text = strings->GetString(strref, flags | options);
-	const auto fixes = descriptionFixes.find(strref);
-	if (fixes == descriptionFixes.end()) return text;
-	for (const auto& fix : fixes->second) {
-		size_t pos = 0;
-		while ((pos = text.find(fix.first, pos)) != String::npos) {
-			text.replace(pos, fix.first.length(), fix.second);
-			pos += fix.second.length();
-		}
-	}
-	return text;
 }
 
 String Interface::GetString(HCStrings idx, STRING_FLAGS options) const
@@ -2011,8 +1982,11 @@ void Interface::GameLoop(void)
 			// Show the turn of a creature in the other area of the fight (docs/RULES.md, B97)
 			game->SelectActor(nullptr, false, SELECT_REPLACE);
 			gc->ChangeMap(actor, false);
+			// The turn of a summoned creature waits for an order (docs/RULES.md, B207)
+			if (actor->ObeysPlayer()) game->SelectActor(tbcManager.currentTurnBasedActor, true, SELECT_REPLACE);
 		} else if (gc && !game->selected.empty()) {
-			gc->ChangeMap(GetFirstSelectedPC(true), false);
+			const Actor* current = GetSelectedTurnBasedActor();
+			gc->ChangeMap(current && current->ObeysPlayer() ? current : GetFirstSelectedPC(true), false);
 		}
 		//in multi player (if we ever get to it), only the server must call this
 		if (do_update) {
@@ -4166,8 +4140,7 @@ PauseState Interface::TogglePause() const
 		if (actor) {
 			// A turn-based fight has no pause. Space ends a pause that is on, for example from a script.
 			SetPause(PauseState::Off, PF_QUIET);
-			bool notPlayerControl = actor->Immobile() || (actor->GetStat(IE_EA) != EA_PC && actor->GetStat(IE_EA) != EA_FAMILIAR) || (actor->Modified[IE_STATE_ID] & (STATE_MINDLESS | STATE_BERSERK));
-			if (actor->lastInit && game->GetGameTimeReal() - actor->lastInit > 4 && !notPlayerControl && !actor->InMove() && !actor->InAttack() && !core->tbcManager.ShortSpellPlays(actor)) {
+			if (actor->lastInit && game->GetGameTimeReal() - actor->lastInit > 4 && actor->ObeysPlayer() && !actor->InMove() && !actor->InAttack() && !core->tbcManager.ShortSpellPlays(actor)) {
 				core->EndTurn();
 			}
 			return PauseState::Off;
