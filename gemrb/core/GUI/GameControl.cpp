@@ -1129,6 +1129,8 @@ bool GameControl::OnKeyPress(const KeyboardEvent& Key, unsigned short mod)
 		returnKeyDown = !InDialog();
 	} else if (keycode == GEM_ESCAPE) {
 		escapeKeyDown = true;
+	} else if (keycode == ' ' && InDialog()) {
+		spaceInDialog = true;
 	}
 	if (mod) {
 		// the random bitshift is to skip checking hotkeys with mods
@@ -1583,6 +1585,11 @@ bool GameControl::OnKeyRelease(const KeyboardEvent& key, unsigned short mod)
 	if (key.keycode == GEM_ESCAPE) {
 		escapeKeyDown = false;
 	}
+	// Space in a dialog must not end the turn, also if the dialog closes before the key release (B224).
+	bool spaceIgnored = spaceInDialog || InDialog();
+	if (key.keycode == ' ') {
+		spaceInDialog = false;
+	}
 
 	if (mod & GEM_MOD_CTRL) {
 		return OnCheatKeyRelease(key, mod);
@@ -1606,7 +1613,7 @@ bool GameControl::OnKeyRelease(const KeyboardEvent& key, unsigned short mod)
 			}
 			break;
 		case ' ': //soft pause
-			if (core->IsTurnBased()) {
+			if (!spaceIgnored && core->IsTurnBased()) {
 				core->TogglePause();
 			}
 			break;

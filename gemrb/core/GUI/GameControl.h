@@ -97,6 +97,8 @@ private:
 	bool returnKeyDown = false;
 	// This view got the key press of Escape. A key release alone does not stop the action.
 	bool escapeKeyDown = false;
+	// This view got a key press of Space in a dialog. Its key release does not end the turn.
+	bool spaceInDialog = false;
 	unsigned int DialogueFlags = DF_FREEZE_SCRIPTS;
 	String DisplayText;
 	unsigned int DisplayTextTime = 0;
