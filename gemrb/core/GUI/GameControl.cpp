@@ -471,6 +471,8 @@ void GameControl::WillDraw(const Region& /*drawFrame*/, const Region& /*clip*/)
 		Perf::Zone zone("zoom");
 		UpdateZoom();
 	}
+	// after the zoom: the move of the turn gives the center of the view
+	core->timer.DoGlide();
 	{
 		Perf::Zone zone("cursor");
 		UpdateCursor();

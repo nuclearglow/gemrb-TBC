@@ -55,7 +55,6 @@ private:
 
 	void DoFadeStep(ieDword count);
 	bool UpdateViewport(tick_t time);
-	void DoGlide(tick_t time);
 
 public:
 	GlobalTimer() noexcept = default;
@@ -69,7 +68,9 @@ public:
 	bool ViewportIsMoving() const;
 	void DoStep(int count);
 	void SetMoveViewPort(Point p, int spd, bool center);
-	void GlideViewport(const Point& from, const Point& to, tick_t length);
+	/** Moves the center of the view to target in the time length. 0 is at once. */
+	void GlideViewport(const Point& target, tick_t length);
+	void DoGlide();
 	/** The view got a different size: a scripted movement keeps its center. */
 	void ViewportResized();
 	void SetFadeToColor(tick_t Count, unsigned short factor = 1);

@@ -56,24 +56,35 @@ bool GlobalTimer::ViewportIsMoving() const
 	return glideLength || shakeCounter || (!goal.IsInvalid() && goal != currentVP.origin);
 }
 
-void GlobalTimer::GlideViewport(const Point& from, const Point& to, tick_t length)
+void GlobalTimer::GlideViewport(const Point& target, tick_t length)
 {
+	GameControl* gc = core->GetGameControl();
 	goal.Invalidate();
-	glideFrom = from;
-	glideTo = to;
-	glideStart = GetMilliseconds();
 	glideLength = length;
+	if (!length) {
+		gc->MoveViewportTo(target, true);
+		currentVP = gc->Viewport();
+		return;
+	}
+	const Region view = gc->Viewport();
+	// The move goes from center to center, thus a change of the zoom does not change the path
+	glideFrom = view.origin + view.size.Center();
+	glideTo = target;
+	glideStart = GetMilliseconds();
 }
 
-// One step in each frame: a step in each tick is not smooth
-void GlobalTimer::DoGlide(tick_t thisTime)
+// GameControl calls this in each frame: a step in each tick is not smooth
+void GlobalTimer::DoGlide()
 {
 	GameControl* gc = core->GetGameControl();
 	if (!glideLength || !gc) return;
-	const float t = std::min(1.0f, float(thisTime - glideStart) / glideLength);
+	const float t = std::min(1.0f, float(GetMilliseconds() - glideStart) / glideLength);
 	const float part = t * t * (3 - 2 * t); // slow at the start and at the end
-	const Point p(glideFrom.x + std::lround((glideTo.x - glideFrom.x) * part), glideFrom.y + std::lround((glideTo.y - glideFrom.y) * part));
-	gc->MoveViewportTo(p, false);
+	// The end is the nearest place to the target that shows the map at this zoom
+	const Point half = gc->Viewport().size.Center();
+	const Point end = gc->CorrectOrigin(glideTo - half) + half;
+	const Point p(glideFrom.x + std::lround((end.x - glideFrom.x) * part), glideFrom.y + std::lround((end.y - glideFrom.y) * part));
+	gc->MoveViewportTo(p, true);
 	currentVP = gc->Viewport();
 	if (t >= 1.0f) glideLength = 0;
 }
@@ -198,7 +209,7 @@ bool GlobalTimer::Update()
 		lastFadeDuration = core->Time.fade_default;
 	}
 
-	DoGlide(thisTime);
+	DoGlide();
 
 	if (UpdateViewport(thisTime) == false) {
 		// In the environment phase, Interface::Main does more game updates in one frame.

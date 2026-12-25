@@ -710,14 +710,11 @@ void TurnBasedCombatManager::InitTurnBasedSlot()
 	Map* area = currentTurnBasedActor->GetCurrentArea();
 	if (area && area == core->GetGame()->GetCurrentArea() && area->IsVisible(currentTurnBasedActor->Pos) && !IsHidden(currentTurnBasedActor)) {
 		// The camera moves quickly, but not in one jump
-		const Point from = gc->Viewport().origin;
-		gc->MoveViewportTo(currentTurnBasedActor->Pos, true);
-		const Point to = gc->Viewport().origin;
-		const unsigned int distance = Distance(from, to);
-		if (distance > 16) {
-			gc->MoveViewportTo(from, false);
-			core->timer.GlideViewport(from, to, std::min<tick_t>(450, 180 + distance / 5));
-		}
+		const Region view = gc->Viewport();
+		const Point end = gc->CorrectOrigin(currentTurnBasedActor->Pos - view.size.Center());
+		const tick_t distance = static_cast<tick_t>(Distance(view.origin, end) * gc->Zoom()); // on the screen
+		const tick_t length = distance > 16 ? std::min<tick_t>(450, 180 + distance / 5) : 0;
+		core->timer.GlideViewport(currentTurnBasedActor->Pos, length);
 	}
 
 	currentTurnBasedActor->StartCharmedTurn();
