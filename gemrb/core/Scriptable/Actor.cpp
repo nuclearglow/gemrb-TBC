@@ -4261,6 +4261,8 @@ bool Actor::ObeysPlayer() const
 	ieDword kind = GetStat(IE_EA);
 	if (kind != EA_PC && kind != EA_FAMILIAR && kind != EA_CONTROLLED && kind != EA_CHARMED) return false;
 	if (Immobile()) return false;
+	// A creature in the maze is not in the area: its turn must not wait for an order (B221)
+	if (GetStat(IE_AVATARREMOVAL)) return false;
 	constexpr ieDword actsAlone = (STATE_MINDLESS & ~STATE_CHARMED) | STATE_BERSERK;
 	return !((Modified[IE_STATE_ID] | GetBase(IE_STATE_ID)) & actsAlone);
 }
