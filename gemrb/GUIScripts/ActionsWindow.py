@@ -342,7 +342,7 @@ def SetupWeaponSets ():
 		slot1 = pcStats["QuickWeaponSlots"][setIdx]
 		Button.SetActionIcon (globals(), ACT_WEAPON1 + setIdx, ctrlOffset)
 		Button.OnPress (lambda btn, idx = setIdx: SelectWeaponSet (idx))
-		SetWeaponButton (Button, ACT_WEAPON1 + setIdx, pc, pcStats, invInfo)
+		SetWeaponButton (Button, ACT_WEAPON1 + setIdx, pc, pcStats, invInfo, ctrlOffset)
 		if usedSlot == slot1:
 			Button.SetState (IE_GUI_BUTTON_SELECTED)
 			selected = True
@@ -354,7 +354,7 @@ def SetupWeaponSets ():
 		# slot2 would be pcStats["QuickWeaponSlots"][setIdx + 4]
 		Button.SetActionIcon (globals(), ACT_OFFHAND, ctrlOffset + 1)
 		Button.OnPress (lambda btn, idx = setIdx: SelectWeaponSet (idx))
-		SetOffHandButton (Button, pc, pcStats, magicSlot, slot1, invInfo["FistSlot"])
+		SetOffHandButton (Button, pc, pcStats, magicSlot, slot1, invInfo["FistSlot"], ctrlOffset + 1)
 		if selected:
 			Button.SetState (IE_GUI_BUTTON_SELECTED)
 			Button.OnRightPress (lambda btn, idx = slot1: SelectWeaponSetAbility (idx, fistSlot, pc))
@@ -1555,9 +1555,9 @@ def SetupActionButton (pc, action, btn, i, pcStats, invInfo):
 		if GameCheck.IsIWD2 () and pcStats and usedslot in pcStats["QuickWeaponSlots"]:
 			# pick the selected weapon set instead, unless the magic slot is in use
 			realAction = ACT_WEAPON1 + pcStats["QuickWeaponSlots"].index(usedslot)
-		state = SetWeaponButton (btn, realAction, pc, pcStats, invInfo)
+		state = SetWeaponButton (btn, realAction, pc, pcStats, invInfo, i + 1)
 	elif action == ACT_OFFHAND: # only used in iwd2
-		state = SetOffHandButton (btn, pc, pcStats, magicSlot, usedslot, fistSlot)
+		state = SetOffHandButton (btn, pc, pcStats, magicSlot, usedslot, fistSlot, i + 1)
 	elif (action >= ACT_IWDQSPELL) and (action <= ACT_IWDQSPELL + 9):
 		btn.SetBAM ("stonspel", 0, 0)
 		tmp = action - ACT_IWDQSPELL
@@ -1607,7 +1607,7 @@ def SetItemText (btn, charges, oneIsNone):
 	else:
 		btn.SetText (None)
 
-def SetWeaponButton (btn, action, pc, pcStats, invInfo):
+def SetWeaponButton (btn, action, pc, pcStats, invInfo, functionKey):
 	global fistDrawn
 
 	magicSlot = invInfo["MagicSlot"]
@@ -1648,7 +1648,7 @@ def SetWeaponButton (btn, action, pc, pcStats, invInfo):
 			# empty weapon slot, already drawn
 			return state
 
-	btn.SetItemIcon (item["ItemResRef"], 4, 2 if item["Flags"] & IE_INV_ITEM_IDENTIFIED else 1, i + 1, item2ResRef)
+	btn.SetItemIcon (item["ItemResRef"], 4, 2 if item["Flags"] & IE_INV_ITEM_IDENTIFIED else 1, functionKey, item2ResRef)
 	if pcStats:
 		SetItemText (btn, item["Usages" + str(pcStats["QuickWeaponHeaders"][action - ACT_WEAPON1])], True)
 	else:
@@ -1665,7 +1665,7 @@ def SetWeaponButton (btn, action, pc, pcStats, invInfo):
 
 	return state
 
-def SetOffHandButton (btn, pc, pcStats, magicSlot, usedSlot, fistSlot):
+def SetOffHandButton (btn, pc, pcStats, magicSlot, usedSlot, fistSlot, functionKey):
 	if magicSlot == None:
 		offhandSlot = usedSlot + 1
 	else:
@@ -1674,7 +1674,7 @@ def SetOffHandButton (btn, pc, pcStats, magicSlot, usedSlot, fistSlot):
 	item = GemRB.GetSlotItem (pc, offhandSlot, 1)
 	state = IE_GUI_BUTTON_LOCKED
 	if item and usedSlot != fistSlot and item["LauncherSlot"] == 0:
-		btn.SetItemIcon (item["ItemResRef"], 4, 2 if item["Flags"] & IE_INV_ITEM_IDENTIFIED else 1, i + 1)
+		btn.SetItemIcon (item["ItemResRef"], 4, 2 if item["Flags"] & IE_INV_ITEM_IDENTIFIED else 1, functionKey)
 		if pcStats and offhandSlot in pcStats["QuickWeaponSlots"]:
 			qwIdx = pcStats["QuickWeaponSlots"].index(offhandSlot)
 			SetItemText (btn, item["Usages" + str(pcStats["QuickWeaponHeaders"][qwIdx])], True)
