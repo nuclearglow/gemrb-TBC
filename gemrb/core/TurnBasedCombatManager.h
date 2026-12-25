@@ -446,6 +446,9 @@ public:
 	// The song, Turn Undead or Find Traps of a creature in the turn order flies in real time. The phase runs at the
 	// normal speed until it lands, so the ability works from the start of the next round (B202, B206).
 	bool ModalFlies() const;
+	// A spell or a missile of a creature in the turn order travels in real time. The phase runs at the normal
+	// speed and does not end until it lands (B219).
+	bool SpellTravels() const;
 
 	// Reset/clear TBC state
 	void resetTurnBased();

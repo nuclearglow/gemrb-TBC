@@ -1127,8 +1127,9 @@ void Interface::Main()
 			// Do more game updates in this frame, for the time of one update at most. Each game time
 			// still gets one update, but the phase is shorter in wall-clock time.
 			// While a creature outside the turn order that the party can see walks, do not do this.
-			// The player must see the walk (B40). Also not while an ability of the round flies (B202, B206).
-			while (game && IsTurnBased() && tbcManager.InEnvironmentPhase() && !tbcManager.EnvironmentWalks() && !tbcManager.ModalFlies() && GetMilliseconds() - time < oneTick) {
+			// The player must see the walk (B40). Also not while an ability of the round flies (B202, B206) or a spell
+			// travels (B219).
+			while (game && IsTurnBased() && tbcManager.InEnvironmentPhase() && !tbcManager.EnvironmentWalks() && !tbcManager.ModalFlies() && !tbcManager.SpellTravels() && GetMilliseconds() - time < oneTick) {
 				const uint32_t before = game->GetGameTimeReal();
 				GameLoop();
 				// Stop if the game time did not move (a dialog or a fade stops it).

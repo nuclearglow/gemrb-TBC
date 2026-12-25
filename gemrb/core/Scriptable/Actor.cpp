@@ -9870,8 +9870,8 @@ void Actor::Draw(const Region& vp, Color baseTint, Color tint, BlitFlags flags, 
 
 	//iwd has this flag saved in the creature
 	if (Modified[IE_AVATARREMOVAL]) {
-		// TBC: Maze removes the creature in the turn of the cast. The animation of the spell still plays (B215).
-		if (core->IsTurnBased() && fxqueue.HasEffect(fx_maze_ref)) {
+		// TBC: Maze and Imprisonment remove the creature at once. The animation of the spell still plays (B215, B219).
+		if (core->IsTurnBased() && (fxqueue.HasEffect(fx_maze_ref) || fxqueue.HasEffect(fx_imprisonment_ref))) {
 			for (const ScriptedAnimation* vvc : vfxQueue) {
 				if (vvc->SequenceFlags & IE_VVC_LOOP) continue;
 				vvc->Draw(vp, baseTint, BBox.h, vvcFlags);

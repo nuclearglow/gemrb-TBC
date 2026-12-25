@@ -1153,6 +1153,27 @@ bool TurnBasedCombatManager::ModalFlies() const
 	return false;
 }
 
+bool TurnBasedCombatManager::SpellTravels() const
+{
+	const Game* game = core->GetGame();
+	const Map* area = game ? game->GetCurrentArea() : nullptr;
+	if (!area) {
+		return false;
+	}
+
+	proIterator iter;
+	size_t count = area->GetProjectileCount(iter);
+	while (count--) {
+		const Projectile* pro = area->GetNextProjectile(iter++);
+		if (!pro || !pro->IsTravelling() || !pro->FliesFrom(pro->GetCaster())) continue;
+		const Actor* caster = game->GetActorByGlobalID(pro->GetCaster());
+		if (caster && caster->InInitiativeList()) {
+			return true;
+		}
+	}
+	return false;
+}
+
 bool TurnBasedCombatManager::EnvironmentWalkDone(const Actor* actor) const
 {
 	return envWalkDone.count(actor->GetGlobalID()) > 0;
@@ -1255,7 +1276,9 @@ void TurnBasedCombatManager::UpdateTurnBased()
 		uint32_t realNow = game->GetGameTimeReal();
 		if (realNow != lastRealTime) {
 			if (timeTurnBased < timeTurnBasedNeed) {
-				timeTurnBased = std::min(timeTurnBased + (realNow - lastRealTime), timeTurnBasedNeed);
+				// The environment phase does not end while a spell travels (B219)
+				uint32_t end = InEnvironmentPhase() && SpellTravels() ? timeTurnBasedNeed - 1 : timeTurnBasedNeed;
+				timeTurnBased = std::min(timeTurnBased + (realNow - lastRealTime), end);
 			}
 			lastRealTime = realNow;
 		}
