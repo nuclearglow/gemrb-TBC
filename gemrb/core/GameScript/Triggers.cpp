@@ -3709,7 +3709,7 @@ int GameScript::PCInStore(Scriptable* /*Sender*/, const Trigger* /*parameters*/)
 //behaviour?
 int GameScript::OnScreen(Scriptable* Sender, const Trigger* /*parameters*/)
 {
-	Region vp = core->GetGameControl()->Viewport();
+	Region vp = core->GetGameControl()->RulesViewport();
 	if (vp.PointInside(Sender->Pos)) {
 		return 1;
 	}

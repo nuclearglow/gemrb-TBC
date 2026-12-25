@@ -32,6 +32,7 @@ namespace GemRB {
 
 class Action;
 class Actor;
+class Container;
 class Map;
 class Scriptable;
 
@@ -54,9 +55,24 @@ struct InitiativeSlot {
 	bool delayaction = false; // Action was delayed
 	int delayCount = 0;
 	bool freeActionKept = false; // The free action is used before turn-based mode went off and on
+	float movesKept = 1.0f; // List 0 only: the movement at the start of the turn, less than 1 after turn-based mode off and on
 	bool meleeAttack = false; // The actor made a melee attack in this phase
 	int laterPhases = 0; // List 0 only: the number of later phases that the attacks of the round can give
 	int CurrentActionStateDescrease = 0; // Timer for action state decrease
+};
+
+// The container that an actor loots. An empty pile on the ground goes away and a new one replaces it:
+// the cell of the search map identifies a pile, the global ID a different container.
+struct GEM_EXPORT LootPlace {
+	ieDword containerID = 0; // 0: a pile on the ground
+	SearchmapPoint cell;
+
+	LootPlace() = default;
+	explicit LootPlace(const Container& container);
+	bool operator==(const LootPlace& other) const
+	{
+		return containerID == other.containerID && cell == other.cell;
+	}
 };
 
 // The route of an actor in its turn
@@ -146,8 +162,14 @@ public:
 	// The actor that used its main action for a change of its equipment in this turn.
 	// Each other change of its equipment in the same turn is free.
 	Actor* equipmentPaidBy = nullptr;
-	// The actor that used its main action to loot in this turn. It takes each other item in the same turn free.
+	// The actor that used its main action to loot in this turn, and the container that the action pays for.
+	// Each other item from or into the same container is free in this turn.
 	Actor* lootPaidBy = nullptr;
+	LootPlace lootPaidFor;
+	// The actor that used its main action to give an item in this turn, and the global ID of the receiver.
+	// Each other item for the same receiver is free in this turn.
+	Actor* givePaidBy = nullptr;
+	ieDword givePaidFor = 0;
 	// A message for an order of an AI script showed in this turn. The script repeats the order: show no more.
 	bool scriptMessageShown = false;
 	// Global ID of the actor that got a cast order in this turn, and the time of the order
@@ -176,6 +198,7 @@ public:
 		uint32_t time = 0; // game time when turn-based mode went off
 		uint32_t lists = 0; // bit n: the action of initiative list n is used
 		bool freeAction = false; // the free action is used
+		float movesleft = 1.0f; // the movement that is left (docs/RULES.md, B209)
 		std::vector<ieDword> opportunityTargets; // the targets of the opportunity attacks of the actor
 	};
 	std::map<ieDword, SpentActions> spentActions; // key: global ID of the actor
@@ -235,14 +258,14 @@ public:
 	ieDword charmedInTurn = 0;
 	void NoteCharm(const Actor* actor);
 
-	// Global IDs of the creatures that left the party and still have a slot (B167)
+	// Global IDs of the creatures that left the party (B167) or are imprisoned (B222) and still have a slot
 	std::set<ieDword> leavers;
 	// The hostile creatures of the turn order. One that becomes neutral leaves it.
 	std::set<ieDword> foes;
 	// Global IDs of the creatures that had their turn of this round before they left. If one of them
 	// joins the fight again, its next turn is in the next round.
 	std::set<ieDword> leftInRound;
-	// The creature left the party. UpdateLeavers takes it out of the turn order.
+	// The creature left the party or is imprisoned. UpdateLeavers takes it out of the turn order.
 	void NoteLeave(const Actor* actor);
 	void UpdateLeavers();
 	void UpdateSurrenders();
@@ -358,10 +381,15 @@ public:
 	bool CanChangeEquipment(Actor* actor) const;
 	void PayEquipmentChange(Actor* actor);
 
-	// To take an item from a container or from the ground costs the main action of the turn. One action
-	// pays for all items in the same turn (docs/RULES.md, B182).
-	bool CanLoot(const Actor* actor) const;
-	void PayLoot(Actor* actor);
+	// To take an item from a container or from the ground, or to put it there, costs the main action of the
+	// turn. One action pays for all items of one container in the same turn (docs/RULES.md, B182).
+	bool CanLoot(const Actor* actor, const LootPlace& place) const;
+	void PayLoot(Actor* actor, const LootPlace& place);
+
+	// To give an item to a different character costs the main action of the turn. One action pays for
+	// all items for one receiver in the same turn (docs/RULES.md, B212).
+	bool CanGive(const Actor* giver, const Actor* receiver) const;
+	void PayGive(Actor* giver, const Actor* receiver);
 
 	// A different weapon from a quick weapon slot costs the free action. If the free action is
 	// used, it costs the main action (docs/RULES.md, F110). Not possible in a free attack.
@@ -413,6 +441,9 @@ public:
 	void UpdateEnvironmentPhase();
 	bool EnvironmentWalks() const;
 	bool EnvironmentWalkDone(const Actor* actor) const;
+	// The song, Turn Undead or Find Traps of a creature in the turn order flies in real time. The phase runs at the
+	// normal speed until it lands, so the ability works from the start of the next round (B202, B206).
+	bool ModalFlies() const;
 
 	// Reset/clear TBC state
 	void resetTurnBased();
@@ -441,10 +472,10 @@ public:
 	// A flame (agannazar's scorcher) of this actor burns. The turn of the actor does not end before it.
 	static bool FlameBurns(const Actor* actor);
 
-	// Record the used actions of each actor in the initiative lists
+	// Record the used actions and the used movement of each actor in the initiative lists
 	void KeepSpentActions();
 
-	// Remove the actions that are used less than one round of game time ago
+	// Remove the actions and the movement that are used less than one round of game time ago
 	void RestoreSpentActions();
 
 	// Record the free action of an actor that drinks a potion out of a fight.

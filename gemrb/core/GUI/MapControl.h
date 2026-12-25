@@ -55,6 +55,7 @@ private:
 
 	Region mosRgn;
 	Point notePos;
+	EventMgr::TapMonitorId zoomKeyFilter;
 
 	std::shared_ptr<const AnimationFactory> mapFlags;
 
@@ -67,6 +68,7 @@ public:
 	Control* LinkedLabel = nullptr;
 
 	MapControl(const Region& frame, std::shared_ptr<const AnimationFactory> af);
+	~MapControl() override;
 
 	bool IsAnimated() const override { return true; } // map must constantly update actor positions
 
@@ -83,6 +85,9 @@ private:
 	const MapNote* MapNoteAtPoint(const Point& p) const;
 
 	Region GetViewport() const;
+	/** The visible part of the area on the small map. */
+	Region GetOutline() const;
+	bool OnZoomKey(const Event& event) const;
 	void WillDraw(const Region& /*drawFrame*/, const Region& /*clip*/) override;
 	/** Draws the Control on the Output Display */
 	void DrawSelf(const Region& drawFrame, const Region& clip) override;
@@ -100,6 +105,7 @@ private:
 	bool OnMouseDown(const MouseEvent& /*me*/, unsigned short Mod) override;
 	/** Mouse Button Up */
 	bool OnMouseUp(const MouseEvent& /*me*/, unsigned short Mod) override;
+	bool OnMouseWheelScroll(const Point& delta) override;
 };
 
 }

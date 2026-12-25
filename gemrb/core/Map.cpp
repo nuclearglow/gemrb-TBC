@@ -53,6 +53,7 @@
 #include "Scriptable/InfoPoint.h"
 #include "Tactics/Narrator.h"
 #include "Tactics/Planner.h"
+#include "Video/Perf.h"
 #include "Video/Video.h"
 
 #include <array>
@@ -768,7 +769,7 @@ void Map::UpdateScripts()
 		if (core->IsTurnBased() && actor->InInitiativeList()) {
 			Tactics::Observe(actor);
 			if (core->tbcManager.currentTurnBasedActor == actor) {
-				bool notPlayerControl = actor->Immobile() || (actor->GetStat(IE_EA) != EA_PC && actor->GetStat(IE_EA) != EA_FAMILIAR) || (actor->Modified[IE_STATE_ID] & (STATE_MINDLESS | STATE_BERSERK)) || (actor->GetBase(IE_STATE_ID) & (STATE_MINDLESS | STATE_BERSERK));
+				bool notPlayerControl = !actor->ObeysPlayer();
 				bool cantMove = core->tbcManager.opportunity || actor->GetRandomBackoff() || !actor->InMove() || actor->Immobile() || !actor->GetPath() || (actor->Modified[IE_STATE_ID] & STATE_CANTMOVE);
 				bool notAttackNow = !actor->InAttack();
 				// A free attack plays and ends with no order, also for a party member (docs/RULES.md, B33, B70)
@@ -1258,7 +1259,7 @@ void Map::DrawMap(const Region& viewport, FogRenderer& fogRenderer, uint32_t dFl
 	// 6. set the video stencil buffer to wallStencil
 	// 7. draw scriptables (order depending on their effective height)
 	// 8. draw fog (BlitFlags::BLENDED)
-	// 9. draw text (BlitFlags::BLENDED)
+	// 9. GameControl draws the texts
 
 	//Blit the Background Map Animations (before actors)
 	int bgoverride = false;
@@ -1287,14 +1288,21 @@ void Map::DrawMap(const Region& viewport, FogRenderer& fogRenderer, uint32_t dFl
 			rain = game->weather->GetPhase() - P_EMPTY;
 		}
 
+		Perf::Zone zone("tiles");
 		TMap->DrawOverlays(viewport, rain, flags);
 	}
 
 	// draw reticles before actors
-	core->GetGameControl()->DrawTargetReticles();
+	{
+		Perf::Zone zone("reticles");
+		core->GetGameControl()->DrawTargetReticles();
+	}
 
-	const auto& viewportWalls = WallsIntersectingRegion(viewport, false);
-	RedrawScreenStencil(viewport, viewportWalls.first);
+	{
+		Perf::Zone zone("stencil");
+		const auto& viewportWalls = WallsIntersectingRegion(viewport, false);
+		RedrawScreenStencil(viewport, viewportWalls.first);
+	}
 	VideoDriver->SetStencilBuffer(wallStencil);
 
 	//draw all background animations first
@@ -1302,6 +1310,7 @@ void Map::DrawMap(const Region& viewport, FogRenderer& fogRenderer, uint32_t dFl
 	const AreaAnimation* masterAreaAnimation = nullptr; // save one for syncing purposes
 
 	auto DrawAreaAnimation = [&, this](AreaAnimation* a) {
+		Perf::Zone zone("areaanim");
 		BlitFlags flags = SetDrawingStencilForAreaAnimation(a, viewport);
 		flags |= BlitFlags::COLOR_MOD | BlitFlags::BLENDED;
 
@@ -1331,6 +1340,7 @@ void Map::DrawMap(const Region& viewport, FogRenderer& fogRenderer, uint32_t dFl
 
 	if (!bgoverride) {
 		//Draw Outlines
+		Perf::Zone zone("outlines");
 		DrawHighlightables(viewport);
 	}
 
@@ -1360,6 +1370,7 @@ void Map::DrawMap(const Region& viewport, FogRenderer& fogRenderer, uint32_t dFl
 			case AnimationObjectType::ACTOR:
 				bool visible;
 				visible = false;
+				Perf::Enter("actor");
 				// always update the animations even if we arent visible
 				if (actor->UpdateDrawingState() && IsExplored(actor->Pos)) {
 					// apparently birds and the dead are always visible?
@@ -1385,10 +1396,12 @@ void Map::DrawMap(const Region& viewport, FogRenderer& fogRenderer, uint32_t dFl
 					actor->HibernateIfAble();
 				}
 				actor = GetNextActor(q, index);
+				Perf::Leave();
 				break;
 			case AnimationObjectType::PILE:
 				// draw piles
 				if (!bgoverride) {
+					Perf::Zone zone("pile");
 					BlitFlags flags = SetDrawingStencilForScriptable(pile, viewport);
 					flags |= BlitFlags::COLOR_MOD | BlitFlags::BLENDED;
 
@@ -1412,6 +1425,7 @@ void Map::DrawMap(const Region& viewport, FogRenderer& fogRenderer, uint32_t dFl
 				break;
 			case AnimationObjectType::SCRIPTED:
 				bool endReached;
+				Perf::Enter("scripted");
 				endReached = sca->UpdateDrawingState(-1);
 				if (endReached) {
 					delete sca;
@@ -1430,9 +1444,11 @@ void Map::DrawMap(const Region& viewport, FogRenderer& fogRenderer, uint32_t dFl
 					scaidx++;
 				}
 				sca = GetNextScriptedAnimation(scaidx);
+				Perf::Leave();
 				break;
 			case AnimationObjectType::PROJECTILE:
 				{
+					Perf::Zone zone("projectile");
 					BlitFlags flags = SetDrawingStencilForProjectile(pro, viewport);
 					pro->Draw(viewport, flags);
 					pro = GetNextProjectile(++proidx);
@@ -1463,7 +1479,10 @@ void Map::DrawMap(const Region& viewport, FogRenderer& fogRenderer, uint32_t dFl
 	VideoDriver->SetStencilBuffer(nullptr);
 
 	bool updateScripts = (core->GetGameControl()->GetDialogueFlags() & DF_FREEZE_SCRIPTS) == 0;
-	game->DrawWeather(viewport, updateScripts);
+	{
+		Perf::Zone zone("weather");
+		game->DrawWeather(viewport, updateScripts);
+	}
 
 	if (dFlags & (DEBUG_SHOW_LIGHTMAP | DEBUG_SHOW_HEIGHTMAP | DEBUG_SHOW_MATERIALMAP | DEBUG_SHOW_SEARCHMAP)) {
 		DrawDebugOverlay(viewport, dFlags);
@@ -1480,10 +1499,12 @@ void Map::DrawMap(const Region& viewport, FogRenderer& fogRenderer, uint32_t dFl
 		FogMapSize(),
 		Explore::Get().LargeFog
 	};
-	fogRenderer.DrawFog(mapData);
+	{
+		Perf::Zone zone("fog");
+		fogRenderer.DrawFog(mapData);
+	}
 
-	// This must go AFTER the fog!
-	DrawOverheadText();
+	// The texts must go AFTER the fog! GameControl calls DrawOverheadText().
 
 	oldGameTime = gametime;
 
@@ -1620,8 +1641,9 @@ void Map::SetDrawingStencilForObject(const void* object, const Region& objectRgn
 			// we already made one
 			const auto& pair = it->second;
 			if (pair.second.RectInside(objectRgn)) {
-				// and it is still good
+				// and it is still good, but the view can be at a different place
 				stencil = pair.first;
+				stencil->SetOrigin(pair.second.origin - viewPortOrigin);
 			}
 		}
 
@@ -2554,17 +2576,18 @@ void Map::PlayAreaSong(int SongType, bool restart, bool hard) const
 	// * -2 for current area's day/night song
 	// Eg. bg1 AR2607 (intro candlekeep ambush south), AR2302 (friendly arm inn 2nd floor)
 	const PluginHolder<MusicMgr>& musicMgr = core->GetMusicMgr();
-	static std::set<ResRef> silentAreas;
-	if (silentAreas.find(scriptName) != silentAreas.end()) {
-		// already gave up on this one before, avoid reloading master area every script update
-		musicMgr->End();
-		return;
-	}
 	if (SongType == 0xffff || SongList[SongType] == ieDword(-2)) {
 		// select SONG_DAY or SONG_NIGHT
 		Trigger parameters;
 		parameters.int0Parameter = 0; // TIMEOFDAY_DAY, while dusk, dawn and night we treat as night
 		SongType = int(GameScript::TimeOfDay(nullptr, &parameters) != 1);
+	}
+	// An area with no day song can have a battle song (B178).
+	static std::set<std::pair<ResRef, int>> silentAreas;
+	if (silentAreas.find({ scriptName, SongType }) != silentAreas.end()) {
+		// already gave up on this one before, avoid reloading master area every script update
+		musicMgr->End();
+		return;
 	}
 	size_t pl = SongList[SongType];
 
@@ -2581,7 +2604,7 @@ void Map::PlayAreaSong(int SongType, bool restart, bool hard) const
 		const Map* lastMasterArea = game->GetMap(game->LastMasterArea, false);
 		pl = lastMasterArea ? lastMasterArea->SongList[SongType] : bc1Idx;
 		poi = core->GetMusicPlaylist(pl);
-		if (IsStar(poi)) silentAreas.insert(scriptName);
+		if (IsStar(poi)) silentAreas.insert({ scriptName, SongType });
 	}
 
 	if (IsStar(poi)) {
@@ -2812,15 +2835,28 @@ void Map::RedrawScreenStencil(const Region& vp, const WallPolygonGroup& walls)
 
 	stencilViewport = vp;
 
-	if (wallStencil == nullptr) {
+	// a zoomed out view is larger than the screen
+	const Size stencilSize = wallStencil ? wallStencil->Size() : Size();
+	if (stencilSize.w < vp.w || stencilSize.h < vp.h) {
 		// FIXME: this should be forced 8bit*4 color format
 		// but currently that is forcing some performance killing conversion issues on some platforms
 		// for now things will break if we use 16 bit color settings
-		wallStencil = VideoDriver->CreateBuffer(Region(Point(), vp.size), Video::BufferFormat::DISPLAY_ALPHA);
+		// if it must grow, make it larger than necessary: the zoom changes the size in each frame
+		Size newSize = vp.size;
+		if (wallStencil) {
+			newSize.w = std::max(stencilSize.w, vp.w + 256);
+			newSize.h = std::max(stencilSize.h, vp.h + 256);
+		}
+		wallStencil = VideoDriver->CreateBuffer(Region(Point(), newSize), Video::BufferFormat::DISPLAY_ALPHA);
 	}
 
-	wallStencil->Clear();
+	{
+		// the change of the target also sends the waiting draw commands to the graphics card
+		Perf::Zone zone("clear");
+		wallStencil->Clear();
+	}
 
+	Perf::Zone zone("polygons");
 	DrawStencil(wallStencil, vp, walls);
 }
 

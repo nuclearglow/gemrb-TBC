@@ -113,6 +113,7 @@ FILE(GLOB gemrb_core_LIB_SRCS
 	GUI/View.cpp
 	GUI/Window.cpp
 	GUI/WindowManager.cpp
+	GUI/ZoomView.cpp
 	GUI/WorldMapControl.cpp
 	RNG.cpp
 	Scriptable/Actor.cpp
@@ -140,6 +141,7 @@ FILE(GLOB gemrb_core_LIB_SRCS
 	System/swab.cpp
 	System/VFS.cpp
 	Video/Pixels.cpp
+	Video/Perf.cpp
 	Video/Video.cpp
 	)
 

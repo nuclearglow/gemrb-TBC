@@ -856,7 +856,8 @@ int GAMImporter::PutHeader(DataStream* stream, const Game* game) const
 	stream->WriteDword(PPLocCount);
 
 	auto gc = core->GetGameControl();
-	stream->WriteDword(gc->GetScalePercent());
+	// only the enhanced editions keep the zoom in the save
+	stream->WriteDword(core->HasFeature(GFFlags::HAS_EE_EFFECTS) ? gc->GetScalePercent() : 100);
 	stream->WriteFilling(48); //unknown
 
 	//save failed, but it is not our fault, returning now before the asserts kill us

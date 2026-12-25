@@ -294,6 +294,8 @@ static EffectRef fx_cant_use_item_type_ref = { "CantUseItemType", -1 };
 static EffectRef fx_item_usability_ref = { "Usability:ItemUsability", -1 };
 static EffectRef fx_remove_invisible_state_ref = { "ForceVisible", -1 };
 static EffectRef fx_remove_sanctuary_ref = { "Cure:Sanctuary", -1 };
+static EffectRef fx_maze_ref = { "Maze", -1 };
+static EffectRef fx_imprisonment_ref = { "State:Imprisonment", -1 };
 static EffectRef fx_disable_button_ref = { "DisableButton", -1 };
 static EffectRef fx_attacks_per_round_modifier_ref = { "AttacksPerRoundModifier", -1 };
 static EffectRef fx_animation_override_data_ref = { "AnimationOverrideData", -1 };
@@ -4259,6 +4261,18 @@ bool Actor::IsBerserkInFight() const
 	return (Modified[IE_STATE_ID] & (STATE_BERSERK | STATE_MINDLESS)) == STATE_BERSERK;
 }
 
+// The player gives orders to the party, and to its summoned, familiar and charmed creatures (docs/RULES.md, B207).
+// An ally of a different kind acts alone. An actor that lost the control of itself also acts alone. A charm of the
+// party is not such a state.
+bool Actor::ObeysPlayer() const
+{
+	ieDword kind = GetStat(IE_EA);
+	if (kind != EA_PC && kind != EA_FAMILIAR && kind != EA_CONTROLLED && kind != EA_CHARMED) return false;
+	if (Immobile()) return false;
+	constexpr ieDword actsAlone = (STATE_MINDLESS & ~STATE_CHARMED) | STATE_BERSERK;
+	return !((Modified[IE_STATE_ID] | GetBase(IE_STATE_ID)) & actsAlone);
+}
+
 // An actor that acts alone attacks the nearest creature that it sees: friend or enemy, or only a friend of the party.
 // If it sees none, it goes to the nearest creature that the party sees. A flying bird is no target, as for an order
 // of the player.
@@ -7354,6 +7368,10 @@ void Actor::MoveToInitiativeList()
 	if (!core->IsTurnBasedEnabled() || core->InCutSceneMode() || InInitiativeList() || !core->tbcManager.IsFightArea(currentArea) || !GetCurrentStanceAnim().size() || !GetCurrentStanceAnim()[0].first->GetFrame(0)) {
 		return;
 	}
+	// An imprisoned creature is not in the fight. A mazed creature comes back: it stays in the turn order.
+	if (fxqueue.HasEffect(fx_imprisonment_ref)) {
+		return;
+	}
 
 	InitiativeSlot* currentSlot = core->GetCurrentTurnBasedSlot();
 	InitiativeSlot slot;
@@ -8991,6 +9009,36 @@ void Actor::UpdateActorState()
 	UpdateModalState(game->GetGameTime());
 }
 
+// Turn-based mode: the round is shorter than the attack round, and Slow and Haste do not change it.
+// Bard Song, Turn Undead and Find Traps work one time when all turns of a round are complete (B206).
+// The effect of a song lasts for each turn of the next round (B202).
+// Returns true when the ability must work now.
+bool Actor::UpdateTurnBasedModal(ieDword gameTime)
+{
+	const auto& tbc = core->tbcManager;
+	// the clock of the fight stops for a moment between two rounds
+	if (!core->IsTurnBased()) {
+		return false;
+	}
+	if (tbc.InEnvironmentPhase()) {
+		return Modal.RoundEnd != tbc.timeTurnBasedNeed;
+	}
+	if (Modal.State == Modal::BattleSong && !Immobile() && ModalSpellSkillCheck()) {
+		SetSongEnd(Modal.Spell, gameTime + core->Time.round_size);
+	}
+	// an ability that did not start with its button
+	return gameTime - Modal.LastApplyTime >= 2 * core->Time.round_size;
+}
+
+// The running effects of a song of this actor end at this time.
+void Actor::SetSongEnd(const ResRef& song, ieDword time) const
+{
+	if (!area) return;
+	for (Actor* listener : area->GetAllActors()) {
+		listener->fxqueue.SetDuration(song, GetGlobalID(), time);
+	}
+}
+
 void Actor::UpdateModalState(ieDword gameTime)
 {
 	if (Modal.LastApplyTime == gameTime) {
@@ -9030,8 +9078,13 @@ void Actor::UpdateModalState(ieDword gameTime)
 	ieDword state = Modified[IE_STATE_ID];
 	const Game* game = core->GetGame();
 
+	bool newRound = roundFraction == 0;
+	if (WorksEachRound() && core->IsTurnBasedFight() && InInitiativeList()) {
+		newRound = UpdateTurnBasedModal(gameTime);
+	}
+
 	//apply the modal effect on the beginning of each round
-	if (roundFraction == 0) {
+	if (newRound) {
 		// handle lingering modal spells like bardsong in iwd2
 		if (Modal.LingeringCount && !Modal.LingeringSpell.IsEmpty()) {
 			Modal.LingeringCount--;
@@ -9049,6 +9102,7 @@ void Actor::UpdateModalState(ieDword gameTime)
 
 		//we can set this to 0
 		Modal.LastApplyTime = gameTime;
+		Modal.RoundEnd = core->tbcManager.timeTurnBasedNeed;
 
 		if (Modal.Spell.IsEmpty()) {
 			Log(WARNING, "Actor", "Modal Spell Effect was not set!");
@@ -9085,6 +9139,17 @@ void Actor::FinishModalCheck(bool passed)
 
 void Actor::ApplyModal(const ResRef& modalSpell)
 {
+	// Turn-based mode: the effect of the last round ends with the round, so the bonus does not count two times (B202)
+	if (Modal.State == Modal::BattleSong && core->IsTurnBased() && InInitiativeList()) {
+		const auto& tbc = core->tbcManager;
+		ieDword end = tbc.timeTurnBased;
+		if (tbc.InEnvironmentPhase()) {
+			// before the last update of the phase: the first turn starts with the correct stats
+			end = tbc.timeTurnBasedNeed - 2;
+		}
+		SetSongEnd(modalSpell, end);
+	}
+
 	unsigned int aoe = ModalStates[Modal.State].aoe_spell;
 	if (aoe == 1) {
 		core->ApplySpellPoint(modalSpell, GetCurrentArea(), Pos, this, 0);
@@ -9814,8 +9879,22 @@ void Actor::Draw(const Region& vp, Color baseTint, Color tint, BlitFlags flags, 
 		return;
 	}
 
+	// videocells are not dithered, see below
+	BlitFlags vvcFlags = flags & (BlitFlags::STENCIL_MASK | BlitFlags::ALPHA_MOD);
+	if (vvcFlags & BlitFlags::STENCIL_DITHER) {
+		vvcFlags &= ~(BlitFlags::STENCIL_ALPHA | BlitFlags::STENCIL_DITHER);
+		vvcFlags |= BlitFlags::STENCIL_BLUE;
+	}
+
 	//iwd has this flag saved in the creature
 	if (Modified[IE_AVATARREMOVAL]) {
+		// TBC: Maze removes the creature in the turn of the cast. The animation of the spell still plays (B215).
+		if (core->IsTurnBased() && fxqueue.HasEffect(fx_maze_ref)) {
+			for (const ScriptedAnimation* vvc : vfxQueue) {
+				if (vvc->SequenceFlags & IE_VVC_LOOP) continue;
+				vvc->Draw(vp, baseTint, BBox.h, vvcFlags);
+			}
+		}
 		return;
 	}
 
@@ -9848,11 +9927,6 @@ void Actor::Draw(const Region& vp, Color baseTint, Color tint, BlitFlags flags, 
 	// - spell turning: not drawn
 	// - globe: drawn (we don't, which looks fine)
 	// - mirror images: drawn
-	BlitFlags vvcFlags = flags & (BlitFlags::STENCIL_MASK | BlitFlags::ALPHA_MOD);
-	if (vvcFlags & BlitFlags::STENCIL_DITHER) {
-		vvcFlags &= ~(BlitFlags::STENCIL_ALPHA | BlitFlags::STENCIL_DITHER);
-		vvcFlags |= BlitFlags::STENCIL_BLUE;
-	}
 	auto it = vfxQueue.cbegin();
 	for (; it != vfxQueue.cend(); ++it) {
 		const ScriptedAnimation* vvc = *it;

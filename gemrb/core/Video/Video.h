@@ -41,8 +41,26 @@ class Gem_Polygon;
 class Palette;
 
 class GEM_EXPORT VideoBuffer {
+public:
+	/** Where the buffer shows on the display. An empty source: the whole buffer at its origin. */
+	struct Placement {
+		enum class Filter {
+			Nearest, // hard pixels, not equal in size
+			Linear, // smooth
+			Sharp // hard pixels, equal in size
+		};
+		Region source;
+		// the destination, in pixels of the screen
+		float x = 0;
+		float y = 0;
+		float scale = 1;
+		Filter filter = Filter::Linear;
+	};
+
 protected:
 	Region rect;
+	Placement placement;
+	bool overlay = false;
 
 public:
 	explicit VideoBuffer(const Region& r)
@@ -54,12 +72,17 @@ public:
 	Region Rect() const { return rect; }
 
 	void SetOrigin(const Point& p) { rect.origin = p; }
+	void SetPlacement(const Placement& p) { placement = p; }
+	/** The buffer has transparent parts and shows in front of another buffer. */
+	void SetOverlay(bool set) { overlay = set; }
 
 	virtual void Clear() { Clear({ 0, 0, rect.w, rect.h }); };
 	virtual void Clear(const Region& rgn) = 0;
 	// CopyPixels takes at least one void* buffer with implied pitch of Region.w, otherwise alternating pairs of buffers and their corresponding pitches
 	virtual void CopyPixels(const Region& bufDest, const void* pixelBuf, const int* pitch = NULL, ...) = 0;
 
+	/** Work before the first buffer shows on the display. */
+	virtual void PrepareForDisplay(void* /*display*/) {}
 	virtual bool RenderOnDisplay(void* display) const = 0;
 };
 
@@ -179,6 +202,10 @@ public:
 
 	virtual void BlitVideoBuffer(const VideoBufferPtr& buf, const Point& p, BlitFlags flags,
 				     Color tint = Color()) = 0;
+	/** True if the driver can show a buffer with a Placement. */
+	virtual bool CanPlaceBuffers() const { return false; }
+	/** Draws a buffer on the drawing buffer, at its Placement. */
+	virtual void ComposeBuffer(const VideoBufferPtr& /*buf*/) {}
 	virtual void BlitVideoBufferFully(const VideoBufferPtr& buf, BlitFlags flags,
 					  Color tint = Color()) = 0;
 

@@ -261,7 +261,8 @@ def LeaveContainer ():
 
 def DropItemContainer ():
 	RightIndex = GemRB.GetVar ("RightIndex")
-	if RightIndex is None:
+	# an empty slot sets the variable to -1
+	if RightIndex is None or RightIndex < 0:
 		return
 
 	#we need to get the right slot number
@@ -275,7 +276,7 @@ def DropItemContainer ():
 
 def TakeItemContainer ():
 	LeftIndex = GemRB.GetVar ("LeftIndex")
-	if LeftIndex is None:
+	if LeftIndex is None or LeftIndex < 0:
 		return
 
 	if LeftIndex >= Container['ItemCount']:

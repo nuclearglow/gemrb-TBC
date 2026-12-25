@@ -58,6 +58,26 @@ Bpp=32
 # Choices: best (default), linear, nearest
 #ScaleQuality = best
 
+# The zoom of the area with the mouse wheel and keys (SDL2 only). The game option "Smooth Zooming" switches it.
+# The limits and the start value in percent [Integer:25-100], [Integer:100-400], [Integer:ZoomMin-ZoomMax]
+#ZoomMin=50
+#ZoomMax=200
+#ZoomDefault=100
+# One step in percent [Integer:1-50] and its time in ms [Integer:0-1000]
+#ZoomStep=10
+#ZoomTime=150
+# Zoom to the place below the pointer [Boolean], opposite direction of the wheel [Boolean]
+#ZoomToPointer=1
+#ZoomInvert=0
+# Stop on a small map: 0 = no, 1 = when it fits in one more direction, 2 = when it fits [Integer:0-2]
+#ZoomMapLimit=1
+# Choices: sharp (default), linear, nearest
+#ZoomFilter=sharp
+# PageUp, PageDown, Home, End, Delete, F1 to F12, one character, or none
+#ZoomInKey=PageUp
+#ZoomOutKey=PageDown
+#ZoomResetKey=Home
+
 # Cap FPS, 0 = request VSync (SDL2 only, default), -1 = no limit, 30+ = cap value
 #CapFPS=0
 

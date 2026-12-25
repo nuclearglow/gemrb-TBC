@@ -22,6 +22,13 @@
 
 #include "Interface.h"
 
+#include "Video/Perf.h"
+
+#include <algorithm>
+#include <cstdlib>
+#include <unordered_set>
+#include <vector>
+
 #ifdef USE_TRACY
 	#include <tracy/TracyOpenGL.hpp>
 #endif
@@ -30,6 +37,29 @@
 #include <SDL2/SDL_syswm.h>
 
 using namespace GemRB;
+
+using GLGetStringFn = const unsigned char* (*)(unsigned int);
+using GLFinishFn = void (*)();
+
+static SDL_Renderer* syncRenderer = nullptr;
+static bool syncWithGL = false;
+// The textures of the sprites of one frame. Only for the counter "textures" of Perf.
+static std::unordered_set<const SDL_Texture*> frameTextures;
+
+// Send all drawing commands, then wait until the graphics card completed them.
+static void WaitForGraphicsCard()
+{
+	static const GLFinishFn finish = syncWithGL ? reinterpret_cast<GLFinishFn>(SDL_GL_GetProcAddress("glFinish")) : nullptr;
+	if (finish) {
+		SDL_RenderFlush(syncRenderer);
+		finish();
+	} else {
+		// Not OpenGL: the read of one pixel waits for the graphics card.
+		Uint32 pixel = 0;
+		const SDL_Rect one = { 0, 0, 1, 1 };
+		SDL_RenderReadPixels(syncRenderer, &one, SDL_PIXELFORMAT_ARGB8888, &pixel, sizeof(pixel));
+	}
+}
 
 #ifdef BAKE_ICON
 	#include "gemrb-icon.h"
@@ -203,6 +233,17 @@ int SDL20VideoDriver::CreateSDLDisplay(const char* title, bool vsync)
 	SDL_RendererInfo info;
 	SDL_GetRendererInfo(renderer, &info);
 	Log(DEBUG, "SDL20Video", "Renderer: {}", info.name);
+	if (renderer && strncmp(info.name, "opengl", 6) == 0) {
+		// 0x1F01 is GL_RENDERER. A software renderer (llvmpipe) shows here.
+		const GLGetStringFn getString = reinterpret_cast<GLGetStringFn>(SDL_GL_GetProcAddress("glGetString"));
+		const unsigned char* card = getString ? getString(0x1F01) : nullptr;
+		Log(MESSAGE, "SDL20Video", "Graphics card: {}", card ? reinterpret_cast<const char*>(card) : "unknown");
+		syncWithGL = true;
+	}
+	if (renderer) {
+		syncRenderer = renderer;
+		Perf::SetSync(WaitForGraphicsCard);
+	}
 
 	if (renderer == NULL) {
 		Log(ERROR, "SDL 2 Driver", "couldnt create renderer: {}", SDL_GetError());
@@ -318,6 +359,11 @@ void SDL20VideoDriver::SwapBuffers(VideoBuffers& buffers)
 	blitRGBAShader->SetUniformValue("u_contrast", 1, 1);
 #endif
 
+	Perf::Enter("compose");
+	for (VideoBuffer* buffer : buffers) {
+		buffer->PrepareForDisplay(renderer);
+	}
+
 	SDL_SetRenderTarget(renderer, NULL);
 	SDL_SetRenderDrawColor(renderer, 0, 0, 0, SDL_ALPHA_OPAQUE);
 	SDL_RenderClear(renderer);
@@ -332,8 +378,11 @@ void SDL20VideoDriver::SwapBuffers(VideoBuffers& buffers)
 		SaveScreenshot();
 	}
 
+	Perf::Leave();
+
 	{
 		TRACY(ZoneScopedN("SDL_RenderPresent"));
+		Perf::Zone zone("present");
 		SDL_RenderPresent(renderer);
 	}
 #if USE_OPENGL_BACKEND
@@ -341,6 +390,11 @@ void SDL20VideoDriver::SwapBuffers(VideoBuffers& buffers)
 #endif
 
 	TRACY(FrameMark);
+	if (Perf::flags) {
+		Perf::Add("textures", static_cast<long>(frameTextures.size()));
+		frameTextures.clear();
+	}
+	Perf::EndFrame();
 }
 
 // Call it before SDL_RenderPresent. It reads the frame in the window resolution.
@@ -391,10 +445,14 @@ int SDL20VideoDriver::UpdateRenderTarget(const Color* color, BlitFlags flags)
 	SDL_Texture* target = CurrentRenderBuffer();
 
 	assert(target);
-	int ret = SDL_SetRenderTarget(renderer, target);
-	if (ret != 0) {
-		Log(ERROR, "SDLVideo", "{}", SDL_GetError());
-		return ret;
+	// Each blit calls this function. SDL 2 does nothing when the target is the same.
+	// sdl2-compat sets the view of the target again each time: do not call it then.
+	if (SDL_GetRenderTarget(renderer) != target) {
+		int ret = SDL_SetRenderTarget(renderer, target);
+		if (ret != 0) {
+			Log(ERROR, "SDLVideo", "{}", SDL_GetError());
+			return ret;
+		}
 	}
 
 	if (screenClip.size == screenSize) {
@@ -441,11 +499,21 @@ void SDL20VideoDriver::BlitSpriteNativeClipped(SDL_Texture* texSprite, const Reg
 	SDL_RenderFlush(renderer);
 	#endif
 #else
+	Perf::Add("blit");
+	if (Perf::flags) frameTextures.insert(texSprite);
 	if (flags & BlitFlags::STENCIL_MASK) {
+		Perf::Add("blit.stencil");
 		// 1. clear scratchpad segment
 		// 2. blend stencil segment to scratchpad
 		// 3. blend texture to scratchpad
 		// 4. copy scratchpad segment to screen
+
+		// the buffer of a zoomed out area is larger than the screen
+		const Size& needed = drawingBuffer->Size();
+		const Size& scratch = scratchBuffer->Size();
+		if (scratch.w < needed.w || scratch.h < needed.h) {
+			scratchBuffer = CreateBuffer(Region(0, 0, std::max(scratch.w, needed.w), std::max(scratch.h, needed.h)), BufferFormat::DISPLAY_ALPHA);
+		}
 
 		std::static_pointer_cast<SDLTextureVideoBuffer>(scratchBuffer)->Clear(drect); // sets the render target to the scratch buffer
 
@@ -492,6 +560,17 @@ void SDL20VideoDriver::BlitVideoBuffer(const VideoBufferPtr& buf, const Point& p
 	const Region& srect = { 0, 0, r.w, r.h };
 	const Region& drect = { origin, r.size };
 	BlitSpriteNativeClipped(tex, srect, drect, flags, reinterpret_cast<const SDL_Color*>(&tint));
+}
+
+bool SDL20VideoDriver::CanPlaceBuffers() const
+{
+	return SDL_VERSION_ATLEAST(2, 0, 12) && sdl2_runtime_version >= SDL_VERSIONNUM(2, 0, 12);
+}
+
+void SDL20VideoDriver::ComposeBuffer(const VideoBufferPtr& buf)
+{
+	UpdateRenderTarget();
+	buf->RenderOnDisplay(renderer);
 }
 
 void SDL20VideoDriver::BlitVideoBufferFully(const VideoBufferPtr& buf, BlitFlags flags, Color tint)
@@ -660,6 +739,7 @@ void SDL20VideoDriver::DrawRawGeometry(
 {
 #if SDL_VERSION_ATLEAST(2, 0, 18)
 	UpdateRenderTarget();
+	Perf::Add("geometry");
 	if (blitFlags & BlitFlags::BLENDED) {
 		SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
 	}
@@ -703,6 +783,7 @@ void SDL20VideoDriver::DrawSDLPoints(const std::vector<SDL_Point>& points, const
 		return;
 	}
 	UpdateRenderTarget(reinterpret_cast<const Color*>(&color), flags);
+	Perf::Add("points");
 	SDL_RenderDrawPoints(renderer, &points[0], int(points.size()));
 }
 
@@ -729,12 +810,14 @@ void SDL20VideoDriver::DrawSDLLines(const std::vector<SDL_Point>& points, const 
 void SDL20VideoDriver::DrawLineImp(const BasePoint& p1, const BasePoint& p2, const Color& color, BlitFlags flags)
 {
 	UpdateRenderTarget(&color, flags);
+	Perf::Add("line");
 	SDL_RenderDrawLine(renderer, p1.x, p1.y, p2.x, p2.y);
 }
 
 void SDL20VideoDriver::DrawRectImp(const Region& rgn, const Color& color, bool fill, BlitFlags flags)
 {
 	UpdateRenderTarget(&color, flags);
+	Perf::Add("rect");
 	if (fill) {
 		SDL_RenderFillRect(renderer, reinterpret_cast<const SDL_Rect*>(&rgn));
 	} else {
@@ -747,15 +830,28 @@ void SDL20VideoDriver::DrawPolygonImp(const Gem_Polygon* poly, const Point& orig
 	if (fill) {
 		UpdateRenderTarget(&color, flags);
 
+		Perf::Add("polygon");
+		// A line of the raster data is horizontal: it is a rectangle with the height 1.
+		// One call draws all lines of the polygon. A call for each line is slow: a wall stencil has thousands of lines.
+		static std::vector<SDL_Rect> spans;
+		spans.clear();
 		for (const auto& lineSegments : poly->rasterData) {
+			Perf::Add("polygon.line", static_cast<long>(lineSegments.size()));
 			for (const auto& segment : lineSegments) {
 				// SDL_RenderDrawLines actually is for drawing polygons so it is, ironically, not what we want
 				// when drawing the "rasterized" data. doing so would work ok most of the time, but other times
 				// the reconnection of the last to first point (done by SDL) will be visible
 				Point p1(segment.first + origin);
 				Point p2(segment.second + origin);
-				SDL_RenderDrawLine(renderer, p1.x, p1.y, p2.x, p2.y);
+				if (p1.y == p2.y) {
+					spans.push_back({ std::min(p1.x, p2.x), p1.y, std::abs(p2.x - p1.x) + 1, 1 });
+				} else {
+					SDL_RenderDrawLine(renderer, p1.x, p1.y, p2.x, p2.y);
+				}
 			}
+		}
+		if (!spans.empty()) {
+			SDL_RenderFillRects(renderer, spans.data(), static_cast<int>(spans.size()));
 		}
 	} else {
 		std::vector<SDL_Point> points(poly->Count() + 1);

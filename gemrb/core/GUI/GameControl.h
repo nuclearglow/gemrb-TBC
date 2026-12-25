@@ -38,6 +38,8 @@
 #include "GUI/AreaPreview.h"
 #include "GUI/EventMgr.h"
 #include "GUI/GameControlDefs.h"
+#include "GUI/ZoomView.h"
+#include "Video/Video.h"
 
 #include <vector>
 
@@ -71,7 +73,8 @@ private:
 	// mouse coordinates represented in game coordinates
 	Point gameClickPoint;
 	Point screenMousePos;
-	Region viewport;
+	ZoomView zoomView; // the camera
+	Region viewport; // the part of the map to draw. At 100% it is the part on the screen.
 	bool updateVPTimer = true;
 	float_t formationBaseAngle = 0.0;
 
@@ -99,7 +102,6 @@ private:
 	unsigned int DisplayTextTime = 0;
 	bool AlwaysRun = false;
 	Actor* user = nullptr; //the user of item or spell
-	unsigned int zoomLevel = 16; // 100%
 
 	Scriptable* overMe = nullptr;
 
@@ -123,6 +125,7 @@ private:
 	AreaPreview buttonPreview;
 	AreaPreview attackPreview; // the weapon or the ammunition, with the mouse on an enemy
 	ieDword buttonCaster = 0;
+	CloudBorders cloudBorders;
 	// outside turn-based mode: the walk to the place of the cast
 	TurnBasedRouteKey castRouteKey;
 	TurnBasedRoute castRoute;
@@ -130,6 +133,17 @@ private:
 	std::vector<int> warnedPortraits;
 
 	EventMgr::TapMonitorId eventMonitors[2];
+
+	// The zoom that the player selected. It stays when a different game loads. A small map can limit it.
+	static double zoomWish;
+	KeyboardKey zoomInKey = 0;
+	KeyboardKey zoomOutKey = 0;
+	KeyboardKey zoomResetKey = 0;
+	EventMgr::TapMonitorId zoomKeyFilter;
+	VideoBuffer::Placement::Filter zoomFilter = VideoBuffer::Placement::Filter::Sharp;
+	VideoBufferPtr worldBuffer; // the drawing of the map when the zoom is not 100%
+	ResRef zoomArea; // the area of the last frame
+	tick_t zoomTime = 0; // the time of the last frame
 
 public:
 	static uint32_t DebugFlags;
@@ -193,7 +207,27 @@ private:
 	void UpdateAreaPreview();
 	void UpdateAttackPreview();
 	void WarnPortraits();
-	void ScaleViewport(unsigned int);
+	void DrawZoomedMap(Map* area, uint32_t debugFlags, const Region& clip);
+	/** True if the game option is on and no script locks the zoom. */
+	bool CanZoom() const;
+	/** The smallest and the largest zoom on this map. */
+	double FarthestZoom(const Map* area) const;
+	double NearestZoom() const;
+	/** Zoom one step in or out. */
+	void ZoomStep(int direction, const Point& anchor);
+	bool ZoomByWheel(const Point& delta, const Point& anchor);
+	void ResetZoom();
+	/** Continue the zoom. It uses the real time, thus the speed is not the frame rate. */
+	void UpdateZoom();
+	/** Use the zoom of the player on a new map, with no animation. */
+	void ApplyZoom(const Map* area);
+	/** The camera moved. */
+	void CameraChanged();
+	bool OnZoomKey(const Event& event);
+	int MessageWindowHeight() const;
+	/** Move the camera, in pixels of the screen. */
+	bool MoveViewportBy(const Point& distance);
+	bool MoveViewportTo(double x, double y, bool center);
 
 	bool CanLockFocus() const override { return true; };
 	void FlagsChanged(unsigned int /*oldflags*/) override;
@@ -216,6 +250,7 @@ public:
 		if (buttonPreview.IsActive()) return buttonPreview;
 		return attackPreview.IsVisible() ? attackPreview : areaPreview;
 	}
+	const CloudBorders& GetCloudBorders() const { return cloudBorders; }
 	/** Shows the area of a spell or an item that starts at once: the mouse is on its button. */
 	void ShowButtonArea(Actor* caster, const ResRef& name, int itemHeader);
 	void HideButtonArea() { buttonPreview.Stop(); }
@@ -246,12 +281,28 @@ public:
 	Point ScreenMousePos() { return screenMousePos; }
 	Point GameMousePos() const;
 
-	Point ConvertPointFromScreen(const Point&) const override;
+	/** Conversions between a point of the screen and a point of the map. */
+	Point ConvertPointToMap(const Point& p) const { return zoomView.ScreenToMap(ConvertPointFromScreen(p)); }
+	Point ConvertPointFromMap(const Point& p) const { return zoomView.MapToScreen(p); }
 	void UpdateCursor();
 
 	void MoveViewportUnlockedTo(Point, bool center);
 	bool MoveViewportTo(Point, bool center, int speed = 0);
-	Region Viewport() const;
+	/** The part of the map on the screen. */
+	Region Viewport() const { return zoomView.Viewport(); }
+	/** The part of the map for the game rules: the zoom does not change its size. */
+	Region RulesViewport() const { return zoomView.RulesViewport(); }
+	/** 1.0 is 100%. */
+	double Zoom() const { return zoomView.Zoom(); }
+	/** The camera has a new center: a zoom that continues must keep it. */
+	void KeepZoomCenter(const ZoomView::Position& p);
+	/** The nearest position of the view that shows the map. */
+	Point CorrectOrigin(const Point& p) const;
+	/** The wheel in a dialogue: the map ignores all other events. */
+	bool ZoomInDialog(const Point& screenPos, const Point& delta);
+	/** The wheel or a key on the area map: the center stays. False if the game does not zoom now. */
+	bool ZoomByWheel(const Point& delta);
+	bool ZoomByKey(const Event& event);
 
 	/** Selects one or all PC */
 	void SelectActor(int whom, int type = -1);
@@ -306,7 +357,8 @@ public:
 	void ToggleAlwaysRun();
 	int GetOverheadOffset() const;
 	void TryDefaultTalk() const;
-	void SetScalePercent(unsigned int zoomLevel, bool force = false);
+	/** The scale of the enhanced editions: the size of the view on the map. Less than 100 is zoomed in. */
+	void SetScalePercent(unsigned int percent);
 	unsigned int GetScalePercent() const;
 
 protected:

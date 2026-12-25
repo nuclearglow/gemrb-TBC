@@ -8,9 +8,14 @@
 //   wait FRAMES       do nothing
 //   shot NAME         save a screenshot
 //   py ID CODE        run Python code and write the result to ID.json
+//   resize W H        set the size of the window in pixels
+//   perf NAME         write the frame times since the last "perf" to NAME.json (needs GEMRB_PERF)
 //   quit              stop the game
 #include "ControlPipe.h"
 
+#include "Video/Perf.h"
+
+#include <cstdio>
 #include <sstream>
 
 #ifndef _WIN32
@@ -91,18 +96,24 @@ void ControlPipe::Parse(const std::string& line, Uint32 windowID, const ShotFn& 
 	std::string command;
 	in >> command;
 
-	if (command == "move" || command == "click") {
+	if (command == "move" || command == "click" || command == "press" || command == "release") {
 		int x = 0;
 		int y = 0;
 		std::string which;
 		in >> x >> y >> which;
 		steps.emplace_back([=] { Motion(windowID, x, y); });
-		if (command == "click") {
-			Uint8 button = which == "right" ? SDL_BUTTON_RIGHT : SDL_BUTTON_LEFT;
-			Wait(3);
-			steps.emplace_back([=] { Button(windowID, x, y, button, true); });
-			Wait(3);
-			steps.emplace_back([=] { Button(windowID, x, y, button, false); });
+		if (command != "move") {
+			Uint8 button = SDL_BUTTON_LEFT;
+			if (which == "right") button = SDL_BUTTON_RIGHT;
+			if (which == "middle") button = SDL_BUTTON_MIDDLE;
+			if (command != "release") {
+				Wait(3);
+				steps.emplace_back([=] { Button(windowID, x, y, button, true); });
+			}
+			if (command != "press") {
+				Wait(3);
+				steps.emplace_back([=] { Button(windowID, x, y, button, false); });
+			}
 		}
 	} else if (command == "wheel") {
 		int x = 0;
@@ -166,6 +177,33 @@ void ControlPipe::Parse(const std::string& line, Uint32 windowID, const ShotFn& 
 		in >> id;
 		std::getline(in >> std::ws, code);
 		steps.emplace_back([=] { eval(id, code); });
+	} else if (command == "resize") {
+		// The size of the window in pixels. The size of the game screen does not change.
+		int w = 0;
+		int h = 0;
+		in >> w >> h;
+		steps.emplace_back([=] {
+			// the ID of the game window is not always 1 (SDL 3)
+			SDL_Window* window = nullptr;
+			for (Uint32 id = 1; id < 64 && !window; ++id) {
+				window = SDL_GetWindowFromID(id);
+			}
+			if (window && w > 0 && h > 0) SDL_SetWindowSize(window, w, h);
+		});
+	} else if (command == "perf") {
+		// Write the measured times since the last "perf" to NAME.json. See Video/Perf.h.
+		std::string name;
+		in >> name;
+		steps.emplace_back([=] {
+			const std::string report = Perf::Report();
+			const char* dir = SDL_getenv("GEMRB_CONTROL_OUT");
+			const std::string path = std::string(dir ? dir : ".") + "/" + name + ".json";
+			FILE* out = fopen((path + ".tmp").c_str(), "w");
+			if (!out) return;
+			fputs(report.c_str(), out);
+			fclose(out);
+			rename((path + ".tmp").c_str(), path.c_str());
+		});
 	} else if (command == "quit") {
 		steps.emplace_back([] {
 			SDL_Event e {};

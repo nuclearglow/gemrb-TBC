@@ -67,7 +67,7 @@ private:
 	ScriptID originalTargetID = 0;
 
 	int initialState = -1;
-	Point prevViewPortLoc;
+	Region prevViewport;
 
 	std::array<JournalSection, 4> sectionMap {};
 };

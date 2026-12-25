@@ -309,6 +309,9 @@ struct ModalState {
 	char LingeringCount = 0; // the count of rounds for which the modal spell will be reapplied after the state ends
 	ieDword LastApplyTime = 0; // last time the modal spell was applied
 	bool FirstApply = true; // running for the first time?
+	// turn-based mode: the end time of the last round at whose end the ability worked.
+	// Not the round number: each fight starts with round 1 (B202, B206)
+	ieDword RoundEnd = 0;
 };
 
 struct SaveInfo {
@@ -616,6 +619,10 @@ public:
 	bool AdvanceAnimations();
 	/* applies modal spell etc, if needed */
 	void UpdateModalState(ieDword gameTime);
+	/* turn-based mode: the ability works one time in each round. Stealth keeps its own time */
+	bool WorksEachRound() const { return Modal.State != Modal::None && Modal.State != Modal::Stealth; }
+	bool UpdateTurnBasedModal(ieDword gameTime);
+	void SetSongEnd(const ResRef& song, ieDword time) const;
 	/* shows the result of a modal skill check; a failure ends the modal state */
 	void FinishModalCheck(bool passed);
 
@@ -775,6 +782,8 @@ public:
 	void StartPanickedTurn();
 	// Turn-based mode: a berserk party member attacks the nearest creature in its turn
 	bool IsBerserkInFight() const;
+	/** TBC: the turn of this actor waits for an order of the player */
+	bool ObeysPlayer() const;
 	void StartBerserkTurn();
 	/** handle idle actions, that shouldn't mess with scripting */
 	void IdleActions(bool nonidle);

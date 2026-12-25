@@ -79,6 +79,10 @@ class SDLTextureVideoBuffer : public VideoBuffer {
 	// this is also used for rendering stencils
 	SDL_Surface* conversionBuffer = nullptr;
 
+	// the source of the placement, enlarged by a whole number (Placement::Filter::Sharp)
+	SDL_Texture* enlarged = nullptr;
+	int enlargement = 1;
+
 private:
 	static Region TextureRegion(SDL_Texture* tex, const Point& p)
 	{
@@ -107,6 +111,7 @@ public:
 	~SDLTextureVideoBuffer() override
 	{
 		SDL_DestroyTexture(texture);
+		if (enlarged) SDL_DestroyTexture(enlarged);
 		SDL_FreeSurface(conversionBuffer);
 	}
 
@@ -138,11 +143,82 @@ public:
 		return Clear(RectFromRegion(rgn));
 	}
 
+#if SDL_VERSION_ATLEAST(2, 0, 12)
+	void PrepareForDisplay(void* display) override
+	{
+		enlargement = 1;
+		if (placement.source.size.IsInvalid() || placement.filter != Placement::Filter::Sharp) return;
+
+		SDL_Renderer* targetRenderer = static_cast<SDL_Renderer*>(display);
+		int displayW = 0;
+		int displayH = 0;
+		int screenW = 0;
+		int screenH = 0;
+		// the sizes are those of the current target
+		SDL_SetRenderTarget(targetRenderer, nullptr);
+		SDL_GetRendererOutputSize(targetRenderer, &displayW, &displayH);
+		SDL_RenderGetLogicalSize(targetRenderer, &screenW, &screenH);
+		if (screenW <= 0 || screenH <= 0) return;
+		const float scale = placement.scale * std::min(float(displayW) / screenW, float(displayH) / screenH);
+		// a whole scale has equal pixels without this step
+		const int factor = int(std::ceil(scale - 0.001f));
+		SDL_RendererInfo info;
+		if (factor < 2 || SDL_GetRendererInfo(targetRenderer, &info) != 0) return;
+		const int width = placement.source.w * factor;
+		const int height = placement.source.h * factor;
+		if ((info.max_texture_width && width > info.max_texture_width) || (info.max_texture_height && height > info.max_texture_height)) return;
+
+		int w = 0;
+		int h = 0;
+		if (enlarged) SDL_QueryTexture(enlarged, nullptr, nullptr, &w, &h);
+		if (w < width || h < height) {
+			if (enlarged) SDL_DestroyTexture(enlarged);
+			// some room, so that a zoom does not make a texture in each frame
+			w = std::max(w, (width / 512 + 1) * 512);
+			h = std::max(h, (height / 512 + 1) * 512);
+			if (info.max_texture_width) w = std::min(w, info.max_texture_width);
+			if (info.max_texture_height) h = std::min(h, info.max_texture_height);
+			enlarged = SDL_CreateTexture(targetRenderer, nativeFormat, SDL_TEXTUREACCESS_TARGET, w, h);
+			if (!enlarged) return;
+		}
+
+		SDL_Rect src = RectFromRegion(placement.source);
+		SDL_Rect dst = { 0, 0, width, height };
+		SDL_SetRenderTarget(targetRenderer, enlarged);
+		SDL_SetTextureBlendMode(texture, SDL_BLENDMODE_NONE);
+		SDL_SetTextureScaleMode(texture, SDL_ScaleModeNearest);
+		if (SDL_RenderCopy(targetRenderer, texture, &src, &dst) == 0) enlargement = factor;
+	}
+
+	bool RenderPlacement(SDL_Renderer* targetRenderer) const
+	{
+		SDL_Texture* tex = enlargement > 1 ? enlarged : texture;
+		SDL_Rect src = RectFromRegion(placement.source);
+		if (enlargement > 1) src = { 0, 0, src.w * enlargement, src.h * enlargement };
+		const SDL_FRect dst = { placement.x, placement.y, placement.source.w * placement.scale, placement.source.h * placement.scale };
+		SDL_SetTextureBlendMode(tex, SDL_BLENDMODE_NONE);
+		SDL_SetTextureScaleMode(tex, placement.filter == Placement::Filter::Nearest ? SDL_ScaleModeNearest : SDL_ScaleModeLinear);
+		return SDL_RenderCopyF(targetRenderer, tex, &src, &dst) == 0;
+	}
+#endif
+
 	bool RenderOnDisplay(void* display) const override
 	{
 		SDL_Renderer* targetRenderer = static_cast<SDL_Renderer*>(display);
+#if SDL_VERSION_ATLEAST(2, 0, 12)
+		if (!placement.source.size.IsInvalid()) {
+			if (!RenderPlacement(targetRenderer)) Log(ERROR, "SDLVideo", "{}", SDL_GetError());
+			return true;
+		}
+#endif
 		SDL_Rect dst = RectFromRegion(rect);
-		SDL_SetTextureBlendMode(texture, SDL_BLENDMODE_BLEND);
+		SDL_BlendMode blend = SDL_BLENDMODE_BLEND;
+		// the colors of a transparent buffer already include their alpha
+		if (overlay) {
+			blend = SDL_ComposeCustomBlendMode(SDL_BLENDFACTOR_ONE, SDL_BLENDFACTOR_ONE_MINUS_SRC_ALPHA, SDL_BLENDOPERATION_ADD,
+							   SDL_BLENDFACTOR_ONE, SDL_BLENDFACTOR_ONE_MINUS_SRC_ALPHA, SDL_BLENDOPERATION_ADD);
+		}
+		if (SDL_SetTextureBlendMode(texture, blend) != 0) SDL_SetTextureBlendMode(texture, SDL_BLENDMODE_BLEND);
 		int ret = SDL_RenderCopy(targetRenderer, texture, nullptr, &dst);
 		if (ret != 0) {
 			Log(ERROR, "SDLVideo", "{}", SDL_GetError());
@@ -266,6 +342,8 @@ public:
 
 	void BlitVideoBuffer(const VideoBufferPtr& buf, const Point& p, BlitFlags flags,
 			     Color tint = Color()) override;
+	bool CanPlaceBuffers() const override;
+	void ComposeBuffer(const VideoBufferPtr& buf) override;
 	void BlitVideoBufferFully(const VideoBufferPtr& buf, BlitFlags flags,
 				  Color tint = Color()) override;
 

@@ -44,6 +44,7 @@ private:
 
 	//move viewport to this coordinate
 	Point goal = Point(-1, -1);
+	Point goalCenter; // the center of the view at the goal
 	int speed = 0;
 	Region currentVP;
 	// a smooth move of the viewport in a given time
@@ -69,6 +70,8 @@ public:
 	void DoStep(int count);
 	void SetMoveViewPort(Point p, int spd, bool center);
 	void GlideViewport(const Point& from, const Point& to, tick_t length);
+	/** The view got a different size: a scripted movement keeps its center. */
+	void ViewportResized();
 	void SetFadeToColor(tick_t Count, unsigned short factor = 1);
 	void SetFadeFromColor(tick_t Count, unsigned short factor = 1);
 	void SetScreenShake(const Point&, int Count);

@@ -88,6 +88,7 @@ public:
 
 	bool Feed(const AudioBufferFormat& format, const char* memory, size_t size) override;
 	bool HasProcessed() override;
+	size_t GetNumQueued() const override;
 	void Pause() override;
 	void Resume() override;
 	void Stop() override;

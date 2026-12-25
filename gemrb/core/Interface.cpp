@@ -67,6 +67,7 @@
 #include "Scriptable/Container.h"
 #include "Streams/FileStream.h"
 #include "System/FileFilters.h"
+#include "Video/Perf.h"
 #include "Video/Video.h"
 
 #include <utility>
@@ -300,6 +301,9 @@ Interface::Interface(CoreSettings&& cfg)
 	: config(std::move(cfg))
 {
 	Log(MESSAGE, "Core", "GemRB core version v" VERSION_GEMRB " loading ...");
+	for (const auto& warning : config.warnings) {
+		Log(WARNING, "Core", "{}", warning);
+	}
 
 	core = this;
 
@@ -575,8 +579,6 @@ Interface::Interface(CoreSettings&& cfg)
 			strings2->Open(fs);
 		}
 	}
-
-	ReadDescriptionFixes();
 
 	Log(MESSAGE, "Core", "Loading palettes...");
 	LoadPalette<16>(Palette16, palettes16);
@@ -928,7 +930,9 @@ void Interface::HandleFlags() noexcept
 			if (actor) {
 				gc->ChangeMap(actor, true);
 			}
-			gc->SetScalePercent(GetGame()->zoomLevel);
+			if (HasFeature(GFFlags::HAS_EE_EFFECTS)) {
+				gc->SetScalePercent(GetGame()->zoomLevel);
+			}
 
 			Window* gamewin = winmgr->GetGameWindow();
 			gamewin->AddSubviewInFrontOfView(gc);
@@ -987,23 +991,6 @@ bool Interface::ReadMusicTable(const ResRef& tablename, int col)
 	}
 
 	return true;
-}
-
-// A description can give a different size than the game uses. A text that does not match stays as it is.
-void Interface::ReadDescriptionFixes()
-{
-	AutoTable tm = gamedata->LoadTable("descfix", true);
-	if (!tm) return;
-
-	auto cell = [&tm](TableMgr::index_t row, TableMgr::index_t column) {
-		std::string text = tm->QueryField(row, column);
-		std::replace(text.begin(), text.end(), '_', ' ');
-		return StringFromASCII(text);
-	};
-	for (TableMgr::index_t i = 0; i < tm->GetRowCount(); ++i) {
-		const ieStrRef strref = ieStrRef(strtounsigned<ieDword>(tm->GetRowName(i).c_str()));
-		descriptionFixes[strref].emplace_back(cell(i, 0), cell(i, 1));
-	}
 }
 
 bool Interface::ReadDamageTypeTable()
@@ -1134,13 +1121,14 @@ void Interface::Main()
 		static const tick_t oneTick = 1000 / Time.ticksPerSec;
 		bool doGameStateUpdate = time - lastGameUpdate >= oneTick;
 		if (doGameStateUpdate) {
+			Perf::Zone zone("game");
 			GameLoop();
 			// In the environment phase no actor of the turn order acts. Only the game time runs to the end of the round.
 			// Do more game updates in this frame, for the time of one update at most. Each game time
 			// still gets one update, but the phase is shorter in wall-clock time.
 			// While a creature outside the turn order that the party can see walks, do not do this.
-			// The player must see the walk (B40).
-			while (game && IsTurnBased() && tbcManager.InEnvironmentPhase() && !tbcManager.EnvironmentWalks() && GetMilliseconds() - time < oneTick) {
+			// The player must see the walk (B40). Also not while an ability of the round flies (B202, B206).
+			while (game && IsTurnBased() && tbcManager.InEnvironmentPhase() && !tbcManager.EnvironmentWalks() && !tbcManager.ModalFlies() && GetMilliseconds() - time < oneTick) {
 				const uint32_t before = game->GetGameTimeReal();
 				GameLoop();
 				// Stop if the game time did not move (a dialog or a fade stops it).
@@ -1152,7 +1140,10 @@ void Interface::Main()
 			lastGameUpdate = time;
 		}
 
-		winmgr->DrawWindows();
+		{
+			Perf::Zone zone("draw");
+			winmgr->DrawWindows();
+		}
 		if (config.DrawFPS) {
 			frame++;
 			if (time - timebase > 1000) {
@@ -1452,19 +1443,9 @@ String Interface::GetString(ieStrRef strref, STRING_FLAGS options) const
 
 	if (strings2 && strref != ieStrRef::INVALID && bool(strref & ieStrRef::ALTREF)) {
 		return strings2->GetString(strref, flags | options);
+	} else {
+		return strings->GetString(strref, flags | options);
 	}
-
-	String text = strings->GetString(strref, flags | options);
-	const auto fixes = descriptionFixes.find(strref);
-	if (fixes == descriptionFixes.end()) return text;
-	for (const auto& fix : fixes->second) {
-		size_t pos = 0;
-		while ((pos = text.find(fix.first, pos)) != String::npos) {
-			text.replace(pos, fix.first.length(), fix.second);
-			pos += fix.second.length();
-		}
-	}
-	return text;
 }
 
 String Interface::GetString(HCStrings idx, STRING_FLAGS options) const
@@ -2001,8 +1982,11 @@ void Interface::GameLoop(void)
 			// Show the turn of a creature in the other area of the fight (docs/RULES.md, B97)
 			game->SelectActor(nullptr, false, SELECT_REPLACE);
 			gc->ChangeMap(actor, false);
+			// The turn of a summoned creature waits for an order (docs/RULES.md, B207)
+			if (actor->ObeysPlayer()) game->SelectActor(tbcManager.currentTurnBasedActor, true, SELECT_REPLACE);
 		} else if (gc && !game->selected.empty()) {
-			gc->ChangeMap(GetFirstSelectedPC(true), false);
+			const Actor* current = GetSelectedTurnBasedActor();
+			gc->ChangeMap(current && current->ObeysPlayer() ? current : GetFirstSelectedPC(true), false);
 		}
 		//in multi player (if we ever get to it), only the server must call this
 		if (do_update) {
@@ -4156,8 +4140,7 @@ PauseState Interface::TogglePause() const
 		if (actor) {
 			// A turn-based fight has no pause. Space ends a pause that is on, for example from a script.
 			SetPause(PauseState::Off, PF_QUIET);
-			bool notPlayerControl = actor->Immobile() || (actor->GetStat(IE_EA) != EA_PC && actor->GetStat(IE_EA) != EA_FAMILIAR) || (actor->Modified[IE_STATE_ID] & (STATE_MINDLESS | STATE_BERSERK));
-			if (actor->lastInit && game->GetGameTimeReal() - actor->lastInit > 4 && !notPlayerControl && !actor->InMove() && !actor->InAttack() && !core->tbcManager.ShortSpellPlays(actor)) {
+			if (actor->lastInit && game->GetGameTimeReal() - actor->lastInit > 4 && actor->ObeysPlayer() && !actor->InMove() && !actor->InAttack() && !core->tbcManager.ShortSpellPlays(actor)) {
 				TBXLog("ENDCALL player");
 				core->EndTurn();
 			}

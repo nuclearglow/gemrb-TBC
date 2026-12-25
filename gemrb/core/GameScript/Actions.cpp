@@ -1596,7 +1596,7 @@ void GameScript::MoveToCenterOfScreen(Scriptable* Sender, Action* /*parameters*/
 		Sender->ReleaseCurrentAction();
 		return;
 	}
-	Region vp = core->GetGameControl()->Viewport();
+	Region vp = core->GetGameControl()->RulesViewport();
 	Point p = vp.Center();
 	if (!actor->InMove() || actor->Destination != p) {
 		actor->WalkTo(p, IF_NOINT);
@@ -6273,7 +6273,7 @@ void GameScript::RandomTurn(Scriptable* Sender, Action* parameters)
 	actor->SetOrientation(RandomOrientation(), true);
 	// the original waited more if the actor was offscreen, perhaps as an optimization
 	int diceSides = 40;
-	Region vp = core->GetGameControl()->Viewport();
+	Region vp = core->GetGameControl()->RulesViewport();
 	if (vp.PointInside(actor->Pos)) diceSides = 10;
 	actor->SetWait(core->Time.defaultTicksPerSec * core->Roll(1, diceSides, 0));
 }
@@ -6384,7 +6384,7 @@ static bool FindEscapePosition(Point& pos, const Scriptable* escapee)
 	}
 
 	const auto found = map->TMap->AdjustNearestTravel(pos);
-	Region vp = core->GetGameControl()->Viewport();
+	Region vp = core->GetGameControl()->RulesViewport();
 	if (!found && vp.PointInside(pos)) {
 		// no travel region found, so look for alternative
 		// we don't need to bother if the actor isn't visible — immediate selfdestruction is fine
@@ -7030,15 +7030,17 @@ static bool ItemWaitsForFreeAttacks(Actor* act)
 
 // Turn-based mode: a wand, a rod or a scroll gives the opponents in reach a free attack before it works. If the
 // free attack hits, the use fails and the action and one charge are lost (docs/RULES.md, B125, B163).
+// A thrown potion also gives the free attack, but it flies after a hit (B211).
 // Returns true if the item must not work now.
-static bool FreeAttackStopsItem(Actor* act, ieWord itemType, int slot, int header, ieDword flags)
+static bool FreeAttackStopsItem(Actor* act, ieWord itemType, bool thrown, int slot, int header, ieDword flags)
 {
-	if (itemType != 11 && itemType != 35) return false; // 11 = IT_SCROLL, 35 = IT_WAND
+	bool thrownPotion = thrown && itemType == 9; // 9 = IT_POTION
+	if (itemType != 11 && itemType != 35 && !thrownPotion) return false; // 11 = IT_SCROLL, 35 = IT_WAND
 	if (act->CurrentActionState == 0 && core->tbcManager.ProvokeByAction(act)) {
 		act->CurrentActionState = ITEM_PROVOKED;
 		return true;
 	}
-	if (act->CurrentActionState != ITEM_HIT) return false;
+	if (thrownPotion || act->CurrentActionState != ITEM_HIT) return false;
 
 	String msg = fmt::format(u"{} is hit and cannot use the item.", act->GetShortName());
 	displaymsg->DisplayString(std::move(msg), GUIColors::WHITE, nullptr);
@@ -7184,7 +7186,7 @@ void GameScript::UseItem(Scriptable* Sender, Action* parameters)
 			}
 			return;
 		}
-		if (FreeAttackStopsItem(act, itemType, Slot, header, flags)) {
+		if (FreeAttackStopsItem(act, itemType, tar != act, Slot, header, flags)) {
 			return;
 		}
 	}
@@ -7271,7 +7273,7 @@ void GameScript::UseItemPoint(Scriptable* Sender, Action* parameters)
 		if (tbcFreeAction ? !core->tbcManager.HasFreeAction() : !core->tbcManager.HasMainAction()) {
 			return;
 		}
-		if (FreeAttackStopsItem(act, itemType, Slot, header, flags)) {
+		if (FreeAttackStopsItem(act, itemType, true, Slot, header, flags)) {
 			return;
 		}
 	}
@@ -8219,7 +8221,7 @@ void GameScript::ZoomLock(Scriptable* /*Sender*/, Action* parameters)
 {
 	GameControl* gc = core->GetGameControl();
 	assert(gc);
-	gc->SetScalePercent(100, true);
+	gc->SetScalePercent(100);
 	core->GetDictionary().Set("Zoom Lock", parameters->int0Parameter);
 }
 
@@ -8237,14 +8239,14 @@ void GameScript::SetZoomViewport(Scriptable* /*Sender*/, Action* parameters)
 	int bestScale = -1;
 	int minDiff = gcWidth * 150 / 100 - newWidth;
 	for (int i = 0; i < 27; i++) {
-		int scale = 20 + i * 5; // mimicking GameControl::GetScalePercent()
+		int scale = 20 + i * 5; // the zoom steps of the enhanced editions
 		if (gcWidth * scale / 100 - newWidth < minDiff) {
 			minDiff = gcWidth * scale / 100 - newWidth;
 			bestScale = scale;
 		}
 	}
 	if (bestScale != -1) {
-		gc->SetScalePercent(bestScale, true);
+		gc->SetScalePercent(bestScale);
 	}
 }
 

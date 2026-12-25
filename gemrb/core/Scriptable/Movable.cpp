@@ -515,7 +515,7 @@ void Movable::RandomWalk(bool can_stop, bool run)
 	}
 	// if not continuous random walk, then stops for a while
 	if (can_stop) {
-		Region vp = core->GetGameControl()->Viewport();
+		Region vp = core->GetGameControl()->RulesViewport();
 		if (!vp.PointInside(Pos)) {
 			SetWait(core->Time.defaultTicksPerSec * core->Roll(1, 40, 0));
 			return;

@@ -331,6 +331,7 @@ Projectile* Spell::GetProjectile(Scriptable* self, int header, int level, const 
 		}
 	}
 	pro->Range = GetCastingDistance(self);
+	pro->SetSize(SpellSize::Get(Name, level));
 	pro->form = seh->SpellForm;
 	return pro;
 }
