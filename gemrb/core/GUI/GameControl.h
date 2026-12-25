@@ -195,6 +195,10 @@ private:
 	void OutlineDoors() const;
 	void OutlineContainers() const;
 	void DrawTrackingArrows();
+	/** A panel or the turn order lane is between the mouse and the map. */
+	bool IsMapCoveredAtMouse();
+	/** A portrait is also a target. */
+	bool IsMouseOnTargetPortrait() const;
 	void UpdateTurnBasedRoute();
 	void DrawTurnBasedRoute() const;
 	/** The target of a cast at the mouse. Shift: the exact point, not the creature. */

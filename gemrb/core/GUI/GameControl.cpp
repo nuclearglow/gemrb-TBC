@@ -708,6 +708,16 @@ void GameControl::DrawSelf(const Region& screen, const Region& clip)
 	}
 }
 
+bool GameControl::IsMapCoveredAtMouse()
+{
+	return core->GetWindowManager()->IsPanelAt(screenMousePos) || SubviewAt(ConvertPointFromScreen(screenMousePos));
+}
+
+bool GameControl::IsMouseOnTargetPortrait() const
+{
+	return lastActorID && core->GetWindowManager()->GetHoverWindow() == GemRB::GetWindow(0, "PORTWIN");
+}
+
 // TBC: only in the turn of a party member: not in the turn of an enemy, not in an opportunity attack
 static bool WaitsForOrder(const Actor* actor, const Map* area)
 {
@@ -727,8 +737,8 @@ void GameControl::UpdateTurnBasedRoute()
 	bool show = WaitsForOrder(actor, area) &&
 		!InDialog() && !isSelectionRect && !isFormationRotation &&
 		lastCursor != IE_CURSOR_BLOCKED && !(lastCursor & IE_CURSOR_GRAY);
-	// the turn order lane covers the map: a pointer on the lane is not on the ground behind it
-	show = show && !SubviewAt(ConvertPointFromScreen(screenMousePos));
+	// panels and the turn order lane cover the map: a pointer on them is not on the ground behind them
+	show = show && (!IsMapCoveredAtMouse() || IsMouseOnTargetPortrait());
 	Point dest;
 	Point keyDest;
 	int distance = 0;
@@ -934,8 +944,7 @@ void GameControl::UpdateAreaPreview()
 	// false: the mouse is on a panel or on the turn order lane
 	const Window* hoverWindow = core->GetWindowManager()->GetHoverWindow();
 	bool mouseInside = hoverWindow == GetWindow() && !SubviewAt(ConvertPointFromScreen(screenMousePos));
-	// a portrait is also a target
-	bool overPortrait = !mouseInside && lastActorID && hoverWindow == GemRB::GetWindow(0, "PORTWIN");
+	bool overPortrait = IsMouseOnTargetPortrait();
 	if (mouseInside) HideButtonArea();
 
 	Actor* starter = area && buttonPreview.IsActive() ? area->GetActorByGlobalID(buttonCaster) : nullptr;

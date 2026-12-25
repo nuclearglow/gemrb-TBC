@@ -355,6 +355,16 @@ bool WindowManager::HotKey(const Event& event) const
 	return false;
 }
 
+bool WindowManager::IsPanelAt(const Point& p) const
+{
+	for (const Window* win : windows) {
+		if (win == gameWin || !win->IsVisible()) continue;
+		Point winPoint = win->ConvertPointFromScreen(p);
+		if (win->HitTest(winPoint) || win->IsDrawnAt(winPoint)) return true;
+	}
+	return false;
+}
+
 Window* WindowManager::GetFocusWindow() const
 {
 	if (Window* mwin = ModalWindow()) {
