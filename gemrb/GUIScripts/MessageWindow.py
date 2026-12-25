@@ -90,6 +90,8 @@ def OnLoad():
 		Button = PortraitWin.GetControl (8)
 		Button.OnPress (lambda: ToggleWindowMinimize(PortraitWin, GS_PORTRAITPANE))
 
+	# the windows are new and have their full size: ignore the state of the previous game
+	MinimizedWindows.clear()
 	UpdateControlStatus(True)
 
 tries = 0
