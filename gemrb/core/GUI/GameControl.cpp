@@ -2233,7 +2233,7 @@ bool GameControl::MoveViewportTo(Point p, bool center, int speed)
 			// also account for message window height, since it can cover the center of the
 			// window at lowest resolutions and we want to center in the visible map space
 			// GlobalTimer does its own centering, so we only offset
-			p.y += static_cast<int>(MessageWindowHeight() / zoomView.Zoom()) / 2;
+			p.y += static_cast<int>(MessageWindowHeight() / zoomView.Target()) / 2;
 		}
 		core->timer.SetMoveViewPort(p, speed, center);
 		return CurrentArea() != nullptr;
@@ -2249,6 +2249,7 @@ bool GameControl::MoveViewportTo(double x, double y, bool center)
 	const Map* area = CurrentArea();
 	if (!area) return true;
 
+	const ZoomView::Position middle { x, y };
 	if (center) {
 		// should we account for the message window height here too?
 		const Point half = Viewport().size.Center();
@@ -2257,8 +2258,25 @@ bool GameControl::MoveViewportTo(double x, double y, bool center)
 	}
 	const bool canMove = zoomView.Clamp(x, y, area->GetSize(), MessageWindowHeight(), core->IsTurnBased());
 	zoomView.SetOrigin(x, y);
+	if (center) KeepZoomCenter(middle);
 	CameraChanged();
 	return canMove;
+}
+
+void GameControl::KeepZoomCenter(const ZoomView::Position& p)
+{
+	// a zoom to the mouse pointer must not move the camera away from its new center
+	if (zoomView.IsAnimating()) zoomView.KeepCenter(p.x, p.y);
+}
+
+Point GameControl::CorrectOrigin(const Point& p) const
+{
+	const Map* area = CurrentArea();
+	if (!area) return p;
+	double x = p.x;
+	double y = p.y;
+	zoomView.Clamp(x, y, area->GetSize(), MessageWindowHeight(), core->IsTurnBased());
+	return Point(static_cast<int>(std::floor(x)), static_cast<int>(std::floor(y)));
 }
 
 bool GameControl::MoveViewportBy(const Point& distance)

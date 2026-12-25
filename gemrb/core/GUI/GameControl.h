@@ -292,6 +292,10 @@ public:
 	Region RulesViewport() const { return zoomView.RulesViewport(); }
 	/** 1.0 is 100%. */
 	double Zoom() const { return zoomView.Zoom(); }
+	/** The camera has a new center: a zoom that continues must keep it. */
+	void KeepZoomCenter(const ZoomView::Position& p);
+	/** The nearest position of the view that shows the map. */
+	Point CorrectOrigin(const Point& p) const;
 	/** The wheel in a dialogue: the map ignores all other events. */
 	bool ZoomInDialog(const Point& screenPos, const Point& delta);
 	/** The wheel or a key on the area map: the center stays. False if the game does not zoom now. */

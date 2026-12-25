@@ -86,6 +86,12 @@ void ZoomView::ZoomTo(double newTarget, const Point& anchor)
 	target = newTarget;
 }
 
+void ZoomView::KeepCenter(double x, double y)
+{
+	anchorScreen = screen.Center();
+	anchorMap = { x, y };
+}
+
 void ZoomView::Step(uint32_t elapsed, uint32_t duration)
 {
 	if (!IsAnimating()) return;

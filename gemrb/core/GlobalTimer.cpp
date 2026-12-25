@@ -73,6 +73,7 @@ void GlobalTimer::SetMoveViewPort(Point p, int spd, bool center)
 	if (speed == 0) {
 		// do this instantly, even if paused
 		gc->MoveViewportTo(goal, false);
+		if (center) gc->KeepZoomCenter({ double(goalCenter.x), double(goalCenter.y) });
 		currentVP = gc->Viewport();
 	}
 }
@@ -93,20 +94,29 @@ void GlobalTimer::DoStep(int count)
 	GameControl* gc = core->GetGameControl();
 
 	Point p = currentVP.origin;
-	if (p != goal && !goal.IsInvalid()) {
-		int d = Distance(goal, p);
+	// With a zoom, many goals are near the edge of the map. A move that stops at the first edge
+	// does not come near the goal: go to the nearest correct place.
+	const bool zoomed = gc->Zoom() != 1.0;
+	const Point end = zoomed && !goal.IsInvalid() ? gc->CorrectOrigin(goal) : goal;
+	if (p != end && !goal.IsInvalid()) {
+		int d = Distance(end, p);
 		int magnitude = count * speed;
 
 		if (d <= magnitude) {
-			p = goal;
+			p = end;
 		} else {
 			float r = magnitude / float(d);
-			p.x = (1 - r) * p.x + r * goal.x;
-			p.y = (1 - r) * p.y + r * goal.y;
+			p.x = (1 - r) * p.x + r * end.x;
+			p.y = (1 - r) * p.y + r * end.y;
 		}
 	}
 
-	if (!gc->MoveViewportTo(p, false)) {
+	const bool arrived = p == end && !goal.IsInvalid();
+	const bool correct = gc->MoveViewportTo(p, false);
+	if (arrived) gc->KeepZoomCenter({ double(goalCenter.x), double(goalCenter.y) });
+	if (zoomed && !shakeCounter) {
+		if (arrived) goal.Invalidate();
+	} else if (!correct) {
 		// we have moved as close to the goal as possible
 		// something must have set a goal beyond the map
 		// update the goal just in case we are in a shake

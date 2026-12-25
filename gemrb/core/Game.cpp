@@ -46,6 +46,7 @@
 #include "Video/Pixels.h"
 
 #include <algorithm>
+#include <cmath>
 #include <iterator>
 #include <utility>
 #include <vector>
@@ -2305,9 +2306,11 @@ void Game::DrawWeather(const Region& viewport, bool update)
 		return;
 	}
 
-	weather->SetRegion(0, 0, viewport.w, viewport.h);
+	// the rain falls in front of the camera: the zoom does not change its look
+	const double zoom = core->GetGameControl()->Zoom();
+	weather->SetRegion(0, 0, static_cast<int>(std::lround(viewport.w * zoom)), static_cast<int>(std::lround(viewport.h * zoom)));
 	// weather just needs to occur on screen. it doesn't actually require coordinates like a spell effect would.
-	weather->Draw(Point());
+	weather->Draw(Point(), zoom);
 	if (!update) {
 		return;
 	}

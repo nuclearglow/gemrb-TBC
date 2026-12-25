@@ -57,6 +57,8 @@ public:
 	void SetZoom(double newZoom);
 	/** Start to zoom. The place on the map below the anchor stays below the anchor. */
 	void ZoomTo(double newTarget, const Point& anchor);
+	/** A zoom that continues ends with this place of the map at the center of the screen. */
+	void KeepCenter(double x, double y);
 	/** Continue to zoom. duration: the time for a zoom step, 0 is at once. */
 	void Step(uint32_t elapsed, uint32_t duration);
 

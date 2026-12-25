@@ -95,6 +95,19 @@ TEST(ZoomView_Test, AnchorStays)
 	EXPECT_NEAR(view.Origin().y, 1000, 1);
 }
 
+TEST(ZoomView_Test, NewCenterStays)
+{
+	ZoomView view(SCREEN);
+	view.SetOrigin(1000, 1000);
+	view.ZoomTo(0.5, Point(10, 10));
+	view.Step(16, 150);
+	view.KeepCenter(2000, 1500);
+	while (view.IsAnimating()) view.Step(16, 150);
+	const Point center = view.MapToScreen(Point(2000, 1500));
+	EXPECT_EQ(center.x, SCREEN.w / 2);
+	EXPECT_EQ(center.y, SCREEN.h / 2);
+}
+
 TEST(ZoomView_Test, StepIsNotTheFrameRate)
 {
 	ZoomView slow(SCREEN);

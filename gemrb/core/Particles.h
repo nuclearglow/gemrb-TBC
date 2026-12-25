@@ -118,7 +118,8 @@ public:
 	void SetOwner(Scriptable* o) { owner = o; }
 	/* returns true if it cannot add new elements */
 	bool AddNew(const Point& point);
-	void Draw(Point p);
+	/** zoom: the zoom of the picture. A drop of rain has the same size on the screen at each zoom. */
+	void Draw(Point p, double zoom = 1.0);
 	void AddParticles(int count);
 	/* returns true if it could be destroyed (didn't draw anything) */
 	int Update();
