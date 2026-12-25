@@ -3981,7 +3981,8 @@ void Actor::PlayWarCry(int range) const
 void Actor::CommandActor(Action* action, bool clearPath)
 {
 	// TBC: an order does not change a free attack (docs/RULES.md, B70)
-	if (core->tbcManager.MakesFreeAttack(this)) {
+	// All missiles of the round fly: an order does not stop them (docs/RULES.md, B235)
+	if (core->tbcManager.MakesFreeAttack(this) || core->tbcManager.VolleyRuns(this)) {
 		delete action;
 		return;
 	}
@@ -8250,6 +8251,7 @@ void Actor::CalculateAttackResult()
 	if (!target) {
 		Log(WARNING, "Actor", "Attack without valid target!");
 		ResetState();
+		if (core->tbcManager.VolleyRuns(this)) core->tbcManager.DropLaterPhases(this);
 		core->tbcManager.UseMainAction();
 		return;
 	}
@@ -8265,6 +8267,10 @@ void Actor::CalculateAttackResult()
 		}
 	} else {
 		usedLeftHand = (bool) ((attacksperround - attackcount) & 1);
+	}
+
+	if (core->tbcManager.VolleyRuns(this)) {
+		usedLeftHand = false;
 	}
 
 	inventory.CacheAllWeaponInfo();
@@ -8284,6 +8290,7 @@ void Actor::CalculateAttackResult()
 	//will return false on any errors (eg, unusable weapon)
 	if (!GetCombatDetails(tohit, usedLeftHand, DamageBonus, speed, CriticalBonus, style, target)) {
 		ResetState();
+		if (core->tbcManager.VolleyRuns(this)) core->tbcManager.DropLaterPhases(this);
 		core->tbcManager.UseMainAction();
 		return;
 	}
@@ -8294,6 +8301,9 @@ void Actor::CalculateAttackResult()
 	InitiativeSlot* phase = core->tbcManager.GetCurrentTurnBasedSlot();
 	if (phase && phase->actor == this && !core->tbcManager.currentTurnBasedActorOld && !(wi.wflags & WEAPON_RANGED)) {
 		phase->meleeAttack = true;
+	}
+	if (wi.wflags & WEAPON_RANGED) {
+		core->tbcManager.NoteShot(this, target->GetGlobalID());
 	}
 
 	if (PCStats) {
@@ -8542,8 +8552,10 @@ void Actor::AttackTurnBased()
 		return;
 	}
 
+	// The first shot uses the action. The other missiles of the round follow (docs/RULES.md, B235).
+	bool volley = core->tbcManager.VolleyRuns(this);
 	//only return if we don't have any attacks left this round
-	if (!core->tbcManager.HasMainAction()) {
+	if (!core->tbcManager.HasMainAction() && !volley) {
 		//if (!InAttack()) {
 		//	ReleaseCurrentAction();
 		//}
@@ -8562,6 +8574,9 @@ void Actor::AttackTurnBased()
 		return;
 	}
 
+	if (volley && BlowIsPending()) {
+		return;
+	}
 
 	if (ShouldStopAttack()) {
 		// this should be avoided by the AF_ALIVE check by all the calling actions
@@ -8582,6 +8597,9 @@ void Actor::AttackTurnBased()
 			Log(WARNING, "Actor", "Attack without valid target!");
 			return;
 		}
+	}
+	if (volley && targetID != core->tbcManager.GetCurrentTurnBasedSlot()->volleyTarget) {
+		return;
 	}
 	objects.LastTarget = targetID;
 	core->tbcManager.lastTurnBasedTarget = targetID;
@@ -8621,13 +8639,13 @@ void Actor::AttackTurnBased()
 	//UpdateModalState(gameTime);
 	PlaySwingSound(wi);
 
-	PlayWarCry(5);
+	if (!volley) PlayWarCry(5);
 
 	//display attack message
 	// TBC: one line names the opportunity attack (B38). It is not a separate combat phase.
 	if (core->tbcManager.opportunity && core->tbcManager.currentTurnBasedActorOld && core->tbcManager.currentTurnBasedActor == this) {
 		displaymsg->DisplayOpportunityAttack(this, target);
-	} else {
+	} else if (!volley) {
 		displaymsg->DisplayConstantStringAction(HCStrings::ActionAttack, GUIColors::WHITE, this, target);
 	}
 

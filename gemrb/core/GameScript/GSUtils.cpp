@@ -1679,6 +1679,12 @@ void AttackCore(Scriptable* Sender, Scriptable* target, int flags)
 	    !WithinPersonalRange(attacker, target, weaponRange) ||
 	    !attacker->GetCurrentArea()->IsVisibleLOS(attacker->Pos, target->Pos, attacker) ||
 	    !CanSee(attacker, target, !(tar && attacker->HasLongShot(tar)), 0)) {
+		// TBC: the last missile is used up and the other weapon is in the hand. The order was for the missiles (B235).
+		const InitiativeSlot* slot = core->IsTurnBased() ? core->tbcManager.GetCurrentTurnBasedSlot() : nullptr;
+		if (slot && slot->actor == attacker && slot->volleyTarget && attacker->InAttack()) {
+			Sender->ReleaseCurrentAction();
+			return;
+		}
 		// TBC: the turn limit is for an order of the player. A confused or berserk actor walks as far as possible.
 		bool actsAlone = attacker->GetStat(IE_STATE_ID) & STATE_CONFUSED || attacker->IsBerserkInFight();
 		// TBC: a character does not walk for a shot (docs/RULES.md, B183)

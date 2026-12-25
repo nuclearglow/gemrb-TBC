@@ -178,6 +178,7 @@ void TurnBasedCombatManager::AddNextPhase(int list, const InitiativeSlot& slot)
 	phase.delayCount = 0;
 	phase.meleeAttack = false;
 	phase.laterPhases = 0;
+	phase.volleyTarget = 0;
 	// Keep the order of list 0
 	auto pos = std::find_if(initiatives[next].begin(), initiatives[next].end(), [&order, first](const InitiativeSlot& other) {
 		return order(other.actor) > first;
@@ -192,6 +193,48 @@ void TurnBasedCombatManager::DropLaterPhases(const Actor* actor)
 		if (slot.actor == actor) {
 			slot.laterPhases = 0;
 		}
+	}
+}
+
+void TurnBasedCombatManager::NoteShot(const Actor* actor, ieDword targetID)
+{
+	InitiativeSlot* slot = GetCurrentTurnBasedSlot();
+	if (!slot || slot->actor != actor || currentTurnBasedList != 0 || FreeAttackRuns()) {
+		return;
+	}
+	// The extra attack of the second weapon is no missile
+	if (slot->volleyTarget || actor->IsDualWielding()) {
+		slot->laterPhases = std::max(slot->laterPhases - 1, 0);
+	}
+	slot->volleyTarget = targetID;
+}
+
+bool TurnBasedCombatManager::VolleyRuns(const Actor* actor) const
+{
+	if (!actor || actor != currentTurnBasedActor || currentTurnBasedList != 0 || FreeAttackRuns() || IsDead(actor)) {
+		return false;
+	}
+	const InitiativeSlot* slot = GetCurrentTurnBasedSlot();
+	return slot && slot->actor == actor && slot->volleyTarget && slot->laterPhases > 0;
+}
+
+void TurnBasedCombatManager::UpdateVolley()
+{
+	Actor* actor = currentTurnBasedActor;
+	if (!VolleyRuns(actor)) {
+		return;
+	}
+	const Game* game = core->GetGame();
+	uint32_t now = game->GetGameTimeReal();
+	if (actor->InAttack() || actor->BlowIsPending()) {
+		actor->lastInit = now;
+		return;
+	}
+	const Actor* target = game->GetActorByGlobalID(GetCurrentTurnBasedSlot()->volleyTarget);
+	bool ordered = actor->GetCurrentAction() || actor->GetNextAction();
+	// The script of a creature can give the next order a moment later
+	if (!target || IsDead(target) || (actor->ObeysPlayer() && !ordered) || now - actor->lastInit > 20) {
+		DropLaterPhases(actor);
 	}
 }
 
@@ -719,6 +762,7 @@ void TurnBasedCombatManager::FirstRoundStart()
 		initiatives[0][idx].movesleft = 1.0f;
 		initiatives[0][idx].movesKept = 1.0f;
 		initiatives[0][idx].meleeAttack = false;
+		initiatives[0][idx].volleyTarget = 0;
 		// The later phases come only after a melee attack (docs/RULES.md, B63)
 		initiatives[0][idx].laterPhases = std::min(std::max(initiatives[0][idx].actor->attackcount - 1, 0), MAX_ATTACK_LISTS - 1);
 		// Stop all movement at combat start
@@ -803,7 +847,8 @@ bool TurnBasedCombatManager::ShortSpellPlays(const Actor* caster) const
 void TurnBasedCombatManager::EndTurn()
 {
 	if (!currentTurnBasedActor ||
-	    currentTurnBasedActor->InAttack() || currentTurnBasedActor->BlowIsPending() || FlameBurns(currentTurnBasedActor)) {
+	    currentTurnBasedActor->InAttack() || currentTurnBasedActor->BlowIsPending() || FlameBurns(currentTurnBasedActor) ||
+	    VolleyRuns(currentTurnBasedActor)) {
 		return;
 	}
 
@@ -1300,6 +1345,7 @@ void TurnBasedCombatManager::UpdateTurnBased()
 		}
 
 		UpdateLeavers();
+		UpdateVolley();
 
 		// remove dead actors
 		if (currentTurnBasedActor && (currentTurnBasedActor->GetInternalFlag() & (IF_JUSTDIED | IF_REALLYDIED | IF_CLEANUP))) {
@@ -2046,7 +2092,7 @@ bool TurnBasedCombatManager::ActionPlays() const
 			return true;
 		}
 	}
-	if (currentTurnBasedActor && currentTurnBasedActor->InAttack()) {
+	if (currentTurnBasedActor && (currentTurnBasedActor->InAttack() || VolleyRuns(currentTurnBasedActor))) {
 		return true;
 	}
 	for (const auto& slot : initiatives[0]) {

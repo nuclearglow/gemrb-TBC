@@ -1607,10 +1607,10 @@ bool GameControl::OnKeyRelease(const KeyboardEvent& key, unsigned short mod)
 	switch (key.keycode) {
 		//FIXME: move these to guiscript
 		case GEM_ESCAPE:
-			// Escape does not stop a spell with the status "Casting" (docs/RULES.md, B194).
+			// Escape does not stop a spell with the status "Casting" (docs/RULES.md, B194) or the missiles of the round (B235).
 			// currentTurnBasedActor is null during the environment phase, when IsTurnBased()
 			// is still true (timeTurnBased < timeTurnBasedNeed with no current actor).
-			if (escapePressed && core->tbcManager.currentTurnBasedActor && core->tbcManager.currentTurnBasedActor->IsPC() && !core->tbcManager.currentTurnBasedActor->CastingSpell && !core->tbcManager.FreeAttackRuns()) {
+			if (escapePressed && core->tbcManager.currentTurnBasedActor && core->tbcManager.currentTurnBasedActor->IsPC() && !core->tbcManager.currentTurnBasedActor->CastingSpell && !core->tbcManager.FreeAttackRuns() && !core->tbcManager.VolleyRuns(core->tbcManager.currentTurnBasedActor)) {
 				core->tbcManager.currentTurnBasedActor->ReleaseCurrentAction();
 			}
 			break;
@@ -2462,6 +2462,10 @@ static bool RefuseCastInTurn(Actor* source, int itemSlot, bool onPoint)
 	if (GameControl::RefuseInFreeAttack(source)) {
 		return true;
 	}
+	if (tbc.VolleyRuns(source)) {
+		displaymsg->DisplayString(fmt::format(u"{} is shooting.", source->GetShortName()), GUIColors::WHITE, nullptr);
+		return true;
+	}
 	bool freeAction = false;
 	bool potion = false;
 	if (itemSlot >= 0) {
@@ -3191,8 +3195,8 @@ void GameControl::CommandSelectedMovement(const Point& p, bool formation, bool a
 		if (KeepsSpell(actor)) {
 			continue;
 		}
-		// an order does not change a free attack
-		if (core->tbcManager.MakesFreeAttack(actor)) {
+		// an order does not change a free attack or the missiles of the round
+		if (core->tbcManager.MakesFreeAttack(actor) || core->tbcManager.VolleyRuns(actor)) {
 			continue;
 		}
 		// don't stop the party if we're just trying to add a waypoint

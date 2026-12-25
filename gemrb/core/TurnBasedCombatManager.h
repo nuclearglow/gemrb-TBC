@@ -50,6 +50,7 @@ struct InitiativeSlot {
 	float movesKept = 1.0f; // List 0 only: the movement at the start of the turn, less than 1 after turn-based mode off and on
 	bool meleeAttack = false; // The actor made a melee attack in this phase
 	int laterPhases = 0; // List 0 only: the number of later phases that the attacks of the round can give
+	ieDword volleyTarget = 0; // List 0 only: the actor shot at this target. laterPhases is the number of missiles left (B235)
 	int CurrentActionStateDescrease = 0; // Timer for action state decrease
 };
 
@@ -316,6 +317,14 @@ public:
 
 	// The actor gets no later phase in this round
 	void DropLaterPhases(const Actor* actor);
+
+	// All missiles of the round fly in the turn, at the same target (docs/RULES.md, B235)
+	// The actor makes a shot in its turn
+	void NoteShot(const Actor* actor, ieDword targetID);
+	// The actor still has missiles for the target of its first shot
+	bool VolleyRuns(const Actor* actor) const;
+	// Keep the turn open between two missiles, and stop the volley when it cannot continue
+	void UpdateVolley();
 
 	// Check if attacker can make an opportunity attack against target in this round
 	bool CanMakeOpportunityAttack(const Actor* attacker, const Actor* target) const;
