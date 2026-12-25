@@ -6166,7 +6166,16 @@ int fx_maze(Scriptable* /*Owner*/, Actor* target, Effect* fx)
 			int stat = target->GetSafeStat(IE_INT);
 			int dice = core->GetIntelligenceBonus(3, stat);
 			int size = core->GetIntelligenceBonus(4, stat);
-			fx->Duration = game->GetGameTime() + target->LuckyRoll(dice, size, 0, LR_NEGATIVE) * core->Time.round_size;
+			int rounds = 1;
+			// the ability table does not agree with the description of the spell and has no turns
+			const AutoTable mazeTime = gamedata->LoadTable("mazetime", true);
+			for (TableMgr::index_t i = 0; mazeTime && i < mazeTime->GetRowCount(); ++i) {
+				if (i && stat < atoi(mazeTime->GetRowName(i).c_str())) break;
+				dice = mazeTime->QueryFieldSigned<int>(i, 0);
+				size = mazeTime->QueryFieldSigned<int>(i, 1);
+				rounds = mazeTime->QueryFieldSigned<int>(i, 2);
+			}
+			fx->Duration = game->GetGameTime() + target->LuckyRoll(dice, size, 0, LR_NEGATIVE) * rounds * core->Time.round_size;
 
 			// fix the effect from being FX_DURATION_DELAY_PERMANENT to a non-oneshot
 			// needed for the bg2 version of the maze spell (spwi813)
