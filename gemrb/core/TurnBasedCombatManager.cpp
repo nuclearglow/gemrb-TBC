@@ -612,6 +612,8 @@ void TurnBasedCombatManager::InitTurnBasedSlot()
 	lastTurnBasedTarget = 0;
 	equipmentPaidBy = nullptr;
 	lootPaidBy = nullptr;
+	groundActionPaidBy = nullptr;
+	groundFreePaidBy = nullptr;
 	givePaidBy = nullptr;
 	scriptMessageShown = false;
 	castOrderID = 0;
@@ -1508,6 +1510,8 @@ void TurnBasedCombatManager::resetTurnBased()
 	currentTurnBasedActorOld = nullptr;
 	equipmentPaidBy = nullptr;
 	lootPaidBy = nullptr;
+	groundActionPaidBy = nullptr;
+	groundFreePaidBy = nullptr;
 	givePaidBy = nullptr;
 	castOrderID = 0;
 	currentTurnBasedSaved = false;
@@ -1720,6 +1724,12 @@ void TurnBasedCombatManager::RemoveActor(Actor* actor)
 	if (lootPaidBy == actor) {
 		lootPaidBy = nullptr;
 	}
+	if (groundActionPaidBy == actor) {
+		groundActionPaidBy = nullptr;
+	}
+	if (groundFreePaidBy == actor) {
+		groundFreePaidBy = nullptr;
+	}
 	if (givePaidBy == actor) {
 		givePaidBy = nullptr;
 	}
@@ -1803,30 +1813,48 @@ void TurnBasedCombatManager::PayEquipmentChange(Actor* actor)
 {
 	if (!core->IsTurnBased() || !actor->InInitiativeList() || equipmentPaidBy == actor) return;
 	if (actor != currentTurnBasedActor) return;
-	UseMainAction();
-	equipmentPaidBy = actor;
+	if (UseMainAction()) {
+		equipmentPaidBy = actor;
+	}
 }
 
-LootPlace::LootPlace(const Container& container)
-	: containerID(container.containerType == IE_CONTAINER_PILE ? 0 : container.GetGlobalID()), cell(container.Pos)
-{
-}
-
-bool TurnBasedCombatManager::CanLoot(const Actor* actor, const LootPlace& place) const
+bool TurnBasedCombatManager::CanLoot(const Actor* actor, ieDword containerID) const
 {
 	if (!core->IsTurnBased() || !actor->InInitiativeList()) return true;
 	// A free attack and a later phase are an attack only (docs/RULES.md, B63, B70)
 	if (actor != currentTurnBasedActor || FreeAttackRuns() || currentTurnBasedList != 0) return false;
-	return (lootPaidBy == actor && lootPaidFor == place) || HasMainAction();
+	return (lootPaidBy == actor && lootPaidFor == containerID) || HasMainAction();
 }
 
-void TurnBasedCombatManager::PayLoot(Actor* actor, const LootPlace& place)
+void TurnBasedCombatManager::PayLoot(Actor* actor, ieDword containerID)
 {
 	if (!core->IsTurnBased() || !actor->InInitiativeList()) return;
-	if (actor != currentTurnBasedActor || (lootPaidBy == actor && lootPaidFor == place)) return;
+	if (actor != currentTurnBasedActor || (lootPaidBy == actor && lootPaidFor == containerID)) return;
 	UseMainAction();
 	lootPaidBy = actor;
-	lootPaidFor = place;
+	lootPaidFor = containerID;
+}
+
+bool TurnBasedCombatManager::CanUseGround(const Actor* actor, bool freeAction) const
+{
+	if (!core->IsTurnBased() || !actor->InInitiativeList()) return true;
+	if (actor != currentTurnBasedActor || FreeAttackRuns()) return false;
+	// The free action stays usable in a later phase (docs/RULES.md, B36)
+	if (freeAction) return groundFreePaidBy == actor || HasFreeAction();
+	return currentTurnBasedList == 0 && (groundActionPaidBy == actor || HasMainAction());
+}
+
+void TurnBasedCombatManager::PayGround(Actor* actor, bool freeAction)
+{
+	if (!core->IsTurnBased() || !actor->InInitiativeList() || actor != currentTurnBasedActor) return;
+	Actor*& paidBy = freeAction ? groundFreePaidBy : groundActionPaidBy;
+	if (paidBy == actor) return;
+	if (freeAction) {
+		UseFreeAction();
+	} else {
+		UseMainAction();
+	}
+	paidBy = actor;
 }
 
 bool TurnBasedCombatManager::CanGive(const Actor* giver, const Actor* receiver) const
