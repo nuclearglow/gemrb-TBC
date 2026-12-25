@@ -330,6 +330,9 @@ bool Window::IsDraggable() const
 
 bool Window::HitTest(const Point& p) const
 {
+	// a hidden panel keeps a small frame: its controls outside the frame do not show and take no events
+	if (!Region(Point(), Dimensions()).PointInside(p)) return false;
+
 	bool hit = View::HitTest(p);
 	if (hit == false) {
 		// check the control list. we could make View::HitTest optionally recursive, but this is cheaper
