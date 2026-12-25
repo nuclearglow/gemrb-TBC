@@ -225,7 +225,7 @@ void Window::Focus()
 
 void Window::SetFocused(View* ctrl)
 {
-	TrySetFocus(ctrl);
+	focusRequested = TrySetFocus(ctrl) == ctrl && ctrl;
 }
 
 String Window::TooltipText() const
@@ -309,6 +309,7 @@ View* Window::TrySetFocus(View* target)
 			focusView->DidUnFocus();
 
 		newFocus = target;
+		focusRequested = false;
 
 		if (newFocus)
 			newFocus->DidFocus();

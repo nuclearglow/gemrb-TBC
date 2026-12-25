@@ -341,7 +341,8 @@ bool Control::OnTouchUp(const TouchEvent& te, unsigned short mod)
 bool Control::OnKeyPress(const KeyboardEvent& key, unsigned short mod)
 {
 	if (key.keycode == GEM_RETURN) {
-		return PerformAction();
+		// A control also gets the focus when the window opens or after a click. Then Enter must not do its action.
+		return !window || !window->IsFocusRequested(this) || PerformAction();
 	}
 
 	return View::OnKeyPress(key, mod);
