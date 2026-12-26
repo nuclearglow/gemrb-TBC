@@ -238,15 +238,20 @@ def AddLootButton (Window, helpID):
 	button.SetText ("LOOT")
 	button.OnPress (OpenLootOptionsWindow)
 
+PREVIEW_BOX = 51
+ANIMATED_BOX = 52
 def OpenLootOptionsWindow ():
 	"""The page of the loot circle and the loot window. It uses the sliders and the check box of the sound page."""
 
 	GemRB.GetView ("SUB_WIN", 1).Close ()
-	names = ("Always Enhanced Loot", "Loot Circle Radius", "Loot Valuables Ratio")
+	names = ("Always Enhanced Loot", "Loot Circle Radius", "Loot Circle Transparency", "Animated Loot Circle", "Loot Valuables Ratio", "Loot Distribution Preview")
 	old = [GemRB.GetVar (name) for name in names]
 	alwaysText = "Always use Enhanced Loot: the golden circle shows when the mouse is on a body or on an item on the ground, and there is more loot in the circle. A click opens the window for all loot in the circle. The loot key shows the circle also without this option. Not in a turn-based fight.\nDefault Value: off."
 	radiusText = "Loot Circle Radius: the size of the golden circle, from 5 to 20 feet. The game loots all bodies and items in this circle.\nDefault Value: 10 feet."
+	clearText = "Loot Circle Transparency: how clearly the ground shows through the golden circle, from 50 to 100 percent. A small value makes the circle more solid. With 100 percent, the game shows only the border of the circle.\nDefault Value: 80 percent."
 	ratioText = "Take Valuables from: the button Take Valuables takes an item with this value or more in gold for each pound, from 1 to 50. It always takes gold, quest items and items that are not identified.\nDefault Value: 5 gold per lb."
+	previewText = "Loot Distribution Preview: with the mouse on Take All or Take Valuables, faint pictures show which backpack slots get the items. The golden slots, the warning, the new gold and the new weights always show.\nDefault Value: on."
+	animatedText = "Animated Loot Circle: the border of the golden circle is a dashed line that turns slowly, also while the game is paused. Clear the box to show a thin full line.\nDefault Value: on."
 
 	Window = GemRB.LoadWindow (7, "GUIOPT")
 	Window.AddAlias ("SUB_WIN", 1)
@@ -254,14 +259,17 @@ def OpenLootOptionsWindow ():
 	Window.SetBackground ("GOPSNDSB")
 	Window.GetControl (0x0fffffff).SetText ("LOOT" if GameCheck.IsBG1 () else "Loot")
 	# control, name button, name label
-	used = ((26, 28, 26), (1, 16, 10), (2, 17, 11))
-	for control in (3, 4, 22, 13, 18, 19, 20):
+	used = ((26, 28, 26), (1, 16, 10), (2, 17, 11), (ANIMATED_BOX, 20, 22), (3, 18, 12), (PREVIEW_BOX, 19, 13))
+	for control in (4, 22, 13):
 		Window.DeleteControl (control)
-	for label in (12, 13, 22):
-		Window.DeleteControl (label + 0x10000000)
+	# the window has only one check box
+	for new in (PREVIEW_BOX, ANIMATED_BOX):
+		box = Window.CreateButton (new, 0, 0, 21, 21)
+		if not GameCheck.IsBG1 ():
+			box.SetSprites ("ROUNDBUT", 0, 0, 1, 2, 3)
 
 	if GameCheck.IsBG1 ():
-		left, width, right, top, step = 6, 191, 200, 40, 45
+		left, width, right, top, step = 6, 191, 200, 30, 37
 	else:
 		left, width, right, top, step = 36, 208, 250, 100, 34
 		text = Window.GetControl (14)
@@ -273,7 +281,8 @@ def OpenLootOptionsWindow ():
 			bar.SetFrame ({ 'x' : frame["x"], 'y' : 328, 'w' : frame["w"], 'h' : 84 })
 	for i, (control, button, label) in enumerate (used):
 		y = top + i * step
-		Window.GetControl (control).SetPos (right + (2 if i == 0 else 0), y + (4 if i == 0 or not GameCheck.IsBG1 () else 0))
+		box = i in (0, 3, 5)
+		Window.GetControl (control).SetPos (right + (2 if box else 0), y + (4 if box or not GameCheck.IsBG1 () else 0))
 		for name in (button, label + 0x10000000):
 			Window.GetControl (name).SetFrame ({ 'x' : left, 'y' : y, 'w' : width, 'h' : 30 })
 
@@ -292,12 +301,17 @@ def OpenLootOptionsWindow ():
 	GUIOPTControls.OptCancel (lambda: Close (True), 25)
 	GUIOPTControls.OptCheckbox (alwaysText, 26, 28, None, names[0])
 	Window.GetControl (26 + 0x10000000).SetText ("Always use Enhanced Loot")
+	GUIOPTControls.OptCheckbox (animatedText, ANIMATED_BOX, 20, None, names[3])
+	Window.GetControl (22 + 0x10000000).SetText ("Animated Loot Circle")
+	GUIOPTControls.OptCheckbox (previewText, PREVIEW_BOX, 19, None, names[5])
+	Window.GetControl (13 + 0x10000000).SetText ("Loot Distribution Preview")
 
-	def AddSlider (row, low, high, distance, title, unit, text):
+	def AddSlider (row, low, high, distance, title, unit, text, size = 1, default = None):
 		control, button, label = used[row]
 		name = names[row]
+		position = "Loot Slider %d" % row # a name with more than 32 letters does not work
 		slider = Window.GetControl (control)
-		slider.SetSteps (high - low + 1, distance)
+		slider.SetSteps ((high - low) // size + 1, distance)
 		caption = Window.GetControl (label + 0x10000000)
 		value = None
 		if not GameCheck.IsBG1 ():
@@ -312,17 +326,22 @@ def OpenLootOptionsWindow ():
 				caption.SetText (title + ":\n" + number)
 		def Change ():
 			# a slider starts at 0
-			GemRB.SetVar (name, low + GemRB.GetVar (name + " Position"))
+			GemRB.SetVar (name, low + size * GemRB.GetVar (position))
 			Show ()
 			help.SetText (text)
-		GemRB.SetVar (name, min (high, max (low, GemRB.GetVar (name) or low)))
-		GemRB.SetVar (name + " Position", GemRB.GetVar (name) - low)
-		slider.SetVarAssoc (name + " Position", 1)
+		number = GemRB.GetVar (name) or default or low
+		if default and number not in range (low, high + 1, size):
+			number = default # a value of an old slider
+		GemRB.SetVar (name, min (high, max (low, number)))
+		GemRB.SetVar (position, (GemRB.GetVar (name) - low) // size)
+		slider.SetVarAssoc (position, 1)
 		slider.OnChange (Change)
 		GUIOPTControls.OptBuddyLabel (button, None, text, help.Value)
 		Show ()
 
 	AddSlider (1, 5, 20, 7, "Loot Circle Radius", "feet", radiusText)
-	AddSlider (2, 1, 50, 2, "Take Valuables from", "gold per lb", ratioText)
+	# the long name has no space in BG1
+	AddSlider (2, 50, 100, 10, "Circle Transparency" if GameCheck.IsBG1 () else "Loot Circle Transparency", "percent", clearText, 5, 80)
+	AddSlider (4, 1, 50, 2, "Take Valuables from", "gold per lb", ratioText)
 
 	Window.ShowModal (MODAL_SHADOW_GRAY)

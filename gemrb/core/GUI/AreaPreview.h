@@ -85,8 +85,14 @@ public:
 	/** The place for this frame. The preview is hidden until the next call. */
 	void Update(const Place& place);
 	void Hide() { visible = false; }
+	/** The look of a circle without a spell */
+	struct CircleLook {
+		float clear = 1.0F; // the fill: 1 usual, 0 solid, 2 no fill
+		float width = 1.0F; // the solid part of the border, pixels of the map
+		bool turning = false; // the border has long parts that turn slowly, as the border of a cloud
+	};
 	/** A circle on the ground without a spell. empty: no fill */
-	void ShowCircle(const Map* map, const Point& at, int radius, const Color& color, bool empty);
+	void ShowCircle(const Map* map, const Point& at, int radius, const Color& color, bool empty, const CircleLook& look);
 	bool IsVisible() const { return visible && IsActive(); }
 	/** Below the creatures */
 	void Draw(const Point& viewport) const;
@@ -122,6 +128,8 @@ private:
 	bool slow = false; // the spell takes effect at the end of the round
 	bool fancy = false; // the moving fill, else the soft fill
 	bool fullPath = false; // show a bolt also after its first bounce from a wall
+	bool alone = false; // a circle without a spell, look is its look
+	CircleLook look;
 
 	bool Start(const ResRef& name);
 	template<typename Effects>
@@ -130,6 +138,7 @@ private:
 	void FindMarks();
 	void DrawFill(const Area& area, const Point& viewport, const Color& color) const;
 	void DrawBorder(const Area& area, const Point& viewport, const Color& color) const;
+	void DrawCircle(const Area& area, const Point& viewport, const Color& color) const;
 	void DrawCastPlace(const Point& pos) const;
 	void DrawMark(const Mark& mark, const Point& viewport) const;
 };

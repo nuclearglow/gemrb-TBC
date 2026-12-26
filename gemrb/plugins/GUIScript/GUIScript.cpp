@@ -7919,7 +7919,7 @@ static PyObject* GemRB_GetLootState(PyObject* /*self*/, PyObject* args)
 PyDoc_STRVAR(GemRB_TakeLoot__doc,
 	     "===== TakeLoot =====\n\
 \n\
-**Prototype:** GemRB.TakeLoot (globalID, pile, slot[, weight=0, quiet=0])\n\
+**Prototype:** GemRB.TakeLoot (globalID, pile, slot)\n\
 \n\
 **Description:** bgturn: Moves an item from a pile to the backpack of a character. Gold goes to the gold of the party. \n\
 The items after it in the pile move one slot up. An empty pile goes away.\n\
@@ -7928,51 +7928,193 @@ The items after it in the pile move one slot up. An empty pile goes away.\n\
   * globalID - party ID or global ID of the character\n\
   * pile     - the global ID of the pile\n\
   * slot     - the slot in the pile\n\
-  * weight   - 1: do not take an item that is too heavy for the character\n\
-  * quiet    - 1: no sound\n\
 \n\
-**Return value:** 2: taken, 1: a part of the stack is taken and the rest is in the last slot, 0: no space, -1: too heavy\n\
+**Return value:** 2: taken, 1: a part of the stack is taken and the rest is in the last slot, 0: no space\n\
 \n\
-**See also:** [GetLoot](GetLoot.md)");
+**See also:** [GetLoot](GetLoot.md), [TakeLoots](TakeLoots.md)");
+
+// An empty pile goes away
+static void CleanLootPile(const Map* map, Container* pile)
+{
+	if (pile->inventory.GetSlotCount()) return;
+	GameControl* gc = core->GetGameControl();
+	if (gc) gc->ForgetHoverObject();
+	map->TMap->CleanupContainer(pile);
+}
 
 static PyObject* GemRB_TakeLoot(PyObject* /*self*/, PyObject* args)
 {
 	int globalID;
 	int id;
 	int slot;
-	int weight = 0;
-	int quiet = 0;
-	PARSE_ARGS(args, "iii|ii", &globalID, &id, &slot, &weight, &quiet);
+	PARSE_ARGS(args, "iii", &globalID, &id, &slot);
 	GET_GAME();
 	GET_ACTOR_GLOBAL();
 	GET_MAP();
 	Container* pile = map->GetContainerByGlobalID(id);
 	if (!pile || slot < 0 || slot >= pile->inventory.GetSlotCount()) return RuntimeError("Loot not found!");
 
-	const CREItem* si = pile->inventory.GetSlotItem(slot);
-	const Item* item = gamedata->GetItem(si->ItemResRef, true);
-	if (!item) return PyLong_FromLong(ASI_FAILED);
-	if (weight && core->CanMoveItem(si) == -1) {
-		// the same as Inventory::CalculateWeight
-		const int load = item->Weight * (si->Usages[0] && si->MaxStackAmount ? si->Usages[0] : 1);
-		weight = load > 0 && actor->inventory.GetWeight() + load > actor->GetMaxEncumbrance();
-	} else {
-		weight = 0;
-	}
-	gamedata->FreeItem(item, si->ItemResRef, false);
-	if (weight) return PyLong_FromLong(-1);
-
 	ResRef sound;
 	const int res = TakeFromContainer(actor, pile, slot, sound);
-	if (sound && !quiet) {
+	if (sound) {
 		core->GetAudioPlayback().Play(sound, AudioPreset::ScreenAction, SFXChannel::GUI);
 	}
-	GameControl* gc = core->GetGameControl();
-	if (!pile->inventory.GetSlotCount()) {
-		if (gc) gc->ForgetHoverObject();
-		map->TMap->CleanupContainer(pile);
-	}
+	CleanLootPile(map, pile);
 	return PyLong_FromLong(res);
+}
+
+PyDoc_STRVAR(GemRB_TakeLoots__doc,
+	     "===== TakeLoots =====\n\
+\n\
+**Prototype:** GemRB.TakeLoots (characters, items, preview)\n\
+\n\
+**Description:** bgturn: Gives items from piles to the characters, but not above the weight limit. \n\
+Each item goes to the first character in the list who has space for it. \n\
+Gold goes to the gold of the party. A preview uses copies of the backpacks and changes nothing.\n\
+\n\
+**Parameters:**\n\
+  * characters - list of party IDs\n\
+  * items      - list of (pile, slot): the global ID of the pile and the slot in it\n\
+  * preview    - 1: only tell what happens\n\
+\n\
+**Return value:** dictionary\n\
+  * 'Results' - for each item (state, reason). State 2: taken, 1: a part of the stack is taken, 0: not taken. \n\
+                Reason 0: none, 1: no free slot, 2: too heavy\n\
+  * 'Gold'    - the gold for the party\n\
+  * 'Last'    - party ID of the last character in the list who got an item, 0: none\n\
+  * 'Passed'  - the number of items that were too heavy for the first character and went to a different one\n\
+  * 'Places'  - only in a preview: (character, slot, item, number, added) for each slot of the backpacks that changes. \n\
+                number is the new number in the stack. added is less than number if the slot has a part of the stack now\n\
+  * 'Weights' - only in a preview: {character: the new weight of the items}\n\
+\n\
+**See also:** [GetLoot](GetLoot.md), [TakeLoot](TakeLoot.md)");
+
+// Tells if the actor can carry the full stack. The same as Inventory::CalculateWeight.
+static bool IsTooHeavy(const Actor* actor, const Inventory& bag, const CREItem* si)
+{
+	const Item* item = gamedata->GetItem(si->ItemResRef, true);
+	if (!item) return true;
+	const int load = item->Weight * (si->Usages[0] && si->MaxStackAmount ? si->Usages[0] : 1);
+	gamedata->FreeItem(item, si->ItemResRef, false);
+	return load > 0 && bag.GetWeight() + load > actor->GetMaxEncumbrance();
+}
+
+static PyObject* GemRB_TakeLoots(PyObject* /*self*/, PyObject* args)
+{
+	PyObject* pyPeople;
+	PyObject* pyItems;
+	int preview;
+	PARSE_ARGS(args, "O!O!i", &PyList_Type, &pyPeople, &PyList_Type, &pyItems, &preview);
+	GET_GAME();
+	GET_MAP();
+
+	struct Taker {
+		int id;
+		Actor* actor;
+		std::unique_ptr<Inventory> copy;
+		Inventory& Bag() const { return copy ? *copy : actor->inventory; }
+	};
+	std::vector<Taker> people;
+	for (Py_ssize_t i = 0; i < PyList_Size(pyPeople); ++i) {
+		const int id = static_cast<int>(PyLong_AsLong(PyList_GetItem(pyPeople, i)));
+		Actor* actor = game->FindPC(id);
+		if (!actor) return RuntimeError("Actor not found!\n");
+		people.push_back({ id, actor, nullptr });
+		if (preview) {
+			people.back().copy = std::make_unique<Inventory>();
+			people.back().copy->CopyItems(actor->inventory);
+		}
+	}
+	// the slots change, the items stay
+	std::vector<std::pair<int, CREItem*>> items;
+	for (Py_ssize_t i = 0; i < PyList_Size(pyItems); ++i) {
+		int id;
+		int slot;
+		PARSE_ARGS(PyList_GetItem(pyItems, i), "ii", &id, &slot);
+		const Container* pile = map->GetContainerByGlobalID(id);
+		if (!pile || slot < 0 || slot >= pile->inventory.GetSlotCount()) return RuntimeError("Loot not found!");
+		items.emplace_back(id, pile->inventory.GetSlotItem(slot));
+	}
+
+	PyObject* results = PyList_New(0);
+	ResRef firstSound;
+	int gold = 0;
+	size_t last = 0; // the position in the list + 1
+	int passed = 0;
+	for (const auto& entry : items) {
+		Container* pile = map->GetContainerByGlobalID(entry.first);
+		CREItem* si = entry.second;
+		const int coins = core->CanMoveItem(si);
+		int state = ASI_FAILED;
+		bool heavy = false;
+		bool heavyForFirst = false;
+		if (preview) si = new CREItem(*si);
+		for (size_t at = 0; at < people.size() && state != ASI_SUCCESS; ++at) {
+			const Taker& taker = people[at];
+			if (coins == -1) {
+				if (taker.Bag().FindCandidateSlot(SLOT_INVENTORY, 0, si->ItemResRef) == -1) continue;
+				if (IsTooHeavy(taker.actor, taker.Bag(), si)) {
+					heavy = true;
+					if (at == 0) heavyForFirst = true;
+					continue;
+				}
+			}
+			int res = ASI_FAILED;
+			if (!preview) {
+				int slot = 0;
+				while (pile->inventory.GetSlotItem(slot) != si) ++slot;
+				ResRef sound;
+				res = TakeFromContainer(taker.actor, pile, slot, sound);
+				if (res != ASI_FAILED && !firstSound) firstSound = sound;
+			} else if (coins == -1) {
+				res = taker.Bag().AddSlotItem(si, SLOT_ONLYINVENTORY);
+			} else if (coins) {
+				res = ASI_SUCCESS;
+			}
+			if (res == ASI_FAILED) continue;
+			state = res;
+			if (coins == -1) {
+				last = std::max(last, at + 1);
+			} else {
+				gold += coins;
+			}
+		}
+		// the backpack owns an item that it took
+		if (preview && (state != ASI_SUCCESS || coins != -1)) delete si;
+		if (!preview) CleanLootPile(map, pile);
+		if (heavyForFirst && state == ASI_SUCCESS) ++passed;
+		PyObject* result = Py_BuildValue("(ii)", state, state == ASI_SUCCESS ? 0 : (heavy ? 2 : 1));
+		PyList_Append(results, result);
+		Py_DECREF(result);
+	}
+	if (firstSound) {
+		core->GetAudioPlayback().Play(firstSound, AudioPreset::ScreenAction, SFXChannel::GUI);
+	}
+
+	// the copies differ from the backpacks only in the slots that get items
+	PyObject* places = PyList_New(0);
+	PyObject* weights = PyDict_New();
+	for (const Taker& taker : people) {
+		if (!taker.copy) continue;
+		PyObject* pc = PyLong_FromLong(taker.id);
+		PyObject* weight = PyLong_FromLong(taker.copy->GetWeight());
+		PyDict_SetItem(weights, pc, weight);
+		Py_DECREF(pc);
+		Py_DECREF(weight);
+		for (int i = 0; i < static_cast<int>(core->SlotTypes); ++i) {
+			const int id = core->QuerySlot(i);
+			if (!(core->QuerySlotType(id) & SLOT_INVENTORY)) continue;
+			const CREItem* now = taker.actor->inventory.GetSlotItem(id);
+			const CREItem* then = taker.copy->GetSlotItem(id);
+			if (!then || (now && now->Usages[0] == then->Usages[0])) continue;
+			const int added = then->Usages[0] - (now ? now->Usages[0] : 0);
+			PyObject* place = Py_BuildValue("(iisii)", taker.id, i, then->ItemResRef.c_str(), int(then->Usages[0]), added);
+			PyList_Append(places, place);
+			Py_DECREF(place);
+		}
+	}
+	return Py_BuildValue("{s:N,s:i,s:i,s:i,s:N,s:N}", "Results", results, "Gold", gold, "Last", last ? people[last - 1].id : 0,
+			     "Passed", passed, "Places", places, "Weights", weights);
 }
 
 PyDoc_STRVAR(GemRB_GetTextWidth__doc,
@@ -8065,10 +8207,39 @@ static PyObject* GemRB_FitText(PyObject* /*self*/, PyObject* args)
 	return PyString_FromStringObj(result);
 }
 
+PyDoc_STRVAR(GemRB_GetItemPicture__doc,
+	     "===== GetItemPicture =====\n\
+\n\
+**Prototype:** GemRB.GetItemPicture (resref, width)\n\
+\n\
+**Description:** bgturn: Gives the picture of an item as a button of this width shows it after SetItemIcon.\n\
+\n\
+**Parameters:**\n\
+  * resref - the name of the item\n\
+  * width  - the width of the button\n\
+\n\
+**Return value:** Sprite2D, None: no picture\n\
+\n\
+**See also:** [Button_SetItemIcon](Button_SetItemIcon.md), [ComposeSprite](ComposeSprite.md)");
+
+static PyObject* GemRB_GetItemPicture(PyObject* /*self*/, PyObject* args)
+{
+	PyObject* pyRef;
+	int width;
+	PARSE_ARGS(args, "Oi", &pyRef, &width);
+	const ResRef ref = ResRefFromPy(pyRef);
+	const Item* item = gamedata->GetItem(ref, true);
+	if (!item || width < 1) Py_RETURN_NONE;
+	Holder<Sprite2D> picture = Button::FitPicture(gamedata->GetAnySprite(item->ItemIcon, -1, 0), width);
+	gamedata->FreeItem(item, ref, false);
+	if (!picture) Py_RETURN_NONE;
+	return PyObject_FromHolder<Sprite2D>(std::move(picture));
+}
+
 PyDoc_STRVAR(GemRB_ComposeSprite__doc,
 	     "===== ComposeSprite =====\n\
 \n\
-**Prototype:** GemRB.ComposeSprite (width, height, parts)\n\
+**Prototype:** GemRB.ComposeSprite (width, height, parts[, strength])\n\
 \n\
 **Description:** bgturn: Makes a new picture from parts of other pictures.\n\
 \n\
@@ -8078,8 +8249,11 @@ PyDoc_STRVAR(GemRB_ComposeSprite__doc,
     * source - the name of a picture, a Sprite2D or a color (r, g, b, a)\n\
     * part   - (x, y, w, h) in the source, None: all\n\
     * place  - (x, y, w, h) in the new picture\n\
-    * edges  - (left, top, right, bottom) of a frame: the edges stay, the middle repeats. None: change the size\n\
+    * edges  - (left, top, right, bottom) of a frame: the edges stay, the middle repeats. None: change the size. \n\
+               (soft,): the same size with soft edges of this width. (soft, w, h): cover the place with pieces of this size. \n\
+               (): the same size, in the middle of the place\n\
     * light  - 1.0 is the same brightness\n\
+  * strength - less than 1.0 makes the full picture more transparent\n\
 \n\
 **Return value:** Sprite2D");
 
@@ -8087,7 +8261,8 @@ static PyObject* GemRB_ComposeSprite(PyObject* /*self*/, PyObject* args)
 {
 	Size size;
 	PyObject* parts;
-	PARSE_ARGS(args, "iiO!", &size.w, &size.h, &PyList_Type, &parts);
+	float strength = 1.0F;
+	PARSE_ARGS(args, "iiO!|f", &size.w, &size.h, &PyList_Type, &parts, &strength);
 	SpritePainter painter(size);
 	for (Py_ssize_t i = 0; i < PyList_Size(parts); ++i) {
 		PyObject* source;
@@ -8113,9 +8288,26 @@ static PyObject* GemRB_ComposeSprite(PyObject* /*self*/, PyObject* args)
 			continue;
 		}
 		SpritePainter::Edges edges;
+		if (PyTuple_Check(pyEdges) && !PyTuple_Size(pyEdges)) {
+			const Point middle(place.x + place.w / 2 - part.w / 2, place.y + place.h / 2 - part.h / 2);
+			painter.Stamp(sprite, part, middle, 0, light);
+			continue;
+		}
+		if (PyTuple_Check(pyEdges) && PyTuple_Size(pyEdges) < 4) {
+			int soft = 0;
+			Size piece;
+			PARSE_ARGS(pyEdges, "i|ii", &soft, &piece.w, &piece.h);
+			if (piece.IsInvalid()) {
+				painter.Stamp(sprite, part, place.origin, soft, light);
+			} else {
+				painter.Texture(sprite, part, place, piece, soft, light);
+			}
+			continue;
+		}
 		PARSE_ARGS(pyEdges, "iiii", &edges.left, &edges.top, &edges.right, &edges.bottom);
 		painter.Frame(sprite, part, place, edges, light);
 	}
+	if (strength < 1) painter.Fade(strength);
 	return PyObject_FromHolder<Sprite2D>(painter.Make());
 }
 
@@ -14544,6 +14736,7 @@ static PyMethodDef GemRBMethods[] = {
 	METHOD(GetLootPicture, METH_VARARGS),
 	METHOD(GetLootState, METH_VARARGS),
 	METHOD(TakeLoot, METH_VARARGS),
+	METHOD(TakeLoots, METH_VARARGS),
 	METHOD(GetContainerItem, METH_VARARGS),
 	METHOD(GetCurrentArea, METH_NOARGS),
 	METHOD(GetDamageReduction, METH_VARARGS),
@@ -14561,6 +14754,7 @@ static PyMethodDef GemRBMethods[] = {
 	METHOD(GetINIQuestsKey, METH_VARARGS),
 	METHOD(GetInventoryInfo, METH_VARARGS),
 	METHOD(GetItem, METH_VARARGS),
+	METHOD(GetItemPicture, METH_VARARGS),
 	METHOD(GetJournalEntry, METH_VARARGS),
 	METHOD(GetJournalSize, METH_VARARGS),
 	METHOD(GetKnownSpell, METH_VARARGS),

@@ -26,8 +26,18 @@ namespace GemRB {
 constexpr int EDGE = 3; // pixels
 constexpr int HOVER_FEET = 15; // a large body is over a point that is this far from its pile
 constexpr size_t MAX_EDGES = 200;
+constexpr float USUAL_TRANSPARENCY = 73.3F; // percent, the average of the fill of a spell area without the moving waves
 
 static const Color colorCircle(255, 200, 60, 255);
+
+// 50 to 100 percent in steps of 5. 100: only the border. A value of the old slider gives the default value.
+static float GetClear(int percent)
+{
+	if (percent < 50 || percent > 100 || percent % 5) percent = 80;
+	if (percent <= USUAL_TRANSPARENCY) return percent / USUAL_TRANSPARENCY;
+	return 1 + (percent - USUAL_TRANSPARENCY) / (100 - USUAL_TRANSPARENCY);
+}
+
 // for each LootRow::Side
 static const Color sideColors[] = {
 	Color(255, 204, 104, 255), Color(255, 120, 90, 255), Color(110, 230, 150, 255), Color(120, 220, 235, 255)
@@ -87,7 +97,13 @@ void LootCircle::Update(const GameControl& gc, const Point& mouse, bool onMap, b
 	} else {
 		HoverLoot(mouse, over);
 	}
-	if (active) circle.ShowCircle(area, centre, feet, colorCircle, rows.empty());
+	if (!active) return;
+	AreaPreview::CircleLook look;
+	look.clear = GetClear(vars.Get("Loot Circle Transparency", 80));
+	// not thinner on the screen when the map is small
+	look.width = 1 / std::min(1.0, gc.Zoom());
+	look.turning = vars.Get("Animated Loot Circle", 1) != 0;
+	circle.ShowCircle(area, centre, feet, colorCircle, rows.empty(), look);
 }
 
 // The option "Always use Enhanced Loot": the mouse is on a body or on a pile

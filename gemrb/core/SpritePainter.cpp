@@ -137,6 +137,58 @@ void SpritePainter::Frame(const Holder<Sprite2D>& sprite, const Region& part, co
 	}
 }
 
+// 0 at the edge, 1 behind the soft pixels
+static float Ramp(int way, int soft)
+{
+	return soft < 1 ? 1.0F : Clamp((way + 1.0F) / (soft + 1.0F), 0.0F, 1.0F);
+}
+
+void SpritePainter::Stamp(const Holder<Sprite2D>& sprite, const Region& part, const Point& p, int soft, float light)
+{
+	const Region source = Region(Point(), sprite->Frame.size).Intersect(part);
+	const std::vector<Color> from = ReadPixels(sprite);
+	for (int y = 0; y < source.h; ++y) {
+		for (int x = 0; x < source.w; ++x) {
+			Color c = Light(from[size_t(source.y + y) * sprite->Frame.w + source.x + x], light);
+			const int way = std::min({ x, y, source.w - 1 - x, source.h - 1 - y });
+			c.a = static_cast<uint8_t>(c.a * Ramp(way, soft));
+			Put(p.x + x, p.y + y, c);
+		}
+	}
+}
+
+void SpritePainter::Texture(const Holder<Sprite2D>& sprite, const Region& part, const Region& place, const Size& piece, int soft, float light)
+{
+	const Region source = Region(Point(), sprite->Frame.size).Intersect(part);
+	const Size full(std::min(piece.w, source.w), std::min(piece.h, source.h));
+	if (full.w <= soft || full.h <= soft) return;
+	const std::vector<Color> from = ReadPixels(sprite);
+	// always the same picture for the same place
+	uint32_t seed = 7;
+	auto random = [&seed](int count) {
+		seed = seed * 1103515245 + 12345;
+		return static_cast<int>((seed >> 16) % std::max(1, count));
+	};
+	for (int top = -soft; top < place.h; top += full.h - soft) {
+		for (int left = -soft; left < place.w; left += full.w - soft) {
+			const Point start(source.x + random(source.w - full.w + 1), source.y + random(source.h - full.h + 1));
+			for (int y = std::max(0, -top); y < std::min(full.h, place.h - top); ++y) {
+				for (int x = std::max(0, -left); x < std::min(full.w, place.w - left); ++x) {
+					Color c = Light(from[size_t(start.y + y) * sprite->Frame.w + start.x + x], light);
+					// the next pieces cover the right and the lower edge
+					c.a = static_cast<uint8_t>(c.a * std::min(Ramp(x, soft), Ramp(y, soft)));
+					Put(place.x + left + x, place.y + top + y, c);
+				}
+			}
+		}
+	}
+}
+
+void SpritePainter::Fade(float strength)
+{
+	for (Color& c : pixels) c.a = static_cast<uint8_t>(c.a * Clamp(strength, 0.0F, 1.0F));
+}
+
 Holder<Sprite2D> SpritePainter::Make(const Point& origin) const
 {
 	static const PixelFormat format(4, 0x000000ff, 0x0000ff00, 0x00ff0000, 0xff000000);

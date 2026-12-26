@@ -31,6 +31,10 @@ constexpr int RAYS = 144;
 constexpr int BANDS = 6;
 constexpr int SCREEN_FEET = 100; // a larger circle has no fill: it covers the full screen
 constexpr float LINE_HALF = 9; // pixels
+// The long parts of a border that turns, in rays: the length with the gap, the length of the line, the speed for each second
+constexpr int DASH = 12;
+constexpr int DASH_LINE = 9;
+constexpr int DASH_SPEED = 6;
 
 // The speed of the moving fill. Seconds() is real time: the frame rate and the game speed do not change it.
 constexpr float FANCY_SPEED = 0.5F;
@@ -424,8 +428,10 @@ void AreaPreview::BuildShape(Area& area, const Projectile& pro, const Map* map, 
 	}
 }
 
-void AreaPreview::ShowCircle(const Map* map, const Point& at, int radius, const Color& color, bool empty)
+void AreaPreview::ShowCircle(const Map* map, const Point& at, int radius, const Color& color, bool empty, const CircleLook& newLook)
 {
+	alone = true;
+	look = newLook;
 	place = Place();
 	place.at = at;
 	place.blocked = empty;
@@ -605,7 +611,8 @@ void AreaPreview::DrawFill(const Area& area, const Point& viewport, const Color&
 		} else {
 			alpha += 7 * std::sin(time * 2.2F) * part;
 		}
-		return std::max(alpha, 12.0F) * strength;
+		alpha = std::max(alpha, 12.0F) * strength;
+		return look.clear > 1 ? alpha * (2 - look.clear) : 255 - (255 - alpha) * look.clear;
 	};
 
 	for (size_t i = 0; i < count; ++i) {
@@ -681,7 +688,7 @@ void AreaPreview::DrawBorder(const Area& area, const Point& viewport, const Colo
 		bool open = area.border[i] == area.fill[i] && area.border[next] == area.fill[next];
 		if (cloud) {
 			// a cloud stays: the border has long parts that turn slowly, and a second line in it
-			bool gap = (i + static_cast<size_t>(time * 6)) % 12 >= 9;
+			bool gap = (i + static_cast<size_t>(time * DASH_SPEED)) % DASH >= DASH_LINE;
 			if (!gap) line(area.border[i], area.border[next], open ? 2.5F : 1, open ? WithAlpha(bright, 230) : thin);
 			Point a = Between(area.centre, area.border[i], 0.94F);
 			Point b = Between(area.centre, area.border[next], 0.94F);
@@ -710,6 +717,36 @@ void AreaPreview::DrawBorder(const Area& area, const Point& viewport, const Colo
 			line(Point(area.centre.x + std::lround(feet * 16 * std::cos(a)), area.centre.y + std::lround(feet * 12 * std::sin(a))),
 			     Point(area.centre.x + std::lround(feet * 16 * std::cos(b)), area.centre.y + std::lround(feet * 12 * std::sin(b))), 1.5F, WithAlpha(bright, 220));
 		}
+	}
+	mesh.Draw();
+}
+
+// a thin border, without a spell
+void AreaPreview::DrawCircle(const Area& area, const Point& viewport, const Color& color) const
+{
+	Triangles mesh;
+	const Color bright = Mix(color, ColorWhite, place.blocked ? 0.1F : 0.35F);
+	const Point c = area.centre - viewport;
+	const float turned = Seconds() * DASH_SPEED;
+	for (int i = 0; i < RAYS; ++i) {
+		// the part of this step that has a line
+		float from = 0;
+		float to = 1;
+		if (look.turning) {
+			const float at = std::fmod(i + turned, float(DASH));
+			if (at >= DASH_LINE)
+				from = DASH - at;
+			else
+				to = std::min(1.0F, DASH_LINE - at);
+			if (from >= to) continue;
+		}
+		const float a = 2 * M_PI * (i + from) / RAYS;
+		const float b = 2 * M_PI * (i + to) / RAYS;
+		const int next = (i + 1) % RAYS;
+		const bool open = area.border[i] == area.fill[i] && area.border[next] == area.fill[next];
+		mesh.Line(c.x + area.radius * 16 * std::cos(a), c.y + area.radius * 12 * std::sin(a),
+			  c.x + area.radius * 16 * std::cos(b), c.y + area.radius * 12 * std::sin(b),
+			  look.width, look.width * 0.75F, WithAlpha(open ? bright : color, open ? 230 : 120));
 	}
 	mesh.Draw();
 }
@@ -777,7 +814,11 @@ void AreaPreview::Draw(const Point& viewport) const
 		if (place.later || place.blocked) color = Grayish(color);
 		// a cone or a line without a creature under the pointer shows its direction
 		if (!place.blocked || area.kind == Kind::Cone || area.kind == Kind::Line) DrawFill(area, viewport, color);
-		DrawBorder(area, viewport, color);
+		if (alone) {
+			DrawCircle(area, viewport, color);
+		} else {
+			DrawBorder(area, viewport, color);
+		}
 	}
 	for (const Mark& mark : marks) {
 		DrawMark(mark, viewport);

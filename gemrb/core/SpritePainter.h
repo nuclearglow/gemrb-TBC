@@ -40,6 +40,12 @@ public:
 	void Scale(const Holder<Sprite2D>& sprite, const Region& part, const Region& place, float light = 1.0F);
 	/** Draws a part of a sprite in the place. The edges stay, the middle repeats as in a mirror. */
 	void Frame(const Holder<Sprite2D>& sprite, const Region& part, const Region& place, const Edges& edges, float light = 1.0F);
+	/** Draws a part of a sprite at p with soft edges */
+	void Stamp(const Holder<Sprite2D>& sprite, const Region& part, const Point& p, int soft, float light = 1.0F);
+	/** Covers the place with pieces from different points of the part. The edges between the pieces are soft: no seam, no repeated pattern. */
+	void Texture(const Holder<Sprite2D>& sprite, const Region& part, const Region& place, const Size& piece, int soft, float light = 1.0F);
+	/** Makes the full picture more transparent. strength: 1 is no change, 0 is invisible */
+	void Fade(float strength);
 	/** The picture as a sprite. origin: its hot spot */
 	Holder<Sprite2D> Make(const Point& origin = Point()) const;
 
