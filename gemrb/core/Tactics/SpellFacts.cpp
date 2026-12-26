@@ -19,6 +19,7 @@
 #include "Scriptable/Actor.h"
 
 #include <algorithm>
+#include <memory>
 
 namespace GemRB::Tactics {
 
@@ -106,8 +107,6 @@ namespace {
 	int Rank(Purpose purpose)
 	{
 		switch (purpose) {
-			case Purpose::Summon:
-				return 6;
 			case Purpose::Disable:
 				return 5;
 			case Purpose::Damage:
@@ -158,8 +157,26 @@ namespace {
 		delete pro;
 	}
 
+	// True if the effect summons a creature that fights, also with an effect file (EFF)
+	bool Summons(const Effect& fx)
+	{
+		if (fx.Opcode == 177) {
+			if (fx.Resource.IsEmpty()) return false;
+			const std::unique_ptr<Effect> inner(gamedata->GetEffect(fx.Resource));
+			return inner && inner->Opcode != 177 && Summons(*inner);
+		}
+		// Wizard Eye, the genie of Wish and a rabbit are no help in a fight
+		if (fx.Resource == "wizeye" || fx.Resource == "wish01" || fx.Resource == "rabbitsu") return false;
+		return PurposeOfEffect(fx) == Purpose::Summon;
+	}
+
 	void ReadEffect(const Effect& fx, bool forSelf, int level, SpellFacts& facts, int depth)
 	{
+		// the target of a summoning effect is usually the caster, also in a spell for a point
+		if (Summons(fx)) {
+			facts.summons = true;
+			return;
+		}
 		// an effect on the caster in a spell for others is a side effect
 		if (!forSelf && fx.Target == FX_TARGET_SELF) return;
 		const Purpose purpose = PurposeOfEffect(fx);
@@ -168,7 +185,7 @@ namespace {
 			facts.damage = std::max(facts.damage, dice);
 			if (purpose == Purpose::Damage) facts.damageType |= fx.Parameter2 >> 16;
 		}
-		if (Rank(purpose) > Rank(facts.purpose)) facts.purpose = purpose;
+		if (purpose != Purpose::Summon && Rank(purpose) > Rank(facts.purpose)) facts.purpose = purpose;
 		if (purpose == Purpose::Damage || purpose == Purpose::Disable || purpose == Purpose::Debuff) facts.harms.push_back(fx.Opcode);
 		if (fx.Opcode == 58) facts.dispels = true;
 		// a spell that casts another spell
@@ -187,6 +204,12 @@ namespace {
 		gamedata->FreeSpell(sub, fx.Resource, false);
 	}
 
+	void SetPurpose(SpellFacts& facts)
+	{
+		if (facts.alliesOnly) facts.purpose = Purpose::Buff;
+		// a harmful spell stays harmful: Earthquake also summons an elemental
+		if (facts.summons && (facts.purpose == Purpose::Unknown || facts.purpose == Purpose::Buff)) facts.purpose = Purpose::Summon;
+	}
 }
 
 SpellFacts ReadItemUse(const ITMExtHeader& header, bool potion)
@@ -197,7 +220,7 @@ SpellFacts ReadItemUse(const ITMExtHeader& header, bool potion)
 	facts.level = 3; // an item has no level
 	for (const Effect* fx : header.features) ReadEffect(*fx, facts.onSelf, 1, facts, 0);
 	ReadArea(header.ProjectileAnimation, ResRef(), 1, facts);
-	if (facts.alliesOnly) facts.purpose = Purpose::Buff;
+	SetPurpose(facts);
 	return facts;
 }
 
@@ -229,7 +252,7 @@ SpellFacts ReadSpell(Actor* caster, const ResRef& resref)
 		facts.onPoint = header->Target == TARGET_AREA;
 		for (const Effect& fx : header->features) ReadEffect(fx, facts.onSelf, casterLevel, facts, 0);
 		ReadArea(header->ProjectileAnimation, resref, casterLevel, facts);
-		if (facts.alliesOnly) facts.purpose = Purpose::Buff;
+		SetPurpose(facts);
 	}
 	gamedata->FreeSpell(spl, resref, false);
 	return facts;

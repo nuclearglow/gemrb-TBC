@@ -52,6 +52,7 @@ namespace Tactics {
 		ieWord projectile = 0; // of an area spell
 		ResRef source; // the spell that makes the area. Empty: an item
 		std::vector<ieDword> harms; // the harmful effects
+		bool summons = false; // it summons a creature
 		bool dispels = false; // it only takes effects away
 		bool slow = false; // a wizard or priest spell with a casting time of one round or more
 	};
