@@ -530,6 +530,11 @@ def OpenSequencerWindow ():
 	OkButton.OnPress (ContingencyOk)
 	CancelButton.OnPress (ContingencyCancel)
 	ContTypePressed ()
+
+	# the game waits while the window is open
+	PauseState = GemRB.GamePause (3, 1)
+	GemRB.GamePause (1, 3)
+	Window.OnClose (lambda: GemRB.GamePause (PauseState, 3))
 	Window.ShowModal (MODAL_SHADOW_GRAY)
 
 	# this is here because core runs the selection change event handler too often
