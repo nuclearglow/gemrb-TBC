@@ -504,7 +504,7 @@ def OpenSequencerWindow ():
 
 		TargSelect.OnSelect (ContingencyHelpTarget)
 		if Target:
-			TargSelect.SetOptions ([ContTarg[0][0]], "ContTarg", 1)
+			TargSelect.SetOptions ([ContTarg[0][0]], "ContTarg", 0)
 		else:
 			TargSelect.SetOptions ([elem[0] for elem in ContTarg], "ContTarg", 0)
 
