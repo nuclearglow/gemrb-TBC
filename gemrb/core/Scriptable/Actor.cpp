@@ -3023,7 +3023,8 @@ void Actor::RefreshEffects(bool first, const stats_t& previous)
 			level = Modified[castingStat[classesiwd2[i]]];
 			spellbook.BonusSpells(booktype, level);
 		}
-	} else {
+	} else if (GetClericLevel() || GetDruidLevel() || (!GetPaladinLevel() && !GetRangerLevel())) {
+		// paladins and rangers get no bonus spells for wisdom (B254)
 		int level = Modified[IE_WIS];
 		spellbook.BonusSpells(IE_SPELL_TYPE_PRIEST, level);
 	}
