@@ -16,6 +16,7 @@
 #include "Item.h"
 #include "Knowledge.h"
 #include "Map.h"
+#include "Projectile.h"
 #include "Spell.h"
 #include "SpellFacts.h"
 #include "TurnBasedCombatManager.h"
@@ -42,14 +43,65 @@ namespace {
 		return actor->GetStat(IE_STATE_ID) & (STATE_HASTED | STATE_BLUR | STATE_MIRROR | STATE_INVISIBLE | STATE_BLESS);
 	}
 
+	// The distance on the ground, as in WithinRange
+	bool Within(const Point& a, const Point& b, int feet)
+	{
+		return Distance(a, b) <= Feet2Pixels(feet, AngleFromPoints(a, b));
+	}
+
 	// True if the area of the spell on the point includes the creature
 	bool InArea(const SpellFacts& facts, const Point& caster, const Point& center, const Point& pos)
 	{
-		if (!facts.cone) return Distance(pos, center) <= facts.radius;
-		if (Distance(caster, pos) > facts.radius || pos == caster) return false;
+		const int feet = facts.radius / 16;
+		if (!facts.cone) return Within(pos, center, feet);
+		if (pos == caster || !Within(pos, caster, feet)) return false;
 		const double aim = std::atan2(center.y - caster.y, center.x - caster.x);
 		const double at = std::atan2(pos.y - caster.y, pos.x - caster.x);
-		return std::fabs(std::remainder(at - aim, 2 * M_PI)) <= M_PI / 4;
+		return std::fabs(std::remainder(at - aim, 2 * M_PI)) <= facts.degrees * M_PI / 360;
+	}
+
+	// True if the harmful area does nothing to this creature of the own side, for example a web to a spider
+	bool IsSafe(const SpellFacts& facts, const Context& context, const Actor* ally)
+	{
+		static EffectRef opcodeImmunity = { "Protection:Opcode", -1 };
+		static EffectRef spellImmunity = { "Protection:Spell", -1 };
+		if (ally == context.actor && facts.sparesCaster) return true;
+		if (ally->ImmuneToProjectile(facts.projectile)) return true;
+		if (!facts.source.IsEmpty() && ally->fxqueue.HasEffectWithResource(spellImmunity, facts.source)) return true;
+		return !facts.harms.empty() && std::all_of(facts.harms.begin(), facts.harms.end(), [ally](ieDword opcode) {
+			return ally->fxqueue.HasEffectWithParam(opcodeImmunity, opcode);
+		});
+	}
+
+	// The distance from the center at which the caster is out of its own area, in feet. 0: each place is safe.
+	int KeepOut(const SpellFacts& facts, const Context& context)
+	{
+		const bool harms = facts.purpose == Purpose::Damage || facts.purpose == Purpose::Disable || facts.purpose == Purpose::Debuff;
+		if (!harms || !facts.radius || facts.onSelf || facts.sparesAllies || facts.alliesOnly || IsSafe(facts, context, context.actor)) return 0;
+		return facts.radius / 16 + 1;
+	}
+
+	// The center of the area for a target. The caster must not stand in its own area when it casts.
+	// range: of the spell, in pixels. False: there is no such place.
+	bool FindCenter(const Context& context, const SpellFacts& facts, int keepOut, float range, const Actor* target, Point& center)
+	{
+		Actor* caster = context.actor;
+		const Point& pos = caster->Pos;
+		center = target->Pos;
+		if (!keepOut) return true;
+		if (PersonalDistance(center, caster) > range || !context.area->IsVisibleLOS(pos, center, caster)) {
+			// The caster walks first, up to the range of the spell. The end of the route can be before this place.
+			if (range < Feet2Pixels(keepOut + 1, AngleFromPoints(pos, center))) return false;
+			const Path path = TurnBasedCombatManager::FindRoute(caster, center, static_cast<int>(range));
+			return path && !Within(path.nodes.back().point, center, keepOut);
+		}
+		if (!Within(pos, center, keepOut)) return true;
+		const double distance = Distance(pos, center);
+		if (!facts.onPoint || distance < 1) return false;
+		// a place behind the target, so that the edge of the area is in front of the caster
+		const double part = Feet2Pixels(keepOut + 1, AngleFromPoints(pos, center)) / distance;
+		center = Point(pos.x + static_cast<int>((center.x - pos.x) * part), pos.y + static_cast<int>((center.y - pos.y) * part));
+		return InArea(facts, pos, center, target->Pos) && PersonalDistance(center, caster) <= range && context.area->IsVisibleLOS(pos, center, caster);
 	}
 
 	// What the spell is worth on one creature of the other side
@@ -108,8 +160,8 @@ namespace {
 			gain += HarmValue(facts, resref, context, foe);
 		}
 		for (const Actor* ally : context.allies) {
-			if (ally == context.actor && facts.cone) continue;
 			if (!InArea(facts, context.actor->Pos, center, ally->Pos)) continue;
+			if (!helps && IsSafe(facts, context, ally)) continue;
 			if (helps) {
 				if (!facts.sparesAllies) gain += HelpValue(facts, resref, context, ally);
 			} else if (!facts.sparesAllies && !facts.alliesOnly) {
@@ -168,6 +220,8 @@ namespace {
 		}
 		// a clever caster does not use a strong spell for a small gain
 		const int cost = context.mind >= Mind::Average ? facts.level * 3 : 0;
+		const int keepOut = KeepOut(facts, context);
+		Point center;
 		auto add = [&](StepKind kind, const Actor* target, const Point& point, int value) {
 			if (value <= cost) return;
 			Step step;
@@ -175,7 +229,7 @@ namespace {
 			step.resref = resref;
 			if (kind == StepKind::Cast) step.target = target->GetGlobalID();
 			step.point = point;
-			options.push_back({ { step }, value - cost, fmt::format("cast {} on {}", resref, target ? target->GetScriptName().c_str() : "a place"), provokes, facts.slow });
+			options.push_back({ { step }, value - cost, fmt::format("cast {} on {}", resref, target ? target->GetScriptName().c_str() : "a place"), provokes, facts.slow, center, keepOut });
 		};
 
 		if (facts.purpose == Purpose::Summon) {
@@ -197,9 +251,10 @@ namespace {
 		for (const Actor* target : targets) {
 			if (!Reaches(context, resref, target->Pos)) continue;
 			if (target != caster && target->Untargetable(resref, caster)) continue;
-			const int value = facts.radius ? AreaValue(facts, resref, context, target->Pos) : (helps ? HelpValue(facts, resref, context, target) : HarmValue(facts, resref, context, target));
+			if (!FindCenter(context, facts, keepOut, static_cast<float>(GetSpellDistance(resref, caster, target->Pos)), target, center)) continue;
+			const int value = facts.radius ? AreaValue(facts, resref, context, center) : (helps ? HelpValue(facts, resref, context, target) : HarmValue(facts, resref, context, target));
 			if (facts.onPoint) {
-				add(StepKind::CastPoint, nullptr, target->Pos, value);
+				add(StepKind::CastPoint, nullptr, center, value);
 			} else {
 				add(StepKind::Cast, target, Point(), value);
 			}
@@ -244,6 +299,8 @@ void AddItemOptions(const Context& context, std::vector<Option>& options)
 		const bool provokes = type == WAND || type == SCROLL;
 		const SpellFacts facts = ReadItemUse(header, false);
 		const bool helps = facts.purpose == Purpose::Buff || facts.purpose == Purpose::Heal;
+		const int keepOut = KeepOut(facts, context);
+		Point center;
 		auto add = [&](StepKind kind, const Actor* target, const Point& point, int value) {
 			if (value <= 10) return; // keep the charge
 			Step step;
@@ -252,7 +309,7 @@ void AddItemOptions(const Context& context, std::vector<Option>& options)
 			step.header = index;
 			if (target) step.target = target->GetGlobalID();
 			step.point = point;
-			options.push_back({ { step }, value - 10, fmt::format("use {} on {}", resref, target ? target->GetScriptName().c_str() : "a place"), provokes, facts.slow });
+			options.push_back({ { step }, value - 10, fmt::format("use {} on {}", resref, target ? target->GetScriptName().c_str() : "a place"), provokes, facts.slow, center, keepOut });
 		};
 		if (facts.purpose == Purpose::Unknown) return;
 		if (facts.purpose == Purpose::Summon) {
@@ -266,10 +323,90 @@ void AddItemOptions(const Context& context, std::vector<Option>& options)
 		for (const Actor* target : helps ? context.allies : context.foes) {
 			const float range = static_cast<float>(GetItemDistance(resref, index, AngleFromPoints(actor->Pos, target->Pos)));
 			if (PersonalDistance(target->Pos, actor) > range + context.movement * 0.7f) continue;
-			const int value = facts.radius ? AreaValue(facts, resref, context, target->Pos) : (helps ? HelpValue(facts, resref, context, target) : HarmValue(facts, resref, context, target));
-			add(facts.onPoint ? StepKind::ItemPoint : StepKind::Item, facts.onPoint ? nullptr : target, target->Pos, value);
+			if (!FindCenter(context, facts, keepOut, range, target, center)) continue;
+			const int value = facts.radius ? AreaValue(facts, resref, context, center) : (helps ? HelpValue(facts, resref, context, target) : HarmValue(facts, resref, context, target));
+			add(facts.onPoint ? StepKind::ItemPoint : StepKind::Item, facts.onPoint ? nullptr : target, center, value);
 		}
 	});
+}
+
+bool InOwnArea(const Option& option, const Point& pos)
+{
+	return option.keepOut && Within(pos, option.center, option.keepOut);
+}
+
+void FindOwnClouds(Context& context)
+{
+	context.clouds.clear();
+	if (!context.area) return;
+	proIterator iter;
+	size_t count = context.area->GetProjectileCount(iter);
+	while (count--) {
+		const Projectile* pro = context.area->GetNextProjectile(iter++);
+		if (!pro || pro->GetCaster() != context.actor->GetGlobalID() || !pro->IsCloud()) continue;
+		const int keepOut = KeepOut(ReadCloud(*pro), context);
+		if (keepOut) context.clouds.push_back({ pro->GetPos(), keepOut });
+	}
+}
+
+bool InOwnCloud(const Context& context, const Point& pos)
+{
+	return std::any_of(context.clouds.begin(), context.clouds.end(), [&pos](const Cloud& cloud) { return Within(pos, cloud.center, cloud.keepOut); });
+}
+
+namespace {
+
+	// The place where the actor stands after the walk of a step. The same routes as the orders of the engine.
+	Point StopPlace(const Context& context, const Step& step)
+	{
+		Actor* actor = context.actor;
+		const Actor* target = step.target ? context.area->GetActorByGlobalID(step.target) : nullptr;
+		if (target == actor || (step.target && !target)) return actor->Pos;
+		const Point goal = target ? target->Pos : step.point;
+		const float_t angle = AngleFromPoints(actor->Pos, goal);
+		float distance = 0; // from which the step is possible, in pixels
+		GoalRange range;
+		switch (step.kind) {
+			case StepKind::Attack:
+				{
+					bool leftOrRight = false;
+					if (!target || !actor->GetWeapon(leftOrRight)) return actor->Pos;
+					const unsigned int feet = actor->GetWeaponRange(leftOrRight, target);
+					distance = Feet2Pixels(feet, angle);
+					range = GetAttackGoalRange(feet, actor, target);
+					break;
+				}
+			case StepKind::Cast:
+			case StepKind::CastPoint:
+				distance = GetSpellDistance(step.resref, actor, goal);
+				if (target) range = GetSpellGoalRange(step.resref, actor, target);
+				break;
+			case StepKind::Item:
+			case StepKind::ItemPoint:
+				{
+					const CREItem* item = actor->inventory.GetSlotItem(step.slot);
+					if (!item) return actor->Pos;
+					distance = GetItemDistance(item->ItemResRef, step.header, angle);
+					if (target) range = GetItemGoalRange(item->ItemResRef, step.header, actor, target);
+					break;
+				}
+			case StepKind::Move:
+				break;
+		}
+		const float apart = target ? PersonalDistance(target, actor) : PersonalDistance(goal, actor);
+		if (step.kind != StepKind::Move && apart <= distance && context.area->IsVisibleLOS(actor->Pos, goal, actor)) return actor->Pos;
+		const Path path = TurnBasedCombatManager::FindRoute(actor, goal, static_cast<int>(distance), range);
+		return path ? core->tbcManager.MeasureRoute(actor, path).stop : actor->Pos;
+	}
+
+}
+
+bool EndsInOwnCloud(const Context& context, const Step& step)
+{
+	if (context.clouds.empty()) return false;
+	const Point place = StopPlace(context, step);
+	// an actor that does not walk stays where it is
+	return place != context.actor->Pos && InOwnCloud(context, place);
 }
 
 bool FindQuickStep(const Context& context, Step& step)

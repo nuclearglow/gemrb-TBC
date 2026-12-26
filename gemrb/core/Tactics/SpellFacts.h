@@ -16,10 +16,13 @@
 
 #include "Resource.h"
 
+#include <vector>
+
 namespace GemRB {
 
 class Actor;
 class ITMExtHeader;
+class Projectile;
 
 namespace Tactics {
 
@@ -44,6 +47,11 @@ namespace Tactics {
 		bool sparesAllies = false; // an area spell that hits only enemies
 		bool alliesOnly = false; // an area spell that hits only allies
 		bool cone = false; // the area starts at the caster and goes to the target
+		int degrees = 0; // the width of a cone
+		bool sparesCaster = false; // an area spell that never hits its caster
+		ieWord projectile = 0; // of an area spell
+		ResRef source; // the spell that makes the area. Empty: an item
+		std::vector<ieDword> harms; // the harmful effects
 		bool dispels = false; // it only takes effects away
 		bool slow = false; // a wizard or priest spell with a casting time of one round or more
 	};
@@ -52,6 +60,9 @@ namespace Tactics {
 
 	// Facts from one use of an item. A potion has its effects on the drinker.
 	SpellFacts ReadItemUse(const ITMExtHeader& header, bool potion);
+
+	// Facts from an area that stays on the map
+	SpellFacts ReadCloud(const Projectile& cloud);
 }
 
 }

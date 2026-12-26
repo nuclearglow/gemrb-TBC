@@ -79,7 +79,7 @@ namespace {
 		for (int turn : { 0, 45, -45, 90, -90 }) {
 			const double angle = away + turn * M_PI / 180;
 			const Point goal(actor->Pos.x + static_cast<int>(distance * std::cos(angle)), actor->Pos.y + static_cast<int>(distance * std::sin(angle)));
-			if (goal.x < 0 || goal.y < 0 || !(area->GetBlockedInRadius(goal, actor->circleSize) & PathMapFlags::PASSABLE)) continue;
+			if (goal.x < 0 || goal.y < 0 || InOwnCloud(context, goal) || !(area->GetBlockedInRadius(goal, actor->circleSize) & PathMapFlags::PASSABLE)) continue;
 			if (!area->FindPath(actor->Pos, goal, actor->circleSize, 0, 0, actor)) continue;
 			place = goal;
 			found = true;
@@ -137,10 +137,11 @@ void AdjustForMovement(const Context& context, std::vector<Option>& options)
 		const Step& main = option.steps.back();
 		const bool casts = main.kind == StepKind::Cast || main.kind == StepKind::CastPoint;
 		const bool shot = main.kind == StepKind::Attack && shoots;
+		const bool away = placed && !InOwnArea(option, back.point);
 		const bool distant = (casts || main.kind == StepKind::ItemPoint || shot) && main.target != context.actor->GetGlobalID();
 		if (option.spell && provoked) {
 			// A hit of a free attack stops the spell, a hit during a walk does not: walk first.
-			if (safe && !option.slow) {
+			if (safe && away && !option.slow) {
 				option.steps.insert(option.steps.begin(), back);
 				option.score = option.score * 9 / 10;
 			} else {
@@ -149,7 +150,7 @@ void AdjustForMovement(const Context& context, std::vector<Option>& options)
 		} else if (shot && provoked) {
 			// the shot costs a free attack: something else is better
 			option.score = option.score * 6 / 10;
-		} else if (distant && placed && !punished && !option.slow) {
+		} else if (distant && away && !punished && !option.slow) {
 			option.steps.insert(option.steps.begin(), back);
 			option.score += 15;
 		} else if (main.kind == StepKind::Attack && !shoots && punished) {

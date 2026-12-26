@@ -33,6 +33,12 @@ namespace Tactics {
 		High // also: spares its friends, learns what does not work
 	};
 
+	// An area that stays and harms its own caster
+	struct Cloud {
+		Point center;
+		int keepOut = 0; // the caster is out of the area at a larger distance from the center, in feet
+	};
+
 	struct Context {
 		Actor* actor = nullptr;
 		Map* area = nullptr;
@@ -42,6 +48,7 @@ namespace Tactics {
 		float movement = 0; // movement left of the turn, in pixels
 		ScriptID focus = 0; // the shared target of the side
 		Mind mind = Mind::Average;
+		std::vector<Cloud> clouds; // of the actor
 	};
 
 	Context MakeContext(Actor* actor);
@@ -53,6 +60,14 @@ namespace Tactics {
 	void AddAttackOptions(const Context& context, std::vector<Option>& options);
 	void AddSpellOptions(const Context& context, std::vector<Option>& options);
 	void AddItemOptions(const Context& context, std::vector<Option>& options);
+	// True if the area of the option hits its own caster at this place
+	bool InOwnArea(const Option& option, const Point& pos);
+	// The clouds of the actor that harm it
+	void FindOwnClouds(Context& context);
+	// True if the place is in a cloud of the actor
+	bool InOwnCloud(const Context& context, const Point& pos);
+	// True if the actor walks into its own cloud for this step and stops there
+	bool EndsInOwnCloud(const Context& context, const Step& step);
 	// Protect the casters of the side and keep one shared target
 	void AdjustForGroup(const Context& context, std::vector<Option>& options);
 	// The shared target of the side. It stays until it is down or out of sight.

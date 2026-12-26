@@ -166,6 +166,11 @@ namespace {
 			if (!nearest) return;
 			step.point = nearest->Pos;
 		}
+		if (EndsInOwnCloud(context, step)) {
+			Say(actor, u"waits.");
+			if (TBXEnabled()) TBXLog("PLAN wait " + TBXActor(actor));
+			return;
+		}
 		plan.steps = { step };
 		Say(actor, u"looks for the enemy.");
 		if (TBXEnabled()) TBXLog("PLAN search " + TBXActor(actor));
@@ -176,12 +181,15 @@ namespace {
 		Context context = MakeContext(actor);
 		if (!context.area) return;
 		context.focus = FocusTarget(context);
+		FindOwnClouds(context);
 
 		ChooseWeapon(context);
 		std::vector<Option> options;
 		AddAttackOptions(context, options);
 		AddSpellOptions(context, options);
 		AddItemOptions(context, options);
+		// A cloud acts one time in each round: the actor must not end its walk in its own cloud.
+		options.erase(std::remove_if(options.begin(), options.end(), [&context](const Option& option) { return EndsInOwnCloud(context, option.steps.back()); }), options.end());
 		AdjustForMovement(context, options);
 		AdjustForGroup(context, options);
 		if (options.empty()) {
@@ -194,7 +202,7 @@ namespace {
 		Step retreat;
 		if (FindRetreat(context, retreat)) {
 			plan.steps = { retreat };
-			const auto far = std::find_if(options.begin(), options.end(), [](const Option& option) { return option.steps.back().kind != StepKind::Attack && !option.slow; });
+			const auto far = std::find_if(options.begin(), options.end(), [&](const Option& option) { return option.steps.back().kind != StepKind::Attack && !option.slow && !InOwnArea(option, retreat.point); });
 			if (far != options.end()) plan.steps.push_back(far->steps.back());
 			Say(actor, u"retreats.");
 			if (TBXEnabled()) TBXLog("PLAN retreat " + TBXActor(actor));
@@ -239,6 +247,8 @@ namespace {
 		if (!area || !slot || !core->tbcManager.HasMainAction()) return false;
 		// Take only a target that the weapon can reach in this turn
 		const bool walk = slot->movesleft > 0.05f;
+		Context context = MakeContext(actor);
+		FindOwnClouds(context);
 		// Without a step, there is no way to the target of the order. After some steps, there can be one.
 		if (actor->Pos == plan.orderPos) plan.noWay.push_back(plan.steps[plan.step].target);
 		for (const ScriptID id : plan.targets) {
@@ -247,6 +257,7 @@ namespace {
 			if (!foe || !CanStrike(actor, foe, walk)) continue;
 			Step step;
 			step.target = id;
+			if (EndsInOwnCloud(context, step)) continue;
 			actor->Stop();
 			if (!Issue(actor, step)) continue;
 			if (TBXEnabled()) TBXLog(fmt::format("PLAN {} retarget #{}", TBXActor(actor), step.target));
@@ -399,6 +410,12 @@ void Watch(Actor* actor)
 		plan.progress = now;
 		const Step& step = plan.steps[plan.step];
 		if (UsesMainAction(step) && !tbc.HasMainAction()) return;
+		// the first step can change the way of the second one
+		if (plan.step) {
+			Context context = MakeContext(actor);
+			FindOwnClouds(context);
+			if (EndsInOwnCloud(context, step)) return;
+		}
 		Issue(actor, step);
 		return;
 	}
