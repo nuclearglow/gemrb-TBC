@@ -37,6 +37,8 @@ def OnLoad():
 
 	# nully other variables
 	GemRB.SetVar ("HatedRace", 0)
+	# the class can change after a step back: the new class must not keep the racial enemy
+	GemRB.SetPlayerStat (MyChar, IE_HATEDRACE, 0)
 
 	#remove all known spells and nullify the memorizable counts
 	Spellbook.RemoveKnownSpells (MyChar, IE_SPELL_TYPE_WIZARD, 1,9, 1)
