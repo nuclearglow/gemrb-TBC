@@ -1827,6 +1827,13 @@ void ShowTurnBasedMessage(Actor* actor, const String& text, bool refused)
 	displaymsg->DisplayStringName(text, refused ? GUIColors::RED : GUIColors::WHITE, actor);
 }
 
+bool RefuseOverloadedWalk(Actor* actor)
+{
+	if (!core->IsTurnBased() || !actor->IsPC() || actor->GetEncumbranceFactor(false) <= 2) return false;
+	ShowTurnBasedMessage(actor, core->GetString(HCStrings::CantMove));
+	return true;
+}
+
 bool SpellTakesRound(const ResRef& spellRes, Actor* caster)
 {
 	const Spell* spl = gamedata->GetSpell(spellRes, true);
@@ -1917,6 +1924,12 @@ MNT MoveNearerTo(Scriptable* Sender, const Point& p, int distance, MNT flags, co
 				}
 				Sender->ReleaseCurrentAction();
 				return (static_cast<int>(flags) & 1) ? flags : MNT::None;
+			}
+			// Without this, the order waits for a walk that never starts (B258).
+			// An order with NoRelease tries again from the same place: see UseContainer.
+			if (!bool(flags & MNT::NoRelease) && RefuseOverloadedWalk(actor)) {
+				Sender->ReleaseCurrentAction();
+				return MNT::None;
 			}
 		}
 	}

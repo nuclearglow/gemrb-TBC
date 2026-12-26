@@ -121,6 +121,8 @@ GoalRange GetItemGoalRange(const ResRef& itemRes, int header, const Scriptable* 
 // The reach of a weapon for the path finder
 GoalRange GetAttackGoalRange(unsigned int weaponRange, const Scriptable* attacker, const Scriptable* target);
 void ShowTurnBasedMessage(Actor* actor, const String& text, bool refused = true);
+/** TBC: true, with a message, if a party member carries too much to walk to its target. */
+bool RefuseOverloadedWalk(Actor* actor);
 /** TBC: the cast is not possible in this turn: only walk. False if the caster can walk and cast, or if there is no way. */
 bool WalkInsteadOfCast(Actor* actor, const Point& p, int distance, bool takesRound, const GoalRange& range = GoalRange());
 /** TBC: true if the spell takes the full round. Then the caster cannot walk and cast in the same round. */
