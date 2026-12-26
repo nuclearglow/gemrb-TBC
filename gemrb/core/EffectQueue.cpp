@@ -1574,6 +1574,16 @@ void EffectQueue::SetDuration(const ResRef& source, ieDword casterID, ieDword ti
 	}
 }
 
+void EffectQueue::DelayEffects(ieDword ticks)
+{
+	for (auto& fx : effects) {
+		if (fx.TimingMode == FX_DURATION_JUST_EXPIRED || DelayType(fx.TimingMode & 0xff) == TimingType::Permanent) continue;
+		if (fx.Duration <= 0xffffffff - ticks) {
+			fx.Duration += ticks;
+		}
+	}
+}
+
 //remove effects belonging to a given spell, but only if they match timing method x
 void EffectQueue::RemoveAllEffects(const ResRef& removed, ieByte timing)
 {

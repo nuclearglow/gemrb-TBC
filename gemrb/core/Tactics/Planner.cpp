@@ -59,12 +59,6 @@ namespace {
 
 	std::map<ScriptID, Plan> plans;
 
-	uint64_t TurnKey(const Actor* actor)
-	{
-		const TurnBasedCombatManager& tbc = core->tbcManager;
-		return (static_cast<uint64_t>(tbc.roundTurnBased) << 40) | (static_cast<uint64_t>(tbc.currentTurnBasedList) << 32) | actor->GetGlobalID();
-	}
-
 	uint32_t Now()
 	{
 		return core->GetGame()->GetGameTimeReal();
@@ -280,7 +274,8 @@ namespace {
 		size_t count = area->GetProjectileCount(iter);
 		while (count--) {
 			const Projectile* pro = area->GetNextProjectile(iter++);
-			if (pro && pro->InFirstFlight()) return true;
+			// A Time Stop can hold it (B244)
+			if (pro && pro->FliesFrom(pro->GetCaster())) return true;
 		}
 		return false;
 	}
@@ -325,7 +320,7 @@ bool Waits(const Actor* actor)
 	const TurnBasedCombatManager& tbc = core->tbcManager;
 	if (tbc.opportunity || tbc.currentTurnBasedActor != actor || !Handles(actor)) return false;
 	const auto found = plans.find(actor->GetGlobalID());
-	return found == plans.end() || !found->second.planned || found->second.turnKey != TurnKey(actor);
+	return found == plans.end() || !found->second.planned || found->second.turnKey != tbc.TurnKey(actor);
 }
 
 void Update(Actor* actor)
@@ -343,7 +338,7 @@ void Update(Actor* actor)
 	if (tbc.currentTurnBasedActor != actor) return;
 
 	Plan& plan = plans[actor->GetGlobalID()];
-	const uint64_t key = TurnKey(actor);
+	const uint64_t key = tbc.TurnKey(actor);
 	if (plan.turnKey != key) {
 		plan = Plan();
 		plan.turnKey = key;
@@ -367,7 +362,7 @@ void Watch(Actor* actor)
 	TurnBasedCombatManager& tbc = core->tbcManager;
 	const uint32_t now = Now();
 	const auto found = plans.find(actor->GetGlobalID());
-	if (found == plans.end() || !found->second.planned || found->second.turnKey != TurnKey(actor)) {
+	if (found == plans.end() || !found->second.planned || found->second.turnKey != tbc.TurnKey(actor)) {
 		if (actor->lastInit && now - actor->lastInit > NO_PLAN_TICKS) Finish(actor, "noplan");
 		return;
 	}

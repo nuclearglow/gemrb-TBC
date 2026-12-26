@@ -259,6 +259,8 @@ public:
 	void RemoveAllEffects(const ResRef& Removed, ieByte timing);
 	/* the running timed effects of a spell of this caster end at this time */
 	void SetDuration(const ResRef& source, ieDword casterID, ieDword time);
+	/* the timed effects end or start this number of ticks later */
+	void DelayEffects(ieDword ticks);
 	/* removes all effects of type */
 	void RemoveAllEffects(EffectRef& effectReference);
 	/* removes expired or to be expired effects */

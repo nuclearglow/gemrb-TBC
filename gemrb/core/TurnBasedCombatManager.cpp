@@ -714,7 +714,7 @@ void TurnBasedCombatManager::InitTurnBasedSlot()
 	givePaidBy = nullptr;
 	scriptMessageShown = false;
 	if (currentTurnBasedActor) {
-		RNG::getInstance().reseedRules((3ULL << 60) | (static_cast<uint64_t>(roundTurnBased) << 40) | (static_cast<uint64_t>(currentTurnBasedList) << 32) | currentTurnBasedActor->GetGlobalID());
+		RNG::getInstance().reseedRules((3ULL << 60) | TurnKey(currentTurnBasedActor));
 	}
 	castOrderID = 0;
 
@@ -768,6 +768,22 @@ void TurnBasedCombatManager::InitTurnBasedSlot()
 	currentTurnBasedActor->StartConfusedTurn(currentTurnBasedList > 0);
 	currentTurnBasedActor->StartPanickedTurn();
 	currentTurnBasedActor->StartBerserkTurn();
+}
+
+// A new round for this slot. Actor::InitRound comes first.
+static void ResetSlot(InitiativeSlot& slot)
+{
+	slot.haveaction = true;
+	slot.havefreeaction = true;
+	slot.freeActionKept = false;
+	slot.delayaction = false;
+	slot.delayCount = 0;
+	slot.movesleft = 1.0f;
+	slot.movesKept = 1.0f;
+	slot.meleeAttack = false;
+	slot.volleyTarget = 0;
+	// The later phases come only after a melee attack (docs/RULES.md, B63)
+	slot.laterPhases = std::min(std::max(slot.actor->attackcount - 1, 0), TurnBasedCombatManager::MAX_ATTACK_LISTS - 1);
 }
 
 void TurnBasedCombatManager::FirstRoundStart()
@@ -826,17 +842,7 @@ void TurnBasedCombatManager::FirstRoundStart()
 		if (!IsDead(initiatives[0][idx].actor)) {
 			initiatives[0][idx].actor->InitRound(timeTurnBased);
 		}
-		initiatives[0][idx].haveaction = true;
-		initiatives[0][idx].havefreeaction = true;
-		initiatives[0][idx].freeActionKept = false;
-		initiatives[0][idx].delayaction = false;
-		initiatives[0][idx].delayCount = 0;
-		initiatives[0][idx].movesleft = 1.0f;
-		initiatives[0][idx].movesKept = 1.0f;
-		initiatives[0][idx].meleeAttack = false;
-		initiatives[0][idx].volleyTarget = 0;
-		// The later phases come only after a melee attack (docs/RULES.md, B63)
-		initiatives[0][idx].laterPhases = std::min(std::max(initiatives[0][idx].actor->attackcount - 1, 0), MAX_ATTACK_LISTS - 1);
+		ResetSlot(initiatives[0][idx]);
 		// Stop all movement at combat start
 		if (roundTurnBased == 1) {
 			initiatives[0][idx].actor->ClearPath(true);
@@ -1030,6 +1036,16 @@ void TurnBasedCombatManager::EndTurn()
 		currentTurnBasedSlot++;
 	}
 
+	if (TimeStopRuns() && !timeStop.started) {
+		StartTimeStop();
+		return;
+	}
+	NextTurn();
+}
+
+void TurnBasedCombatManager::NextTurn()
+{
+	const Game* game = core->GetGame();
 	// A later phase that the rules do not permit is skipped (docs/RULES.md, B63)
 	for (;;) {
 		if (currentTurnBasedSlot >= static_cast<int>(initiatives[currentTurnBasedList].size())) {
@@ -1049,6 +1065,7 @@ void TurnBasedCombatManager::EndTurn()
 
 				for (size_t idx = 0; idx < initiatives[0].size(); idx++) {
 					Actor* act = initiatives[0][idx].actor;
+					if (TimeStopRuns() && game->TimeStoppedFor(act)) continue;
 					// AuraCooldown
 					if (act->AuraCooldown) {
 						act->AuraCooldown -= (core->Time.defaultTicksPerSec * core->Time.round_sec) / 10;
@@ -1107,6 +1124,11 @@ void TurnBasedCombatManager::EndTurn()
 			}
 		}
 		InitiativeSlot& next = initiatives[currentTurnBasedList][currentTurnBasedSlot];
+		// Only the caster has turns in a Time Stop (B244)
+		if (timeStop.started && next.actor->GetGlobalID() != timeStop.casterID) {
+			currentTurnBasedSlot++;
+			continue;
+		}
 		// A dead party member keeps its slot but gets no turn (B59)
 		if (currentTurnBasedList == 0 && KeepsDeadSlot(next.actor)) {
 			currentTurnBasedSlot++;
@@ -1124,7 +1146,7 @@ void TurnBasedCombatManager::EndTurn()
 		initiatives[currentTurnBasedList].erase(initiatives[currentTurnBasedList].begin() + currentTurnBasedSlot);
 	}
 
-	if (currentTurnBasedActor->IsPC()) {
+	if (currentTurnBasedActor && currentTurnBasedActor->IsPC()) {
 		core->GetGame()->SelectActor(currentTurnBasedActor, false, SELECT_REPLACE);
 	}
 
@@ -1132,6 +1154,160 @@ void TurnBasedCombatManager::EndTurn()
 
 	if (currentTurnBasedActor && currentTurnBasedActor->IsPC()) {
 		core->GetGame()->SelectActor(currentTurnBasedActor, true, SELECT_REPLACE);
+	}
+}
+
+// =============================================================================
+// Time Stop (docs/RULES.md, B244)
+// =============================================================================
+
+uint64_t TurnBasedCombatManager::TurnKey(const Actor* actor) const
+{
+	return (static_cast<uint64_t>(timeStop.turn & 15) << 56) | (static_cast<uint64_t>(roundTurnBased) << 40) |
+		(static_cast<uint64_t>(currentTurnBasedList) << 32) | actor->GetGlobalID();
+}
+
+bool TurnBasedCombatManager::NoteTimeStop(Actor* caster, uint32_t length)
+{
+	if (!caster || !roundTurnBased || initiatives[0].empty()) {
+		return false;
+	}
+	caster->MoveToInitiativeList();
+	if (!caster->InInitiativeList()) {
+		return false;
+	}
+	timeStop.casterID = caster->GetGlobalID();
+	timeStop.turnsLeft = TIME_STOP_TURNS;
+	timeStop.length = length;
+	return true;
+}
+
+void TurnBasedCombatManager::StartTimeStop()
+{
+	timeStop.started = true;
+	timeStop.environment = !currentTurnBasedActor;
+	timeStop.list = timeStop.environment ? 0 : currentTurnBasedList;
+	timeStop.timeLeft = timeTurnBasedNeed > timeTurnBased ? timeTurnBasedNeed - timeTurnBased : 0;
+	if (!timeStop.environment) {
+		const auto& slots = initiatives[currentTurnBasedList];
+		for (size_t idx = currentTurnBasedSlot; idx < slots.size(); idx++) {
+			timeStop.waiting.push_back(slots[idx].actor->GetGlobalID());
+		}
+	}
+	for (int list = 1; list < MAX_ATTACK_LISTS; list++) {
+		for (const InitiativeSlot& slot : initiatives[list]) {
+			timeStop.laterSlots.push_back({ slot.actor->GetGlobalID(), list, slot });
+		}
+	}
+	for (const InitiativeSlot& slot : initiatives[0]) {
+		if (slot.actor->GetGlobalID() != timeStop.casterID) continue;
+		timeStop.casterSlot = { timeStop.casterID, 0, slot };
+		timeStop.casterAttacks = slot.actor->attackcount;
+		timeStop.casterCooldown = slot.actor->AuraCooldown;
+	}
+	NextTimeStopTurn();
+}
+
+void TurnBasedCombatManager::NextTimeStopTurn()
+{
+	Game* game = core->GetGame();
+	Actor* caster = game->GetActorByGlobalID(timeStop.casterID);
+	auto slot = std::find_if(initiatives[0].begin(), initiatives[0].end(), [caster](const InitiativeSlot& other) {
+		return other.actor == caster;
+	});
+	if (!timeStop.turnsLeft || !caster || IsDead(caster) || slot == initiatives[0].end()) {
+		EndTimeStop();
+		return;
+	}
+
+	timeStop.turnsLeft--;
+	timeStop.turn++;
+	timeTurnBasedNeed = 0;
+	for (int list = 1; list < MAX_ATTACK_LISTS; list++) {
+		initiatives[list].clear();
+	}
+	currentTurnBasedList = 0;
+	currentTurnBasedSlot = static_cast<int>(slot - initiatives[0].begin());
+	caster->InitRound(timeTurnBased);
+	caster->AuraCooldown = 0;
+	ResetSlot(*slot);
+	InitTurnBasedSlot();
+
+	int turn = TIME_STOP_TURNS - timeStop.turnsLeft;
+	String turnLog = fmt::format(u">>> TIME STOP: {}/{} <<<", turn, int(TIME_STOP_TURNS));
+	displaymsg->DisplayString(std::move(turnLog), GUIColors::GOLD, 0);
+
+	game->SelectActor(nullptr, false, SELECT_REPLACE);
+	if (caster->IsPartyMember() || caster->ObeysPlayer()) {
+		game->SelectActor(caster, true, SELECT_REPLACE);
+	}
+}
+
+void TurnBasedCombatManager::EndTimeStop()
+{
+	const TimeStopState held = std::move(timeStop);
+	timeStop = TimeStopState();
+	Game* game = core->GetGame();
+	game->TimeStop(nullptr, 0);
+
+	for (int list = 1; list < MAX_ATTACK_LISTS; list++) {
+		initiatives[list].clear();
+	}
+	for (const HeldSlot& later : held.laterSlots) {
+		Actor* actor = game->GetActorByGlobalID(later.actorID);
+		if (!actor || IsDead(actor)) continue;
+		initiatives[later.list].push_back(later.slot);
+		initiatives[later.list].back().actor = actor;
+	}
+	for (InitiativeSlot& slot : initiatives[0]) {
+		if (slot.actor->GetGlobalID() != held.casterSlot.actorID) continue;
+		InitiativeSlot current = slot;
+		slot = held.casterSlot.slot;
+		slot.actor = current.actor;
+		slot.image = current.image;
+		slot.CurrentActionStateDescrease = current.CurrentActionStateDescrease;
+		slot.actor->attackcount = held.casterAttacks;
+		slot.actor->AuraCooldown = held.casterCooldown;
+	}
+
+	currentTurnBasedActor = nullptr;
+	currentTurnBasedList = held.list;
+	currentTurnBasedSlot = 0;
+	// The phase does not end before a spell that the Time Stop held reaches its target
+	uint32_t timeLeft = held.environment ? std::max<uint32_t>(held.timeLeft, 1) : held.timeLeft;
+	timeTurnBasedNeed = timeLeft ? timeTurnBased + timeLeft : 0;
+
+	displaymsg->DisplayString(String(u">>> TIME STOP ENDS <<<"), GUIColors::GOLD, 0);
+	game->SelectActor(nullptr, false, SELECT_REPLACE);
+	if (held.environment) {
+		return;
+	}
+
+	const auto& slots = initiatives[currentTurnBasedList];
+	auto next = std::find_if(slots.begin(), slots.end(), [&held](const InitiativeSlot& slot) {
+		return std::find(held.waiting.begin(), held.waiting.end(), slot.actor->GetGlobalID()) != held.waiting.end();
+	});
+	currentTurnBasedSlot = static_cast<int>(next - slots.begin());
+	NextTurn();
+}
+
+void TurnBasedCombatManager::HoldStopped(uint32_t ticks)
+{
+	const Game* game = core->GetGame();
+	for (size_t i = 0; i < game->GetLoadedMapCount(); i++) {
+		const Map* area = game->GetMap(static_cast<unsigned int>(i));
+		if (!area) continue;
+		for (Actor* actor : area->GetAllActors()) {
+			if (game->TimeStoppedFor(actor)) {
+				actor->HoldTime(ticks);
+			}
+		}
+		proIterator iter;
+		size_t count = area->GetProjectileCount(iter);
+		while (count--) {
+			Projectile* pro = area->GetNextProjectile(iter++);
+			if (pro) pro->HoldTime(ticks);
+		}
 	}
 }
 
@@ -1274,7 +1450,7 @@ bool TurnBasedCombatManager::EnvironmentWalks() const
 	}
 
 	for (Actor* actor : area->GetAllActors()) {
-		if (OutsideTurnOrder(actor) && !EnvironmentWalkDone(actor) && EnvironmentWalking(actor) && area->IsVisible(actor->Pos)) {
+		if (OutsideTurnOrder(actor) && !game->TimeStoppedFor(actor) && !EnvironmentWalkDone(actor) && EnvironmentWalking(actor) && area->IsVisible(actor->Pos)) {
 			return true;
 		}
 	}
@@ -1434,7 +1610,9 @@ void TurnBasedCombatManager::UpdateTurnBased()
 			if (timeTurnBased < timeTurnBasedNeed) {
 				// The environment phase does not end while a spell travels (B219)
 				uint32_t end = InEnvironmentPhase() && SpellTravels() ? timeTurnBasedNeed - 1 : timeTurnBasedNeed;
+				uint32_t before = timeTurnBased;
 				timeTurnBased = std::min(timeTurnBased + (realNow - lastRealTime), end);
+				if (TimeStopRuns()) HoldStopped(timeTurnBased - before);
 			}
 			lastRealTime = realNow;
 		}
@@ -1485,7 +1663,7 @@ void TurnBasedCombatManager::UpdateTurnBased()
 		if (!(game->GetGameTimeReal() % 16)) {
 			for (size_t idx = 0; idx < initiatives[0].size(); idx++) {
 				Actor* actor = initiatives[0][idx].actor;
-				if (!actor) continue;
+				if (!actor || game->TimeStoppedFor(actor)) continue;
 				if (actor->GetStance() == IE_ANI_DIE ||
 				    actor->GetStance() == IE_ANI_TWITCH ||
 				    actor->GetStance() == IE_ANI_SLEEP ||
@@ -1520,6 +1698,22 @@ void TurnBasedCombatManager::UpdateTurnBased()
 			Log(WARNING, "TurnBasedCombatManager", "current actor is not in initiative list {} at slot {}; dropping it",
 			    currentTurnBasedList, currentTurnBasedSlot);
 			currentTurnBasedActor = nullptr;
+		}
+
+		if (TimeStopRuns()) {
+			// A cutscene deletes the owner
+			game->SetTimestopOwner(game->GetActorByGlobalID(timeStop.casterID));
+			bool interrupts = currentTurnBasedActor && !FreeAttackRuns() && game->TimeStoppedFor(currentTurnBasedActor);
+			if (!timeStop.started && (interrupts || !currentTurnBasedActor)) {
+				InitiativeSlot* slot = interrupts ? GetCurrentTurnBasedSlot() : nullptr;
+				if (slot) {
+					// This turn continues after the Time Stop
+					slot->movesKept = slot->movesleft;
+					slot->freeActionKept = !slot->havefreeaction;
+				}
+				StartTimeStop();
+				return;
+			}
 		}
 
 		// opportunity attacks
@@ -1631,9 +1825,20 @@ void TurnBasedCombatManager::UpdateTurnBased()
 
 		// An enemy that saw the party searches for it (docs/RULES.md, B109)
 		bool searched = SearchContinues(enemyPresent);
+		if (!searched && TimeStopRuns()) {
+			// An enemy that the Time Stop holds does not search, but the fight continues
+			searched = std::any_of(initiatives[0].begin(), initiatives[0].end(), [](const InitiativeSlot& slot) {
+				return slot.actor && !IsDead(slot.actor) && slot.actor->Modified[IE_EA] >= EA_EVILCUTOFF;
+			});
+		}
 		OrderSearch();
 
 		if (timeTurnBased >= timeTurnBasedNeed) {
+			if (TimeStopRuns() && !currentTurnBasedActor && (enemyPresent || searched) && pcPresent) {
+				NextTimeStopTurn();
+				return;
+			}
+
 			// first round start. Do not wait for the countdown: the actors move in real time
 			// until the round starts.
 			if ((enemyPresent || searched) && pcPresent && currentTurnBasedActor == nullptr) {
@@ -1696,6 +1901,7 @@ void TurnBasedCombatManager::resetTurnBased()
 	leavers.clear();
 	foes.clear();
 	joinedInRound.clear();
+	timeStop = TimeStopState();
 	initiativeRolls.clear();
 	ReleaseSearch();
 	Tactics::Reset();
@@ -2341,7 +2547,8 @@ bool TurnBasedCombatManager::ActionPlays() const
 	size_t count = area->GetProjectileCount(iter);
 	while (count--) {
 		const Projectile* pro = area->GetNextProjectile(iter++);
-		if (pro && pro->InFirstFlight()) {
+		// A Time Stop can hold it (B244)
+		if (pro && pro->FliesFrom(pro->GetCaster())) {
 			return true;
 		}
 	}
@@ -2370,8 +2577,16 @@ void TurnBasedCombatManager::ToggleTurnBased()
 		KeepSpentActions();
 		// The fight can go on: keep the turn order (docs/RULES.md, F218)
 		auto rolls = std::move(initiativeRolls);
+		const TimeStopState stopped = std::move(timeStop);
+		int turns = stopped.turnsLeft + (stopped.started && currentTurnBasedActor ? 1 : 0);
 		resetTurnBased();
 		initiativeRolls = std::move(rolls);
+		if (stopped.casterID) {
+			// The turns that are left continue in real time (B244)
+			Game* game = core->GetGame();
+			uint32_t ticks = stopped.length * turns / TIME_STOP_TURNS;
+			game->TimeStop(game->GetActorByGlobalID(stopped.casterID), game->GetGameTimeReal() + ticks);
+		}
 		enemySeenTime = core->GetGame()->GetGameTimeReal();
 	}
 

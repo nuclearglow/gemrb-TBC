@@ -7431,6 +7431,14 @@ void Actor::InitRound(ieDword gameTime)
 	}
 }
 
+void Actor::HoldTime(ieDword ticks)
+{
+	fxqueue.DelayEffects(ticks);
+	for (ieDword* time : { &Timers.roundStart, &Timers.nextAttack, &Timers.lastAttack, &Modal.LastApplyTime, &Modal.RoundEnd }) {
+		if (*time) *time += ticks;
+	}
+}
+
 int Actor::GetStars(stat_t proficiency) const
 {
 	int stars = GetStat(proficiency) & PROFS_MASK;
