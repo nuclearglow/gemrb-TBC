@@ -79,6 +79,47 @@ def AddSlot12 (Window, controlIDs):
 	controlIDs["12"] = SLOT12
 	controlIDs["12t"] = SLOT12 + 1
 
+SLOT13 = 42
+def AddRow13 (Window, controlIDs):
+	"""The window has six rows of two slots. Make the rows closer and add a row for the slot 13."""
+
+	# the ids of the two buttons and of the label of each slot, one row of the window in each line
+	rows = [
+		[("11", 34), ("12", SLOT12)],
+		[("1", 5), ("2", 6)],
+		[("3", 7), ("4", 8)],
+		[("5", 9), ("6", 11)],
+		[("7", 22), ("8", 27)],
+		[("9", 28), ("10", 31)],
+	]
+	def ids (slot, label):
+		return [controlIDs[slot], controlIDs[slot + "t"], label + 0x10000000]
+
+	pitch = 32
+	top = min (Window.GetControl (cid).GetFrame ()["y"] for cid in ids (*rows[0][0]))
+	template = [Window.GetControl (cid).GetFrame () for cid in ids (*rows[-1][0])]
+	for row, slots in enumerate (rows):
+		for slot, label in slots:
+			for cid in ids (slot, label):
+				control = Window.GetControl (cid)
+				frame = control.GetFrame ()
+				# the round box is smaller than the row: keep it in the center
+				height = min (frame["h"], pitch)
+				control.SetPos (frame["x"], top + row * pitch + (pitch - height) // 2)
+				control.SetSize (frame["w"], height)
+
+	new = [SLOT13, SLOT13 + 1, SLOT13 + 0x10000000]
+	for i, frame in enumerate (template):
+		height = min (frame["h"], pitch)
+		y = top + len (rows) * pitch + (pitch - height) // 2
+		if i == 2:
+			Window.CreateLabel (new[i], frame["x"], y, frame["w"], height, "STONESML", "", IE_FONT_ALIGN_RIGHT | IE_FONT_ALIGN_MIDDLE)
+		else:
+			Window.CreateButton (new[i], frame["x"], y, frame["w"], height)
+	Window.GetControl (SLOT13).SetSprites ("ROUNDBUT", 0, 0, 1, 2, 0)
+	controlIDs["13"] = SLOT13
+	controlIDs["13t"] = SLOT13 + 1
+
 def OpenGUIEnhancementsWindow ():
 	title = [
 		"",
@@ -170,7 +211,7 @@ def OpenGUIEnhancementsWindow ():
 	fancyText = "Fill the area of a spell with slow waves of color while you select the target. Clear the box to show a soft fill with a bright border. The change shows at once."
 	free = [slot for slot in ("7", "8", "9", "10", "11") if controlIDs.get (slot) and Window.GetControl (controlIDs[slot])]
 	if "11" in free:
-		free.append ("12")
+		free += ["12", "13"]
 	# these entries always show, also in a window with few slots
 	optional.insert (max (len (free) - 2, 0), ("Fancy Spell Area Effect", fancyText, 'Fancy Spell Area Effect', None))
 	if len (free) > 1:
@@ -180,11 +221,17 @@ def OpenGUIEnhancementsWindow ():
 	if not GameCheck.IsBG1 ():
 		boltText = "Show the full way of a lightning bolt while you select the target, with each bounce from a wall. Clear the box to show the bolt only to the first wall. The bolt always bounces. The change shows at once."
 		optional.append (("Show Lightning Bolt full path", boltText, 'Show Lightning Bolt full path', None))
+	# the last entry: a window with few slots does not show it
+	tacticsText = "Enemies plan their turns in turn-based mode: they choose their targets, use spells, potions and wands, and work as a group. Their Intelligence sets the limit. Clear the box to use the original enemy behaviour. The change shows at once."
+	if not GameCheck.IsPST ():
+		optional.append (("Tactical Enemies", tacticsText, 'Tactical Enemies', None))
 	slots = tuple (free[:len(optional)])
 	if "12" in slots:
 		AddSlot12 (Window, controlIDs)
-		title += [""] * (13 - len (title))
-		desc += [""] * (13 - len (desc))
+		title += [""] * (14 - len (title))
+		desc += [""] * (14 - len (desc))
+	if "13" in slots:
+		AddRow13 (Window, controlIDs)
 	for slot, (name, text, variable, handler) in zip(slots, optional):
 		title[int(slot)] = name
 		desc[int(slot)] = text
@@ -198,9 +245,11 @@ def OpenGUIEnhancementsWindow ():
 				label.SetText (title[cid[0] + 1])
 	if "12" in slots:
 		Window.GetControl (SLOT12 + 0x10000000).SetText (title[12])
+	if "13" in slots:
+		Window.GetControl (SLOT13 + 0x10000000).SetText (title[13])
 	# remove all the other entries
 	# shift the ranges when new buttons will be needed
-	labels = { "7" : 22, "8" : 27, "9" : 28, "10" : 31, "11" : 34, "12" : SLOT12 }
+	labels = { "7" : 22, "8" : 27, "9" : 28, "10" : 31, "11" : 34, "12" : SLOT12, "13" : SLOT13 }
 	keep = [controlIDs[s] for s in slots] + [controlIDs[s + "t"] for s in slots] + [labels[s] + 0x10000000 for s in slots]
 	unused = [22 + 0x10000000] + list(range(24, 40)) + [cid + 0x10000000 for cid in range(24, 40)]
 	for cid in unused:
