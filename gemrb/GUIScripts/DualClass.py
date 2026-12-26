@@ -603,10 +603,6 @@ def OpenSkillsWindow ():
 	DCSkillsDoneButton.OnPress (DCSkillsDonePress)
 	DCSkillsDoneButton.SetState(IE_GUI_BUTTON_DISABLED)
 
-	# setup the default text area
-	TextArea = DCSkillsWindow.GetControl(22)
-	TextArea.SetText(17248)
-
 	DCSkillsWindow.ShowModal (MODAL_SHADOW_GRAY)
 	DCSkillsRedraw ()
 	return
