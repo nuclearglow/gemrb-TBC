@@ -63,7 +63,7 @@ bool StartScript(Actor* actor)
 	const TurnBasedCombatManager& tbc = core->tbcManager;
 	if (tbc.currentTurnBasedActor != actor || tbc.opportunity) return false;
 	uint64_t& last = ran[actor->GetGlobalID()];
-	const uint64_t key = (static_cast<uint64_t>(tbc.roundTurnBased) << 40) | (static_cast<uint64_t>(tbc.currentTurnBasedList) << 32) | actor->GetGlobalID();
+	const uint64_t key = tbc.TurnKey(actor);
 	if (last == key) return false;
 	last = key;
 	// a spell that is not complete keeps its action

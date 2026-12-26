@@ -295,6 +295,48 @@ public:
 	// Put the slot into its place in list 0. The other creatures keep their order.
 	void Join(const InitiativeSlot& slot);
 
+	// -------------------------------------------------------------------------
+	// Time Stop (docs/RULES.md, B244)
+	// The spell interrupts the round. Its caster gets TIME_STOP_TURNS turns, each with an environment phase.
+	// The clock stands still for all other creatures. Then the round continues.
+	// -------------------------------------------------------------------------
+
+	static constexpr int TIME_STOP_TURNS = 3;
+
+	struct HeldSlot {
+		ieDword actorID = 0;
+		int list = 0;
+		InitiativeSlot slot; // the actor pointer can be invalid: use actorID
+	};
+	struct TimeStopState {
+		ieDword casterID = 0; // 0: no Time Stop
+		int turnsLeft = 0; // the turns after the current turn
+		int turn = 0; // the number of the current turn, 0 before the first one
+		uint32_t length = 0; // the time in real time, in ticks
+		bool started = false; // the round is interrupted
+		// The interrupted round
+		bool environment = false; // the environment phase of the round ran
+		int list = 0;
+		uint32_t timeLeft = 0; // the time to the end of the phase
+		std::vector<ieDword> waiting; // the creatures of the list that had no turn yet
+		std::vector<HeldSlot> laterSlots;
+		HeldSlot casterSlot;
+		int casterAttacks = 0;
+		ieDword casterCooldown = 0;
+	};
+	TimeStopState timeStop;
+
+	bool TimeStopRuns() const { return timeStop.casterID && !cutscenePlays; }
+	// A different value for each turn of the actor in a fight. A Time Stop gives more than one turn in a round.
+	uint64_t TurnKey(const Actor* actor) const;
+	// The spell takes effect. False: no turn-based fight, or the caster is not in it.
+	bool NoteTimeStop(Actor* caster, uint32_t length);
+	void StartTimeStop();
+	void NextTimeStopTurn();
+	void EndTimeStop();
+	// The time of the fight moves on, but not for the creatures and the clouds that the spell stops
+	static void HoldStopped(uint32_t ticks);
+
 	// A creature that is not a character of the party and fights for it
 	bool IsAlly(const Actor* actor) const;
 	// Put the allies into the initiative list before the first round
@@ -454,6 +496,8 @@ public:
 
 	// End current actor's turn
 	void EndTurn();
+	// Give the turn to the creature in the current slot, or to the next slot that can have a turn
+	void NextTurn();
 
 	// The player gave the order to cast a spell or to use an item
 	void NoteCastOrder(const Actor* actor);
@@ -467,6 +511,8 @@ public:
 	// takes part in a fight, but it does not start one (docs/RULES.md, B119).
 	void AddVisibleEnemies() const;
 	void AddVisibleEnemies(const Map* area, int flags) const;
+	// The party sees an enemy that starts a turn-based fight in the next update
+	bool FightStarts() const;
 
 	// The party can be in more than one area in a fight (docs/RULES.md, B97).
 	// A living party member is in the area

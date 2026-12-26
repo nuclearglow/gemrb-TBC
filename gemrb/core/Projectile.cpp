@@ -2446,6 +2446,13 @@ bool Projectile::FliesFrom(ieDword caster) const
 	return Caster == caster && InFirstFlight() && !stopped;
 }
 
+void Projectile::HoldTime(uint32_t ticks)
+{
+	if (timeTurnBasedExtencionDelay && !(TFlags & PTF_TIMELESS)) {
+		timeTurnBasedExtencionDelay += ticks;
+	}
+}
+
 bool Projectile::MakesCloud() const
 {
 	if (!Extension || Extension->ExplosionRadius < 16 || IsCone() || ExtFlags & (PEF_LINE | PEF_CONTINUE)) return false;

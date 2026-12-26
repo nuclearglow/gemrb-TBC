@@ -59,6 +59,7 @@ public:
 	Tooltip(const String& s, Holder<Font> fnt, const Font::PrintColors& cols, TooltipBackground* bg);
 
 	void SetText(const String& s);
+	const String& Text() const { return text; }
 	Size TextSize() const;
 
 	void Draw(const Point& p) const;

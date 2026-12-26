@@ -1990,6 +1990,10 @@ void GameScript::EvaluateAllBlocks(bool testConditions)
 		const Action* action = response->actions[0];
 		Scriptable* target = GetScriptableFromObject(MySelf, action->objects[1]);
 		if (!target) {
+			// skip showing errors when party size is lower than the (original) max
+			const Object* oC = action->objects[1];
+			if (oC && oC->objectFilters[0] > 21 && oC->objectFilters[0] < 27) continue; // Player2-Player6
+
 			Log(ERROR, "GameScript", "Failed to find CutSceneID target!");
 			if (InDebugMode(DebugMode::CUTSCENE) && action->objects[1]) {
 				action->objects[1]->dump();

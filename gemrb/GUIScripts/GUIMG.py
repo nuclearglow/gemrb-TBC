@@ -504,7 +504,7 @@ def OpenSequencerWindow ():
 
 		TargSelect.OnSelect (ContingencyHelpTarget)
 		if Target:
-			TargSelect.SetOptions ([ContTarg[0][0]], "ContTarg", 1)
+			TargSelect.SetOptions ([ContTarg[0][0]], "ContTarg", 0)
 		else:
 			TargSelect.SetOptions ([elem[0] for elem in ContTarg], "ContTarg", 0)
 
@@ -530,6 +530,11 @@ def OpenSequencerWindow ():
 	OkButton.OnPress (ContingencyOk)
 	CancelButton.OnPress (ContingencyCancel)
 	ContTypePressed ()
+
+	# the game waits while the window is open
+	PauseState = GemRB.GamePause (3, 1)
+	GemRB.GamePause (1, 3)
+	Window.OnClose (lambda: GemRB.GamePause (PauseState, 3))
 	Window.ShowModal (MODAL_SHADOW_GRAY)
 
 	# this is here because core runs the selection change event handler too often

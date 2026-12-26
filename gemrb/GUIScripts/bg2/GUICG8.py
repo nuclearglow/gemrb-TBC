@@ -47,13 +47,14 @@ def OnLoad():
 			break
 		Button.SetFlags(IE_GUI_BUTTON_RADIOBUTTON,OP_OR)
 
-	GemRB.SetVar ("Race", None)
 	for i in range(2, RaceCount+2):
 		Button = RaceWindow.GetControl(i)
 		Button.SetText(CommonTables.Races.GetValue(i-2,0) )
-		Button.SetState(IE_GUI_BUTTON_ENABLED)
 		Button.OnPress (RacePress)
 		Button.SetVarAssoc("Race", i-2 )
+		# SetVarAssoc selects the button: clear it, the player must select
+		Button.SetState(IE_GUI_BUTTON_ENABLED)
+	GemRB.SetVar ("Race", None)
 
 	BackButton = RaceWindow.GetControl(i+2)  #i=8 now (when race count is 7)
 	BackButton.SetText(15416)

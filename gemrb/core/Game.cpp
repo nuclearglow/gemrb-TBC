@@ -2159,7 +2159,8 @@ bool Game::CastOnRest() const
 void Game::TimeStop(Actor* owner, ieDword end)
 {
 	timestopper = owner;
-	timestopEnd = end;
+	// TBC: the turns of the caster count, not the time (docs/RULES.md, B244)
+	timestopEnd = core->tbcManager.NoteTimeStop(owner, end - GetGameTime()) ? 0 : end;
 }
 
 // check if the passed actor is a victim of timestop
@@ -2454,13 +2455,17 @@ ieByte* Game::AllocateMazeData()
 
 int Game::RemainingTimestop() const
 {
+	const auto& tbc = core->tbcManager;
+	if (tbc.TimeStopRuns()) {
+		return (tbc.timeStop.turnsLeft + 1) * core->Time.round_sec * core->Time.defaultTicksPerSec;
+	}
 	int remaining = timestopEnd - GameTime;
 	return remaining > 0 ? remaining : 0;
 }
 
 bool Game::IsTimestopActive() const
 {
-	return timestopEnd > GameTime;
+	return core->tbcManager.TimeStopRuns() || timestopEnd > GameTime;
 }
 
 bool Game::RandomEncounter(ResRef& BaseArea) const

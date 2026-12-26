@@ -371,6 +371,8 @@ public:
 	bool InFirstFlight() const;
 	// This actor made the projectile, and it did not take effect yet. A time stop holds the projectile.
 	bool FliesFrom(ieDword caster) const;
+	// A time stop runs: the next explosion of a cloud comes later (docs/RULES.md, B244)
+	void HoldTime(uint32_t ticks);
 	bool IsTravelling() const { return state == ProjectileState::NEW || state == ProjectileState::TRAVELLING; }
 	// The area will stay and act again. Call this only after the projectile is on a map.
 	bool MakesCloud() const;

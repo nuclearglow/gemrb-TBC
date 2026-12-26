@@ -4201,7 +4201,8 @@ bool Interface::Autopause(AUTOPAUSE flag, Scriptable* target) const
 
 	// A turn-based fight has no pause: each actor waits for its turn. IsTurnBased() is false at
 	// the start of a round, when the actors get their new round (end of round autopause).
-	if (IsTurnBasedEnabled() && !tbcManager.initiatives[0].empty()) {
+	// The turn order is empty when the party sees the enemy that starts the fight (B255).
+	if (IsTurnBasedFight() || tbcManager.FightStarts()) {
 		return false;
 	}
 
