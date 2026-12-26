@@ -323,6 +323,8 @@ public:
 	static bool RefuseSpellOutOfTurn(Actor* source);
 	/** TBC: show a message and give true if the actor makes a free attack: it cannot use a spell or an item */
 	static bool RefuseInFreeAttack(const Actor* source);
+	/** TBC: show a message and give true if the actor cannot pay the action of the turn for a conversation */
+	static bool RefuseTalk(const Actor* source);
 	/** TBC: show a message and give true if the actor casts a spell: a new order stops the spell */
 	static bool RefuseWhileCasting(const Actor* source);
 	/** TBC: show a message and give true if a fight runs: no character can cast Identify or use a scroll of Identify */

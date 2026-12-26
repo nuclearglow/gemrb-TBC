@@ -2267,6 +2267,19 @@ void GameScript::PlayerDialogue(Scriptable* Sender, Action* parameters)
 //we hijack this action for the player initiated dialogue
 void GameScript::NIDSpecial1(Scriptable* Sender, Action* parameters)
 {
+	const Actor* actor = Scriptable::As<Actor>(Sender);
+	if (actor && core->IsTurnBased()) {
+		const TurnBasedCombatManager& tbc = core->tbcManager;
+		// A free attack interrupts the walk to the person: wait for its end
+		if (tbc.FreeAttackRuns() && actor == tbc.currentTurnBasedActorOld) {
+			return;
+		}
+		// The character can use the action on the way to the person
+		if (GameControl::RefuseTalk(actor)) {
+			Sender->ReleaseCurrentAction();
+			return;
+		}
+	}
 	BeginDialog(Sender, parameters, BD_INTERRUPT | BD_TARGET /*| BD_NUMERIC*/ | BD_TALKCOUNT | BD_CHECKDIST);
 }
 

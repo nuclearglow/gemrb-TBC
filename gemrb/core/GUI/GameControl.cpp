@@ -2462,6 +2462,28 @@ bool GameControl::RefuseInFreeAttack(const Actor* source)
 	return true;
 }
 
+// A conversation costs the main action of the turn (docs/RULES.md, B247). Refuse it if the character
+// cannot pay for it now, and tell the player why.
+bool GameControl::RefuseTalk(const Actor* source)
+{
+	if (!core->IsTurnBased() || !source->InInitiativeList()) {
+		return false;
+	}
+	const TurnBasedCombatManager& tbc = core->tbcManager;
+	String msg;
+	if (source != tbc.currentTurnBasedActor) {
+		msg = fmt::format(u"{} can talk only in its own turn.", source->GetShortName());
+	} else if (tbc.FreeAttackRuns() || tbc.currentTurnBasedList != 0) {
+		msg = fmt::format(u"{} can only attack in this turn.", source->GetShortName());
+	} else if (!tbc.HasMainAction()) {
+		msg = fmt::format(u"{} has no action left to talk.", source->GetShortName());
+	} else {
+		return false;
+	}
+	displaymsg->DisplayString(std::move(msg), GUIColors::WHITE, nullptr);
+	return true;
+}
+
 //generate action code for source actor to try to disable trap (only trap type active regions)
 void GameControl::TryToDisarm(Actor* source, const InfoPoint* tgt) const
 {
@@ -2712,6 +2734,9 @@ void GameControl::TryToCast(Actor* source, const Actor* tgt)
 void GameControl::TryToTalk(Actor* source, const Actor* tgt) const
 {
 	if (source->GetStat(IE_SEX) == SEX_ILLUSION || source->fxqueue.HasEffectWithParam(puppet_ref, 3)) {
+		return;
+	}
+	if (RefuseTalk(source)) {
 		return;
 	}
 	//Nidspecial1 is just an unused action existing in all games

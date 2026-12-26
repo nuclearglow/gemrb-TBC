@@ -1404,6 +1404,12 @@ void BeginDialog(Scriptable* Sender, const Action* parameters, int Flags)
 		if (!(Flags & BD_NOEMPTY)) {
 			displaymsg->DisplayConstantStringName(HCStrings::NothingToSay, GUIColors::RED, tar);
 		}
+	} else if ((Flags & BD_LOCMASK) == BD_TARGET && core->IsTurnBased()) {
+		// TBC: only a conversation that the player starts costs the action of the turn (docs/RULES.md, B247)
+		Actor* starter = Scriptable::As<Actor>(Sender);
+		if (starter && starter->InInitiativeList() && core->tbcManager.SpendMainAction(starter)) {
+			starter->RemoveFromAdditionInitiativeLists();
+		}
 	}
 
 	Sender->ReleaseCurrentAction();
