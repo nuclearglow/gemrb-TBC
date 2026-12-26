@@ -2800,8 +2800,12 @@ void SpellCore(Scriptable* Sender, Action* parameters, int flags)
 				return;
 			}
 			if (RefuseRoundSpellAfterWalk(Sender, flags)) return;
-			core->tbcManager.UseAllMainActions();
-			((Actor*) Sender)->RemoveFromAdditionInitiativeLists();
+			if (TurnBasedCombatManager::IsAttackAbility(spellResRef)) {
+				core->tbcManager.NoteAttackAbility(act);
+			} else {
+				core->tbcManager.UseAllMainActions();
+				act->RemoveFromAdditionInitiativeLists();
+			}
 		}
 		parameters->int2Parameter = 1;
 	}

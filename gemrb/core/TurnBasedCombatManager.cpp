@@ -246,8 +246,35 @@ void TurnBasedCombatManager::DropLaterPhases(const Actor* actor)
 	for (auto& slot : initiatives[0]) {
 		if (slot.actor == actor) {
 			slot.laterPhases = 0;
+			slot.laterPhasesLost = true;
 		}
 	}
+}
+
+bool TurnBasedCombatManager::IsAttackAbility(const ResRef& spell)
+{
+	return spell == "SPCL900" || spell == "SPCL901" || spell == "SPCL905";
+}
+
+void TurnBasedCombatManager::NoteAttackAbility(Actor* actor)
+{
+	InitiativeSlot* slot = GetCurrentTurnBasedSlot();
+	if (!slot || slot->actor != actor || slot->attackAbility) {
+		return;
+	}
+	slot->attackAbility = true;
+	// The turn of an enemy stays open for the attack
+	actor->lastInit = core->GetGame()->GetGameTimeReal();
+}
+
+void TurnBasedCombatManager::UpdateAttacks(Actor* actor)
+{
+	InitiativeSlot* slot = GetCurrentTurnBasedSlot();
+	if (!slot || slot->actor != actor || currentTurnBasedList != 0 || !(slot->attackAbility || slot->attackAbilityEnded) || FreeAttackRuns()) {
+		return;
+	}
+	actor->CountAttacks();
+	slot->laterPhases = slot->laterPhasesLost ? 0 : Clamp(actor->attackcount - 1, 0, MAX_ATTACK_LISTS - 1);
 }
 
 void TurnBasedCombatManager::NoteShot(const Actor* actor, ieDword targetID)
@@ -782,6 +809,9 @@ static void ResetSlot(InitiativeSlot& slot)
 	slot.movesKept = 1.0f;
 	slot.meleeAttack = false;
 	slot.volleyTarget = 0;
+	slot.laterPhasesLost = false;
+	slot.attackAbilityEnded = slot.attackAbility;
+	slot.attackAbility = false;
 	// The later phases come only after a melee attack (docs/RULES.md, B63)
 	slot.laterPhases = std::min(std::max(slot.actor->attackcount - 1, 0), TurnBasedCombatManager::MAX_ATTACK_LISTS - 1);
 }

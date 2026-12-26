@@ -7399,11 +7399,23 @@ void Actor::InitRound(ieDword gameTime)
 	secondround = !secondround;
 
 	//reset variables used in PerformAttack
-	attackcount = 0;
-	attacksperround = 0;
 	Timers.nextAttack = 0;
 	Timers.lastAttack = 0;
 
+	CountAttacks();
+	Timers.roundStart = gameTime;
+
+	//print a little message :)
+	Log(MESSAGE, "InitRound", "Name: {} | Attacks: {} | Start: {}", fmt::WideToChar { ShortName }, attacksperround, gameTime);
+
+	// this might not be the right place, but let's give it a go
+	if (attacksperround && InParty) {
+		core->Autopause(AUTOPAUSE::ENDROUND, this);
+	}
+}
+
+void Actor::CountAttacks()
+{
 	//add one for second round to get an extra attack only if we
 	//are x/2 attacks per round
 	attackcount = GetNumberOfAttacks();
@@ -7419,17 +7431,8 @@ void Actor::InitRound(ieDword gameTime)
 		attackcount = 1;
 	}
 
-	//set our apr and starting round time
+	//set our apr
 	attacksperround = attackcount;
-	Timers.roundStart = gameTime;
-
-	//print a little message :)
-	Log(MESSAGE, "InitRound", "Name: {} | Attacks: {} | Start: {}", fmt::WideToChar { ShortName }, attacksperround, gameTime);
-
-	// this might not be the right place, but let's give it a go
-	if (attacksperround && InParty) {
-		core->Autopause(AUTOPAUSE::ENDROUND, this);
-	}
 }
 
 void Actor::HoldTime(ieDword ticks)
@@ -8582,6 +8585,7 @@ void Actor::AttackTurnBased()
 		return;
 	}
 
+	if (!volley) core->tbcManager.UpdateAttacks(this);
 	if (attackcount <= 0 || attacksperround == 0) {
 		return;
 	}
@@ -10694,11 +10698,7 @@ void Actor::WeaponChanged(const CREItem* oldWeapon)
 	}
 	tbc.PayWeaponChange(this);
 	// The second attack of the round is lost (docs/RULES.md, F110)
-	for (auto& slot : tbc.initiatives[0]) {
-		if (slot.actor == this) {
-			slot.laterPhases = 0;
-		}
-	}
+	tbc.DropLaterPhases(this);
 	if (tbc.currentTurnBasedActor == this && tbc.currentTurnBasedList != 0) {
 		tbc.UseMainAction();
 	}
