@@ -158,6 +158,9 @@ void GameScript::SetGlobalTimer(Scriptable* Sender, Action* parameters)
 	mytime = core->GetGame()->GetGameTime(); //gametime (should increase it)
 	SetVariable(Sender, parameters->string0Parameter,
 		    parameters->int0Parameter * core->Time.defaultTicksPerSec + mytime);
+	if (TBXEnabled() && core->IsTurnBased() && Sender->Type == ST_ACTOR) {
+		TBXLog(fmt::format("TIMER {} onturn={} name={} seconds={}", TBXActor(Sender), core->tbcManager.currentTurnBasedActor == Sender ? 1 : 0, parameters->string0Parameter.c_str(), parameters->int0Parameter));
+	}
 }
 
 void GameScript::SetGlobalTimerRandom(Scriptable* Sender, Action* parameters)
@@ -187,6 +190,9 @@ void GameScript::SetGlobalTimerOnce(Scriptable* Sender, Action* parameters)
 	mytime = core->GetGame()->GetGameTime(); //gametime (should increase it)
 	SetVariable(Sender, parameters->string0Parameter,
 		    parameters->int0Parameter * core->Time.defaultTicksPerSec + mytime);
+	if (TBXEnabled() && core->IsTurnBased() && Sender->Type == ST_ACTOR) {
+		TBXLog(fmt::format("TIMER {} onturn={} name={} seconds={}", TBXActor(Sender), core->tbcManager.currentTurnBasedActor == Sender ? 1 : 0, parameters->string0Parameter.c_str(), parameters->int0Parameter));
+	}
 }
 
 void GameScript::RealSetGlobalTimer(Scriptable* Sender, Action* parameters)

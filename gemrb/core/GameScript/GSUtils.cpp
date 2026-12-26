@@ -2456,6 +2456,7 @@ static bool InterruptSpellcasting(Scriptable* Sender)
 
 	// ouch, we got hit
 	if (Sender->InterruptCasting) {
+		if (TBXEnabled()) TBXLog("CAST-DISRUPTED " + TBXActor(Sender));
 		if (caster->InParty) {
 			displaymsg->DisplayConstantString(HCStrings::SpellDisrupted, GUIColors::WHITE, Sender);
 		} else {

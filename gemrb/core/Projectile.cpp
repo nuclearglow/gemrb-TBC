@@ -1699,8 +1699,8 @@ void Projectile::SpawnFragment(Point& dest) const
 	if (pro) {
 		pro->SetCaster(Caster, Level);
 		if (pro->ExtFlags & PEF_RANDOM) {
-			dest.x += RAND(-Extension->tileCoord.x / 2, Extension->tileCoord.x / 2);
-			dest.y += RAND(-Extension->tileCoord.y / 2, Extension->tileCoord.y / 2);
+			dest.x += RAND_COSMETIC(-Extension->tileCoord.x / 2, Extension->tileCoord.x / 2);
+			dest.y += RAND_COSMETIC(-Extension->tileCoord.y / 2, Extension->tileCoord.y / 2);
 		}
 		area->AddProjectile(pro, dest, dest);
 	}
@@ -1791,7 +1791,7 @@ void Projectile::SpawnChild(size_t idx, bool firstExplosion, const Point& offset
 {
 	int apFlags = Extension->APFlags;
 	ResRef tmp = Extension->Spread;
-	if (apFlags & APF_BOTH && RandomFlip()) {
+	if (apFlags & APF_BOTH && RandomFlipCosmetic()) {
 		tmp = Extension->Secondary;
 	}
 

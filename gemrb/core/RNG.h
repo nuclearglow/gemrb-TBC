@@ -42,9 +42,28 @@ private:
 	RNG();
 
 	std::mt19937_64 engine;
+	// Draws that only change the look or the sound. They do not move the rules stream.
+	std::mt19937_64 cosmeticEngine;
+	bool fixedSeed = false;
+	uint32_t baseSeed = 0;
 
 public:
 	static RNG& getInstance();
+
+	/**
+	 * Start a new rules stream from the test seed (GEMRB_SEED) and a key, for example the round
+	 * and the actor of a turn. Without GEMRB_SEED it does nothing. Then draws in one turn
+	 * cannot change the dice of a later turn.
+	 */
+	void reseedRules(uint64_t key) noexcept;
+
+	template<typename NUM_T = int32_t>
+	NUM_T randCosmetic(NUM_T min = 0, NUM_T max = std::numeric_limits<NUM_T>::max() - 1) noexcept
+	{
+		if (min >= max) return max;
+		std::uniform_int_distribution<NUM_T> distribution(min, max);
+		return distribution(cosmeticEngine);
+	}
 
 	/**
 	 * It is possible to generate random numbers from [-min, +/-max].
@@ -93,6 +112,18 @@ std::enable_if_t<sizeof(NUM_T) < sizeof(short), NUM_T>
 	RAND(NUM_T min = 0, NUM_T max = std::numeric_limits<NUM_T>::max() - 1) noexcept
 {
 	return NUM_T(RNG::getInstance().rand<short>(min, max));
+}
+
+// Draws for sound, animation and particles. Use this and not RAND for anything that has no effect on the rules.
+template<typename NUM_T = int32_t>
+NUM_T RAND_COSMETIC(NUM_T min = 0, NUM_T max = std::numeric_limits<NUM_T>::max() - 1) noexcept
+{
+	return RNG::getInstance().randCosmetic<NUM_T>(min, max);
+}
+
+inline bool RandomFlipCosmetic() noexcept
+{
+	return RNG::getInstance().randCosmetic<int32_t>(0, 1);
 }
 
 inline Point RandomPoint(int xmin = 0, int xmax = std::numeric_limits<int>::max() - 1,

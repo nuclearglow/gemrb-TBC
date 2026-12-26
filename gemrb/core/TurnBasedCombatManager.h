@@ -24,6 +24,7 @@
 
 #include <map>
 #include <set>
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -32,6 +33,12 @@ namespace GemRB {
 class Action;
 class Actor;
 class Map;
+class Scriptable;
+
+// Experiment log of enemy turns. It is off unless GEMRB_TBXLOG names a file.
+GEM_EXPORT bool TBXEnabled();
+GEM_EXPORT void TBXLog(const std::string& line);
+GEM_EXPORT std::string TBXActor(Scriptable* who);
 
 // =============================================================================
 // Initiative Slot - represents one actor's turn in the initiative order
@@ -105,6 +112,8 @@ public:
 	bool currentTurnBasedSaved = false;
 	// A free attack (attack of opportunity) runs: the Old fields hold the turn of the actor that moves
 	bool FreeAttackRuns() const { return currentTurnBasedSaved; }
+	// A conversation runs in a fight. The fight waits for its end.
+	bool TalkRuns() const;
 	// The actor makes a free attack now. No order of the player changes it (docs/RULES.md, B33, B70)
 	bool MakesFreeAttack(const Actor* actor) const { return actor && actor == currentTurnBasedActor && FreeAttackRuns(); }
 
@@ -242,9 +251,12 @@ public:
 
 	// Global IDs of the creatures that left the party (B167) or are imprisoned (B222) and still have a slot
 	std::set<ieDword> leavers;
+	// The hostile creatures of the turn order. One that becomes neutral leaves it.
+	std::set<ieDword> foes;
 	// The creature left the party or is imprisoned. UpdateLeavers takes it out of the turn order.
 	void NoteLeave(const Actor* actor);
 	void UpdateLeavers();
+	void UpdateSurrenders();
 
 	// -------------------------------------------------------------------------
 	// Cutscene in a fight (docs/RULES.md, B228)
