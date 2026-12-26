@@ -230,6 +230,8 @@ protected:
 	bool OnMouseDown(const MouseEvent& /*me*/, unsigned short Mod) override;
 	/** Mouse Button Up */
 	bool OnMouseUp(const MouseEvent& /*me*/, unsigned short Mod) override;
+	/** Key Press */
+	bool OnKeyPress(const KeyboardEvent& /*key*/, unsigned short /*mod*/) override;
 };
 
 }

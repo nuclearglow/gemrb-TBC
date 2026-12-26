@@ -1127,8 +1127,9 @@ void Interface::Main()
 			// Do more game updates in this frame, for the time of one update at most. Each game time
 			// still gets one update, but the phase is shorter in wall-clock time.
 			// While a creature outside the turn order that the party can see walks, do not do this.
-			// The player must see the walk (B40). Also not while an ability of the round flies (B202, B206).
-			while (game && IsTurnBased() && tbcManager.InEnvironmentPhase() && !tbcManager.EnvironmentWalks() && !tbcManager.ModalFlies() && GetMilliseconds() - time < oneTick) {
+			// The player must see the walk (B40). Also not while an ability of the round flies (B202, B206) or a spell
+			// travels (B219).
+			while (game && IsTurnBased() && tbcManager.InEnvironmentPhase() && !tbcManager.EnvironmentWalks() && !tbcManager.ModalFlies() && !tbcManager.SpellTravels() && GetMilliseconds() - time < oneTick) {
 				const uint32_t before = game->GetGameTimeReal();
 				GameLoop();
 				// Stop if the game time did not move (a dialog or a fade stops it).
@@ -4151,9 +4152,8 @@ PauseState Interface::TogglePause() const
 	const GameControl* gc = GetGameControl();
 	if (!gc) return PauseState::Off;
 	PauseState pause = (PauseState) ((gc->GetDialogueFlags() & DF_FREEZE_SCRIPTS) == 0);
-	// No actor has the turn: the last turn of the round ended a moment before. The toggle (Space,
-	// the clock button) must not pause the turn-based game. It can only end a pause, for example
-	// an autopause.
+	// No actor has the turn: the last turn of the round ended a moment before. The toggle (Space)
+	// must not pause the turn-based game. It can only end a pause, for example an autopause.
 	if (core->IsTurnBased() && pause == PauseState::On) {
 		return PauseState::Off;
 	}

@@ -32,7 +32,6 @@ namespace GemRB {
 
 class Action;
 class Actor;
-class Container;
 class Map;
 class Scriptable;
 
@@ -58,21 +57,8 @@ struct InitiativeSlot {
 	float movesKept = 1.0f; // List 0 only: the movement at the start of the turn, less than 1 after turn-based mode off and on
 	bool meleeAttack = false; // The actor made a melee attack in this phase
 	int laterPhases = 0; // List 0 only: the number of later phases that the attacks of the round can give
+	ieDword volleyTarget = 0; // List 0 only: the actor shot at this target. laterPhases is the number of missiles left (B235)
 	int CurrentActionStateDescrease = 0; // Timer for action state decrease
-};
-
-// The container that an actor loots. An empty pile on the ground goes away and a new one replaces it:
-// the cell of the search map identifies a pile, the global ID a different container.
-struct GEM_EXPORT LootPlace {
-	ieDword containerID = 0; // 0: a pile on the ground
-	SearchmapPoint cell;
-
-	LootPlace() = default;
-	explicit LootPlace(const Container& container);
-	bool operator==(const LootPlace& other) const
-	{
-		return containerID == other.containerID && cell == other.cell;
-	}
 };
 
 // The route of an actor in its turn
@@ -165,7 +151,12 @@ public:
 	// The actor that used its main action to loot in this turn, and the container that the action pays for.
 	// Each other item from or into the same container is free in this turn.
 	Actor* lootPaidBy = nullptr;
-	LootPlace lootPaidFor;
+	ieDword lootPaidFor = 0; // global ID
+	// The actor that used its main action to take an item from the ground into the backpack in this turn.
+	// Each other item from the ground is free in this turn.
+	Actor* groundActionPaidBy = nullptr;
+	// The same for the free action: an item to the ground, or from the ground into a quick item slot.
+	Actor* groundFreePaidBy = nullptr;
 	// The actor that used its main action to give an item in this turn, and the global ID of the receiver.
 	// Each other item for the same receiver is free in this turn.
 	Actor* givePaidBy = nullptr;
@@ -262,13 +253,52 @@ public:
 	std::set<ieDword> leavers;
 	// The hostile creatures of the turn order. One that becomes neutral leaves it.
 	std::set<ieDword> foes;
-	// Global IDs of the creatures that had their turn of this round before they left. If one of them
-	// joins the fight again, its next turn is in the next round.
-	std::set<ieDword> leftInRound;
 	// The creature left the party or is imprisoned. UpdateLeavers takes it out of the turn order.
 	void NoteLeave(const Actor* actor);
 	void UpdateLeavers();
 	void UpdateSurrenders();
+
+	// -------------------------------------------------------------------------
+	// Cutscene in a fight (docs/RULES.md, B228)
+	// The cutscene plays in real time. The fight waits and keeps its round and turn.
+	// -------------------------------------------------------------------------
+
+	bool cutscenePlays = false;
+	std::vector<ResRef> cutsceneAreas; // the areas of the party at the start of the cutscene
+	// Global IDs of the creatures in the turn order whose orders of the fight wait. An order of the
+	// cutscene ends the wait of the creature.
+	std::set<ieDword> cutsceneWaiters;
+	// runner: the scriptable that starts the cutscene. Its orders do not wait.
+	void StartCutscene(const Scriptable* runner);
+	void EndCutscene();
+
+	// -------------------------------------------------------------------------
+	// Turn order (docs/RULES.md, F218)
+	// Each creature rolls its initiative one time in a fight. Haste and Slow change the number from the
+	// next round. The rolls stay when turn-based mode goes off and on in the same fight.
+	// -------------------------------------------------------------------------
+
+	struct InitiativeRoll {
+		int number = 0; // the roll with the weapon, the dexterity and the size at this time
+		size_t order = 0; // of two creatures with the same number, the lower value goes first
+	};
+	std::map<ieDword, InitiativeRoll> initiativeRolls; // key: global ID of the creature
+	uint32_t enemySeenTime = 0; // turn-based mode is off: the last game time with an enemy in view
+
+	// The initiative of the creature with Haste or Slow. The first call in a fight makes the roll.
+	int GetInitiative(const Actor* actor);
+	// Turn-based mode went off: delete the rolls when the fight ends
+	void UpdateKeptRolls();
+
+	// Global IDs of the creatures that joined the fight in this round. Their first turn is in the next round.
+	std::set<ieDword> joinedInRound;
+	// Put the slot into its place in list 0. The other creatures keep their order.
+	void Join(const InitiativeSlot& slot);
+
+	// A creature that is not a character of the party and fights for it
+	bool IsAlly(const Actor* actor) const;
+	// Put the allies into the initiative list before the first round
+	void AddAllies() const;
 
 	// Global IDs of the creatures outside the turn order that walk in this environment phase,
 	// and of the creatures that ended their walk in this phase.
@@ -292,13 +322,13 @@ public:
 	// (e.g. the environment phase), so the frozen-time abstraction stays in effect.
 	bool IsTurnBased() const
 	{
-		return turnBasedEnable && (currentTurnBasedActor != nullptr || timeTurnBased < timeTurnBasedNeed);
+		return turnBasedEnable && !cutscenePlays && (currentTurnBasedActor != nullptr || timeTurnBased < timeTurnBasedNeed);
 	}
 
 	// The environment phase: no actor has the turn, and the clock runs to the end of the round.
 	bool InEnvironmentPhase() const
 	{
-		return turnBasedEnable && currentTurnBasedActor == nullptr && timeTurnBased < timeTurnBasedNeed;
+		return turnBasedEnable && !cutscenePlays && currentTurnBasedActor == nullptr && timeTurnBased < timeTurnBasedNeed;
 	}
 
 	// Get current slot info
@@ -324,6 +354,14 @@ public:
 
 	// The actor gets no later phase in this round
 	void DropLaterPhases(const Actor* actor);
+
+	// All missiles of the round fly in the turn, at the same target (docs/RULES.md, B235)
+	// The actor makes a shot in its turn
+	void NoteShot(const Actor* actor, ieDword targetID);
+	// The actor still has missiles for the target of its first shot
+	bool VolleyRuns(const Actor* actor) const;
+	// Keep the turn open between two missiles, and stop the volley when it cannot continue
+	void UpdateVolley();
 
 	// Check if attacker can make an opportunity attack against target in this round
 	bool CanMakeOpportunityAttack(const Actor* attacker, const Actor* target) const;
@@ -380,11 +418,19 @@ public:
 	// all changes of the equipment in the same turn.
 	bool CanChangeEquipment(Actor* actor) const;
 	void PayEquipmentChange(Actor* actor);
+	bool EquipmentPaid(const Actor* actor) const { return equipmentPaidBy == actor; }
 
-	// To take an item from a container or from the ground, or to put it there, costs the main action of the
-	// turn. One action pays for all items of one container in the same turn (docs/RULES.md, B182).
-	bool CanLoot(const Actor* actor, const LootPlace& place) const;
-	void PayLoot(Actor* actor, const LootPlace& place);
+	// To take an item from a container, or to put it there, costs the main action of the turn.
+	// One action pays for all items of one container in the same turn (docs/RULES.md, B182).
+	bool CanLoot(const Actor* actor, ieDword containerID) const;
+	void PayLoot(Actor* actor, ieDword containerID);
+
+	// The ground is not a container (docs/RULES.md, B225).
+	// freeAction true: put an item on the ground, or take it into a quick item slot.
+	// freeAction false: take an item into the backpack, for the main action.
+	// One action pays for all such items in the same turn.
+	bool CanUseGround(const Actor* actor, bool freeAction) const;
+	void PayGround(Actor* actor, bool freeAction);
 
 	// To give an item to a different character costs the main action of the turn. One action pays for
 	// all items for one receiver in the same turn (docs/RULES.md, B212).
@@ -444,6 +490,9 @@ public:
 	// The song, Turn Undead or Find Traps of a creature in the turn order flies in real time. The phase runs at the
 	// normal speed until it lands, so the ability works from the start of the next round (B202, B206).
 	bool ModalFlies() const;
+	// A spell or a missile of a creature in the turn order travels in real time. The phase runs at the normal
+	// speed and does not end until it lands (B219).
+	bool SpellTravels() const;
 
 	// Reset/clear TBC state
 	void resetTurnBased();

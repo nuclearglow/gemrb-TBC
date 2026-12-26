@@ -757,9 +757,7 @@ void Map::UpdateScripts()
 			continue;
 		}
 
-		// IsPC() is also true for a summoned creature of the party
-		if (core->IsTurnBased() && game->GetPCs().size() && (!actor->IsPC() || core->tbcManager.IsLivingSummon(actor)) &&
-		    EARelation(actor, game->GetPCs()[0]) == EAR_FRIEND) {
+		if (core->IsTurnBased() && core->tbcManager.IsAlly(actor)) {
 			actor->MoveToInitiativeList();
 		}
 

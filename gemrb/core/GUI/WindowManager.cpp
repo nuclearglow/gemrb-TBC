@@ -355,6 +355,16 @@ bool WindowManager::HotKey(const Event& event) const
 	return false;
 }
 
+bool WindowManager::IsPanelAt(const Point& p) const
+{
+	for (const Window* win : windows) {
+		if (win == gameWin || !win->IsVisible()) continue;
+		Point winPoint = win->ConvertPointFromScreen(p);
+		if (win->HitTest(winPoint) || win->IsDrawnAt(winPoint)) return true;
+	}
+	return false;
+}
+
 Window* WindowManager::GetFocusWindow() const
 {
 	if (Window* mwin = ModalWindow()) {
@@ -408,6 +418,11 @@ Window* WindowManager::NextEventWindow(const Event& event, WindowList::const_ite
 				// NOTE: we want to "target" the first window hit regardless of it being disabled or otherwise
 				// we still need to update which window is under the mouse and block events from reaching the windows below
 				return win;
+			}
+			if (win->IsDrawnAt(win->ConvertPointFromScreen(ScreenPosFromEvent(event)))) {
+				// the frame of a panel ignores the mouse, but it also covers the windows below
+				current = windows.end();
+				return nullptr;
 			}
 		}
 	} else {
@@ -494,6 +509,8 @@ bool WindowManager::DispatchEvent(const Event& event)
 		}
 	}
 
+	// no window takes a screen event on the frame of a panel
+	if (event.isScreen) hoverWin = nullptr;
 	return false;
 }
 

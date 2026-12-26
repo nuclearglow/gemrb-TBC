@@ -179,6 +179,7 @@ static EffectRef fx_protection_from_display_string_ref = { "Protection:String", 
 static EffectRef fx_activate_spell_sequencer_ref = { "Sequencer:Activate", -1 };
 static EffectRef fx_dimension_door_ref = { "DimensionDoor", -1 };
 static EffectRef fx_maze_ref = { "Maze", -1 };
+static EffectRef fx_imprisonment_ref = { "State:Imprisonment", -1 };
 
 // immunity effects (setters of IE_IMMUNITY)
 static EffectRef fx_level_immunity_ref = { "Protection:SpellLevel", -1 };
@@ -1194,13 +1195,17 @@ static bool PartyKnowsCast(const Effect& fx)
 	return !fx.SourceRef.IsEmpty() && caster->loggedSpell == fx.SourceRef;
 }
 
-// TBC: the clock stands still in a turn, so a jump or a Maze with a delay would wait for the next round (B210, B215).
-// A delay shorter than one round starts at once.
-static bool StartsInTurn(const Effect& fx)
+// TBC: the clock stands still in a turn, so a jump, a Maze or an Imprisonment with a delay would wait for the
+// next round (B210, B215, B219). A delay shorter than one round starts at once in a turn. In the environment
+// phase, it ends before the phase ends.
+static void ShortenDelay(Effect& fx, ieDword gameTime)
 {
-	if (!core->IsTurnBased() || core->tbcManager.InEnvironmentPhase()) return false;
-	if (DelayType(fx.TimingMode) != TimingType::Delayed || fx.SecondaryDelay >= core->Time.round_sec) return false;
-	return fx.Opcode == EffectQueue::ResolveEffect(fx_dimension_door_ref) || fx.Opcode == EffectQueue::ResolveEffect(fx_maze_ref);
+	const auto& tbc = core->tbcManager;
+	if (!core->IsTurnBased() || DelayType(fx.TimingMode) != TimingType::Delayed || fx.SecondaryDelay >= core->Time.round_sec) return;
+	if (fx.Opcode != EffectQueue::ResolveEffect(fx_dimension_door_ref) && fx.Opcode != EffectQueue::ResolveEffect(fx_maze_ref) &&
+	    fx.Opcode != EffectQueue::ResolveEffect(fx_imprisonment_ref)) return;
+	ieDword latest = tbc.InEnvironmentPhase() ? std::max<ieDword>(gameTime, tbc.timeTurnBasedNeed - 2) : gameTime;
+	fx.Duration = std::min(fx.Duration, latest);
 }
 
 // this function is called two different ways
@@ -1281,9 +1286,7 @@ int EffectQueue::ApplyEffect(Actor* target, Effect* fx, ieDword first_apply, ieD
 			} else {
 				fx->PrepareDuration(GameTime);
 			}
-			if (StartsInTurn(*fx)) {
-				fx->Duration = GameTime;
-			}
+			ShortenDelay(*fx, GameTime);
 		}
 	}
 	//check if the effect has triggered or expired

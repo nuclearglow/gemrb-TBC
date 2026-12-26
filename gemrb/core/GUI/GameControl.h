@@ -97,6 +97,8 @@ private:
 	bool returnKeyDown = false;
 	// This view got the key press of Escape. A key release alone does not stop the action.
 	bool escapeKeyDown = false;
+	// This view got a key press of Space in a dialog. Its key release does not end the turn.
+	bool spaceInDialog = false;
 	unsigned int DialogueFlags = DF_FREEZE_SCRIPTS;
 	String DisplayText;
 	unsigned int DisplayTextTime = 0;
@@ -193,6 +195,10 @@ private:
 	void OutlineDoors() const;
 	void OutlineContainers() const;
 	void DrawTrackingArrows();
+	/** A panel or the turn order lane is between the mouse and the map. */
+	bool IsMapCoveredAtMouse();
+	/** A portrait is also a target. */
+	bool IsMouseOnTargetPortrait() const;
 	void UpdateTurnBasedRoute();
 	void DrawTurnBasedRoute() const;
 	/** The target of a cast at the mouse. Shift: the exact point, not the creature. */

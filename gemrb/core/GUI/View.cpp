@@ -529,6 +529,12 @@ bool View::HitTest(const Point& p) const
 	return true;
 }
 
+bool View::IsDrawnAt(const Point& p) const
+{
+	if ((flags & Invisible) || !Region(Point(), Dimensions()).PointInside(p)) return false;
+	return IsOpaque() || (background && !background->IsPixelTransparent(p));
+}
+
 View* View::SubviewAt(const Point& p, bool ignoreTransparency, bool recursive)
 {
 	// iterate backwards because the backmost control would be drawn on top

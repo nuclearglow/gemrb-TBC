@@ -699,7 +699,12 @@ def OpenInformationWindow ():
 	Button = Window.GetControl (24)
 	Button.SetText (11973)
 	Button.OnPress (InformationWindow.Close)
-	Button.MakeEscape()
+	Button.MakeDefault()
+
+	# A button has only one hotkey
+	EscButton = Window.CreateButton (99, 0, 0, 0, 0)
+	EscButton.OnPress (InformationWindow.Close)
+	EscButton.MakeEscape()
 
 	TotalPartyExp = 0
 	ChapterPartyExp = 0

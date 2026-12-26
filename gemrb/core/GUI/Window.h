@@ -138,6 +138,8 @@ public:
 	/** Sets 'view' as Focused */
 	void SetFocused(View* view);
 	View* FocusedView() const { return focusView; }
+	/** True if SetFocused gave the focus to 'view'. False if the view got it when the window opened or by a click. */
+	bool IsFocusRequested(const View* view) const { return focusRequested && view == focusView; }
 
 	void SetPosition(WindowPosition);
 	String TooltipText() const override;
@@ -173,6 +175,7 @@ private: // Private attributes
 	KeyMap HotKeys;
 
 	View* focusView = nullptr; // keyboard focus
+	bool focusRequested = false; // SetFocused selected focusView
 	View* trackingView = nullptr; // out of bounds mouse tracking
 	View* hoverView = nullptr; // view the mouse was last over
 

@@ -859,8 +859,9 @@ void GameScript::SetCursorState(Scriptable* /*Sender*/, Action* parameters)
 	}
 }
 
-void GameScript::StartCutSceneMode(Scriptable* /*Sender*/, Action* /*parameters*/)
+void GameScript::StartCutSceneMode(Scriptable* Sender, Action* /*parameters*/)
 {
+	core->tbcManager.StartCutscene(Sender);
 	core->SetCutSceneMode(true);
 }
 

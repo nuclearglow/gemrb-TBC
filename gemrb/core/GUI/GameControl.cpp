@@ -710,6 +710,16 @@ void GameControl::DrawSelf(const Region& screen, const Region& clip)
 	}
 }
 
+bool GameControl::IsMapCoveredAtMouse()
+{
+	return core->GetWindowManager()->IsPanelAt(screenMousePos) || SubviewAt(ConvertPointFromScreen(screenMousePos));
+}
+
+bool GameControl::IsMouseOnTargetPortrait() const
+{
+	return lastActorID && core->GetWindowManager()->GetHoverWindow() == GemRB::GetWindow(0, "PORTWIN");
+}
+
 // TBC: only in the turn of a party member: not in the turn of an enemy, not in an opportunity attack
 static bool WaitsForOrder(const Actor* actor, const Map* area)
 {
@@ -729,8 +739,8 @@ void GameControl::UpdateTurnBasedRoute()
 	bool show = WaitsForOrder(actor, area) &&
 		!InDialog() && !isSelectionRect && !isFormationRotation &&
 		lastCursor != IE_CURSOR_BLOCKED && !(lastCursor & IE_CURSOR_GRAY);
-	// the turn order lane covers the map: a pointer on the lane is not on the ground behind it
-	show = show && !SubviewAt(ConvertPointFromScreen(screenMousePos));
+	// panels and the turn order lane cover the map: a pointer on them is not on the ground behind them
+	show = show && (!IsMapCoveredAtMouse() || IsMouseOnTargetPortrait());
 	Point dest;
 	Point keyDest;
 	int distance = 0;
@@ -936,8 +946,7 @@ void GameControl::UpdateAreaPreview()
 	// false: the mouse is on a panel or on the turn order lane
 	const Window* hoverWindow = core->GetWindowManager()->GetHoverWindow();
 	bool mouseInside = hoverWindow == GetWindow() && !SubviewAt(ConvertPointFromScreen(screenMousePos));
-	// a portrait is also a target
-	bool overPortrait = !mouseInside && lastActorID && hoverWindow == GemRB::GetWindow(0, "PORTWIN");
+	bool overPortrait = IsMouseOnTargetPortrait();
 	if (mouseInside) HideButtonArea();
 
 	Actor* starter = area && buttonPreview.IsActive() ? area->GetActorByGlobalID(buttonCaster) : nullptr;
@@ -1131,6 +1140,8 @@ bool GameControl::OnKeyPress(const KeyboardEvent& Key, unsigned short mod)
 		returnKeyDown = !InDialog();
 	} else if (keycode == GEM_ESCAPE) {
 		escapeKeyDown = true;
+	} else if (keycode == ' ' && InDialog()) {
+		spaceInDialog = true;
 	}
 	if (mod) {
 		// the random bitshift is to skip checking hotkeys with mods
@@ -1585,6 +1596,11 @@ bool GameControl::OnKeyRelease(const KeyboardEvent& key, unsigned short mod)
 	if (key.keycode == GEM_ESCAPE) {
 		escapeKeyDown = false;
 	}
+	// Space in a dialog must not end the turn, also if the dialog closes before the key release (B224).
+	bool spaceIgnored = spaceInDialog || InDialog();
+	if (key.keycode == ' ') {
+		spaceInDialog = false;
+	}
 
 	if (mod & GEM_MOD_CTRL) {
 		return OnCheatKeyRelease(key, mod);
@@ -1593,10 +1609,10 @@ bool GameControl::OnKeyRelease(const KeyboardEvent& key, unsigned short mod)
 	switch (key.keycode) {
 		//FIXME: move these to guiscript
 		case GEM_ESCAPE:
-			// Escape does not stop a spell with the status "Casting" (docs/RULES.md, B194).
+			// Escape does not stop a spell with the status "Casting" (docs/RULES.md, B194) or the missiles of the round (B235).
 			// currentTurnBasedActor is null during the environment phase, when IsTurnBased()
 			// is still true (timeTurnBased < timeTurnBasedNeed with no current actor).
-			if (escapePressed && core->tbcManager.currentTurnBasedActor && core->tbcManager.currentTurnBasedActor->IsPC() && !core->tbcManager.currentTurnBasedActor->CastingSpell && !core->tbcManager.FreeAttackRuns()) {
+			if (escapePressed && core->tbcManager.currentTurnBasedActor && core->tbcManager.currentTurnBasedActor->IsPC() && !core->tbcManager.currentTurnBasedActor->CastingSpell && !core->tbcManager.FreeAttackRuns() && !core->tbcManager.VolleyRuns(core->tbcManager.currentTurnBasedActor)) {
 				core->tbcManager.currentTurnBasedActor->ReleaseCurrentAction();
 			}
 			break;
@@ -1608,7 +1624,7 @@ bool GameControl::OnKeyRelease(const KeyboardEvent& key, unsigned short mod)
 			}
 			break;
 		case ' ': //soft pause
-			if (core->IsTurnBased()) {
+			if (!spaceIgnored && core->IsTurnBased()) {
 				core->TogglePause();
 			}
 			break;
@@ -2448,6 +2464,10 @@ static bool RefuseCastInTurn(Actor* source, int itemSlot, bool onPoint)
 	if (GameControl::RefuseInFreeAttack(source)) {
 		return true;
 	}
+	if (tbc.VolleyRuns(source)) {
+		displaymsg->DisplayString(fmt::format(u"{} is shooting.", source->GetShortName()), GUIColors::WHITE, nullptr);
+		return true;
+	}
 	bool freeAction = false;
 	bool potion = false;
 	if (itemSlot >= 0) {
@@ -3177,8 +3197,8 @@ void GameControl::CommandSelectedMovement(const Point& p, bool formation, bool a
 		if (KeepsSpell(actor)) {
 			continue;
 		}
-		// an order does not change a free attack
-		if (core->tbcManager.MakesFreeAttack(actor)) {
+		// an order does not change a free attack or the missiles of the round
+		if (core->tbcManager.MakesFreeAttack(actor) || core->tbcManager.VolleyRuns(actor)) {
 			continue;
 		}
 		// don't stop the party if we're just trying to add a waypoint

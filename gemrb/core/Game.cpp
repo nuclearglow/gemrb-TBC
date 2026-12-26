@@ -1640,7 +1640,7 @@ void Game::UpdateScripts()
 	if (PartyAttack) {
 		//ChangeSong will set the battlesong only if CombatCounter is nonzero
 		CombatCounter = 150;
-	} else if (CombatCounter && !core->IsTurnBased()) {
+	} else if (CombatCounter && !core->IsTurnBased() && !core->tbcManager.cutscenePlays) {
 		// A turn can wait for a long time. A turn-based fight stays a fight until it ends (B178).
 		CombatCounter--;
 		if (!CombatCounter) combatEnded = true;
@@ -2629,7 +2629,7 @@ void Game::MoveFamiliars(const ResRef& targetArea, const Point& targetPoint, int
 
 uint32_t Game::GetGameTime() const
 {
-	return core->IsTurnBased() ? core->tbcManager.timeTurnBased : (uint32_t) GameTime;
+	return core->IsTurnBased() || core->tbcManager.cutscenePlays ? core->tbcManager.timeTurnBased : (uint32_t) GameTime;
 }
 
 void Game::SetGameTime(uint32_t value)

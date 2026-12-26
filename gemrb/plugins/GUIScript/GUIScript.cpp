@@ -7577,35 +7577,77 @@ static void OverrideSound(const ResRef& itemRef, ResRef& soundRef, ieDword col)
 }
 
 // Turn-based fight: tell why the actor cannot pay the main action of the turn for this now.
-static String TBCNoActionMessage(const Actor* actor, const char16_t* what)
+// freeAction: the actor must pay the free action.
+static String TBCNoActionMessage(const Actor* actor, const char16_t* what, bool freeAction = false)
 {
 	const TurnBasedCombatManager& tbc = core->tbcManager;
 	if (actor != tbc.currentTurnBasedActor) {
 		return fmt::format(u"{} can {} only in its own turn.", actor->GetShortName(), what);
 	}
-	if (tbc.FreeAttackRuns() || tbc.currentTurnBasedList != 0) {
+	if (tbc.FreeAttackRuns() || (tbc.currentTurnBasedList != 0 && !freeAction)) {
 		return fmt::format(u"{} can only attack in this turn.", actor->GetShortName());
 	}
-	return fmt::format(u"{} has no action left to {}.", actor->GetShortName(), what);
+	return fmt::format(u"{} has no {} left to {}.", actor->GetShortName(), freeAction ? u"quick action" : u"action", what);
 }
 
-// Turn-based fight: to take an item from a container or from the ground, or to put it there, costs the main
-// action of the turn. The action pays for one container only (docs/RULES.md, B182).
+// Turn-based fight: to take an item from a container, or to put it there, costs the main action of the turn.
+// The action pays for one container only (docs/RULES.md, B182). The ground is not a container (B225).
 // Show a message and give false if the actor cannot pay for it now.
-// place: the container or the pile on the ground.
-// put: the actor puts the item into the container or on the ground.
-// overHead: also show the message over the actor, because the container window hides the message log.
-static bool TBCCanLoot(Actor* actor, const LootPlace& place, bool put, bool overHead)
+// put: the actor puts the item into the container.
+static bool TBCCanLoot(Actor* actor, const Container& container, bool put)
 {
-	if (core->tbcManager.CanLoot(actor, place)) {
+	const TurnBasedCombatManager& tbc = core->tbcManager;
+	bool pile = container.containerType == IE_CONTAINER_PILE;
+	if (pile ? tbc.CanUseGround(actor, put) : tbc.CanLoot(actor, container.GetGlobalID())) {
 		return true;
 	}
-	String msg = TBCNoActionMessage(actor, put ? u"put down an item" : u"loot");
-	if (overHead) {
-		actor->overHead.SetText(msg, true, false, Color(255, 100, 100, 255));
-	}
+	String msg = TBCNoActionMessage(actor, put ? u"put down an item" : u"loot", pile && put);
+	// The container window hides the message log
+	actor->overHead.SetText(msg, true, false, Color(255, 100, 100, 255));
 	displaymsg->DisplayString(std::move(msg), GUIColors::WHITE, nullptr);
 	return false;
+}
+
+static bool TBCInFight(Actor* actor)
+{
+	return core->IsTurnBased() && actor->InInitiativeList();
+}
+
+// Turn-based fight: tell why the giver cannot give an item to the receiver now (docs/RULES.md, B212).
+// An empty string: it is possible.
+static String TBCGiveProblem(const Actor* giver, const Actor* receiver)
+{
+	if (!core->tbcManager.CanGive(giver, receiver)) {
+		return TBCNoActionMessage(giver, u"give an item");
+	}
+	if (giver->GetCurrentArea() != receiver->GetCurrentArea() || PersonalDistance(giver, receiver) > MAX_OPERATING_DISTANCE) {
+		return fmt::format(u"{} is too far from {} to give an item.", giver->GetShortName(), receiver->GetShortName());
+	}
+	return u"";
+}
+
+// Turn-based fight: the owner of the open bag, if the actor is a different character (nullptr: no cost).
+// An item that goes between the two is a gift (docs/RULES.md, B212).
+static Actor* TBCBagOwner(const Store* store, Actor* actor)
+{
+	if (rhstore || (store->Type != StoreType::BG2Cont && store->Type != StoreType::IWD2Cont && store->Type != StoreType::Bag)) {
+		return nullptr;
+	}
+	// The character that opened the bag
+	Actor* owner = core->GetGame()->FindPC(core->GetDictionary().Get("BARTER_PC", 0));
+	if (!owner || owner == actor || (!TBCInFight(owner) && !TBCInFight(actor))) {
+		return nullptr;
+	}
+	return owner;
+}
+
+static void TBCPayLoot(Actor* actor, const Container& container, bool put)
+{
+	if (container.containerType == IE_CONTAINER_PILE) {
+		core->tbcManager.PayGround(actor, put);
+	} else {
+		core->tbcManager.PayLoot(actor, container.GetGlobalID());
+	}
 }
 
 PyDoc_STRVAR(GemRB_ChangeContainerItem__doc,
@@ -7665,7 +7707,6 @@ static PyObject* GemRB_ChangeContainerItem(PyObject* /*self*/, PyObject* args)
 		return RuntimeError("No current container!");
 	}
 
-	const LootPlace place(*container);
 	ResRef Sound;
 	CREItem* si;
 	int res;
@@ -7691,7 +7732,7 @@ static PyObject* GemRB_ChangeContainerItem(PyObject* /*self*/, PyObject* args)
 			}
 		}
 
-		if (!TBCCanLoot(actor, place, false, true)) {
+		if (!TBCCanLoot(actor, *container, false)) {
 			Py_RETURN_NONE;
 		}
 
@@ -7704,7 +7745,7 @@ static PyObject* GemRB_ChangeContainerItem(PyObject* /*self*/, PyObject* args)
 		OverrideSound(si->ItemResRef, Sound, IS_DROP);
 		if (res != -1) { //it is gold!
 			game->PartyGold += res;
-			core->tbcManager.PayLoot(actor, place);
+			TBCPayLoot(actor, *container, false);
 			delete si;
 		} else {
 			res = actor->inventory.AddSlotItem(si, SLOT_ONLYINVENTORY);
@@ -7712,7 +7753,7 @@ static PyObject* GemRB_ChangeContainerItem(PyObject* /*self*/, PyObject* args)
 				container->AddItem(si);
 			}
 			if (res != ASI_FAILED) { // also a part of a stack
-				core->tbcManager.PayLoot(actor, place);
+				TBCPayLoot(actor, *container, false);
 			}
 		}
 	} else { //put stuff in container, simple!
@@ -7721,7 +7762,7 @@ static PyObject* GemRB_ChangeContainerItem(PyObject* /*self*/, PyObject* args)
 			Log(MESSAGE, "GUIScript", "Cannot move item, it is undroppable!");
 			Py_RETURN_NONE;
 		}
-		if (res == -1 && !TBCCanLoot(actor, place, true, true)) { // not gold
+		if (res == -1 && !TBCCanLoot(actor, *container, true)) { // not gold
 			Py_RETURN_NONE;
 		}
 
@@ -7738,7 +7779,7 @@ static PyObject* GemRB_ChangeContainerItem(PyObject* /*self*/, PyObject* args)
 			delete si;
 		} else {
 			container->AddItem(si);
-			core->tbcManager.PayLoot(actor, place);
+			TBCPayLoot(actor, *container, true);
 		}
 	}
 
@@ -8247,9 +8288,17 @@ static PyObject* ChangeStoreItem(Store* store, int slot, Actor* actor, StoreActi
 					si->PurchasedAmount = 1;
 				}
 				if (!rhstore) {
+					Actor* owner = TBCBagOwner(store, actor);
+					if (owner && !TBCGiveProblem(owner, actor).empty()) {
+						break;
+					}
+					const ieWord wanted = si->PurchasedAmount;
 					//the amount of items is stored in si->PurchasedAmount
 					//it will adjust AmountInStock/PurchasedAmount
 					actor->inventory.AddStoreItem(si, action == StoreActionFlags::Steal ? StoreActionType::Steal : StoreActionType::BuySell);
+					if (owner && si->PurchasedAmount < wanted) {
+						core->tbcManager.PayGive(owner, actor);
+					}
 				} else {
 					SellBetweenStores(si, action, rhstore);
 				}
@@ -8320,10 +8369,17 @@ static PyObject* ChangeStoreItem(Store* store, int slot, Actor* actor, StoreActi
 						delete si;
 					}
 				} else {
+					Actor* owner = TBCBagOwner(store, actor);
+					if (owner && !TBCGiveProblem(actor, owner).empty()) {
+						break;
+					}
 					//this is removeitem, because the item leaves our inventory
 					CREItem* si = actor->inventory.RemoveItem(core->QuerySlot(slot));
 					if (!si) {
 						return RuntimeError("Item not found!");
+					}
+					if (owner) {
+						core->tbcManager.PayGive(actor, owner);
 					}
 					//well, it shouldn't be sold at all, but if it is here
 					//it will vanish!!!
@@ -8362,6 +8418,44 @@ static PyObject* GemRB_ChangeStoreItem(PyObject* /*self*/, PyObject* args)
 	}
 
 	return ChangeStoreItem(store, slot, actor, action);
+}
+
+PyDoc_STRVAR(GemRB_GetBagItemProblem__doc,
+	     "===== GetBagItemProblem =====\n\
+\n\
+**Prototype:** GemRB.GetBagItemProblem (PartyID, action)\n\
+\n\
+**Description:** Tells why a character cannot move an item from or to the open bag \n\
+of a different character in a turn-based fight. ChangeStoreItem fails then.\n\
+\n\
+**Parameters:**\n\
+  * PartyID - the PC's position in the party\n\
+  * action  - 1 (from the bag to the PC) or 2 (from the PC to the bag)\n\
+\n\
+**Return value:** the message, or an empty string if it is possible\n\
+\n\
+**See also:** [ChangeStoreItem](ChangeStoreItem.md)\n\
+");
+
+static PyObject* GemRB_GetBagItemProblem(PyObject* /*self*/, PyObject* args)
+{
+	int globalID;
+	int action;
+	PARSE_ARGS(args, "ii", &globalID, &action);
+	GET_GAME();
+	GET_ACTOR_GLOBAL();
+
+	const Store* store = core->GetCurrentStore();
+	if (!store) {
+		return RuntimeError("No current store!");
+	}
+	String problem;
+	const Actor* owner = TBCBagOwner(store, actor);
+	if (owner) {
+		bool sell = static_cast<StoreActionFlags>(action) == StoreActionFlags::Sell;
+		problem = sell ? TBCGiveProblem(actor, owner) : TBCGiveProblem(owner, actor);
+	}
+	return PyString_FromStringObj(problem);
 }
 
 PyDoc_STRVAR(GemRB_GetStoreItem__doc,
@@ -10085,7 +10179,6 @@ static ieDword tbcDragOwner = 0;
 // The character that dragged an item from the ground in a turn-based fight (0: none). The cost is paid
 // when the item is put down, so an item that goes back to the ground costs nothing.
 static ieDword tbcLooter = 0;
-static LootPlace tbcLootPlace;
 
 // The character that dragged the item. In a turn-based fight, only this character can give it away.
 static ieDword dragOwner = 0;
@@ -10118,14 +10211,39 @@ static void LogWeaponAfterDrop(const Actor* actor, const CREItem* oldWeapon)
 	dragWeaponOwner = 0;
 }
 
-static bool TBCInFight(Actor* actor)
-{
-	return core->IsTurnBased() && actor->InInitiativeList();
-}
-
 static bool TBCIsEquipmentSlot(int slot)
 {
 	return slot >= 0 && !(core->QuerySlotType(slot) & SLOT_INVENTORY);
+}
+
+static bool TBCIsQuickItemSlot(int slot)
+{
+	return slot >= 0 && core->QuerySlotType(slot) == SLOT_ITEM;
+}
+
+// The paper doll puts the item only into a quick item slot, for example a potion.
+static bool TBCFitsOnlyQuickItemSlot(const Actor* actor, const Item* item)
+{
+	bool fits = false;
+	int count = actor->inventory.GetSlotCount();
+	for (int i = 0; i < count; i++) {
+		if (!TBCIsEquipmentSlot(i) || !core->CanUseItemType(core->QuerySlotType(i), item, nullptr, false)) continue;
+		if (!TBCIsQuickItemSlot(i)) return false;
+		fits = true;
+	}
+	return fits;
+}
+
+// Turn-based fight: an item to the ground, or from the ground into a quick item slot, costs the free action.
+// An item from the ground into the backpack costs the main action (docs/RULES.md, B225).
+// Show a message and give false if the actor cannot pay for it now.
+static bool TBCCanUseGround(const Actor* actor, bool freeAction, const char16_t* what)
+{
+	if (core->tbcManager.CanUseGround(actor, freeAction)) {
+		return true;
+	}
+	displaymsg->DisplayString(TBCNoActionMessage(actor, what, freeAction), GUIColors::WHITE, nullptr);
+	return false;
 }
 
 // Show a message and give false if the actor cannot change its equipment now.
@@ -10162,38 +10280,40 @@ static Actor* TBCGiver(Actor* actor)
 // action of the giver (docs/RULES.md, B212). Show a message and give false if this is not possible now.
 static bool TBCCanGive(const Actor* giver, const Actor* receiver)
 {
-	String msg;
-	if (!core->tbcManager.CanGive(giver, receiver)) {
-		msg = TBCNoActionMessage(giver, u"give an item");
-	} else if (giver->GetCurrentArea() != receiver->GetCurrentArea() || PersonalDistance(giver, receiver) > MAX_OPERATING_DISTANCE) {
-		msg = fmt::format(u"{} is too far from {} to give an item.", giver->GetShortName(), receiver->GetShortName());
-	} else {
+	String msg = TBCGiveProblem(giver, receiver);
+	if (msg.empty()) {
 		return true;
 	}
 	displaymsg->DisplayString(std::move(msg), GUIColors::WHITE, nullptr);
 	return false;
 }
 
-// Pay for the change of the equipment after the dragged item is put down in the slot of the
-// actor. equipment: the slot is an equipment slot.
-static void TBCPayDrop(Actor* actor, int slot, bool equipment)
+// Pay for the change of the equipment and for the loot from the ground, after the dragged item is put down
+// in the slot of the actor.
+// equipment: the slot is an equipment slot.
+// quickPickup: the item goes from the ground into a quick item slot.
+// partial: a part of the stack stays on the cursor.
+static void TBCPayDrop(Actor* actor, int slot, bool equipment, bool quickPickup, bool partial)
 {
 	if (!TBCSameSlot(actor, slot)) {
 		Actor* owner = tbcDragSlot >= 0 ? core->GetGame()->GetActorByGlobalID(tbcDragOwner) : nullptr;
-		if (owner) {
+		// From a quick item slot to the ground: the free action pays for it
+		if (owner && !(slot == -2 && TBCIsQuickItemSlot(tbcDragSlot))) {
 			core->tbcManager.PayEquipmentChange(owner);
 		}
 		if (equipment) {
 			core->tbcManager.PayEquipmentChange(actor);
 		}
 	}
-	tbcDragSlot = -1;
 	// Pay for the equipment first: if the item goes from the ground into an equipment slot, one action pays for both.
 	Actor* looter = tbcLooter && slot != -2 ? core->GetGame()->GetActorByGlobalID(tbcLooter) : nullptr;
 	if (looter) {
-		core->tbcManager.PayLoot(looter, tbcLootPlace);
+		core->tbcManager.PayGround(looter, quickPickup);
 	}
-	tbcLooter = 0;
+	if (!partial) {
+		tbcDragSlot = -1;
+		tbcLooter = 0;
+	}
 	// The same action also pays for the equipment or the loot
 	Actor* giver = TBCGiver(actor);
 	if (giver) {
@@ -10257,22 +10377,25 @@ static PyObject* GemRB_DragItem(PyObject* /*self*/, PyObject* args)
 		if (!cc) {
 			return RuntimeError("No current container!");
 		}
-		const LootPlace place(*cc);
-		if (!TBCCanLoot(actor, place, false, false)) {
+		// The place where the item goes sets the cost. Gold goes directly to the party.
+		const CREItem* lootItem = cc->inventory.GetSlotItem(Slot);
+		bool gold = lootItem && core->CanMoveItem(lootItem) > 0;
+		if ((gold || !core->tbcManager.CanUseGround(actor, true)) && !TBCCanUseGround(actor, false, u"loot")) {
 			Py_RETURN_NONE;
 		}
 		si = cc->RemoveItem(Slot, Count);
 		tbcDragSlot = -1;
 		dragWeaponOwner = 0;
 		tbcLooter = si && TBCInFight(actor) ? actor->GetGlobalID() : 0;
-		tbcLootPlace = place;
 	} else {
 		if ((unsigned int) Slot > core->GetInventorySize()) {
 			return AttributeError("Invalid slot");
 		}
 		int slot = core->QuerySlot(Slot);
 		bool equipment = TBCInFight(actor) && TBCIsEquipmentSlot(slot);
-		if (equipment && !TBCCanChangeEquipment(actor, core->QuerySlotType(slot) & SLOT_ARMOUR)) {
+		// From a quick item slot, the item can go to the ground for the free action
+		bool toGround = TBCIsQuickItemSlot(slot) && core->tbcManager.CanUseGround(actor, true);
+		if (equipment && !toGround && !TBCCanChangeEquipment(actor, core->QuerySlotType(slot) & SLOT_ARMOUR)) {
 			Py_RETURN_NONE;
 		}
 		int weaponSlot;
@@ -10305,7 +10428,7 @@ static PyObject* GemRB_DragItem(PyObject* /*self*/, PyObject* args)
 	if (res > 0) {
 		game->AddGold(res);
 		if (Type) {
-			core->tbcManager.PayLoot(actor, tbcLootPlace);
+			core->tbcManager.PayGround(actor, false);
 			tbcLooter = 0;
 		}
 		delete si;
@@ -10374,6 +10497,24 @@ static PyObject* GemRB_DropDraggedItem(PyObject* /*self*/, PyObject* args)
 		actor = giver;
 	}
 
+	if (Slot >= 0) {
+		Slot = core->QuerySlot(Slot);
+	}
+	// Turn-based fight: an item from a quick item slot was dragged with no main action left. It can only go
+	// to the ground or back into its slot.
+	Actor* owner = Slot != -2 && TBCIsQuickItemSlot(tbcDragSlot) ? game->GetActorByGlobalID(tbcDragOwner) : nullptr;
+	if (owner && TBCInFight(owner) && !TBCSameSlot(actor, Slot) && !core->tbcManager.CanChangeEquipment(owner)) {
+		if (!Force) {
+			TBCCanChangeEquipment(owner, false); // shows the message
+			return PyLong_FromLong(ASI_FAILED);
+		}
+		actor = owner;
+		const CREItem* rest = owner->inventory.GetSlotItem(tbcDragSlot);
+		if (!rest || rest->ItemResRef == core->GetDraggedItem()->item->ItemResRef) {
+			Slot = tbcDragSlot;
+		}
+	}
+
 	int weaponSlot;
 	const CREItem* oldWeapon = actor->inventory.GetUsedWeapon(false, weaponSlot);
 
@@ -10386,21 +10527,22 @@ static PyObject* GemRB_DropDraggedItem(PyObject* /*self*/, PyObject* args)
 		if (!cc) {
 			return RuntimeError("No current container!");
 		}
-		const LootPlace place(*cc);
+		// If the item is worn, the action for the change of the equipment also pays for the ground
+		bool worn = tbcDragSlot >= 0 && tbcDragOwner == actor->GetGlobalID() && !TBCIsQuickItemSlot(tbcDragSlot);
+		bool equipmentPays = worn && !core->tbcManager.EquipmentPaid(actor) && core->tbcManager.CanChangeEquipment(actor);
 		// An item that goes back to the ground costs nothing
-		bool pay = tbcLooter != actor->GetGlobalID();
+		bool pay = tbcLooter != actor->GetGlobalID() && !equipmentPays;
 		if (pay && Force) {
-			pay = core->tbcManager.CanLoot(actor, place);
-		} else if (pay && !TBCCanLoot(actor, place, true, false)) {
+			pay = core->tbcManager.CanUseGround(actor, true);
+		} else if (pay && !TBCCanUseGround(actor, true, u"put down an item")) {
 			return PyLong_FromLong(ASI_FAILED);
 		}
 		CREItem* si = core->GetDraggedItem()->item;
 		int res = cc->AddItem(si);
 		if (res != ASI_FAILED) {
-			TBCPayDrop(actor, Slot, false);
-			// Pay for the equipment first: if the item comes from an equipment slot, one action pays for both.
+			TBCPayDrop(actor, Slot, false, false, res == ASI_PARTIAL);
 			if (pay) {
-				core->tbcManager.PayLoot(actor, place);
+				core->tbcManager.PayGround(actor, true);
 			}
 			LogWeaponAfterDrop(actor, oldWeapon);
 		}
@@ -10428,7 +10570,6 @@ static PyObject* GemRB_DropDraggedItem(PyObject* /*self*/, PyObject* args)
 			Effect = 0;
 			break;
 		default:
-			Slot = core->QuerySlot(Slot);
 			Slottype = core->QuerySlotType(Slot);
 			Effect = core->QuerySlotEffects(Slot);
 	}
@@ -10450,14 +10591,22 @@ static PyObject* GemRB_DropDraggedItem(PyObject* /*self*/, PyObject* args)
 	}
 	bool ranged = item->GetWeaponHeader(true) != nullptr;
 
+	// turn-based fight: the character that took the item from the ground (nullptr: not from the ground)
+	const Actor* looter = tbcLooter ? game->GetActorByGlobalID(tbcLooter) : nullptr;
+	bool quickPickup = looter == actor && (Slot == SLOT_AUTOEQUIP ? TBCFitsOnlyQuickItemSlot(actor, item) : TBCIsQuickItemSlot(Slot));
+
 	// turn-based fight: the equipment changes only if the actor can pay for it
-	bool toEquipment = Slot == SLOT_AUTOEQUIP || TBCIsEquipmentSlot(Slot);
+	bool toEquipment = !quickPickup && (Slot == SLOT_AUTOEQUIP || TBCIsEquipmentSlot(Slot));
 	if (toEquipment && !TBCSameSlot(actor, Slot) && TBCInFight(actor)) {
 		bool armour = Slot == SLOT_AUTOEQUIP ? core->CanUseItemType(SLOT_ARMOUR, item, nullptr, false) != 0 : (Slottype & SLOT_ARMOUR) != 0;
 		if (!TBCCanChangeEquipment(actor, armour)) {
 			gamedata->FreeItem(item, slotitem->ItemResRef, false);
 			return PyLong_FromLong(ASI_FAILED);
 		}
+	}
+	if (looter && !TBCCanUseGround(looter, quickPickup, quickPickup ? u"pick up an item" : u"loot")) {
+		gamedata->FreeItem(item, slotitem->ItemResRef, false);
+		return PyLong_FromLong(ASI_FAILED);
 	}
 
 	// can't equip item because of similar already equipped
@@ -10520,7 +10669,7 @@ static PyObject* GemRB_DropDraggedItem(PyObject* /*self*/, PyObject* args)
 				}
 			}
 		}
-		TBCPayDrop(actor, paySlot, toEquipment);
+		TBCPayDrop(actor, paySlot, toEquipment, quickPickup, res == ASI_PARTIAL);
 		//release it only when fully placed
 		if (res == ASI_SUCCESS) {
 			core->ReleaseDraggedItem();
@@ -10544,7 +10693,7 @@ static PyObject* GemRB_DropDraggedItem(PyObject* /*self*/, PyObject* args)
 		}
 		CREItem* tmp = TryToUnequip(actor, Slot, 0);
 		if (tmp) {
-			TBCPayDrop(actor, Slot, toEquipment);
+			TBCPayDrop(actor, Slot, toEquipment, quickPickup, false);
 			// the item from the slot goes to the cursor: its next drop can cost the action
 			if (TBCInFight(actor) && TBCIsEquipmentSlot(Slot)) {
 				tbcDragSlot = Slot;
@@ -11102,7 +11251,12 @@ static PyObject* GemRB_GamePause(PyObject* /*self*/, PyObject* args)
 	//this will trigger when pause is not 0 or 1
 	switch (pause) {
 		case PauseState::Toggle:
-			ret = int(core->TogglePause());
+			// The clock button does nothing in a turn-based fight (docs/RULES.md, B230).
+			if (core->IsTurnBasedFight()) {
+				ret = gc->GetDialogueFlags() & DF_FREEZE_SCRIPTS;
+			} else {
+				ret = int(core->TogglePause());
+			}
 			break;
 		case PauseState::Off:
 		case PauseState::On:
@@ -14022,6 +14176,7 @@ static PyMethodDef GemRBMethods[] = {
 	METHOD(GetAbilityBonus, METH_VARARGS),
 	METHOD(GetAreaInfo, METH_NOARGS),
 	METHOD(GetAvatarsValue, METH_VARARGS),
+	METHOD(GetBagItemProblem, METH_VARARGS),
 	METHOD(GetCastingSpellIcon, METH_VARARGS),
 	METHOD(GetCombatDetails, METH_VARARGS),
 	METHOD(GetConHPBonus, METH_VARARGS),

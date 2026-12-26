@@ -214,6 +214,8 @@ public:
 	virtual void AddSubviewInFrontOfView(View*, const View* = NULL);
 	View* RemoveSubview(const View*) noexcept;
 	View* RemoveFromSuperview();
+	/** True if the background covers this point. HitTest is false for a view that ignores events. */
+	bool IsDrawnAt(const Point& p) const;
 	View* SubviewAt(const Point&, bool ignoreTransparency = false, bool recursive = false);
 	Window* GetWindow() const;
 	bool ContainsView(const View* view) const;

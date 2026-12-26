@@ -3989,7 +3989,8 @@ void Actor::PlayWarCry(int range) const
 void Actor::CommandActor(Action* action, bool clearPath)
 {
 	// TBC: an order does not change a free attack (docs/RULES.md, B70)
-	if (core->tbcManager.MakesFreeAttack(this)) {
+	// All missiles of the round fly: an order does not stop them (docs/RULES.md, B235)
+	if (core->tbcManager.MakesFreeAttack(this) || core->tbcManager.VolleyRuns(this)) {
 		delete action;
 		return;
 	}
@@ -4269,6 +4270,8 @@ bool Actor::ObeysPlayer() const
 	ieDword kind = GetStat(IE_EA);
 	if (kind != EA_PC && kind != EA_FAMILIAR && kind != EA_CONTROLLED && kind != EA_CHARMED) return false;
 	if (Immobile()) return false;
+	// A creature in the maze is not in the area: its turn must not wait for an order (B221)
+	if (GetStat(IE_AVATARREMOVAL)) return false;
 	constexpr ieDword actsAlone = (STATE_MINDLESS & ~STATE_CHARMED) | STATE_BERSERK;
 	return !((Modified[IE_STATE_ID] | GetBase(IE_STATE_ID)) & actsAlone);
 }
@@ -7323,21 +7326,22 @@ namespace CreatureSize {
 	constexpr int MODIFIER_HUGE = 2;
 }
 
-int Actor::CalculateInitiative(int from)
+int Actor::GetHasteInitiativeModifier() const
 {
-	WeaponInfo& wi = weaponInfo[0];
+	if (fxqueue.HasEffectWithParam(fx_set_haste_state_ref, 0) || fxqueue.HasEffectWithParam(fx_set_haste_state_ref, 1)) {
+		return -2;
+	}
+	return fxqueue.HasEffect(fx_set_slow_state_ref) ? 2 : 0;
+}
+
+int Actor::RollInitiative() const
+{
+	const WeaponInfo& wi = weaponInfo[0];
 	const ITMExtHeader* hittingheader = wi.extHeader;
 
 	// Base initiative: weapon speed + d10 roll
 	int spdfactor = hittingheader ? hittingheader->Speed : 5;
-	spdfactor += LuckyRoll(1, 10, from, LR_NEGATIVE);
-
-	// Haste/Slow modifiers
-	if (fxqueue.HasEffectWithParam(fx_set_haste_state_ref, 0) || fxqueue.HasEffectWithParam(fx_set_haste_state_ref, 1)) {
-		spdfactor -= 2;
-	} else if (fxqueue.HasEffect(fx_set_slow_state_ref)) {
-		spdfactor += 2;
-	}
+	spdfactor += LuckyRoll(1, 10, 0, LR_NEGATIVE);
 
 	// Dexterity reaction bonus
 	spdfactor -= GetAbilityBonus(IE_DEX);
@@ -7373,22 +7377,14 @@ void Actor::MoveToInitiativeList()
 		return;
 	}
 
-	InitiativeSlot* currentSlot = core->GetCurrentTurnBasedSlot();
 	InitiativeSlot slot;
 	slot.actor = this;
 
 	RNG::getInstance().reseedRules((1ULL << 60) | GetGlobalID());
-	slot.initiative = CalculateInitiative(core->tbcManager.roundTurnBased > 0 && currentSlot ? currentSlot->initiative + 1 : 0);
+	slot.initiative = core->tbcManager.GetInitiative(this);
 	slot.image = LanePicture();
 
-	// The start of a round sets the attacks. A creature that joins in a round needs them now, else
-	// it walks to its target and does not attack.
-	if (core->tbcManager.roundTurnBased > 0) {
-		InitRound(core->tbcManager.timeTurnBased);
-		slot.laterPhases = std::min(std::max(static_cast<int>(attackcount) - 1, 0), TurnBasedCombatManager::MAX_ATTACK_LISTS - 1);
-	}
-
-	core->tbcManager.initiatives[0].push_back(slot);
+	core->tbcManager.Join(slot);
 
 	ClearPath();
 }
@@ -8264,6 +8260,7 @@ void Actor::CalculateAttackResult()
 	if (!target) {
 		Log(WARNING, "Actor", "Attack without valid target!");
 		ResetState();
+		if (core->tbcManager.VolleyRuns(this)) core->tbcManager.DropLaterPhases(this);
 		core->tbcManager.UseMainAction();
 		return;
 	}
@@ -8279,6 +8276,10 @@ void Actor::CalculateAttackResult()
 		}
 	} else {
 		usedLeftHand = (bool) ((attacksperround - attackcount) & 1);
+	}
+
+	if (core->tbcManager.VolleyRuns(this)) {
+		usedLeftHand = false;
 	}
 
 	inventory.CacheAllWeaponInfo();
@@ -8298,6 +8299,7 @@ void Actor::CalculateAttackResult()
 	//will return false on any errors (eg, unusable weapon)
 	if (!GetCombatDetails(tohit, usedLeftHand, DamageBonus, speed, CriticalBonus, style, target)) {
 		ResetState();
+		if (core->tbcManager.VolleyRuns(this)) core->tbcManager.DropLaterPhases(this);
 		core->tbcManager.UseMainAction();
 		return;
 	}
@@ -8308,6 +8310,9 @@ void Actor::CalculateAttackResult()
 	InitiativeSlot* phase = core->tbcManager.GetCurrentTurnBasedSlot();
 	if (phase && phase->actor == this && !core->tbcManager.currentTurnBasedActorOld && !(wi.wflags & WEAPON_RANGED)) {
 		phase->meleeAttack = true;
+	}
+	if (wi.wflags & WEAPON_RANGED) {
+		core->tbcManager.NoteShot(this, target->GetGlobalID());
 	}
 
 	if (PCStats) {
@@ -8558,8 +8563,10 @@ void Actor::AttackTurnBased()
 		return;
 	}
 
+	// The first shot uses the action. The other missiles of the round follow (docs/RULES.md, B235).
+	bool volley = core->tbcManager.VolleyRuns(this);
 	//only return if we don't have any attacks left this round
-	if (!core->tbcManager.HasMainAction()) {
+	if (!core->tbcManager.HasMainAction() && !volley) {
 		//if (!InAttack()) {
 		//	ReleaseCurrentAction();
 		//}
@@ -8578,6 +8585,9 @@ void Actor::AttackTurnBased()
 		return;
 	}
 
+	if (volley && BlowIsPending()) {
+		return;
+	}
 
 	if (ShouldStopAttack()) {
 		// this should be avoided by the AF_ALIVE check by all the calling actions
@@ -8598,6 +8608,9 @@ void Actor::AttackTurnBased()
 			Log(WARNING, "Actor", "Attack without valid target!");
 			return;
 		}
+	}
+	if (volley && targetID != core->tbcManager.GetCurrentTurnBasedSlot()->volleyTarget) {
+		return;
 	}
 	objects.LastTarget = targetID;
 	core->tbcManager.lastTurnBasedTarget = targetID;
@@ -8637,13 +8650,13 @@ void Actor::AttackTurnBased()
 	//UpdateModalState(gameTime);
 	PlaySwingSound(wi);
 
-	PlayWarCry(5);
+	if (!volley) PlayWarCry(5);
 
 	//display attack message
 	// TBC: one line names the opportunity attack (B38). It is not a separate combat phase.
 	if (core->tbcManager.opportunity && core->tbcManager.currentTurnBasedActorOld && core->tbcManager.currentTurnBasedActor == this) {
 		displaymsg->DisplayOpportunityAttack(this, target);
-	} else {
+	} else if (!volley) {
 		displaymsg->DisplayConstantStringAction(HCStrings::ActionAttack, GUIColors::WHITE, this, target);
 	}
 
@@ -9888,8 +9901,8 @@ void Actor::Draw(const Region& vp, Color baseTint, Color tint, BlitFlags flags, 
 
 	//iwd has this flag saved in the creature
 	if (Modified[IE_AVATARREMOVAL]) {
-		// TBC: Maze removes the creature in the turn of the cast. The animation of the spell still plays (B215).
-		if (core->IsTurnBased() && fxqueue.HasEffect(fx_maze_ref)) {
+		// TBC: Maze and Imprisonment remove the creature at once. The animation of the spell still plays (B215, B219).
+		if (core->IsTurnBased() && (fxqueue.HasEffect(fx_maze_ref) || fxqueue.HasEffect(fx_imprisonment_ref))) {
 			for (const ScriptedAnimation* vvc : vfxQueue) {
 				if (vvc->SequenceFlags & IE_VVC_LOOP) continue;
 				vvc->Draw(vp, baseTint, BBox.h, vvcFlags);

@@ -1064,8 +1064,21 @@ def SelectSteal(btn):
 	RedrawStoreStealWindow (btn.Window)
 	return
 
+def BagItemRefused (pc, action):
+	"""Tells if a character cannot move an item from or to the bag of a different character, and shows the reason.
+
+	In a turn-based fight this is a gift (docs/RULES.md, B212)."""
+
+	problem = GemRB.GetBagItemProblem (pc, action)
+	if problem:
+		ErrorWindow (problem)
+	return problem != ""
+
 def ToBackpackPressed ():
 	pc = GemRB.GameGetSelectedPCSingle ()
+	if BagItemRefused (pc, SHOP_BUY):
+		return
+
 	LeftCount = Store['StoreItemCount']
 	#going backwards because removed items shift the slots
 	for i in range (LeftCount, 0, -1):
@@ -1113,6 +1126,9 @@ def SelectSell (btn):
 
 def ToBagPressed ():
 	pc = GemRB.GameGetSelectedPCSingle ()
+	if BagItemRefused (pc, SHOP_SELL):
+		return
+
 	RightCount = len (inventory_slots)
 	#no need to go reverse
 	for Slot in range (RightCount):

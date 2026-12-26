@@ -1,0 +1,12 @@
+2DA V1.0
+0
+     DICE   SIZE   ROUNDS
+# The time in the maze that the description of the spell gives. The row is the lowest Intelligence of the band.
+# ROUNDS: the length of one unit in rounds. 10 rounds are one turn.
+0    2      4      10
+3    1      4      10
+6    5      4      1
+9    4      4      1
+12   3      4      1
+15   2      4      1
+18   1      4      1

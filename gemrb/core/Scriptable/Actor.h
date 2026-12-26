@@ -896,8 +896,10 @@ public:
 	const Actor* FindActorInInitiativeList() const;
 	/* check in initiative list */
 	bool InInitiativeList() const;
-	/* calculate initiative */
-	int CalculateInitiative(int from = 0);
+	/* roll initiative, without haste and slow */
+	int RollInitiative() const;
+	/* the initiative modifier of haste and slow */
+	int GetHasteInitiativeModifier() const;
 	void MoveToInitiativeList();
 	/* starts combat round*/
 	void InitRound(ieDword gameTime);

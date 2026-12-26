@@ -329,6 +329,8 @@ bool Waits(const Actor* actor)
 
 void Update(Actor* actor)
 {
+	// the fight waits for a cutscene
+	if (core->InCutSceneMode(false)) return;
 	const TurnBasedCombatManager& tbc = core->tbcManager;
 	// Only the actor on turn acts. The engine gives an opportunity attack as a queued action.
 	if (tbc.opportunity) {
@@ -359,6 +361,8 @@ void Update(Actor* actor)
 
 void Watch(Actor* actor)
 {
+	// the fight waits for a cutscene
+	if (core->InCutSceneMode(false)) return;
 	TurnBasedCombatManager& tbc = core->tbcManager;
 	const uint32_t now = Now();
 	const auto found = plans.find(actor->GetGlobalID());

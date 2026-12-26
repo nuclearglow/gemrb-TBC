@@ -521,6 +521,20 @@ bool Button::OnMouseUp(const MouseEvent& me, unsigned short mod)
 	return Control::OnMouseUp(me, mod);
 }
 
+/** Key Press */
+bool Button::OnKeyPress(const KeyboardEvent& key, unsigned short mod)
+{
+	// Only an item slot takes a drop and is not a drag source. A slot gets the focus when the window opens or
+	// after a click: Enter must not move the item. Take the key, or the windows below get it.
+	const ActionKey dst(Control::Action::DragDropDest);
+	const ActionKey src(Control::Action::DragDropSource);
+	if (key.keycode == GEM_RETURN && SupportsAction(dst) && !SupportsAction(src)) {
+		return true;
+	}
+
+	return Control::OnKeyPress(key, mod);
+}
+
 bool Button::OnMouseOver(const MouseEvent& me)
 {
 	if (ButtonState == LOCKED) {
