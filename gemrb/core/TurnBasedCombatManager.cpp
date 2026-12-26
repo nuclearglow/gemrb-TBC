@@ -1383,6 +1383,19 @@ void TurnBasedCombatManager::AddVisibleEnemies(const Map* area, int flags) const
 	}
 }
 
+bool TurnBasedCombatManager::FightStarts() const
+{
+	const Game* game = core->GetGame();
+	const Map* area = game ? game->GetCurrentArea() : nullptr;
+	if (!area || !core->IsTurnBasedEnabled()) {
+		return false;
+	}
+	const auto& actors = area->GetAllActors();
+	return std::any_of(actors.begin(), actors.end(), [this](const Actor* actor) {
+		return actor->ValidTarget(GA_NO_DEAD | GA_NO_HIDDEN | GA_NO_UNSCHEDULED) && EnemyInView(actor);
+	});
+}
+
 bool TurnBasedCombatManager::IsHidden(const Actor* actor)
 {
 	return actor && !actor->InParty && actor->Modified[IE_EA] > EA_GOODCUTOFF && actor->IsInvisibleTo(nullptr, 1);

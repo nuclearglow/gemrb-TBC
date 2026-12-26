@@ -511,6 +511,8 @@ public:
 	// takes part in a fight, but it does not start one (docs/RULES.md, B119).
 	void AddVisibleEnemies() const;
 	void AddVisibleEnemies(const Map* area, int flags) const;
+	// The party sees an enemy that starts a turn-based fight in the next update
+	bool FightStarts() const;
 
 	// The party can be in more than one area in a fight (docs/RULES.md, B97).
 	// A living party member is in the area
