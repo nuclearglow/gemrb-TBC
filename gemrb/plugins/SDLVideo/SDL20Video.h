@@ -336,6 +336,7 @@ public:
 	void StartTextInput() override;
 	void StopTextInput() override;
 	bool InTextInput() override;
+	bool HasKey(unsigned short key) const override;
 
 	bool TouchInputEnabled() override;
 	bool CanDrawRawGeometry() const override;

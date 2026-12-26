@@ -87,6 +87,12 @@ else: # Baldurs Gate, Icewind Dale
 	'Return_To_Game': 0, 'Party' : 8, 'Time': 9 #not in pst
 	}
 
+# the actions of KeyActions.py for the option buttons
+KeyNames = {
+	'Inventory': "INVENTORY", 'Map': "AREA_MAP", MageSpellsKey: "MAGE_BOOK", 'Priest_Spells': "PRIEST_SCROLL", CharacterStatsKey: "RECORD",
+	'Journal': "JOURNAL", 'Options': "OPTIONS", 'Return_To_Game': "RETURN_TO_GAME", 'Toggle_AI': "PARTY_AI", 'Rest': "REST"
+}
+
 # Generic option button init. Pass it the options window. Index is a key to the dicts,
 # IsPage means whether the game should mark the button selected
 def InitOptionButton(Window, Index, HotKey=True):
@@ -96,7 +102,10 @@ def InitOptionButton(Window, Index, HotKey=True):
 		return
 
 	Button.SetTooltip (OptionTip[Index])
-	if HotKey:
+	if HotKey and Button.SetKeyAction (KeyNames.get (Index)):
+		import KeyActions
+		Button.OnPress (KeyActions.GetFunction (KeyNames[Index]))
+	elif HotKey:
 		Button.SetHotKey (Index, True)
 		
 	# this variable isnt used anywhere (tho it might be useful to use it for knowing what window is open)
@@ -246,6 +255,7 @@ def SetupMenuWindowControls (Window, Gears=None, CloseWindowCallback=None):
 	if Button:
 		Button.SetTooltip (OptionTip['Rest'])
 		Button.OnPress (RestPress)
+		Button.SetKeyAction ("REST")
 	elif rb == 11 and bg2:
 		#The 15 gap came from the guiw8.chu that is the network button
 		pos = ButtonOptionFrame["y"] + ButtonOptionFrame["h"] + 15
@@ -253,6 +263,7 @@ def SetupMenuWindowControls (Window, Gears=None, CloseWindowCallback=None):
 		Button.SetSprites ("GUIRSBUT", 0,0,1,0,0)
 		Button.SetTooltip (OptionTip['Rest'])
 		Button.OnPress (RestPress)
+		Button.SetKeyAction ("REST")
 
 	UpdateMenuWindowControls ()
 	return

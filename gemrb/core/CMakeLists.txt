@@ -33,6 +33,7 @@ FILE(GLOB gemrb_core_LIB_SRCS
 	Inventory.cpp
 	Item.cpp
 	ItemMgr.cpp
+	KeyActions.cpp
 	KeyMap.cpp
 	Light.cpp
 	Logging/Logger.cpp

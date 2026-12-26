@@ -35,6 +35,8 @@ import GUICommonWindows
 import GUISAVE
 import GUIOPTControls
 import GUIOPTExtra
+import GUIOPTKeys
+import KeyActions
 from GUIDefines import *
 from ie_sounds import GEM_SND_VOL_MUSIC, GEM_SND_VOL_AMBIENTS
 
@@ -540,6 +542,9 @@ def CloseQuitMsgWindow ():
 
 ###################################################
 def OpenHotkeyOptionsWindow ():
+	if KeyActions.Active:
+		GUIOPTKeys.OpenKeyWindow ()
+		return
 	print("TODO: implement OpenHotkeyOptionsWindow!")
 	# check if pst's guiopt's OpenKeyboardMappingsWindow is reusable
 	return

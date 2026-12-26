@@ -181,6 +181,8 @@ public:
 	virtual void StartTextInput() = 0;
 	virtual void StopTextInput() = 0;
 	virtual bool InTextInput() = 0;
+	/** True if the keyboard has a key with this code. The layout of the keyboard has an effect on the characters. */
+	virtual bool HasKey(unsigned short /*key*/) const { return true; }
 
 	virtual bool TouchInputEnabled() = 0;
 	virtual bool CanDrawRawGeometry() const { return false; }

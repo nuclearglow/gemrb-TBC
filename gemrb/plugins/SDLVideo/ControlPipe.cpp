@@ -1,8 +1,10 @@
 // Commands, one for each line:
 //   move X Y          move the mouse
 //   click X Y [right] click a button
-//   key [ctrl+|shift+]NAME   press and release a key (SDL key name)
+//   key [ctrl+][shift+][alt+]NAME   press and release a key (SDL key name, "_" is a space)
 //   hold NAME FRAMES  keep a key down
+//   keydown NAME, keyrepeat NAME, keyup NAME   one event of a key: press, repeat, release
+//   numlock on|off    the state of Num Lock for the next keys
 //   wheel X Y DY      move the mouse, then turn the wheel (DY greater than 0: up)
 //   text STRING       type text
 //   wait FRAMES       do nothing
@@ -15,8 +17,10 @@
 
 #include "Video/Perf.h"
 
+#include <algorithm>
 #include <cstdio>
 #include <sstream>
+#include <utility>
 
 #ifndef _WIN32
 	#include <fcntl.h>
@@ -53,16 +57,37 @@ static void Button(Uint32 windowID, int x, int y, Uint8 button, bool down)
 	Push(e);
 }
 
-static void Key(Uint32 windowID, SDL_Keycode code, bool down)
+static void Key(Uint32 windowID, SDL_Keycode code, bool down, bool repeat = false)
 {
 	SDL_Event e {};
 	e.type = down ? SDL_KEYDOWN : SDL_KEYUP;
 	e.key.windowID = windowID;
 	e.key.state = down ? SDL_PRESSED : SDL_RELEASED;
+	e.key.repeat = repeat;
 	e.key.keysym.sym = code;
 	e.key.keysym.scancode = SDL_GetScancodeFromKey(code);
 	e.key.keysym.mod = SDL_GetModState();
 	Push(e);
+}
+
+// Reads the modifiers and the name of a key: "ctrl+shift+F5", "Keypad_1". Returns SDLK_UNKNOWN if there is no such key.
+static SDL_Keycode ParseKey(std::string name, int& mod)
+{
+	static const std::pair<const char*, int> modifiers[] { { "ctrl+", KMOD_LCTRL }, { "shift+", KMOD_LSHIFT }, { "alt+", KMOD_LALT } };
+	for (bool found = true; found;) {
+		found = false;
+		for (const auto& modifier : modifiers) {
+			const std::string prefix = modifier.first;
+			if (name.length() == prefix.length() || name.rfind(prefix, 0) != 0) continue;
+			mod |= modifier.second;
+			name.erase(0, prefix.length());
+			found = true;
+		}
+	}
+	if (name.length() > 1) std::replace(name.begin(), name.end(), '_', ' ');
+	const SDL_Keycode code = SDL_GetKeyFromName(name.c_str());
+	if (code == SDLK_UNKNOWN) SDL_Log("ControlPipe: unknown key: %s", name.c_str());
+	return code;
 }
 
 ControlPipe::~ControlPipe()
@@ -128,19 +153,9 @@ void ControlPipe::Parse(const std::string& line, Uint32 windowID, const ShotFn& 
 		std::string name;
 		int frames = 2;
 		in >> name >> frames;
-		int mod = KMOD_NONE;
-		if (name.rfind("ctrl+", 0) == 0) {
-			mod = KMOD_LCTRL;
-			name.erase(0, 5);
-		} else if (name.rfind("shift+", 0) == 0) {
-			mod = KMOD_LSHIFT;
-			name.erase(0, 6);
-		}
-		SDL_Keycode code = SDL_GetKeyFromName(name.c_str());
-		if (code == SDLK_UNKNOWN) {
-			SDL_Log("ControlPipe: unknown key: %s", name.c_str());
-			return;
-		}
+		int mod = lockState;
+		const SDL_Keycode code = ParseKey(name, mod);
+		if (code == SDLK_UNKNOWN) return;
 		steps.emplace_back([=] {
 			SDL_SetModState(static_cast<SDL_Keymod>(mod));
 			Key(windowID, code, true);
@@ -148,7 +163,24 @@ void ControlPipe::Parse(const std::string& line, Uint32 windowID, const ShotFn& 
 		Wait(frames);
 		steps.emplace_back([=] { Key(windowID, code, false); });
 		// the engine reads the modifier state when it processes the event
-		steps.emplace_back([] { SDL_SetModState(KMOD_NONE); });
+		const int locks = lockState;
+		steps.emplace_back([locks] { SDL_SetModState(static_cast<SDL_Keymod>(locks)); });
+	} else if (command == "keydown" || command == "keyrepeat" || command == "keyup") {
+		std::string name;
+		in >> name;
+		int mod = lockState;
+		const SDL_Keycode code = ParseKey(name, mod);
+		if (code == SDLK_UNKNOWN) return;
+		steps.emplace_back([=] {
+			SDL_SetModState(static_cast<SDL_Keymod>(mod));
+			Key(windowID, code, command != "keyup", command == "keyrepeat");
+		});
+	} else if (command == "numlock") {
+		std::string state;
+		in >> state;
+		lockState = state == "off" ? KMOD_NONE : KMOD_NUM;
+		const int locks = lockState;
+		steps.emplace_back([locks] { SDL_SetModState(static_cast<SDL_Keymod>(locks)); });
 	} else if (command == "shift") {
 		// the Shift key stays down until "shift off"
 		std::string state;

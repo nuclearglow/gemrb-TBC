@@ -80,8 +80,10 @@ def OnLoad():
 	Button = ActionsWindow.GetControl (60)
 	if Button:
 		Button.OnPress (lambda: ToggleWindowMinimize(OptionsWindow, GS_OPTIONPANE))
+		Button.SetKeyAction ("LEFT_PANEL")
 		Button = ActionsWindow.GetControl (61)
 		Button.OnPress (lambda: ToggleWindowMinimize(PortraitWin, GS_PORTRAITPANE))
+		Button.SetKeyAction ("RIGHT_PANEL")
 
 	# 1280 and higher don't have this control
 	Button = OptionsWindow.GetControl (10)
@@ -158,6 +160,13 @@ def ToggleWindowMinimize(win, GSFlag = 0):
 	if key == GemRB.GetView("OPTWIN").ID:
 		ToggleActionbarClock(not maximize)
 
+# for the keys of KeyActions.py
+def ToggleOptionsPanel():
+	ToggleWindowMinimize(GemRB.GetView("OPTWIN"), GS_OPTIONPANE)
+
+def TogglePortraitPanel():
+	ToggleWindowMinimize(GemRB.GetView("PORTWIN"), GS_PORTRAITPANE)
+
 def ToggleActionbarClock(show):
 	actwin = GemRB.GetView("ACTWIN")
 	clock = actwin.GetControl (62)
@@ -199,12 +208,12 @@ def UpdateControlStatus(init = False):
 	ExpandButton = MessageWindow.GetControl(0)
 	ExpandButton.SetDisabled(False)
 	ExpandButton.SetResizeFlags(IE_GUI_VIEW_RESIZE_TOP)
-	ExpandButton.SetHotKey(GEM_PGUP, 0, True)
+	ExpandButton.SetKey("MESSAGES_LARGER", GEM_PGUP, 0, True)
 
 	ContractButton = MessageWindow.GetControl(3)
 	ContractButton.SetFlags(IE_GUI_VIEW_INVISIBLE|IE_GUI_VIEW_DISABLED, OP_NAND)
 	ContractButton.SetResizeFlags(IE_GUI_VIEW_RESIZE_BOTTOM)
-	ContractButton.SetHotKey(GEM_PGDOWN, 0, True)
+	ContractButton.SetKey("MESSAGES_SMALLER", GEM_PGDOWN, 0, True)
 	
 	def GetGSFlags():
 		GSFlags = GemRB.GetGUIFlags()

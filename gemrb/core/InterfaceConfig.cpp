@@ -325,6 +325,8 @@ CoreSettings LoadFromDictionary(InterfaceConfig cfg)
 	CONFIG_STRING("ZoomInKey", config.ZoomInKey);
 	CONFIG_STRING("ZoomOutKey", config.ZoomOutKey);
 	CONFIG_STRING("ZoomResetKey", config.ZoomResetKey);
+	CONFIG_PATH("KeymapFile", config.KeymapFile);
+	CONFIG_PATH("CheatKeysFile", config.CheatKeysFile);
 
 	auto value = cfg.Get("ModPath", "");
 	if (value.length()) {

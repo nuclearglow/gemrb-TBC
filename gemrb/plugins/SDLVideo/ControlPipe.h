@@ -26,6 +26,7 @@ public:
 
 private:
 	int fd = -1;
+	int lockState = 0; // Num Lock
 	std::string buffer;
 	std::deque<std::function<void()>> steps;
 

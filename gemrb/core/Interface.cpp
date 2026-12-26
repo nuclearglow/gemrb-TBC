@@ -39,6 +39,7 @@
 #include "Factory.h"
 #include "FontManager.h"
 #include "Game.h"
+#include "KeyActions.h"
 #include "KeyMap.h"
 #include "Map.h"
 #include "MapMgr.h"
@@ -709,6 +710,11 @@ Interface::Interface(CoreSettings&& cfg)
 	}
 	delete pathFile;
 
+	if (!config.UseAsLibrary && !config.KeymapFile.empty()) {
+		InitKeyActions();
+		return;
+	}
+
 	EventMgr::EventCallback ToggleConsole = [this](const Event& e) {
 		if (e.type != Event::KeyDown) return false;
 
@@ -716,6 +722,20 @@ Interface::Interface(CoreSettings&& cfg)
 		return true;
 	};
 	EventMgr::RegisterHotKeyCallback(ToggleConsole, ' ', GEM_MOD_CTRL);
+}
+
+// The key files replace keymap.ini and the fixed keys. The cheat keys need their own file.
+void Interface::InitKeyActions()
+{
+	EnableCheatKeys(!config.CheatKeysFile.empty());
+	keyActions = KeyActions::ForGame();
+	EventMgr::RegisterKeyFilter([this](const Event& event) { return keyActions->HandleEvent(event); });
+	const ScriptEngine::FunctionParameters files {
+		ScriptEngine::Parameter(config.KeymapFile),
+		ScriptEngine::Parameter(PathJoin(config.SavePath, "keys.json")),
+		ScriptEngine::Parameter(config.CheatKeysFile)
+	};
+	guiscript->RunFunction("KeyActions", "Load", files);
 }
 
 Interface::~Interface() noexcept
@@ -2442,7 +2462,7 @@ bool Interface::InitializeVarsWithINI(const path_t& iniFileName)
 	if (!overrides->GetKeyAsInt("Config", "Sound", 1))
 		config.AudioDriverName = "null";
 
-	if (overrides->GetKeyAsInt("Game Options", "Cheats", 1)) {
+	if (config.KeymapFile.empty() && overrides->GetKeyAsInt("Game Options", "Cheats", 1)) {
 		EnableCheatKeys(1);
 	}
 
@@ -2532,6 +2552,8 @@ void Interface::SetCutSceneMode(bool active)
 	ToggleViewsVisible(!active, "HIDE_CUT");
 
 	if (active) {
+		// the key releases do not come in a cutscene
+		if (keyActions) keyActions->ReleaseAll();
 		GetGUIScriptEngine()->RunFunction("GUICommonWindows", "CloseTopWindow");
 	} else {
 		SetCutSceneRunner(nullptr);

@@ -76,7 +76,7 @@ def DialogEnded ():
 		return
 
 	# reset the global hotkey, so it doesn't interfere with console use afterwards
-	ContinueWindow.GetControl(0).SetHotKey (None, 0, True)
+	ContinueWindow.GetControl(0).SetKey ("", None, 0, True)
 	ContinueWindow.Close ()
 	ContinueWindow = None
 
@@ -102,7 +102,7 @@ def OpenEndMessageWindow ():
 	Button.SetText (EndDLGStrref)
 	Button.OnPress (CloseContinueWindow)
 	Button.SetFlags (IE_GUI_BUTTON_NO_TOOLTIP, OP_OR)
-	Button.MakeDefault(True)
+	Button.SetKey ("CONTINUE", GEM_RETURN, 0, True)
 
 def OpenContinueMessageWindow ():
 	# continue button
@@ -116,7 +116,7 @@ def OpenContinueMessageWindow ():
 	Button.SetText (ContinueStrref)
 	Button.OnPress (CloseContinueWindow)
 	Button.SetFlags (IE_GUI_BUTTON_NO_TOOLTIP, OP_OR)
-	Button.MakeDefault(True)
+	Button.SetKey ("CONTINUE", GEM_RETURN, 0, True)
 
 def DeathWindow ():
 	# break out of any cutscenes, so we get mouse input back

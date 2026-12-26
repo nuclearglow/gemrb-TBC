@@ -172,6 +172,7 @@ public:
 	void SetSelectOptions(const std::vector<SelectOption>&, bool numbered);
 
 	void SelectAvailableOption(Option_t idx);
+	size_t OptionCount() const { return selectOptions ? selectOptions->NumOpts() : 0; }
 	/** Set Selectable */
 	void SetSelectable(bool val);
 	void SetSpeakerPicture(Holder<Sprite2D> Picture);

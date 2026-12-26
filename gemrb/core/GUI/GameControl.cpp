@@ -31,6 +31,7 @@
 #include "GameData.h"
 #include "GlobalTimer.h"
 #include "Interface.h"
+#include "KeyActions.h"
 #include "KeyMap.h"
 #include "Map.h"
 #include "PathFinder.h"
@@ -495,7 +496,10 @@ void GameControl::WillDraw(const Region& /*drawFrame*/, const Region& /*clip*/)
 	}
 
 	// Prevent key scrolling from continuing when another window opens
-	if (scrollKeysActive && !IsReceivingEvents()) {
+	// with key files, the scroll keys also work on the area map
+	const KeyActions* keyActions = core->GetKeyActions();
+	const bool onAreaMap = keyActions && keyActions->Place() == KeyActions::AreaMap;
+	if (scrollKeysActive && !IsReceivingEvents() && !onAreaMap) {
 		scrollKeysDown = scrollKeysActive = 0;
 		vpVector.reset();
 	}
@@ -660,7 +664,8 @@ void GameControl::DrawSelf(const Region& screen, const Region& clip)
 	OutlineContainers();
 
 	uint32_t tmpflags = DebugFlags;
-	if (EventMgr::ModState(GEM_MOD_ALT)) {
+	// with key files, the player can select a different key than Alt
+	if (core->GetKeyActions() ? showContainers || EventMgr::GamepadModState(GEM_MOD_ALT) : EventMgr::ModState(GEM_MOD_ALT)) {
 		tmpflags |= DEBUG_SHOW_CONTAINERS | DEBUG_SHOW_DOORS;
 	}
 	//drawmap should be here so it updates fog of war
@@ -1126,14 +1131,208 @@ bool GameControl::DispatchEvent(const Event& event) const
 	return false;
 }
 
+// An arrow key scrolls the map or, in a dialogue, its text.
+void GameControl::PressArrowKey(KeyboardKey keycode)
+{
+	if (InDialog()) {
+		// work around the fact that the MessageWindow is ignoring events
+		TextArea* ta = core->GetMessageTextArea();
+		int delta = ta->LineHeight() * (keycode == GEM_UP ? 1 : -1);
+		ta->ScrollDelta(Point(0, delta));
+		return;
+	}
+	if (Flags() & IgnoreEvents) {
+		return;
+	}
+	unsigned int arrowKey = 1 << (keycode - GEM_LEFT);
+
+	// You only get repeating OnKeyPress events for the last key pressed.
+	// More than one direction can be held down for diagonal scrolling, so we have
+	// to track which keys are pressed/released instead of relying on continuous events.
+	// don't reprocess repeating keystrokes
+	if (scrollKeysDown & arrowKey) {
+		return;
+	}
+
+	scrollKeysDown |= arrowKey;
+	scrollKeysActive |= arrowKey;
+
+	// If the opposite arrow key is held down, the new key press overrides it:
+	// Each pair shares adjacent bits: LEFT|RIGHT = bits 0,1 and UP|DOWN = bits 2,3
+	unsigned int oppositeKey = (arrowKey & (SCROLL_LEFT | SCROLL_UP)) ? arrowKey << 1 : arrowKey >> 1;
+	scrollKeysActive &= ~oppositeKey;
+
+	// Update the vector to start scrolling in the direction that was pressed:
+	ApplyKeyScrolling();
+}
+
+void GameControl::ReleaseArrowKey(KeyboardKey keycode)
+{
+	const unsigned int releasedKey = 1 << (keycode - GEM_LEFT);
+	scrollKeysDown &= ~releasedKey;
+	scrollKeysActive &= ~releasedKey;
+
+	// If the opposite arrow key is still held down, switch to that direction:
+	const unsigned int oppositeKey = (releasedKey & (SCROLL_LEFT | SCROLL_UP)) ? releasedKey << 1 : releasedKey >> 1;
+	if (scrollKeysDown & oppositeKey) {
+		scrollKeysActive |= oppositeKey;
+	}
+
+	// Update the vector to stop scrolling in the direction that was released:
+	ApplyKeyScrolling();
+}
+
+void GameControl::SelectFirstHalf()
+{
+	Game* game = core->GetGame();
+	game->SelectActor(nullptr, false, SELECT_NORMAL);
+	int i = game->GetPartySize(false) / 2 + 1;
+	while (i--) {
+		SelectActor(i, true);
+	}
+}
+
+void GameControl::SelectSecondHalf()
+{
+	Game* game = core->GetGame();
+	game->SelectActor(nullptr, true, SELECT_NORMAL);
+	int i = game->GetPartySize(false) / 2 + 1;
+	while (i--) {
+		SelectActor(i, false);
+	}
+}
+
+// pair 1: the first two party members, pair 2: the next two, ...
+void GameControl::SelectPair(int pair)
+{
+	Game* game = core->GetGame();
+	game->SelectActor(nullptr, false, SELECT_NORMAL);
+	const int i = game->GetPartySize(false);
+	const int pc = 2 * pair - 1;
+	if (pc >= i) {
+		SelectActor(i, true);
+		return;
+	}
+	SelectActor(pc, true);
+	SelectActor(pc + 1, true);
+}
+
+// Escape does not stop a spell with the status "Casting" (docs/RULES.md, B194) or the missiles of the round (B235).
+// currentTurnBasedActor is null during the environment phase, when IsTurnBased()
+// is still true (timeTurnBased < timeTurnBasedNeed with no current actor).
+void GameControl::StopTurnBasedAction()
+{
+	TurnBasedCombatManager& tbc = core->tbcManager;
+	Actor* actor = tbc.currentTurnBasedActor;
+	if (actor && actor->IsPC() && !actor->CastingSpell && !tbc.FreeAttackRuns() && !tbc.VolleyRuns(actor)) {
+		actor->ReleaseCurrentAction();
+		// the character stops its walk, too
+		if (core->GetKeyActions()) actor->ClearPath(true);
+	}
+}
+
+bool GameControl::RunKeyAction(const std::string& name, bool begin)
+{
+	using Function = bool (*)(GameControl&, bool);
+	static const std::map<std::string, Function> actions {
+		{ "SCROLL_UP", [](GameControl& gc, bool down) { return gc.HoldArrowKey(GEM_UP, down); } },
+		{ "SCROLL_DOWN", [](GameControl& gc, bool down) { return gc.HoldArrowKey(GEM_DOWN, down); } },
+		{ "SCROLL_LEFT", [](GameControl& gc, bool down) { return gc.HoldArrowKey(GEM_LEFT, down); } },
+		{ "SCROLL_RIGHT", [](GameControl& gc, bool down) { return gc.HoldArrowKey(GEM_RIGHT, down); } },
+		{ "ZOOM_IN", [](GameControl& gc, bool) { return gc.ZoomStepByKey(1); } },
+		{ "ZOOM_OUT", [](GameControl& gc, bool) { return gc.ZoomStepByKey(-1); } },
+		{ "ZOOM_RESET", [](GameControl& gc, bool) { return gc.ZoomStepByKey(0); } },
+		{ "SHOW_HIT_POINTS", [](GameControl& gc, bool down) {
+			 if (down && (!gc.window || gc.window->IsDisabled() || (gc.Flags() & IgnoreEvents))) return false;
+			 DisplayHeadHPNames(down, gc.viewport);
+			 return true;
+		 } },
+		{ "SHOW_CONTAINERS", [](GameControl& gc, bool down) {
+			 gc.showContainers = down;
+			 return true;
+		 } },
+		{ "PAIR_1", [](GameControl& gc, bool) { return gc.SelectPair(1), true; } },
+		{ "PAIR_2", [](GameControl& gc, bool) { return gc.SelectPair(2), true; } },
+		{ "PAIR_3", [](GameControl& gc, bool) { return gc.SelectPair(3), true; } },
+		{ "FIRST_HALF", [](GameControl& gc, bool) { return gc.SelectFirstHalf(), true; } },
+		{ "SECOND_HALF", [](GameControl& gc, bool) { return gc.SelectSecondHalf(), true; } },
+		{ "SELECT_ALL", [](GameControl& gc, bool) { return gc.SelectActor(-1), true; } },
+		{ "PAUSE", [](GameControl&, bool) { return core->TogglePause(), true; } },
+		{ "END_TURN", [](GameControl&, bool) { return core->TogglePause(), true; } },
+		{ "TB_MODE", [](GameControl&, bool) {
+			 // Examine only the feature switch. IsTurnBased() and IsTurnBasedEnabled() include
+			 // the runtime toggle, so the key could set turn-based mode off but not on again.
+			 if (core->config.EnableTurnBased) core->ToggleTurnBased();
+			 return core->config.EnableTurnBased;
+		 } },
+		{ "STOP_ACTION", [](GameControl& gc, bool) {
+			 // the same as Escape
+			 core->ResetActionBar();
+			 core->SetEventFlag(EF_RESETTARGET);
+			 gc.StopTurnBasedAction();
+			 return true;
+		 } },
+		{ "TEXT_UP", [](GameControl& gc, bool) { return gc.PressArrowKey(GEM_UP), true; } },
+		{ "TEXT_DOWN", [](GameControl& gc, bool) { return gc.PressArrowKey(GEM_DOWN), true; } },
+	};
+	const auto it = actions.find(name);
+	if (it != actions.end()) return it->second(*this, begin);
+
+	// the answers of a dialogue
+	if (name.length() == 7 && name.rfind("REPLY_", 0) == 0) {
+		TextArea* ta = core->GetMessageTextArea();
+		const size_t reply = name[6] - '1';
+		if (!InDialog() || !ta || reply >= ta->OptionCount()) return false;
+		ta->SelectAvailableOption(reply);
+		return true;
+	}
+
+	// the test functions, with the keys of a game without key files
+	static const std::map<std::string, KeyboardKey> cheats {
+		{ "CHEAT_HEAL", 'r' }, { "CHEAT_KILL", 'y' }, { "CHEAT_KILL_ENEMIES", 'Y' }, { "CHEAT_TELEPORT", 'j' }, { "CHEAT_EXPLORE", 'v' }, { "CHEAT_ADD_HOUR", 't' }, { "CHEAT_FIND_TRAP", 'd' }, { "CHEAT_CAST_TEST_SPELL", 'c' }, { "CHEAT_COLLECT_ITEMS", 'w' }, { "CHEAT_JOIN_PARTY", 'q' }, { "CHEAT_LEAVE_PARTY", 'k' }, { "CHEAT_REVERSE_PARTY", 'e' }, { "CHEAT_BANTER", 'i' }, { "CHEAT_CENTER", 'p' }, { "CHEAT_NEXT_ANIMATION", 'a' }, { "CHEAT_PREVIOUS_ANIMATION", 'z' }, { "CHEAT_NEXT_STANCE", 's' }, { "CHEAT_PLAY_EFFECT", 'l' }, { "CHEAT_ARMOR_LOOK", '1' }, { "CHEAT_SHOW_TRAPS", '4' }, { "CHEAT_SHOW_WALLS", '5' }, { "CHEAT_SHOW_MAPS", '6' }, { "CHEAT_SHOW_FOG", '7' }, { "CHEAT_LOG_GAME", 'g' }, { "CHEAT_LOG_OBJECT", 'm' }, { "CHEAT_LOG_ANIMATION", 'M' }, { "CHEAT_LOG_CREATURES", 'n' }, { "CHEAT_LOG_LOCALS", 'u' }, { "CHEAT_LOG_DEATHS", 'U' }, { "CHEAT_LOG_VARIABLES", 'V' }, { "CHEAT_LOG_PLACE", 'x' }
+	};
+	const auto cheat = cheats.find(name);
+	if (cheat == cheats.end()) return false;
+	KeyboardEvent key {};
+	key.character = cheat->second;
+	return OnCheatKeyRelease(key, GEM_MOD_CTRL);
+}
+
+bool GameControl::HoldArrowKey(KeyboardKey keycode, bool down)
+{
+	if (down) {
+		PressArrowKey(keycode);
+	} else {
+		ReleaseArrowKey(keycode);
+	}
+	return true;
+}
+
+// direction 0: the zoom of 100%. With the option off, the key does nothing.
+bool GameControl::ZoomStepByKey(int direction)
+{
+	if (!CanZoom()) return false;
+	if (direction) {
+		ZoomStep(direction, frame.size.Center());
+	} else {
+		ResetZoom();
+	}
+	return true;
+}
+
 /** Key Press Event */
 bool GameControl::OnKeyPress(const KeyboardEvent& Key, unsigned short mod)
 {
-	int i;
-	int pc;
 	Game* game = core->GetGame();
 
 	KeyboardKey keycode = Key.keycode;
+	if (core->GetKeyActions()) {
+		// KeyActions has the other keys. The arrow keys come from a gamepad.
+		if (keycode == GEM_ESCAPE) escapeKeyDown = true;
+		if (keycode >= GEM_LEFT && keycode <= GEM_DOWN) PressArrowKey(keycode);
+		return true;
+	}
+
 	if (keycode == GEM_RETURN) {
 		returnKeyDown = !InDialog();
 	} else if (keycode == GEM_ESCAPE) {
@@ -1157,38 +1356,7 @@ bool GameControl::OnKeyPress(const KeyboardEvent& Key, unsigned short mod)
 		case GEM_DOWN:
 		case GEM_LEFT:
 		case GEM_RIGHT:
-			{
-				if (InDialog()) {
-					// work around the fact that the MessageWindow is ignoring events
-					TextArea* ta = core->GetMessageTextArea();
-					int delta = ta->LineHeight() * (keycode == GEM_UP ? 1 : -1);
-					ta->ScrollDelta(Point(0, delta));
-					break;
-				}
-				if (Flags() & IgnoreEvents) {
-					break;
-				}
-				unsigned int arrowKey = 1 << (keycode - GEM_LEFT);
-
-				// You only get repeating OnKeyPress events for the last key pressed.
-				// More than one direction can be held down for diagonal scrolling, so we have
-				// to track which keys are pressed/released instead of relying on continuous events.
-				// don't reprocess repeating keystrokes
-				if (scrollKeysDown & arrowKey) {
-					break;
-				}
-
-				scrollKeysDown |= arrowKey;
-				scrollKeysActive |= arrowKey;
-
-				// If the opposite arrow key is held down, the new key press overrides it:
-				// Each pair shares adjacent bits: LEFT|RIGHT = bits 0,1 and UP|DOWN = bits 2,3
-				unsigned int oppositeKey = (arrowKey & (SCROLL_LEFT | SCROLL_UP)) ? arrowKey << 1 : arrowKey >> 1;
-				scrollKeysActive &= ~oppositeKey;
-
-				// Update the vector to start scrolling in the direction that was pressed:
-				ApplyKeyScrolling();
-			}
+			PressArrowKey(keycode);
 			break;
 		case GEM_TAB: // show partymember hp/maxhp as overhead text
 		// fallthrough
@@ -1196,18 +1364,10 @@ bool GameControl::OnKeyPress(const KeyboardEvent& Key, unsigned short mod)
 			// do nothing; these are handled in DispatchEvent due to tab having two functions
 			break;
 		case '0':
-			game->SelectActor(nullptr, false, SELECT_NORMAL);
-			i = game->GetPartySize(false) / 2 + 1;
-			while (i--) {
-				SelectActor(i, true);
-			}
+			SelectFirstHalf();
 			break;
 		case '-':
-			game->SelectActor(nullptr, true, SELECT_NORMAL);
-			i = game->GetPartySize(false) / 2 + 1;
-			while (i--) {
-				SelectActor(i, false);
-			}
+			SelectSecondHalf();
 			break;
 		case ' ': //soft pause
 			if (!core->IsTurnBased()) {
@@ -1223,15 +1383,7 @@ bool GameControl::OnKeyPress(const KeyboardEvent& Key, unsigned short mod)
 			// We do not handle the range 1..6, these are handled as hotkeys
 			// for the portrait buttons, so that they remain working when the
 			// inventory screen is open.
-			game->SelectActor(nullptr, false, SELECT_NORMAL);
-			i = game->GetPartySize(false);
-			pc = 2 * (keycode - '6') - 1;
-			if (pc >= i) {
-				SelectActor(i, true);
-				break;
-			}
-			SelectActor(pc, true);
-			SelectActor(pc + 1, true);
+			SelectPair(keycode - '6');
 			break;
 		default:
 			if (!core->GetKeyMap()->ResolveKey(Key.keycode, 0)) {
@@ -1600,6 +1752,13 @@ bool GameControl::OnKeyRelease(const KeyboardEvent& key, unsigned short mod)
 		spaceInDialog = false;
 	}
 
+	if (core->GetKeyActions()) {
+		// KeyActions has the other keys. The arrow keys come from a gamepad.
+		if (escapePressed && key.keycode == GEM_ESCAPE) StopTurnBasedAction();
+		if (key.keycode >= GEM_LEFT && key.keycode <= GEM_DOWN) ReleaseArrowKey(key.keycode);
+		return true;
+	}
+
 	if (mod & GEM_MOD_CTRL) {
 		return OnCheatKeyRelease(key, mod);
 	}
@@ -1607,12 +1766,7 @@ bool GameControl::OnKeyRelease(const KeyboardEvent& key, unsigned short mod)
 	switch (key.keycode) {
 		//FIXME: move these to guiscript
 		case GEM_ESCAPE:
-			// Escape does not stop a spell with the status "Casting" (docs/RULES.md, B194) or the missiles of the round (B235).
-			// currentTurnBasedActor is null during the environment phase, when IsTurnBased()
-			// is still true (timeTurnBased < timeTurnBasedNeed with no current actor).
-			if (escapePressed && core->tbcManager.currentTurnBasedActor && core->tbcManager.currentTurnBasedActor->IsPC() && !core->tbcManager.currentTurnBasedActor->CastingSpell && !core->tbcManager.FreeAttackRuns() && !core->tbcManager.VolleyRuns(core->tbcManager.currentTurnBasedActor)) {
-				core->tbcManager.currentTurnBasedActor->ReleaseCurrentAction();
-			}
+			if (escapePressed) StopTurnBasedAction();
 			break;
 		case GEM_RETURN:
 			// Examine only the feature switch. IsTurnBased() and IsTurnBasedEnabled() include
@@ -1633,20 +1787,7 @@ bool GameControl::OnKeyRelease(const KeyboardEvent& key, unsigned short mod)
 		case GEM_DOWN:
 		case GEM_LEFT:
 		case GEM_RIGHT:
-			unsigned int releasedKey;
-			releasedKey = 1 << (key.keycode - GEM_LEFT);
-			scrollKeysDown &= ~releasedKey;
-			scrollKeysActive &= ~releasedKey;
-
-			// If the opposite arrow key is still held down, switch to that direction:
-			unsigned int oppositeKey;
-			oppositeKey = (releasedKey & (SCROLL_LEFT | SCROLL_UP)) ? releasedKey << 1 : releasedKey >> 1;
-			if (scrollKeysDown & oppositeKey) {
-				scrollKeysActive |= oppositeKey;
-			}
-
-			// Update the vector to stop scrolling in the direction that was released:
-			ApplyKeyScrolling();
+			ReleaseArrowKey(key.keycode);
 			break;
 		default:
 			return false;
@@ -3259,6 +3400,8 @@ bool GameControl::OnZoomKey(const Event& event)
 
 bool GameControl::ZoomByKey(const Event& event)
 {
+	// with key files, the zoom keys are actions (RunKeyAction)
+	if (core->GetKeyActions()) return false;
 	const KeyboardKey key = event.keyboard.keycode;
 	if (event.mod || !key || (key != zoomInKey && key != zoomOutKey && key != zoomResetKey)) return false;
 	// with the option off or in a cutscene, the key keeps its other function

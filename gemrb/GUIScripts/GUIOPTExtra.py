@@ -22,6 +22,7 @@
 import GemRB
 import GameCheck
 import GUIOPTControls
+import KeyActions
 from GUIDefines import *
 
 def OpenGemRBOptionsWindow ():
@@ -174,7 +175,7 @@ def OpenGUIEnhancementsWindow ():
 	# these entries always show, also in a window with few slots
 	optional.insert (max (len (free) - 2, 0), ("Fancy Spell Area Effect", fancyText, 'Fancy Spell Area Effect', None))
 	if len (free) > 1:
-		zoomText = "Zoom the area with the mouse wheel, or with the keys Page Up and Page Down. The key Home and a click with the mouse wheel show 100%. Clear the box to show always 100%. The change shows at once."
+		zoomText = "Zoom the area with the mouse wheel, or with the keys %s and %s. The key %s and a click with the mouse wheel show 100%%. Clear the box to show always 100%%. The change shows at once." % KeyActions.TextOf (("ZOOM_IN", "Page Up"), ("ZOOM_OUT", "Page Down"), ("ZOOM_RESET", "Home"))
 		optional.insert (len (free) - 1, ("Smooth Zooming", zoomText, 'Smooth Zooming', None))
 	# in BG1 the bolt has no line and does not bounce
 	if not GameCheck.IsBG1 ():
