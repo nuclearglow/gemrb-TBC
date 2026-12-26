@@ -294,10 +294,12 @@ namespace {
 
 bool Enabled()
 {
-	// GEMRB_PLANNER has priority over the game option. The test scripts use it.
-	static const char* forced = std::getenv("GEMRB_PLANNER");
-	if (forced && *forced) return *forced == '1';
-	return core->GetDictionary().Get("Tactical Enemies", 1);
+	// The planner is always on. The tests use GEMRB_PLANNER=0 to compare with the scripts.
+	static const bool enabled = [] {
+		const char* value = std::getenv("GEMRB_PLANNER");
+		return !value || *value != '0';
+	}();
+	return enabled;
 }
 
 void Reset()

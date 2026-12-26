@@ -753,7 +753,8 @@ void TurnBasedCombatManager::InitTurnBasedSlot()
 
 	GameControl* gc = core->GetGameControl();
 	Map* area = currentTurnBasedActor->GetCurrentArea();
-	if (area && area == core->GetGame()->GetCurrentArea() && area->IsVisible(currentTurnBasedActor->Pos) && !IsHidden(currentTurnBasedActor)) {
+	// With the option "Camera Follows Turn" off, the camera stays where the player put it.
+	if (core->GetDictionary().Get("Camera Follows Turn", 1) && area && area == core->GetGame()->GetCurrentArea() && area->IsVisible(currentTurnBasedActor->Pos) && !IsHidden(currentTurnBasedActor)) {
 		// The camera moves quickly, but not in one jump
 		const Region view = gc->Viewport();
 		const Point end = gc->CorrectOrigin(currentTurnBasedActor->Pos - view.size.Center());

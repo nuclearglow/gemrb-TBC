@@ -222,9 +222,9 @@ def OpenGUIEnhancementsWindow ():
 		boltText = "Show the full way of a lightning bolt while you select the target, with each bounce from a wall. Clear the box to show the bolt only to the first wall. The bolt always bounces. The change shows at once."
 		optional.append (("Show Lightning Bolt full path", boltText, 'Show Lightning Bolt full path', None))
 	# the last entry: a window with few slots does not show it
-	tacticsText = "Enemies plan their turns in turn-based mode: they choose their targets, use spells, potions and wands, and work as a group. Their Intelligence sets the limit. Clear the box to use the original enemy behaviour. The change shows at once."
+	cameraText = "In a turn-based fight, the camera glides to the creature whose turn it is. Clear the box to keep the camera where you put it. The change shows at once."
 	if not GameCheck.IsPST ():
-		optional.append (("Tactical Enemies", tacticsText, 'Tactical Enemies', None))
+		optional.append (("Camera Follows Turn", cameraText, 'Camera Follows Turn', None))
 	slots = tuple (free[:len(optional)])
 	if "12" in slots:
 		AddSlot12 (Window, controlIDs)
