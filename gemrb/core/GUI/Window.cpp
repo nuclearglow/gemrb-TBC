@@ -110,9 +110,9 @@ void Window::SubviewAdded(View* view, View* /*parent*/)
 void Window::SubviewRemoved(View* subview, View* parent)
 {
 	assert(subview);
-	Control* ctrl = dynamic_cast<Control*>(subview);
-	if (ctrl) {
-		Controls.erase(ctrl);
+	// also the controls inside of it
+	for (auto it = Controls.begin(); it != Controls.end();) {
+		it = subview->ContainsView(*it) ? Controls.erase(it) : std::next(it);
 	}
 
 	if (subview->ContainsView(trackingView)) {

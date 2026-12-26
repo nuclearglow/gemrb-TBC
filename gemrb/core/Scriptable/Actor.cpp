@@ -41,6 +41,7 @@
 #include "ImageMgr.h"
 #include "Interface.h"
 #include "Item.h"
+#include "LootArea.h"
 #include "Map.h"
 #include "PolymorphCache.h" // stupid polymorph cache hack
 #include "Projectile.h"
@@ -4615,6 +4616,7 @@ static void ChunkActor(Actor* actor)
 
 	// TODO: play chunky animation / particles #128
 	// for now fake a fountain by spawning more actors to explode
+	actor->wholeAnimationID = actor->BaseStats[IE_ANIMATION_ID];
 	actor->SetBase(IE_ANIMATION_ID, 0x220);
 	// disable movement etc., just in case
 	actor->SetBaseBit(IE_STATE_ID, STATE_STUNNED, true);
@@ -6192,6 +6194,7 @@ bool Actor::CheckOnDeath()
 		// drop everything remaining, but ignore TNO, as he needs to keep his gear
 		if (game->protagonist != PM_NO || GetScriptName() != game->GetPC(0, false)->GetScriptName()) {
 			DropItem("", 0);
+			KeepLootOwner(this, LastDamageType & (DAMAGE_CHUNKING | DAMAGE_DISINTEGRATE));
 		}
 		InternalFlags |= IF_DUMPED;
 		ClearCurrentStanceAnims();
@@ -6912,17 +6915,23 @@ namespace {
 
 Holder<Sprite2D> Actor::LanePicture() const
 {
+	const ResRef picture = LanePictureName(core->GetDictionary().Get("Monster Portraits", 0) != 0);
+	if (picture.IsEmpty()) return nullptr;
+	ResourceHolder<ImageMgr> im = gamedata->GetResourceHolder<ImageMgr>(picture, true);
+	return im ? im->GetSprite2D() : nullptr;
+}
+
+ResRef Actor::LanePictureName(bool monsters) const
+{
 	// an own portrait always wins; with the option off the result is the same as before
-	Holder<Sprite2D> own = CopyPortrait(1);
-	if (own || !core->GetDictionary().Get("Monster Portraits", 0)) {
-		return own;
-	}
+	if (CopyPortrait(1)) return SmallPortrait;
+	if (!monsters) return {};
 
 	const MonsterPortraitTable& table = GetMonsterPortraitTable();
 	ResRef picture;
 	std::string script = GetScriptName().c_str();
 	StringToLower(script);
-	ieDword animationID = BaseStats[IE_ANIMATION_ID];
+	const ieDword animationID = wholeAnimationID ? wholeAnimationID : BaseStats[IE_ANIMATION_ID];
 	auto byScript = script.empty() ? table.byScript.end() : table.byScript.find(script);
 	auto byName = table.byName.find(std::make_pair(static_cast<ieDword>(LongStrRef), animationID));
 	auto byAnimation = table.byAnimation.find(animationID);
@@ -6932,12 +6941,8 @@ Holder<Sprite2D> Actor::LanePicture() const
 		picture = byName->second;
 	} else if (byAnimation != table.byAnimation.end()) {
 		picture = byAnimation->second;
-	} else {
-		return nullptr;
 	}
-
-	ResourceHolder<ImageMgr> im = gamedata->GetResourceHolder<ImageMgr>(picture, true);
-	return im ? im->GetSprite2D() : nullptr;
+	return picture;
 }
 
 ResRef Actor::GetDialog(int flags) const

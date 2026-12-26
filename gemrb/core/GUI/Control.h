@@ -38,6 +38,7 @@
 #define IE_GUI_CONSOLE     10 // gemrb extension
 #define IE_GUI_TBCPANEL    11 // gemrb extension (turn-based combat initiative panel)
 #define IE_GUI_VIEW        254 // gemrb extension
+#define IE_GUI_SCROLLVIEW  253 // gemrb extension
 #define IE_GUI_INVALID     255
 
 #include "exports.h"

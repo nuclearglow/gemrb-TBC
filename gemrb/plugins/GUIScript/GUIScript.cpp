@@ -31,6 +31,7 @@
 #include "Interface.h"
 #include "Item.h"
 #include "KeyMap.h"
+#include "LootArea.h"
 #include "Map.h"
 #include "MusicMgr.h"
 #include "Palette.h"
@@ -42,6 +43,7 @@
 #include "RNG.h"
 #include "SaveGameIterator.h"
 #include "Spell.h"
+#include "SpritePainter.h"
 #include "TileMap.h"
 #include "Timer.h"
 #include "WorldMap.h"
@@ -54,6 +56,7 @@
 #include "GUI/Label.h"
 #include "GUI/MapControl.h"
 #include "GUI/ScrollBar.h"
+#include "GUI/ScrollView.h"
 #include "GUI/Slider.h"
 #include "GUI/TBCPanelControl.h"
 #include "GUI/TextArea.h"
@@ -2176,6 +2179,15 @@ static PyObject* GemRB_CreateView(PyObject* /*self*/, PyObject* args)
 		case IE_GUI_TBCPANEL:
 			view = new TBCPanelControl(rgn);
 			break;
+		case IE_GUI_SCROLLVIEW:
+			{
+				int step = 0;
+				if (constructArgs) PARSE_ARGS(constructArgs, "|i", &step);
+				ScrollView* scroll = new ScrollView(rgn);
+				if (step) scroll->SetScrollIncrement(step);
+				view = scroll;
+			}
+			break;
 		case IE_GUI_INVALID:
 			view = core->GetWindowManager()->CreateWindow((unsigned short) id, rgn);
 			break;
@@ -2186,7 +2198,7 @@ static PyObject* GemRB_CreateView(PyObject* /*self*/, PyObject* args)
 
 	assert(view);
 
-	if (type < IE_GUI_VIEW) {
+	if (type < IE_GUI_SCROLLVIEW) {
 		// this is a control
 		RegisterScriptableControl(static_cast<Control*>(view), id);
 	} else {
@@ -7650,6 +7662,51 @@ static void TBCPayLoot(Actor* actor, const Container& container, bool put)
 	}
 }
 
+// Moves an item from the container to the backpack of the actor, or gold to the gold of the party.
+// Gives ASI_SUCCESS, ASI_PARTIAL or ASI_FAILED. A rest goes to the end of the container.
+static int TakeFromContainer(Actor* actor, Container* container, int slot, ResRef& sound)
+{
+	CREItem* si = container->inventory.GetSlotItem(slot);
+	int gold = core->CanMoveItem(si);
+	if (!gold) { //cannot move
+		Log(MESSAGE, "GUIScript", "Cannot move item, it is undroppable!");
+		return ASI_FAILED;
+	}
+
+	// check for full inventory up front to prevent unnecessary shuffling of container
+	// items; note that shuffling will still occur when picking up stacked items where
+	// not the entire stack fits
+	if (gold == -1 && actor->inventory.FindCandidateSlot(SLOT_INVENTORY, 0, si->ItemResRef) == -1) {
+		return ASI_FAILED;
+	}
+
+	if (!TBCCanLoot(actor, *container, false)) {
+		return ASI_FAILED;
+	}
+
+	//this will update the container
+	si = container->RemoveItem(slot, 0);
+	if (!si) {
+		Log(WARNING, "GUIScript", "Cannot move item, there is something weird!");
+		return ASI_FAILED;
+	}
+	OverrideSound(si->ItemResRef, sound, IS_DROP);
+	if (gold != -1) {
+		core->GetGame()->PartyGold += gold;
+		TBCPayLoot(actor, *container, false);
+		delete si;
+		return ASI_SUCCESS;
+	}
+	int res = actor->inventory.AddSlotItem(si, SLOT_ONLYINVENTORY);
+	if (res != ASI_SUCCESS) { //putting it back
+		container->AddItem(si);
+	}
+	if (res != ASI_FAILED) { // also a part of a stack
+		TBCPayLoot(actor, *container, false);
+	}
+	return res;
+}
+
 PyDoc_STRVAR(GemRB_ChangeContainerItem__doc,
 	     "===== ChangeContainerItem =====\n\
 \n\
@@ -7715,47 +7772,7 @@ static PyObject* GemRB_ChangeContainerItem(PyObject* /*self*/, PyObject* args)
 		if (Slot < 0 || Slot >= container->inventory.GetSlotCount()) {
 			return RuntimeError("Invalid Container slot!");
 		}
-
-		si = container->inventory.GetSlotItem(Slot);
-		res = core->CanMoveItem(si);
-		if (!res) { //cannot move
-			Log(MESSAGE, "GUIScript", "Cannot move item, it is undroppable!");
-			Py_RETURN_NONE;
-		}
-
-		// check for full inventory up front to prevent unnecessary shuffling of container
-		// items; note that shuffling will still occur when picking up stacked items where
-		// not the entire stack fits
-		if (res == -1) { // not gold
-			if (actor->inventory.FindCandidateSlot(SLOT_INVENTORY, 0, si->ItemResRef) == -1) {
-				Py_RETURN_NONE;
-			}
-		}
-
-		if (!TBCCanLoot(actor, *container, false)) {
-			Py_RETURN_NONE;
-		}
-
-		//this will update the container
-		si = container->RemoveItem(Slot, 0);
-		if (!si) {
-			Log(WARNING, "GUIScript", "Cannot move item, there is something weird!");
-			Py_RETURN_NONE;
-		}
-		OverrideSound(si->ItemResRef, Sound, IS_DROP);
-		if (res != -1) { //it is gold!
-			game->PartyGold += res;
-			TBCPayLoot(actor, *container, false);
-			delete si;
-		} else {
-			res = actor->inventory.AddSlotItem(si, SLOT_ONLYINVENTORY);
-			if (res != ASI_SUCCESS) { //putting it back
-				container->AddItem(si);
-			}
-			if (res != ASI_FAILED) { // also a part of a stack
-				TBCPayLoot(actor, *container, false);
-			}
-		}
+		TakeFromContainer(actor, container, Slot, Sound);
 	} else { //put stuff in container, simple!
 		res = core->CanMoveItem(actor->inventory.GetSlotItem(core->QuerySlot(Slot)));
 		if (!res) { //cannot move
@@ -7786,6 +7803,343 @@ static PyObject* GemRB_ChangeContainerItem(PyObject* /*self*/, PyObject* args)
 	if (Sound && Sound[0]) {
 		core->GetAudioPlayback().Play(Sound, AudioPreset::ScreenAction, SFXChannel::GUI);
 	}
+	Py_RETURN_NONE;
+}
+
+PyDoc_STRVAR(GemRB_GetLoot__doc,
+	     "===== GetLoot =====\n\
+\n\
+**Prototype:** GemRB.GetLoot (x, y, feet)\n\
+\n\
+**Description:** bgturn: Gives the loot on the ground in a circle, one dictionary for each pile. \n\
+\n\
+**Parameters:**\n\
+  * x, y - the centre on the map\n\
+  * feet - the radius\n\
+\n\
+**Return value:** list of dictionaries\n\
+  * 'Pile'   - the global ID of the pile\n\
+  * 'Side'   - 0: only items, 1: enemy, 2: friend, 3: neutral\n\
+  * 'Name'   - the name of the last body\n\
+  * 'Bodies' - the number of enemies, friends and neutrals\n\
+  * 'Count'  - the number of all slots in the pile\n\
+  * 'Items'  - a list of items, see GetContainerItem. 'Slot' is the slot in the pile.\n\
+\n\
+**See also:** [TakeLoot](TakeLoot.md)\n\
+");
+
+static PyObject* GemRB_GetLoot(PyObject* /*self*/, PyObject* args)
+{
+	Point p;
+	int feet = 10;
+	PARSE_ARGS(args, "iii", &p.x, &p.y, &feet);
+	GET_GAME();
+	GET_MAP();
+
+	PyObject* list = PyList_New(0);
+	for (const LootRow& row : CollectLoot(map, p, feet)) {
+		PyObject* items = PyList_New(0);
+		for (int slot : row.slots) {
+			const CREItem* ci = row.pile->inventory.GetSlotItem(slot);
+			PyObject* item = Py_BuildValue("{s:i,s:i,s:i,s:i,s:I}", "Slot", slot, "Usages0", ci->Usages[0], "Usages1", ci->Usages[1], "Usages2", ci->Usages[2], "Flags", ci->Flags);
+			PyDict_SetItemString(item, "ItemResRef", DecRef(PyString_FromResRef, ci->ItemResRef));
+			PyList_Append(items, item);
+			Py_DECREF(item);
+		}
+		PyObject* dict = Py_BuildValue("{s:I,s:i,s:i,s:(iii),s:N,s:N}", "Pile", row.pile->GetGlobalID(), "Side", UnderType(row.side), "Count", row.pile->inventory.GetSlotCount(),
+					       "Bodies", row.bodies[1], row.bodies[2], row.bodies[3], "Items", items, "Name", PyString_FromStringObj(row.name));
+		PyList_Append(list, dict);
+		Py_DECREF(dict);
+	}
+	return list;
+}
+
+PyDoc_STRVAR(GemRB_GetLootPicture__doc,
+	     "===== GetLootPicture =====\n\
+\n\
+**Prototype:** GemRB.GetLootPicture (pile, width, height)\n\
+\n\
+**Description:** bgturn: Gives the small portrait of the body of a pile, else a picture of the body or of the items.\n\
+\n\
+**Return value:** Sprite2D or None");
+
+static PyObject* GemRB_GetLootPicture(PyObject* /*self*/, PyObject* args)
+{
+	int id;
+	Size size;
+	PARSE_ARGS(args, "iii", &id, &size.w, &size.h);
+	GET_GAME();
+	GET_MAP();
+	Container* pile = map->GetContainerByGlobalID(id);
+	if (!pile) return RuntimeError("Pile not found!");
+
+	const LootRow row = GetLootRow(map, pile);
+	Holder<Sprite2D> picture;
+	if (row.body) {
+		picture = row.body->LanePicture();
+	} else if (pile->owner && (!pile->owner->monster || core->GetDictionary().Get("Monster Portraits", 0))) {
+		ResourceHolder<ImageMgr> im = gamedata->GetResourceHolder<ImageMgr>(pile->owner->picture, true);
+		if (im) picture = im->GetSprite2D();
+	}
+	SpritePainter painter(size);
+	Region place(Point(), size);
+	if (!picture) {
+		picture = LootCircle::Compose(row);
+		if (!picture) Py_RETURN_NONE;
+		painter.Fill(place, Color(30, 25, 18, 255));
+		const Size& full = picture->Frame.size;
+		const float scale = std::min(1.5F, std::min(float(size.w - 4) / full.w, float(size.h - 4) / full.h));
+		const Size small(std::max(1, int(full.w * scale)), std::max(1, int(full.h * scale)));
+		place = Region(Point((size.w - small.w) / 2, (size.h - small.h) / 2), small);
+	}
+	painter.Scale(picture, Region(Point(), picture->Frame.size), place);
+	return PyObject_FromHolder<Sprite2D>(painter.Make());
+}
+
+PyDoc_STRVAR(GemRB_GetLootState__doc,
+	     "===== GetLootState =====\n\
+\n\
+**Prototype:** GemRB.GetLootState (globalID, x, y)\n\
+\n\
+**Description:** bgturn: Tells if a character can loot in the circle with this centre.\n\
+\n\
+**Return value:** 0: yes, 1: it is too far away, 2: it is in no condition to loot");
+
+static PyObject* GemRB_GetLootState(PyObject* /*self*/, PyObject* args)
+{
+	int globalID;
+	Point p;
+	PARSE_ARGS(args, "iii", &globalID, &p.x, &p.y);
+	GET_GAME();
+	GET_ACTOR_GLOBAL();
+	GET_MAP();
+	return PyLong_FromLong(UnderType(GetLootState(actor, map, p)));
+}
+
+PyDoc_STRVAR(GemRB_TakeLoot__doc,
+	     "===== TakeLoot =====\n\
+\n\
+**Prototype:** GemRB.TakeLoot (globalID, pile, slot[, weight=0, quiet=0])\n\
+\n\
+**Description:** bgturn: Moves an item from a pile to the backpack of a character. Gold goes to the gold of the party. \n\
+The items after it in the pile move one slot up. An empty pile goes away.\n\
+\n\
+**Parameters:**\n\
+  * globalID - party ID or global ID of the character\n\
+  * pile     - the global ID of the pile\n\
+  * slot     - the slot in the pile\n\
+  * weight   - 1: do not take an item that is too heavy for the character\n\
+  * quiet    - 1: no sound\n\
+\n\
+**Return value:** 2: taken, 1: a part of the stack is taken and the rest is in the last slot, 0: no space, -1: too heavy\n\
+\n\
+**See also:** [GetLoot](GetLoot.md)");
+
+static PyObject* GemRB_TakeLoot(PyObject* /*self*/, PyObject* args)
+{
+	int globalID;
+	int id;
+	int slot;
+	int weight = 0;
+	int quiet = 0;
+	PARSE_ARGS(args, "iii|ii", &globalID, &id, &slot, &weight, &quiet);
+	GET_GAME();
+	GET_ACTOR_GLOBAL();
+	GET_MAP();
+	Container* pile = map->GetContainerByGlobalID(id);
+	if (!pile || slot < 0 || slot >= pile->inventory.GetSlotCount()) return RuntimeError("Loot not found!");
+
+	const CREItem* si = pile->inventory.GetSlotItem(slot);
+	const Item* item = gamedata->GetItem(si->ItemResRef, true);
+	if (!item) return PyLong_FromLong(ASI_FAILED);
+	if (weight && core->CanMoveItem(si) == -1) {
+		// the same as Inventory::CalculateWeight
+		const int load = item->Weight * (si->Usages[0] && si->MaxStackAmount ? si->Usages[0] : 1);
+		weight = load > 0 && actor->inventory.GetWeight() + load > actor->GetMaxEncumbrance();
+	} else {
+		weight = 0;
+	}
+	gamedata->FreeItem(item, si->ItemResRef, false);
+	if (weight) return PyLong_FromLong(-1);
+
+	ResRef sound;
+	const int res = TakeFromContainer(actor, pile, slot, sound);
+	if (sound && !quiet) {
+		core->GetAudioPlayback().Play(sound, AudioPreset::ScreenAction, SFXChannel::GUI);
+	}
+	GameControl* gc = core->GetGameControl();
+	if (!pile->inventory.GetSlotCount()) {
+		if (gc) gc->ForgetHoverObject();
+		map->TMap->CleanupContainer(pile);
+	}
+	return PyLong_FromLong(res);
+}
+
+PyDoc_STRVAR(GemRB_GetTextWidth__doc,
+	     "===== GetTextWidth =====\n\
+\n\
+**Prototype:** GemRB.GetTextWidth (text, font)\n\
+\n\
+**Description:** bgturn: Gives the width of a line in pixels.\n\
+\n\
+**Return value:** integer");
+
+static PyObject* GemRB_GetTextWidth(PyObject* /*self*/, PyObject* args)
+{
+	PyObject* pyText;
+	PyObject* pyFont;
+	PARSE_ARGS(args, "OO", &pyText, &pyFont);
+	const auto font = core->GetFont(ResRefFromPy(pyFont));
+	if (!font) return RuntimeError("Font not found!");
+	return PyLong_FromLong(font->StringSize(PyString_AsStringObj(pyText)).w);
+}
+
+PyDoc_STRVAR(GemRB_View_GetWindowPos__doc,
+	     "===== View_GetWindowPos =====\n\
+\n\
+**Metaclass Prototype:** GetWindowPos ()\n\
+\n\
+**Description:** bgturn: Gives the place of a view in its window. A scroll view moves the views in it.\n\
+\n\
+**Return value:** (x, y)");
+
+static PyObject* GemRB_View_GetWindowPos(PyObject* self, PyObject* args)
+{
+	PARSE_ARGS(args, "O", &self);
+	const View* view = GetView<View>(self);
+	ABORT_IF_NULL(view);
+	const Point p = view->ConvertPointToWindow(Point());
+	return Py_BuildValue("(ii)", p.x, p.y);
+}
+
+PyDoc_STRVAR(GemRB_FitText__doc,
+	     "===== FitText =====\n\
+\n\
+**Prototype:** GemRB.FitText (text, font, width, lines)\n\
+\n\
+**Description:** bgturn: Breaks a text into lines of this width, also in a long word. If it needs more lines, the last line ends with two dots.\n\
+\n\
+**Return value:** string with line breaks");
+
+static PyObject* GemRB_FitText(PyObject* /*self*/, PyObject* args)
+{
+	PyObject* pyText;
+	PyObject* pyFont;
+	int width;
+	int count;
+	PARSE_ARGS(args, "OOii", &pyText, &pyFont, &width, &count);
+	const auto font = core->GetFont(ResRefFromPy(pyFont));
+	if (!font) return RuntimeError("Font not found!");
+	const String text = PyString_AsStringObj(pyText);
+	auto fits = [&](const String& line) { return font->StringSize(line).w <= width; };
+
+	std::vector<String> lines(1);
+	size_t start = 0;
+	while (start < text.length()) {
+		const size_t end = std::min(text.find(u' ', start), text.length());
+		const String word = text.substr(start, end - start);
+		start = end + 1;
+		if (!lines.back().empty()) {
+			if (fits(lines.back() + u" " + word)) {
+				lines.back() += u" " + word;
+				continue;
+			}
+			lines.emplace_back();
+		}
+		for (char16_t letter : word) {
+			if (!lines.back().empty() && !fits(lines.back() + letter)) lines.emplace_back();
+			lines.back() += letter;
+		}
+	}
+	if (int(lines.size()) > count && count > 0) {
+		lines.resize(count);
+		String& last = lines.back();
+		while (!last.empty() && !fits(last + u"..")) last.pop_back();
+		last += u"..";
+	}
+	String result;
+	for (const String& line : lines) {
+		if (!result.empty()) result += u"\n";
+		result += line;
+	}
+	return PyString_FromStringObj(result);
+}
+
+PyDoc_STRVAR(GemRB_ComposeSprite__doc,
+	     "===== ComposeSprite =====\n\
+\n\
+**Prototype:** GemRB.ComposeSprite (width, height, parts)\n\
+\n\
+**Description:** bgturn: Makes a new picture from parts of other pictures.\n\
+\n\
+**Parameters:**\n\
+  * width, height - the size of the new picture\n\
+  * parts - a list of tuples (source, part, place, edges, light)\n\
+    * source - the name of a picture, a Sprite2D or a color (r, g, b, a)\n\
+    * part   - (x, y, w, h) in the source, None: all\n\
+    * place  - (x, y, w, h) in the new picture\n\
+    * edges  - (left, top, right, bottom) of a frame: the edges stay, the middle repeats. None: change the size\n\
+    * light  - 1.0 is the same brightness\n\
+\n\
+**Return value:** Sprite2D");
+
+static PyObject* GemRB_ComposeSprite(PyObject* /*self*/, PyObject* args)
+{
+	Size size;
+	PyObject* parts;
+	PARSE_ARGS(args, "iiO!", &size.w, &size.h, &PyList_Type, &parts);
+	SpritePainter painter(size);
+	for (Py_ssize_t i = 0; i < PyList_Size(parts); ++i) {
+		PyObject* source;
+		PyObject* pyPart;
+		PyObject* pyEdges;
+		Region place;
+		float light;
+		PARSE_ARGS(PyList_GetItem(parts, i), "OO(iiii)Of", &source, &pyPart, &place.x, &place.y, &place.w, &place.h, &pyEdges, &light);
+		if (PyTuple_Check(source)) {
+			Color color;
+			PARSE_ARGS(source, "bbbb", &color.r, &color.g, &color.b, &color.a);
+			painter.Fill(place, color);
+			continue;
+		}
+		Holder<Sprite2D> sprite = SpriteFromPy(source);
+		if (!sprite) return RuntimeError("Failed to acquire the picture!");
+		Region part(Point(), sprite->Frame.size);
+		if (pyPart != Py_None) {
+			PARSE_ARGS(pyPart, "iiii", &part.x, &part.y, &part.w, &part.h);
+		}
+		if (pyEdges == Py_None) {
+			painter.Scale(sprite, part, place, light);
+			continue;
+		}
+		SpritePainter::Edges edges;
+		PARSE_ARGS(pyEdges, "iiii", &edges.left, &edges.top, &edges.right, &edges.bottom);
+		painter.Frame(sprite, part, place, edges, light);
+	}
+	return PyObject_FromHolder<Sprite2D>(painter.Make());
+}
+
+PyDoc_STRVAR(GemRB_Slider_SetSteps__doc,
+	     "===== Slider_SetSteps =====\n\
+\n\
+**Metaclass Prototype:** SetSteps (Count, Distance)\n\
+\n\
+**Description:** bgturn: Sets the number of positions of a slider and the distance between them.\n\
+\n\
+**Parameters:**\n\
+  * Count    - the number of positions\n\
+  * Distance - pixels\n\
+\n\
+**Return value:** N/A");
+
+static PyObject* GemRB_Slider_SetSteps(PyObject* self, PyObject* args)
+{
+	int count;
+	int distance;
+	PARSE_ARGS(args, "Oii", &self, &count, &distance);
+	Slider* slider = GetView<Slider>(self);
+	ABORT_IF_NULL(slider);
+	slider->SetSteps(count, distance);
 	Py_RETURN_NONE;
 }
 
@@ -9929,6 +10283,7 @@ PyDoc_STRVAR(GemRB_GetItem__doc,
   * 'Dialog'             - item dialog (.dlg resref)\n\
   * 'DialogName'         - the item dialog name\n\
   * 'Price'              - the base item price\n\
+  * 'Weight'             - the weight in pounds\n\
   * 'Type'               - the item type (see itemtype.2da)\n\
   * 'AnimationType'      - the item animation ID\n\
   * 'Exclusion'          - the exclusion bit (used by eg. magic armor and rings of protection).\n\
@@ -9977,6 +10332,7 @@ static PyObject* GemRB_GetItem(PyObject* /*self*/, PyObject* args)
 	PyDict_SetItemString(dict, "Dialog", DecRef(PyString_FromResRef, item->Dialog));
 	PyDict_SetItemString(dict, "DialogName", DecRef(PyLong_FromLong, (signed) item->DialogName));
 	PyDict_SetItemString(dict, "Price", DecRef(PyLong_FromLong, item->Price));
+	PyDict_SetItemString(dict, "Weight", DecRef(PyLong_FromLong, item->Weight));
 	PyDict_SetItemString(dict, "Type", DecRef(PyLong_FromLong, item->ItemType));
 	PyDict_SetItemString(dict, "AnimationType", DecRef(PyString_FromASCII<AnimRef>, item->AnimationType));
 	PyDict_SetItemString(dict, "Exclusion", DecRef(PyLong_FromLong, item->ItemExcl));
@@ -14181,6 +14537,13 @@ static PyMethodDef GemRBMethods[] = {
 	METHOD(GetCombatDetails, METH_VARARGS),
 	METHOD(GetConHPBonus, METH_VARARGS),
 	METHOD(GetContainer, METH_VARARGS),
+	METHOD(ComposeSprite, METH_VARARGS),
+	METHOD(FitText, METH_VARARGS),
+	METHOD(GetTextWidth, METH_VARARGS),
+	METHOD(GetLoot, METH_VARARGS),
+	METHOD(GetLootPicture, METH_VARARGS),
+	METHOD(GetLootState, METH_VARARGS),
+	METHOD(TakeLoot, METH_VARARGS),
 	METHOD(GetContainerItem, METH_VARARGS),
 	METHOD(GetCurrentArea, METH_NOARGS),
 	METHOD(GetDamageReduction, METH_VARARGS),
@@ -14392,6 +14755,7 @@ static PyMethodDef GemRBInternalMethods[] = {
 	METHOD(Table_GetRowName, METH_VARARGS),
 	METHOD(Table_GetValue, METH_VARARGS),
 	METHOD(TextArea_Append, METH_VARARGS),
+	METHOD(Slider_SetSteps, METH_VARARGS),
 	METHOD(TextArea_ListResources, METH_VARARGS),
 	METHOD(TextArea_SetChapterText, METH_VARARGS),
 	METHOD(TextArea_SetOptions, METH_VARARGS),
@@ -14400,6 +14764,7 @@ static PyMethodDef GemRBInternalMethods[] = {
 	METHOD(View_AddSubview, METH_VARARGS),
 	METHOD(View_Focus, METH_VARARGS),
 	METHOD(View_GetFrame, METH_VARARGS),
+	METHOD(View_GetWindowPos, METH_VARARGS),
 	METHOD(View_SetBackground, METH_VARARGS),
 	METHOD(View_SetEventProxy, METH_VARARGS),
 	METHOD(View_SetFlags, METH_VARARGS),

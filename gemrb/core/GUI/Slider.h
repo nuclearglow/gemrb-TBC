@@ -62,6 +62,8 @@ public:
 	unsigned int GetPosition() const;
 	/** Sets the actual Slider Position trimming to the Max and Min Values */
 	void SetPosition(unsigned int pos);
+	/** Sets the number of positions and the distance between them, in pixels */
+	void SetSteps(unsigned short count, short distance);
 	/** Sets the selected image */
 	void SetImage(unsigned char type, const Holder<Sprite2D>& img);
 	/** Sets the State of the Slider */

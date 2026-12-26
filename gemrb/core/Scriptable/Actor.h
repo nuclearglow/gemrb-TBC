@@ -718,6 +718,7 @@ public:
 	{
 		return TalkCount ? GetLongName() : GetShortName();
 	}
+	ieStrRef GetDefaultNameRef() const { return TalkCount ? LongStrRef : ShortStrRef; }
 
 	ResRef GetScript(int ScriptIndex) const;
 	/** Gets the Character's level for XP calculations */
@@ -740,6 +741,10 @@ public:
 	/** bgturn: the picture for the turn order lane and the dialogue: the own small portrait, else
 	 * the monster portrait of bgtportr.2da if the INI value "Monster Portraits" is 1, else nullptr */
 	Holder<Sprite2D> LanePicture() const;
+	/** bgturn: the name of that picture, or an empty name. monsters: also the monster portraits */
+	ResRef LanePictureName(bool monsters) const;
+	/** bgturn: the animation ID before the body went to pieces, or 0 */
+	stat_t wholeAnimationID = 0;
 
 	/** Gets the attack projectile */
 	Projectile* GetAttackProjectile()

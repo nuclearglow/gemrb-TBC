@@ -424,6 +424,29 @@ void AreaPreview::BuildShape(Area& area, const Projectile& pro, const Map* map, 
 	}
 }
 
+void AreaPreview::ShowCircle(const Map* map, const Point& at, int radius, const Color& color, bool empty)
+{
+	place = Place();
+	place.at = at;
+	place.blocked = empty;
+	visible = true;
+	fancy = core->GetDictionary().Get("Fancy Spell Area Effect", 0) != 0;
+	areas.resize(1);
+	Area& area = areas[0];
+	area.radius = radius;
+	area.color = color;
+	area.centre = at;
+	area.border.clear();
+	area.fill.clear();
+	const bool walls = !bool(map->GetBlocked(at) & PathMapFlags::SIDEWALL);
+	for (int i = 0; i < RAYS; ++i) {
+		const float angle = 2 * M_PI * i / RAYS;
+		const Point p(at.x + std::lround(radius * 16 * std::cos(angle)), at.y + std::lround(radius * 12 * std::sin(angle)));
+		area.border.push_back(p);
+		area.fill.push_back(walls ? StopAtWall(map, at, p) : p);
+	}
+}
+
 // the party knows that this creature is there
 static bool IsKnown(const Map* map, const Actor* actor)
 {
@@ -765,7 +788,7 @@ void AreaPreview::Draw(const Point& viewport) const
 void AreaPreview::DrawText(const Point& mouse) const
 {
 	if (!IsVisible()) return;
-	std::vector<std::pair<String, Color>> lines;
+	Lines lines;
 	for (const Cause& cause : causes) {
 		String line = cause.name;
 		if (cause.chance > 0 && cause.chance < 100) line += fmt::format(u" ({} %)", cause.chance);
@@ -796,19 +819,23 @@ void AreaPreview::DrawText(const Point& mouse) const
 		lines.emplace_back(u"end of round", Color(190, 190, 190, 255));
 	}
 	if (lines.empty()) return;
+	const bool clock = place.later || (slow && core->IsTurnBased() && !place.blocked);
+	DrawLines(lines, mouse + Point(30, 22), mouse - Point(12, 12), clock);
+}
 
+void AreaPreview::DrawLines(const Lines& lines, const Point& right, const Point& left, bool clock)
+{
 	const auto font = core->GetTextFont();
 	const int height = font->LineHeight;
 	Size size(0, height * static_cast<int>(lines.size()));
 	for (const auto& line : lines) {
 		size.w = std::max(size.w, font->StringSize(line.first).w);
 	}
-	const bool clock = place.later || (slow && core->IsTurnBased() && !place.blocked);
 	const int icon = clock ? height : 0;
-	Region box(mouse + Point(30, 22), Size(size.w + icon + 12, size.h + 6));
+	Region box(right, Size(size.w + icon + 12, size.h + 6));
 	const Size screen = VideoDriver->GetScreenSize();
-	if (box.x + box.w > screen.w) box.x = mouse.x - box.w - 12;
-	if (box.y + box.h > screen.h) box.y = mouse.y - box.h - 12;
+	if (box.x + box.w > screen.w) box.x = std::max(0, left.x - box.w);
+	if (box.y + box.h > screen.h) box.y = left.y - box.h;
 	VideoDriver->DrawRect(box, Color(12, 10, 8, 170), true, BlitFlags::BLENDED);
 	VideoDriver->DrawRect(box, Color(140, 120, 80, 200), false, BlitFlags::BLENDED);
 

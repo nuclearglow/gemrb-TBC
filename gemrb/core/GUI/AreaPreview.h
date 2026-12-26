@@ -85,11 +85,17 @@ public:
 	/** The place for this frame. The preview is hidden until the next call. */
 	void Update(const Place& place);
 	void Hide() { visible = false; }
+	/** A circle on the ground without a spell. empty: no fill */
+	void ShowCircle(const Map* map, const Point& at, int radius, const Color& color, bool empty);
 	bool IsVisible() const { return visible && IsActive(); }
 	/** Below the creatures */
 	void Draw(const Point& viewport) const;
 	/** The number of enemies and friends, at the mouse */
 	void DrawText(const Point& mouse) const;
+
+	using Lines = std::vector<std::pair<String, Color>>;
+	/** A text box. It starts at right, or it ends at left if there is no space. clock: the last line has a clock */
+	static void DrawLines(const Lines& lines, const Point& right, const Point& left, bool clock = false);
 
 	const std::vector<Area>& GetAreas() const { return areas; }
 	const std::vector<Mark>& GetMarks() const { return marks; }
