@@ -2554,6 +2554,14 @@ bool SpellCountsDownInTurn(const Scriptable* Sender)
 	return (castingTime >= 1 && castingTime <= 8) || Sender->CurrentActionState == 1;
 }
 
+// Turn-based mode: a spell that takes effect after the turn of its caster. It has the status "Casting", or it is
+// the spell of a scroll, a forced spell or an innate ability with a casting time of one round.
+bool SpellWaitsForRound(const Scriptable* Sender)
+{
+	if (Sender->CurrentActionState <= 0) return false;
+	return Sender->CastingSpell || (Sender->SpellCountdown && !SpellCountsDownInTurn(Sender));
+}
+
 // Turn-based mode: a short spell (casting time 1 to 8) of the actor on its turn counts down
 // in real time, as in real-time mode. The spell takes effect in the same turn and the animation
 // runs to the end. The countdown keeps the turn open (lastInit), as an attack does.

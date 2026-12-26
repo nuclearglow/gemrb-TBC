@@ -158,6 +158,8 @@ void SetupWishCore(Scriptable* Sender, TableMgr::index_t column, int picks);
 void AmbientActivateCore(const Scriptable* Sender, const Action* parameters, bool flag);
 // TBC: the casting time of the current spell runs in the turn of the actor
 bool SpellCountsDownInTurn(const Scriptable* Sender);
+// TBC: the current spell takes effect after the turn of the actor
+bool SpellWaitsForRound(const Scriptable* Sender);
 void SpellCore(Scriptable* Sender, Action* parameters, int flags);
 void SpellPointCore(Scriptable* Sender, Action* parameters, int flags);
 Gem_Polygon* GetPolygon2DA(ieDword index);

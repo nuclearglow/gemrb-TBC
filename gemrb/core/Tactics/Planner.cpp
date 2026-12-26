@@ -22,6 +22,7 @@
 #include "ScriptFilter.h"
 #include "TurnBasedCombatManager.h"
 
+#include "GameScript/GSUtils.h"
 #include "GameScript/GameScript.h"
 #include "Scriptable/Actor.h"
 
@@ -123,7 +124,7 @@ namespace {
 	{
 		// An attack that did not land must not go on at the start of the next turn: it runs before the
 		// planner decides. A long spell keeps its action.
-		if (!(actor->CurrentActionState && actor->CastingSpell)) StopCombatOrder(actor);
+		if (!SpellWaitsForRound(actor)) StopCombatOrder(actor);
 		if (TBXEnabled()) TBXLog(fmt::format("PLAN-END {} {}#{}", reason, actor->GetScriptName().c_str(), actor->GetGlobalID()));
 		core->EndTurn();
 	}
@@ -277,7 +278,8 @@ namespace {
 		// a limited time.
 		const bool waitForMissiles = actor->lastInit && Now() - actor->lastInit <= MISSILE_TICKS;
 		if (actor->InAttack() || actor->BlowIsPending()) return true;
-		if (actor->CurrentActionState > 0 && !actor->CastingSpell && !actor->SpellResRef.IsEmpty() && !actor->Immobile()) return true;
+		// A long spell takes effect after the turn: nothing plays (B260)
+		if (actor->CurrentActionState > 0 && !SpellWaitsForRound(actor) && !actor->SpellResRef.IsEmpty() && !actor->Immobile()) return true;
 		if (actor->GetStance() == IE_ANI_CONJURE && !actor->GetCurrentStanceAnim().empty()) return true;
 		const Map* area = actor->GetCurrentArea();
 		if (!area || !waitForMissiles) return false;
@@ -289,12 +291,6 @@ namespace {
 			if (pro && pro->FliesFrom(pro->GetCaster())) return true;
 		}
 		return false;
-	}
-
-	// The long spell of an actor runs: the status "Casting" (docs/RULES.md, B19).
-	bool IsPreparing(const Actor* actor)
-	{
-		return actor->CurrentActionState && actor->CastingSpell;
 	}
 }
 
@@ -363,7 +359,7 @@ void Update(Actor* actor)
 	plan.progress = Now();
 	// A spell that is not complete keeps its action. A creature that cannot act loses the turn: a
 	// plan would tell the player about actions that do not occur.
-	if (!IsPreparing(actor) && !actor->Immobile()) MakePlan(actor, plan);
+	if (!SpellWaitsForRound(actor) && !actor->Immobile()) MakePlan(actor, plan);
 }
 
 void Watch(Actor* actor)
@@ -429,7 +425,7 @@ void Watch(Actor* actor)
 		plan.issued = false;
 		plan.progress = now;
 		if (plan.step < plan.steps.size()) {
-			if (!IsPreparing(actor)) actor->Stop();
+			if (!SpellWaitsForRound(actor)) actor->Stop();
 			return;
 		}
 		if (step.kind == StepKind::Attack && tbc.HasMainAction()) {

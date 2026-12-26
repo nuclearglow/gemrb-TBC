@@ -67,7 +67,7 @@ bool StartScript(Actor* actor)
 	if (last == key) return false;
 	last = key;
 	// a spell that is not complete keeps its action
-	if (actor->CurrentActionState && actor->CastingSpell) return false;
+	if (SpellWaitsForRound(actor)) return false;
 	// an old combat order must not go on before the new decision
 	StopCombatOrder(actor);
 	// the script runs only in the first turn of a round
