@@ -454,6 +454,16 @@ void ScriptedAnimation::SetOrientation(orient_t orientation)
 	}
 }
 
+bool ScriptedAnimation::InTurnBasedTimeStop()
+{
+	return core->tbcManager.TimeStopRuns();
+}
+
+bool ScriptedAnimation::IsStopped() const
+{
+	return core->GetGame()->IsTimestopActive() && !(madeInTimeStop && InTurnBasedTimeStop());
+}
+
 bool ScriptedAnimation::UpdatePhase()
 {
 	const Game* game = core->GetGame();
@@ -506,7 +516,7 @@ retry:
 		goto retry;
 	}
 
-	if (game->IsTimestopActive()) {
+	if (IsStopped()) {
 		return false;
 	}
 
@@ -636,7 +646,7 @@ void ScriptedAnimation::Draw(const Region& vp, Color tint, int height, BlitFlags
 	//these are used in the original engine to implement weather/daylight effects
 	//on the other hand
 
-	if (Transparency & IE_VVC_NO_TIMESTOP) {
+	if (Transparency & IE_VVC_NO_TIMESTOP || (madeInTimeStop && InTurnBasedTimeStop())) {
 		flags &= ~BlitFlags::GREY;
 	} else if (Transparency & IE_VVC_GREYSCALE) {
 		flags |= BlitFlags::GREY;

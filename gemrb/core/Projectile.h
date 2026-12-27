@@ -339,6 +339,8 @@ private:
 	bool turnBasedLine = false;
 	// a member or an ally of the party cast it, or a party member identified the spell: the party knows the area
 	bool knownArea = false;
+	// a part of an explosion has no caster of its own
+	ieDword parentCaster = 0;
 	// a cone goes exactly from the caster to the target point
 	ConeShape cone;
 	Holder<Sprite2D> turnedSource; // the last frame that was turned
@@ -371,6 +373,8 @@ public:
 	bool InFirstFlight() const;
 	// This actor made the projectile, and it did not take effect yet. A time stop holds the projectile.
 	bool FliesFrom(ieDword caster) const;
+	// A time stop holds the projectile
+	bool IsStopped() const;
 	// A time stop runs: the next explosion of a cloud comes later (docs/RULES.md, B244)
 	void HoldTime(uint32_t ticks);
 	bool IsTravelling() const { return state == ProjectileState::NEW || state == ProjectileState::TRAVELLING; }

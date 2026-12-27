@@ -1540,8 +1540,7 @@ void Projectile::Update()
 		return;
 	}
 
-	const Game* game = core->GetGame();
-	if (game && game->IsTimestopActive() && !(TFlags & PTF_TIMELESS)) {
+	if (IsStopped()) {
 		return;
 	}
 
@@ -1798,6 +1797,7 @@ void Projectile::SpawnChild(size_t idx, bool firstExplosion, const Point& offset
 	// create a custom projectile with single traveling effect
 	Projectile* pro = server->CreateDefaultProjectile((unsigned int) ~0);
 	// not setting Caster, so we target the ground (ZPos 0)
+	pro->parentCaster = Caster;
 	pro->BAMRes1 = tmp;
 	pro->SetEffects(EffectQueue());
 
@@ -2105,10 +2105,9 @@ void Projectile::SetFrames(orient_t face, int frame1, int frame2)
 
 void Projectile::DrawLine(const Region& vp, orient_t face, BlitFlags flag)
 {
-	const Game* game = core->GetGame();
 	auto iter = path.begin();
 	Holder<Sprite2D> frame;
-	if (game && game->IsTimestopActive() && !(TFlags & PTF_TIMELESS)) {
+	if (IsStopped()) {
 		frame = travelAnim[face].LastFrame();
 		flag |= BlitFlags::GREY;
 	} else {
@@ -2157,9 +2156,8 @@ void Projectile::BendPosition(Point& pos) const
 // draw pop in/hold/pop out animation sequences
 void Projectile::DrawPopping(orient_t face, const Point& pos, BlitFlags flags, const Color& popTint)
 {
-	const Game* game = core->GetGame();
 	Holder<Sprite2D> frame;
-	if (game && game->IsTimestopActive() && !(TFlags & PTF_TIMELESS)) {
+	if (IsStopped()) {
 		frame = travelAnim[face].LastFrame();
 		flags |= BlitFlags::GREY;
 		Draw(frame, pos, flags, popTint);
@@ -2343,7 +2341,7 @@ void Projectile::DrawTravel(const Region& viewport, BlitFlags flags)
 		}
 	} else if (travelAnim[face]) {
 		Holder<Sprite2D> frame;
-		if (game && game->IsTimestopActive() && !(TFlags & PTF_TIMELESS)) {
+		if (IsStopped()) {
 			frame = travelAnim[face].LastFrame();
 			flags |= BlitFlags::GREY; // move higher if it interferes with other tints badly
 		} else {
@@ -2441,14 +2439,21 @@ bool Projectile::InFirstFlight() const
 
 bool Projectile::FliesFrom(ieDword caster) const
 {
+	return Caster == caster && InFirstFlight() && !IsStopped();
+}
+
+bool Projectile::IsStopped() const
+{
 	const Game* game = core->GetGame();
-	bool stopped = game && game->IsTimestopActive() && !(TFlags & PTF_TIMELESS);
-	return Caster == caster && InFirstFlight() && !stopped;
+	if (!game || !game->IsTimestopActive() || TFlags & PTF_TIMELESS) return false;
+	// TBC: the spells and the missiles of the caster do not stop (docs/RULES.md, B244)
+	const TurnBasedCombatManager& tbc = core->tbcManager;
+	return !tbc.TimeStopRuns() || (Caster ? Caster : parentCaster) != tbc.timeStop.casterID;
 }
 
 void Projectile::HoldTime(uint32_t ticks)
 {
-	if (timeTurnBasedExtencionDelay && !(TFlags & PTF_TIMELESS)) {
+	if (timeTurnBasedExtencionDelay && IsStopped()) {
 		timeTurnBasedExtencionDelay += ticks;
 	}
 }
