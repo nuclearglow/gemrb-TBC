@@ -10,7 +10,7 @@ import InventoryCommon
 from GUIClasses import Scrollable
 from GUIDefines import *
 from ie_stats import *
-from ie_slots import SLOT_INVENTORY
+from ie_slots import SLOT_INVENTORY, SLOT_QUIVER
 
 COLUMNS = 10 # the most slots in one line of the loot
 SLOT = 42 # pixels
@@ -164,10 +164,14 @@ def Layout (W, H, people):
 def IsUnknown (slot, item):
 	return not slot["Flags"] & IE_INV_ITEM_IDENTIFIED and item["LoreToID"] > 0
 
+def IsAmmunition (slot):
+	"""Arrows, bolts and bullets: all that itemtype.2da allows in a quiver slot. Thrown weapons are weapons there"""
+	return GemRB.CanUseItemType (SLOT_QUIVER, slot["ItemResRef"]) != 0
+
 def IsValuable (slot):
-	"""Gold, quest items, items that are not identified, and items of the set value in gold for each pound"""
+	"""Gold, ammunition, quest items, items that are not identified, and items of the set value in gold for each pound"""
 	item = GemRB.GetItem (slot["ItemResRef"])
-	if slot["ItemResRef"].upper () == GOLD or slot["Flags"] & IE_INV_ITEM_CRITICAL or IsUnknown (slot, item):
+	if slot["ItemResRef"].upper () == GOLD or slot["Flags"] & IE_INV_ITEM_CRITICAL or IsUnknown (slot, item) or IsAmmunition (slot):
 		return True
 	price = item["Price"]
 	weight = item["Weight"]
@@ -649,7 +653,7 @@ class LootWindow:
 				more.append (("%d is too heavy for %s: another one takes it." if plan["Passed"] == 1 else "%d are too heavy for %s: others take them.") % (plan["Passed"], self.GetName ()))
 			if self.hover == IsValuable:
 				text += " Limit: %d gold per lb." % GetRatio ()
-				more.append ("Always gold, quest items and unidentified items.")
+				more.append ("Always gold, ammunition, quest items and unidentified items.")
 		for row in self.rows:
 			for slot in row.slots:
 				slot.Mark (slot.item and marks.get ((slot.item["Pile"], slot.item["Slot"])))

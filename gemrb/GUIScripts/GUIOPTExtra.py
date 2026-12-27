@@ -249,7 +249,7 @@ def OpenLootOptionsWindow ():
 	alwaysText = "Always use Enhanced Loot: the golden circle shows when the mouse is on a body or on an item on the ground, and there is more loot in the circle. A click opens the window for all loot in the circle. The loot key shows the circle also without this option. Not in a turn-based fight.\nDefault Value: off."
 	radiusText = "Loot Circle Radius: the size of the golden circle, from 5 to 20 feet. The game loots all bodies and items in this circle.\nDefault Value: 10 feet."
 	clearText = "Loot Circle Transparency: how clearly the ground shows through the golden circle, from 50 to 100 percent. A small value makes the circle more solid. With 100 percent, the game shows only the border of the circle.\nDefault Value: 80 percent."
-	ratioText = "Take Valuables from: the button Take Valuables takes an item with this value or more in gold for each pound, from 1 to 50. It always takes gold, quest items and items that are not identified.\nDefault Value: 5 gold per lb."
+	ratioText = "Take Valuables from: the button Take Valuables takes an item with this value or more in gold for each pound, from 1 to 50. It always takes gold, ammunition (arrows, bolts and bullets), quest items and items that are not identified.\nDefault Value: 5 gold per lb."
 	previewText = "Loot Distribution Preview: with the mouse on Take All or Take Valuables, faint pictures show which backpack slots get the items. The golden slots, the warning, the new gold and the new weights always show.\nDefault Value: on."
 	animatedText = "Animated Loot Circle: the border of the golden circle is a dashed line that turns slowly, also while the game is paused. Clear the box to show a thin full line.\nDefault Value: on."
 
