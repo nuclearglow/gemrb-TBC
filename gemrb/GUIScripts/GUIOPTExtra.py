@@ -201,12 +201,32 @@ def OpenGUIEnhancementsWindow ():
 			GemRB.GetView ("OPTHELP").SetText (graphicsText)
 			GemRB.SelectAreaGraphics (GemRB.GetVar ("Enhanced Graphics"))
 		optional.append (("Enhanced graphics", graphicsText, 'Enhanced Graphics', SelectAreaGraphics))
+	# the box of the portraits has three states: it has its own handler and no variable of a checkbox
+	portraitSlot = None
+	portraitNames = ("Off", "Natural", "Vivid")
+	portraitTexts = (
+		"Painted portraits (made with AI) are off: monsters show their animation. Click for the look Natural.",
+		"Natural: painted portraits (made with AI) for creatures without a portrait, with soft light. Click for the look Vivid.",
+		"Vivid: painted portraits (made with AI) with stronger colors and a darker background. Click to turn the portraits off.")
+	def PortraitChoice ():
+		value = GemRB.GetVar ("Monster Portraits") or 0
+		return value if value < len (portraitNames) else 1
+	def ShowPortraitChoice ():
+		choice = PortraitChoice ()
+		name = "AI Portraits: " + portraitNames[choice]
+		button = Window.GetControl (controlIDs[portraitSlot])
+		button.SetState (IE_GUI_BUTTON_SELECTED if choice else IE_GUI_BUTTON_UNPRESSED)
+		label = Window.GetControl (labels[portraitSlot] + 0x10000000)
+		if label:
+			label.SetText (name)
+		GUIOPTControls.OptBuddyLabel (controlIDs[portraitSlot + "t"], name, portraitTexts[choice], desc[0])
+	def CyclePortraits ():
+		GemRB.SetVar ("Monster Portraits", (PortraitChoice () + 1) % len (portraitNames))
+		ShowPortraitChoice ()
+		GemRB.GetView ("OPTHELP").SetText (portraitTexts[PortraitChoice ()])
+		GemRB.RefreshLanePictures ()
 	if GemRB.GetVar ("Monster Portraits Set"):
-		portraitText = "Show painted portraits (made with AI) for monsters and other creatures without a portrait, in the turn order lane and in the dialogue. Clear the box to show the animation. The change shows at once."
-		def RefreshLanePictures ():
-			GemRB.GetView ("OPTHELP").SetText (portraitText)
-			GemRB.RefreshLanePictures ()
-		optional.append (("Monster Portraits (AI)", portraitText, 'Monster Portraits', RefreshLanePictures))
+		optional.append (("AI Portraits: " + portraitNames[PortraitChoice ()], portraitTexts[PortraitChoice ()], None, CyclePortraits))
 	if GameCheck.IsPST ():
 		optional = []
 	fancyText = "Fill the area of a spell with slow waves of color while you select the target. Clear the box to show a soft fill with a bright border. The change shows at once."
@@ -237,6 +257,8 @@ def OpenGUIEnhancementsWindow ():
 		title[int(slot)] = name
 		desc[int(slot)] = text
 		GUIOPTControls.OptCheckbox (text, controlIDs[slot], controlIDs[slot + "t"], name, variable, handler)
+		if handler is CyclePortraits:
+			portraitSlot = slot
 
 	# only pst lacks the silly labels and sets the button text directly (otherwise there would be alignment issues)
 	if not GameCheck.IsPST ():
@@ -251,6 +273,8 @@ def OpenGUIEnhancementsWindow ():
 	# remove all the other entries
 	# shift the ranges when new buttons will be needed
 	labels = { "7" : 22, "8" : 27, "9" : 28, "10" : 31, "11" : 34, "12" : SLOT12, "13" : SLOT13 }
+	if portraitSlot:
+		ShowPortraitChoice ()
 	keep = [controlIDs[s] for s in slots] + [controlIDs[s + "t"] for s in slots] + [labels[s] + 0x10000000 for s in slots]
 	unused = [22 + 0x10000000] + list(range(24, 40)) + [cid + 0x10000000 for cid in range(24, 40)]
 	for cid in unused:
