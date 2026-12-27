@@ -28,7 +28,7 @@ class Map;
 
 class GEM_EXPORT LootCircle {
 public:
-	// Temporary: a fixed key. The action LOOT of the key settings replaces it.
+	// The key in a game without key settings. With key settings, the action LOOT has the keys.
 	static constexpr KeyboardKey KEY = 'v';
 
 	/** The loot key. False: the circle does not use the key now. */

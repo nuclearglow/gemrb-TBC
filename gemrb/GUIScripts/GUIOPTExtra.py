@@ -360,7 +360,7 @@ def OpenLootOptionsWindow ():
 		for name in (button, label + 0x10000000):
 			Window.GetControl (name).SetFrame ({ 'x' : left, 'y' : y, 'w' : width, 'h' : 30 })
 
-	help = GUIOPTControls.OptHelpText (14, "Hold the loot key V: a golden circle shows the loot around the mouse. A click opens the window for all of it.")
+	help = GUIOPTControls.OptHelpText (14, "Hold the loot key %s: a golden circle shows the loot around the mouse. A click opens the window for all of it." % KeyActions.TextOf (("LOOT", "V")))
 
 	def Close (cancel):
 		if cancel:

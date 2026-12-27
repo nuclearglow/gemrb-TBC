@@ -82,6 +82,7 @@ SECTIONS = (
 		Action ("ZOOM_RESET", "RFDA", PRESS, "engine", "Zoom 100 %", "the map gets its normal size.", ["Home"]),
 		Action ("SHOW_HIT_POINTS", "E", HOLD, "engine", "Show hit points", "you see the hit points of the party, and a tooltip shows at once.", ["Tab"]),
 		Action ("SHOW_CONTAINERS", "RFD", HOLD, "engine", "Show containers, doors", "you see them while you hold the key.", ["Alt"]),
+		Action ("LOOT", "R", HOLD, "engine", "Loot many bodies", "while you hold the key, a golden circle shows the loot. A click opens it.", ["V"]),
 		Action ("MESSAGES_LARGER", "RF", PRESS, "messages", "Message window larger", "the message window grows by one step.", ["Shift+Page Up"]),
 		Action ("MESSAGES_SMALLER", "RF", PRESS, "messages", "Message window smaller", "the message window shrinks by one step.", ["Shift+Page Down"]),
 		Action ("HIDE_INTERFACE", "RF", PRESS, "CommonWindow.ToggleGUIHidden", "Hide the interface", "all panels hide. The same key shows them again.", ["H"]),

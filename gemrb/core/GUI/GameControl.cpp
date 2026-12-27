@@ -1277,6 +1277,7 @@ bool GameControl::RunKeyAction(const std::string& name, bool begin)
 			 gc.showContainers = down;
 			 return true;
 		 } },
+		{ "LOOT", [](GameControl& gc, bool down) { return down ? gc.lootCircle.KeyDown(gc) : gc.lootCircle.KeyUp(); } },
 		{ "PAIR_1", [](GameControl& gc, bool) { return gc.SelectPair(1), true; } },
 		{ "PAIR_2", [](GameControl& gc, bool) { return gc.SelectPair(2), true; } },
 		{ "PAIR_3", [](GameControl& gc, bool) { return gc.SelectPair(3), true; } },
@@ -3089,13 +3090,15 @@ void GameControl::TryDefaultTalk() const
 /** Mouse Button Down */
 bool GameControl::OnMouseDown(const MouseEvent& me, unsigned short Mod)
 {
-	if (Mod & GEM_MOD_CTRL) { // debug paint mode
+	// the loot key can have Ctrl
+	const bool onLoot = me.button == GEM_MB_ACTION && lootCircle.IsActive();
+	if (Mod & GEM_MOD_CTRL && !onLoot) { // debug paint mode
 		return true;
 	}
 
 	Point p = ConvertPointFromScreen(me.Pos());
 	gameClickPoint = ConvertPointToMap(me.Pos());
-	if (me.button == GEM_MB_ACTION && lootCircle.IsActive()) return true;
+	if (onLoot) return true;
 
 	switch (me.button) {
 		case GEM_MB_MENU: //right click.
@@ -3159,7 +3162,8 @@ bool GameControl::ShouldTriggerWorldMap(const Actor* pc) const
 /** Mouse Button Up */
 bool GameControl::OnMouseUp(const MouseEvent& me, unsigned short Mod)
 {
-	if (Mod & GEM_MOD_CTRL) {
+	const bool onLoot = me.button == GEM_MB_ACTION && lootCircle.IsActive();
+	if (Mod & GEM_MOD_CTRL && !onLoot) {
 		DebugPaint(ConvertPointToMap(me.Pos()), me.button == GEM_MB_MENU);
 		return true;
 	}
@@ -3167,7 +3171,7 @@ bool GameControl::OnMouseUp(const MouseEvent& me, unsigned short Mod)
 	//heh, i found no better place
 	core->CloseCurrentContainer();
 
-	if (me.button == GEM_MB_ACTION && lootCircle.IsActive()) {
+	if (onLoot) {
 		ClearMouseState();
 		lootCircle.Click(*this);
 		return true;
