@@ -52,6 +52,8 @@ private:
 	Point glideTo;
 	tick_t glideStart = 0;
 	tick_t glideLength = 0;
+	double glideZoomFrom = 0.0;
+	double glideZoomTo = 0.0; // 0: the glide does not zoom
 
 	void DoFadeStep(ieDword count);
 	bool UpdateViewport(tick_t time);
@@ -69,7 +71,8 @@ public:
 	void DoStep(int count);
 	void SetMoveViewPort(Point p, int spd, bool center);
 	/** Moves the center of the view to target in the time length. 0 is at once. */
-	void GlideViewport(const Point& target, tick_t length);
+	void GlideViewport(const Point& target, tick_t length, double zoom = 0.0);
+	void StopGlide() { glideLength = 0; }
 	void DoGlide();
 	/** The view got a different size: a scripted movement keeps its center. */
 	void ViewportResized();

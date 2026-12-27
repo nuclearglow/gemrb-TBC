@@ -67,6 +67,7 @@ FILE(GLOB gemrb_core_LIB_SRCS
 	TileMap.cpp
 	TileOverlay.cpp
 	TraversabilityCache.cpp
+	Tactics/Awareness.cpp
 	Tactics/Group.cpp
 	Tactics/Knowledge.cpp
 	Tactics/Movement.cpp
@@ -97,6 +98,7 @@ FILE(GLOB gemrb_core_LIB_SRCS
 	GUI/GUIAnimation.cpp
 	GUI/GUIFactory.cpp
 	GUI/GameControl.cpp
+	GUI/GameControlCamera.cpp
 	GUI/Label.cpp
 	GUI/MapControl.cpp
 	GUI/Progressbar.cpp

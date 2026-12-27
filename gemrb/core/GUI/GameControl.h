@@ -240,6 +240,19 @@ private:
 	bool MoveViewportBy(const Point& distance);
 	bool MoveViewportTo(double x, double y, bool center);
 
+	// The camera of a turn-based fight (GameControlCamera.cpp)
+	Region turnBox; // the part of the map that the turn of an enemy must show
+	tick_t playerCameraTime = 0; // the last time that the player moved the camera
+	bool framePending = false; // show turnBox when the player does not move the camera
+	bool enemyTurn = false;
+	bool cameraZoomed = false; // the camera changed the zoom, the player did not
+	/** The part of the screen with no window over the map. */
+	Region UncoveredScreen() const;
+	double PlayerZoom(const Map* area) const;
+	bool CameraWaits() const;
+	void ApplyTurnFrame();
+	void GlideCamera(const Point& center, double zoom);
+
 	bool CanLockFocus() const override { return true; };
 	void FlagsChanged(unsigned int /*oldflags*/) override;
 
@@ -296,6 +309,21 @@ public:
 	Point ConvertPointToMap(const Point& p) const { return zoomView.ScreenToMap(ConvertPointFromScreen(p)); }
 	Point ConvertPointFromMap(const Point& p) const { return zoomView.MapToScreen(p); }
 	void UpdateCursor();
+
+	/** True if the option "Camera Follows Turn" is on. */
+	static bool CameraFollows();
+	void ToggleCameraFollows();
+	/** A turn starts in a turn-based fight. */
+	void NewCameraTurn(const Actor* actor);
+	/** The enemy on turn has a plan. box: the part of the map that shows what it does. */
+	void FrameTurn(const Region& box);
+	/** The player moved the camera or changed the zoom: the camera does not follow for a moment. */
+	void PlayerMovedCamera();
+	void UpdateTurnCamera();
+	/** The fight ends: the zoom of the player comes back. */
+	void ReleaseTurnCamera();
+	/** A step of a glide that also zooms. */
+	void GlideZoom(double zoom);
 
 	void MoveViewportUnlockedTo(Point, bool center);
 	bool MoveViewportTo(Point, bool center, int speed = 0);

@@ -469,6 +469,7 @@ void GameControl::WillDraw(const Region& /*drawFrame*/, const Region& /*clip*/)
 {
 	{
 		Perf::Zone zone("zoom");
+		UpdateTurnCamera();
 		UpdateZoom();
 	}
 	// after the zoom: the move of the turn gives the center of the view
@@ -503,6 +504,8 @@ void GameControl::WillDraw(const Region& /*drawFrame*/, const Region& /*clip*/)
 		vpVector.reset();
 	}
 
+	const bool playerScrolls = !vpVector.IsZero() && !screenFlags.Test(ScreenFlags::AlwaysCenter);
+	if (playerScrolls) PlayerMovedCamera();
 	if (!vpVector.IsZero() && MoveViewportBy(vpVector)) {
 		if ((Flags() & IgnoreEvents) == 0 && !scrollKeysActive && core->GetMouseScrollSpeed() && !screenFlags.Test(ScreenFlags::AlwaysCenter)) {
 			orient_t orient = GetOrient(Point(), vpVector);
@@ -2154,6 +2157,7 @@ bool GameControl::OnTouchGesture(const GestureEvent& gesture)
 				InitFormation(screenMousePos, true);
 			}
 		} else { // scroll viewport
+			PlayerMovedCamera();
 			MoveViewportBy(Point() - gesture.Delta());
 		}
 	} else if (gesture.numFingers == 3) { // keyboard/console
@@ -3031,8 +3035,10 @@ bool GameControl::OnMouseUp(const MouseEvent& me, unsigned short Mod)
 		return true;
 	} else {
 		// any other button behaves as left click (scrollwhell buttons are mouse wheel events now)
-		if (isDoubleClick)
+		if (isDoubleClick) {
+			PlayerMovedCamera();
 			MoveViewportTo(p, true);
+		}
 
 		// handle actions
 		if (targetMode == TargetMode::None && lastActorID) {
@@ -3067,6 +3073,7 @@ bool GameControl::OnMouseUp(const MouseEvent& me, unsigned short Mod)
 					PerformSelectedAction(GetLastActor()->Pos);
 				} else {
 					if (GetLastActor()->IsSelected()) {
+						PlayerMovedCamera();
 						MoveViewportTo(GetLastActor()->Pos, true);
 					} else {
 						core->GetGame()->SelectActor(NULL, false, SELECT_NORMAL);
@@ -3350,9 +3357,12 @@ void GameControl::ZoomStep(int direction, const Point& anchor)
 	const double farthest = FarthestZoom(area);
 	const double nearest = NearestZoom();
 	// a small map can show the area larger than the player selected before
-	const double from = Clamp(zoomWish, farthest, nearest);
+	// after a zoom of the camera, the step starts at what the player sees
+	const double from = Clamp(cameraZoomed ? zoomView.Zoom() : zoomWish, farthest, nearest);
+	PlayerMovedCamera();
 	const double next = ZoomView::NextLevel(from, direction, core->config.ZoomStep / 100.0, farthest, nearest);
 	if (next == from) return;
+	cameraZoomed = false;
 	zoomWish = next;
 	zoomView.ZoomTo(next, anchor);
 }
@@ -3360,6 +3370,8 @@ void GameControl::ZoomStep(int direction, const Point& anchor)
 void GameControl::ResetZoom()
 {
 	if (!CanZoom()) return;
+	PlayerMovedCamera();
+	cameraZoomed = false;
 	zoomWish = 1.0;
 	zoomView.ZoomTo(1.0, frame.size.Center());
 }
@@ -3470,6 +3482,7 @@ void GameControl::ApplyKeyScrolling()
 
 void GameControl::Scroll(const Point& amt)
 {
+	PlayerMovedCamera();
 	MoveViewportBy(amt);
 }
 

@@ -227,6 +227,8 @@ public:
 	Action* searchAction = nullptr; // the walk that the search order gives
 	ieDword searchActorID = 0; // the enemy that got the order
 
+	// The enemy noticed the fight. It expects the party at this place.
+	void NoteAlert(const Actor* enemy, const Point& place);
 	// Record which enemies see the party. Returns true if an enemy sees it now.
 	bool UpdatePartySightings();
 	// An enemy that saw the party can search for it or attack it

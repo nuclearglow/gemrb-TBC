@@ -253,6 +253,8 @@ void MapControl::UpdateViewport(Point vp)
 	vp.y -= vp2.h / 2;
 	vp = ConvertPointToGame(vp);
 
+	GameControl* gc = core->GetGameControl();
+	if (gc) gc->PlayerMovedCamera();
 	// clear any previously scheduled moves and then do it asap, so it works while paused
 	core->timer.SetMoveViewPort(vp, 0, false);
 
