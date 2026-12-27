@@ -435,6 +435,7 @@ def SkillsNullify (pc = None):
 	for i in range(SkillsTable.GetRowCount()-2):
 		GemRB.SetVar ("Skill "+str(i), 0)
 		GemRB.SetVar ("SkillBase "+str(i), 0)
+		GemRB.SetVar ("SkillDisplayMod "+str(i), 0)
 		if pc:
 			SkillName = SkillsTable.GetRowName (i+2)
 			SkillID = SkillsTable.GetValue (SkillName, "ID")
