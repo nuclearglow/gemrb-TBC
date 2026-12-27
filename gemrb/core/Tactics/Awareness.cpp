@@ -277,6 +277,8 @@ void NoteAttackSeen(const Actor* attacker, const Actor* target)
 		Alert(const_cast<Actor*>(target), attacker->Pos);
 		Witness(target, attacker->Pos);
 	}
+	// The party knows who attacks it, also in a place that the fog covers
+	if (IsEnemy(attacker) && target->InParty) seen.insert(attacker->GetGlobalID());
 	if (IsEnemy(attacker)) {
 		Alert(const_cast<Actor*>(attacker), target->Pos);
 		Witness(attacker, target->Pos);
