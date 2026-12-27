@@ -51,6 +51,12 @@ void WindowManager::SetTooltipDelay(int delay)
 	ToolTipDelay = delay;
 }
 
+void WindowManager::RestartTooltip()
+{
+	// 0: no tooltip until the mouse moves
+	if (TooltipTime) TooltipTime = GetMilliseconds();
+}
+
 WindowManager::WindowManager(PluginHolder<Video> vid, std::shared_ptr<GUIFactory> fact)
 	: guifact(std::move(fact)), video(std::move(vid)), tooltip(core->CreateTooltip())
 {

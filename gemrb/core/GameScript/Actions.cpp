@@ -158,6 +158,9 @@ void GameScript::SetGlobalTimer(Scriptable* Sender, Action* parameters)
 	mytime = core->GetGame()->GetGameTime(); //gametime (should increase it)
 	SetVariable(Sender, parameters->string0Parameter,
 		    parameters->int0Parameter * core->Time.defaultTicksPerSec + mytime);
+	if (TBXEnabled() && core->IsTurnBased() && Sender->Type == ST_ACTOR) {
+		TBXLog(fmt::format("TIMER {} onturn={} name={} seconds={}", TBXActor(Sender), core->tbcManager.currentTurnBasedActor == Sender ? 1 : 0, parameters->string0Parameter.c_str(), parameters->int0Parameter));
+	}
 }
 
 void GameScript::SetGlobalTimerRandom(Scriptable* Sender, Action* parameters)
@@ -187,6 +190,9 @@ void GameScript::SetGlobalTimerOnce(Scriptable* Sender, Action* parameters)
 	mytime = core->GetGame()->GetGameTime(); //gametime (should increase it)
 	SetVariable(Sender, parameters->string0Parameter,
 		    parameters->int0Parameter * core->Time.defaultTicksPerSec + mytime);
+	if (TBXEnabled() && core->IsTurnBased() && Sender->Type == ST_ACTOR) {
+		TBXLog(fmt::format("TIMER {} onturn={} name={} seconds={}", TBXActor(Sender), core->tbcManager.currentTurnBasedActor == Sender ? 1 : 0, parameters->string0Parameter.c_str(), parameters->int0Parameter));
+	}
 }
 
 void GameScript::RealSetGlobalTimer(Scriptable* Sender, Action* parameters)
@@ -2261,6 +2267,19 @@ void GameScript::PlayerDialogue(Scriptable* Sender, Action* parameters)
 //we hijack this action for the player initiated dialogue
 void GameScript::NIDSpecial1(Scriptable* Sender, Action* parameters)
 {
+	const Actor* actor = Scriptable::As<Actor>(Sender);
+	if (actor && core->IsTurnBased()) {
+		const TurnBasedCombatManager& tbc = core->tbcManager;
+		// A free attack interrupts the walk to the person: wait for its end
+		if (tbc.FreeAttackRuns() && actor == tbc.currentTurnBasedActorOld) {
+			return;
+		}
+		// The character can use the action on the way to the person
+		if (GameControl::RefuseTalk(actor)) {
+			Sender->ReleaseCurrentAction();
+			return;
+		}
+	}
 	BeginDialog(Sender, parameters, BD_INTERRUPT | BD_TARGET /*| BD_NUMERIC*/ | BD_TALKCOUNT | BD_CHECKDIST);
 }
 
@@ -5987,6 +6006,11 @@ void GameScript::UseContainer(Scriptable* Sender, Action* parameters)
 		}
 		container->TriggerTrap(0, actor->GetGlobalID());
 		core->SetCurrentContainer(actor, container, true);
+		Sender->ReleaseCurrentAction();
+		return;
+	}
+	// In reach, the tries above open a pile without a walk (B258)
+	if (distance > MAX_OPERATING_DISTANCE && RefuseOverloadedWalk(actor)) {
 		Sender->ReleaseCurrentAction();
 		return;
 	}

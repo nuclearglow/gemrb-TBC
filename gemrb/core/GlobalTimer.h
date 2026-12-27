@@ -47,6 +47,11 @@ private:
 	Point goalCenter; // the center of the view at the goal
 	int speed = 0;
 	Region currentVP;
+	// a smooth move of the viewport in a given time
+	Point glideFrom;
+	Point glideTo;
+	tick_t glideStart = 0;
+	tick_t glideLength = 0;
 
 	void DoFadeStep(ieDword count);
 	bool UpdateViewport(tick_t time);
@@ -63,6 +68,9 @@ public:
 	bool ViewportIsMoving() const;
 	void DoStep(int count);
 	void SetMoveViewPort(Point p, int spd, bool center);
+	/** Moves the center of the view to target in the time length. 0 is at once. */
+	void GlideViewport(const Point& target, tick_t length);
+	void DoGlide();
 	/** The view got a different size: a scripted movement keeps its center. */
 	void ViewportResized();
 	void SetFadeToColor(tick_t Count, unsigned short factor = 1);

@@ -126,7 +126,6 @@ def SetupSkillsWindow (pc, skilltype, window, callback, level1=[0,0,0], level2=[
 		SkillsOffsetPoints = 9
 		SkillsNumButtons = 4
 		SkillsTextArea = SkillsWindow.GetControl (22)
-		SkillsTextArea.SetText(17248)
 		if (scroll):
 			ScrollBar = SkillsWindow.GetControl (26)
 			SkillsWindow.SetEventProxy(ScrollBar)
@@ -138,7 +137,6 @@ def SetupSkillsWindow (pc, skilltype, window, callback, level1=[0,0,0], level2=[
 		SkillsOffsetPoints = 1
 		SkillsNumButtons = 4
 		SkillsTextArea = SkillsWindow.GetControl (19)
-		SkillsTextArea.SetText(17248)
 		if (scroll):
 			ScrollBar = SkillsWindow.GetControl (26)
 			SkillsWindow.SetEventProxy(ScrollBar)
@@ -279,6 +277,13 @@ def SetupSkillsWindow (pc, skilltype, window, callback, level1=[0,0,0], level2=[
 		SkillSumLabel = SkillsWindow.GetControl(0x10000000+SkillsOffsetSum)
 		SkillSumLabel.SetText("")
 		return
+
+	#the help text contains the number of points
+	if skilltype in (LUSKILLS_TYPE_CHARGEN, LUSKILLS_TYPE_DUALCLASS):
+		GemRB.SetToken ("number", str(SkillPointsLeft))
+		SkillsTextArea.SetText (17248)
+		#the proficiency text of BG1 uses the same token
+		GemRB.SetToken ("number", "")
 
 	#skills scrollbar
 	if len(SkillsIndices) > SkillsNumButtons:

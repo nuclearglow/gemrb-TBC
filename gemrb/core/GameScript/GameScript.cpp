@@ -1892,6 +1892,8 @@ bool GameScript::Update(bool* continuing, bool* done)
 		if (!rB->condition->Evaluate(MySelf)) {
 			continue;
 		}
+		Actor* tbxActor = TBXEnabled() && core->IsTurnBased() ? Scriptable::As<Actor>(MySelf) : nullptr;
+		bool tbx = tbxActor && !tbxActor->IsPC() && (tbxActor->InInitiativeList() || tbxActor->Modified[IE_EA] >= EA_EVILCUTOFF);
 
 		// if this isn't a continue-d block, we have to clear the queue
 		// we cannot clear the queue and cannot execute the new block
@@ -1925,10 +1927,16 @@ bool GameScript::Update(bool* continuing, bool* done)
 				// (what is broken if it is here?)
 				// IE even clears the path, shall we?
 				// yes we must :)
+				if (tbx) {
+					const Action* cur = MySelf->GetCurrentAction();
+					const Action* next = MySelf->GetNextAction();
+					TBXLog(fmt::format("DROP {} onturn={} script={} newblock={} oldblock={} curint0={} next={} nextint0={}", TBXActor(MySelf), core->tbcManager.currentTurnBasedActor == MySelf ? 1 : 0, Name.c_str(), a, (int) lastResponseBlock, cur ? cur->int0Parameter : 0, next ? (int) next->actionID : -1, next ? next->int0Parameter : 0));
+				}
 				MySelf->Stop();
 			}
 			lastResponseBlock = a;
 		}
+		if (tbx) TBXLog(fmt::format("DECIDE {} onturn={} script={} block={}", TBXActor(MySelf), core->tbcManager.currentTurnBasedActor == MySelf ? 1 : 0, Name.c_str(), a));
 		running = true;
 		continueExecution = rB->responseSet->Execute(MySelf) != 0;
 		running = false;
@@ -1982,6 +1990,10 @@ void GameScript::EvaluateAllBlocks(bool testConditions)
 		const Action* action = response->actions[0];
 		Scriptable* target = GetScriptableFromObject(MySelf, action->objects[1]);
 		if (!target) {
+			// skip showing errors when party size is lower than the (original) max
+			const Object* oC = action->objects[1];
+			if (oC && oC->objectFilters[0] > 21 && oC->objectFilters[0] < 27) continue; // Player2-Player6
+
 			Log(ERROR, "GameScript", "Failed to find CutSceneID target!");
 			if (InDebugMode(DebugMode::CUTSCENE) && action->objects[1]) {
 				action->objects[1]->dump();
@@ -2139,7 +2151,7 @@ int ResponseSet::Execute(Scriptable* Sender)
 			maxWeight += response->weight;
 		}
 		if (maxWeight) {
-			randWeight = RAND(0, maxWeight - 1);
+			randWeight = RAND_COSMETIC(0, maxWeight - 1);
 		}
 
 		for (Response* response : responses) {
@@ -2162,6 +2174,17 @@ int Response::Execute(Scriptable* Sender)
 	static bool startActive = core->HasFeature(GFFlags::START_ACTIVE);
 	int ret = 0; // continue or not
 	if (actions.empty()) return ret;
+
+	if (TBXEnabled() && core->IsTurnBased()) {
+		Actor* tbxActor = Scriptable::As<Actor>(Sender);
+		if (tbxActor && !tbxActor->IsPC() && (tbxActor->InInitiativeList() || tbxActor->Modified[IE_EA] >= EA_EVILCUTOFF)) {
+			std::string list;
+			for (const Action* aC : actions) {
+				list += fmt::format(" {}:{}({},{})", aC->actionID, actionsTable->GetValue(aC->actionID), aC->int0Parameter, aC->string0Parameter.c_str());
+			}
+			TBXLog(fmt::format("RESP {}#{} weight={}{}", Sender->GetScriptName().c_str(), Sender->GetGlobalID(), weight, list));
+		}
+	}
 
 	bool iwd2 = core->HasFeature(GFFlags::EFFICIENT_OR);
 	const Action* last = actions.back();

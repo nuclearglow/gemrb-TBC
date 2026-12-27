@@ -77,6 +77,7 @@ private:
 	ZoomView zoomView; // the camera
 	Region viewport; // the part of the map to draw. At 100% it is the part on the screen.
 	bool updateVPTimer = true;
+	bool cameraMoved = false; // the last actor is possibly not below the mouse now
 	float_t formationBaseAngle = 0.0;
 
 	// currently selected targeting type, such as talk, attack, cast, ...
@@ -232,6 +233,10 @@ private:
 	void ApplyZoom(const Map* area);
 	/** The camera moved. */
 	void CameraChanged();
+	/** Find the creature at this point of the screen. */
+	void UpdateLastActor(const Point& screenPos);
+	/** The camera moved below a mouse that did not move: find the creature that is now below the mouse. */
+	void UpdateLastActorAfterMove();
 	bool OnZoomKey(const Event& event);
 	int MessageWindowHeight() const;
 	/** Move the camera, in pixels of the screen. */
@@ -324,6 +329,8 @@ public:
 	static bool RefuseSpellOutOfTurn(Actor* source);
 	/** TBC: show a message and give true if the actor makes a free attack: it cannot use a spell or an item */
 	static bool RefuseInFreeAttack(const Actor* source);
+	/** TBC: show a message and give true if the actor cannot pay the action of the turn for a conversation */
+	static bool RefuseTalk(const Actor* source);
 	/** TBC: show a message and give true if the actor casts a spell: a new order stops the spell */
 	static bool RefuseWhileCasting(const Actor* source);
 	/** TBC: show a message and give true if a fight runs: no character can cast Identify or use a scroll of Identify */

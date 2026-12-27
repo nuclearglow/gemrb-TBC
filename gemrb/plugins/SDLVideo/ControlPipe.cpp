@@ -1,6 +1,7 @@
 // Commands, one for each line:
 //   move X Y          move the mouse
 //   click X Y [right] click a button
+//   tap X Y           click the left button, but do not send a mouse movement
 //   key [ctrl+|shift+]NAME   press and release a key (SDL key name)
 //   hold NAME FRAMES  keep a key down
 //   wheel X Y DY      move the mouse, then turn the wheel (DY greater than 0: up)
@@ -116,6 +117,13 @@ void ControlPipe::Parse(const std::string& line, Uint32 windowID, const ShotFn& 
 				steps.emplace_back([=] { Button(windowID, x, y, button, false); });
 			}
 		}
+	} else if (command == "tap") {
+		int x = 0;
+		int y = 0;
+		in >> x >> y;
+		steps.emplace_back([=] { Button(windowID, x, y, SDL_BUTTON_LEFT, true); });
+		Wait(3);
+		steps.emplace_back([=] { Button(windowID, x, y, SDL_BUTTON_LEFT, false); });
 	} else if (command == "wheel") {
 		int x = 0;
 		int y = 0;

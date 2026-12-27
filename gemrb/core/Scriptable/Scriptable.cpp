@@ -35,6 +35,8 @@
 #include "GameScript/GSUtils.h"
 #include "GameScript/Matching.h" // MatchActor
 #include "Scriptable/Highlightable.h"
+#include "Tactics/Planner.h"
+#include "Tactics/ScriptFilter.h"
 
 #include <utility>
 
@@ -230,7 +232,12 @@ void Scriptable::TickScripting()
 {
 	// Stagger script updates.
 	// but not for just loaded area scripts, ensuring they run first
-	if (Ticks % 16 != globalID % 16 && (Type != ST_AREA || Ticks > 1)) {
+	// An enemy on turn does not wait for its script update. It acts when the camera is on it.
+	const bool onTurn = Type == ST_ACTOR && core->IsTurnBased() && Tactics::Waits(static_cast<Actor*>(this));
+	if (onTurn && core->timer.ViewportIsMoving()) {
+		return;
+	}
+	if (!onTurn && Ticks % 16 != globalID % 16 && (Type != ST_AREA || Ticks > 1)) {
 		return;
 	}
 
@@ -259,6 +266,10 @@ void Scriptable::TickScripting()
 	// also force it for on-screen actors
 	Region vp = core->GetGameControl()->RulesViewport();
 	if (!needsUpdate && vp.PointInside(Pos)) {
+		needsUpdate = true;
+	}
+
+	if (onTurn) {
 		needsUpdate = true;
 	}
 
@@ -315,7 +326,6 @@ void Scriptable::ExecuteScript(int scriptCount)
 		return;
 	}
 
-	bool changed = false;
 	Actor* act = Scriptable::As<Actor>(this);
 	if (act && (act->GetStat(IE_CASTERHOLD) || act->GetStat(IE_SUMMONDISABLE))) return;
 
@@ -335,6 +345,17 @@ void Scriptable::ExecuteScript(int scriptCount)
 	// don't run scripts if we're in dialog, regardless of DF_FREEZE_SCRIPTS
 	if (gc->InDialog() && gc->dialoghandler->InDialog(this) &&
 	    (!act || act->Modified[IE_IGNOREDIALOGPAUSE] == 0)) {
+		return;
+	}
+
+	// The planner decides the combat actions. The script of the actor still runs one time in its turn
+	// for dialogs, shouts and other story actions.
+	if (act && Tactics::Handles(act)) {
+		if (Tactics::StartScript(act)) {
+			RunScripts(scriptCount);
+			Tactics::EndScript();
+		}
+		Tactics::Update(act);
 		return;
 	}
 
@@ -364,6 +385,18 @@ void Scriptable::ExecuteScript(int scriptCount)
 		}
 	}
 
+	RunScripts(scriptCount);
+
+	if (act) {
+		// if nothing is happening, look around, check if we're bored and so on
+		act->IdleActions(CurrentAction != NULL);
+	}
+}
+
+void Scriptable::RunScripts(int scriptCount)
+{
+	Actor* act = Scriptable::As<Actor>(this);
+	bool changed = false;
 	bool continuing = false, done = false;
 	for (scriptLevel = 0; scriptLevel < scriptCount; scriptLevel++) {
 		GameScript* script = Scripts[scriptLevel];
@@ -381,11 +414,6 @@ void Scriptable::ExecuteScript(int scriptCount)
 	if (changed) {
 		ClearTriggers();
 	}
-
-	if (act) {
-		// if nothing is happening, look around, check if we're bored and so on
-		act->IdleActions(CurrentAction != NULL);
-	}
 }
 
 void Scriptable::AddAction(std::string actStr)
@@ -401,6 +429,13 @@ void Scriptable::AddAction(Action* aC)
 		return;
 	}
 	core->tbcManager.cutsceneWaiters.erase(globalID);
+
+	if (Tactics::DropsAction(this, aC)) {
+		// take and give back the reference: this deletes an action that nothing else holds
+		aC->IncRef();
+		aC->Release();
+		return;
+	}
 
 	InternalFlags |= IF_ACTIVE;
 	if (startActive) {
@@ -901,6 +936,7 @@ void Scriptable::CreateProjectile(const ResRef& spellResRef, ieDword tgt, int le
 		if (pro->MakesCloud()) clouds.push_back(pro);
 	}
 
+	if (TBXEnabled()) TBXLog(fmt::format("CAST-RELEASE {} res={}", TBXActor(this), spellResRef.c_str()));
 	if (spellnum != 0xffffffff) {
 		area->SeeSpellCast(this, spellnum);
 	}

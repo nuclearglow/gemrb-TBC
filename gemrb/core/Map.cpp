@@ -51,6 +51,8 @@
 #include "Scriptable/Container.h"
 #include "Scriptable/Door.h"
 #include "Scriptable/InfoPoint.h"
+#include "Tactics/Narrator.h"
+#include "Tactics/Planner.h"
 #include "Video/Perf.h"
 #include "Video/Video.h"
 
@@ -763,14 +765,22 @@ void Map::UpdateScripts()
 		//actor->fxqueue.RemoveAllNonPermanentEffects();
 
 		if (core->IsTurnBased() && actor->InInitiativeList()) {
+			Tactics::Observe(actor);
 			if (core->tbcManager.currentTurnBasedActor == actor) {
 				bool notPlayerControl = !actor->ObeysPlayer();
 				bool cantMove = core->tbcManager.opportunity || actor->GetRandomBackoff() || !actor->InMove() || actor->Immobile() || !actor->GetPath() || (actor->Modified[IE_STATE_ID] & STATE_CANTMOVE);
 				bool notAttackNow = !actor->InAttack();
 				// A free attack plays and ends with no order, also for a party member (docs/RULES.md, B33, B70)
 				bool freeAttack = core->tbcManager.FreeAttackRuns();
-				if ((notPlayerControl || freeAttack) && cantMove && notAttackNow) {
-					if (actor->lastInit && game->GetGameTimeReal() - actor->lastInit > 20) {
+				// The planner ends the turns of its actors. An enemy that waits to go round another one does not move.
+				if (Tactics::Handles(actor) && !core->tbcManager.opportunity && !actor->Immobile()) {
+					Tactics::Watch(actor);
+				} else if ((notPlayerControl || freeAttack) && cantMove && notAttackNow) {
+					// A held creature has nothing to do. Its turn ends soon after the camera is on it.
+					const bool still = actor->Immobile() && !freeAttack;
+					if (still && core->timer.ViewportIsMoving()) actor->lastInit = game->GetGameTimeReal();
+					if (actor->lastInit && game->GetGameTimeReal() - actor->lastInit > (still ? 8u : 20u)) {
+						if (TBXEnabled()) TBXLog("ENDCALL idle " + TBXActor(actor));
 						core->EndTurn();
 					}
 				}

@@ -59,6 +59,8 @@
 #include "GameScript/GameScript.h"
 #include "Scriptable/InfoPoint.h"
 #include "System/FileFilters.h"
+#include "Tactics/Knowledge.h"
+#include "Tactics/Narrator.h"
 
 #include <cmath>
 #include <deque>
@@ -319,7 +321,7 @@ Actor::Actor()
 	: Movable(ST_ACTOR)
 {
 	ResetPathTries();
-	Timers.nextComment = 100 + RAND(0, 350); // 7-30s delay
+	Timers.nextComment = 100 + RAND_COSMETIC(0, 350); // 7-30s delay
 
 	inventory.SetInventoryType(ieInventoryType::CREATURE);
 
@@ -3022,7 +3024,8 @@ void Actor::RefreshEffects(bool first, const stats_t& previous)
 			level = Modified[castingStat[classesiwd2[i]]];
 			spellbook.BonusSpells(booktype, level);
 		}
-	} else {
+	} else if (GetClericLevel() || GetDruidLevel() || (!GetPaladinLevel() && !GetRangerLevel())) {
+		// paladins and rangers get no bonus spells for wisdom (B254)
 		int level = Modified[IE_WIS];
 		spellbook.BonusSpells(IE_SPELL_TYPE_PRIEST, level);
 	}
@@ -3471,11 +3474,17 @@ bool Actor::GetSavingThrow(ieDword type, int modifier, const Effect* fx)
 
 		bool success = ret >= (int) GetStat(savingThrows[type]);
 		// potentially display feedback, but do some rate limiting, since each effect in a spell ends up here
-		if (core->HasFeedback(FT_COMBAT) && success && (lastSave.prevType != type || lastSave.prevRoll != ret)) {
+		const bool narrate = Tactics::Narrates();
+		if (core->HasFeedback(FT_COMBAT) && (success || narrate) && (lastSave.prevType != type || lastSave.prevRoll != ret)) {
 			// "Save Vs Death" in all games except pst: "Save Vs. Death:"
 			String msg = core->GetString(HCStrings(ieDword(HCStrings::SaveSpell) + type));
-			msg += fmt::format(u" {}", ret);
-			displaymsg->DisplayStringName(std::move(msg), GUIColors::WHITE, this);
+			if (narrate) {
+				// The tactics module also tells a failed throw and the number that is necessary.
+				Tactics::SavingThrow(this, msg, ret, GetStat(savingThrows[type]));
+			} else {
+				msg += fmt::format(u" {}", ret);
+				displaymsg->DisplayStringName(std::move(msg), GUIColors::WHITE, this);
+			}
 		}
 		lastSave.prevType = type;
 		lastSave.prevRoll = ret;
@@ -3743,7 +3752,7 @@ ieStrRef Actor::GetVerbalConstant(Verbal start, int count) const
 
 	count = beg.distance(end);
 	if (count > 0) {
-		return GetVerbalConstant(*(beg + RAND(0, count - 1)));
+		return GetVerbalConstant(*(beg + RAND_COSMETIC(0, count - 1)));
 	}
 	return ieStrRef::INVALID;
 }
@@ -3769,7 +3778,7 @@ bool Actor::VerbalConstant(Verbal start, int count, int flags) const
 			GetVerbalConstantSound(soundRef, Verbal(firstVB + count));
 			auto soundFolder = GetSoundFolder(1, soundRef);
 			if (gamedata->Exists(soundFolder, IE_WAV_CLASS_ID, true) || gamedata->Exists(soundFolder, IE_OGG_CLASS_ID, true)) {
-				DisplayStringCoreVC((Scriptable*) this, Verbal(firstVB + RAND(0, count)), flags | DS_CONST | DS_RESOLVED);
+				DisplayStringCoreVC((Scriptable*) this, Verbal(firstVB + RAND_COSMETIC(0, count)), flags | DS_CONST | DS_RESOLVED);
 				found = true;
 				break;
 			}
@@ -3926,14 +3935,14 @@ void Actor::PlaySelectionSound(bool force)
 		case 1:
 			return;
 		case 2:
-			if (RAND(1, 100) > 20) return;
+			if (RAND_COSMETIC(1, 100) > 20) return;
 			break;
 		// pst-only
 		case 3:
-			if (RAND(1, 100) > 50) return;
+			if (RAND_COSMETIC(1, 100) > 50) return;
 			break;
 		case 4:
-			if (RAND(1, 100) > 80) return;
+			if (RAND_COSMETIC(1, 100) > 80) return;
 			break;
 		default:;
 	}
@@ -3941,7 +3950,7 @@ void Actor::PlaySelectionSound(bool force)
 	//drop the rare selection comment 5% of the time
 	bool found = false;
 	static int rareSelectChance = gamedata->GetMiscRule("RARE_SELECT_CHANCE");
-	if (InParty && RAND(1, 100) <= rareSelectChance) {
+	if (InParty && RAND_COSMETIC(1, 100) <= rareSelectChance) {
 		//rare select on main character for BG1 won't work atm
 		int numRareSelects = gamedata->GetVBData("RARE_SELECT_SOUNDS");
 		found = VerbalConstant(Verbal::SelectRare, numRareSelects, DS_CIRCLE);
@@ -4002,10 +4011,10 @@ void Actor::CommandActor(Action* action, bool clearPath)
 			// intentional fallthrough
 		case 3:
 			//PST has 4 states and rare sounds
-			if (pstflags && RAND(1, 100) > 50) return;
+			if (pstflags && RAND_COSMETIC(1, 100) > 50) return;
 			break;
 		case 4:
-			if (pstflags && RAND(1, 100) > 80) return;
+			if (pstflags && RAND_COSMETIC(1, 100) > 80) return;
 			break;
 		default:;
 	}
@@ -4054,7 +4063,7 @@ void Actor::IdleActions(bool nonidle)
 
 	if (!nonidle && !InMove() && !Immobile()) {
 		// display idle animation
-		int x = RAND(0, 24);
+		int x = RAND_COSMETIC(0, 24);
 		if (!x && (GetStance() == IE_ANI_AWAKE)) {
 			SetStance(IE_ANI_HEAD_TURN);
 		}
@@ -4087,13 +4096,13 @@ void Actor::PlayExistenceSounds()
 	if (Timers.nextComment && !Immobile() && WithinAudibleRange(this, listener)) {
 		ieStrRef strref = GetVerbalConstant(Verbal::Existence1, 5);
 		if (strref == ieStrRef::INVALID) {
-			Timers.nextComment = time + RAND(delay * 1 / 4, delay * 7 / 4);
+			Timers.nextComment = time + RAND_COSMETIC(delay * 1 / 4, delay * 7 / 4);
 			return;
 		}
 
 		StringBlock sb = core->strings->GetStringBlock(strref);
 		if (sb.Sound.IsEmpty()) {
-			Timers.nextComment = time + RAND(delay * 1 / 4, delay * 7 / 4);
+			Timers.nextComment = time + RAND_COSMETIC(delay * 1 / 4, delay * 7 / 4);
 			return;
 		}
 
@@ -4106,7 +4115,7 @@ void Actor::PlayExistenceSounds()
 		}
 	}
 
-	Timers.nextComment = time + RAND(delay * 1 / 4, delay * 7 / 4);
+	Timers.nextComment = time + RAND_COSMETIC(delay * 1 / 4, delay * 7 / 4);
 }
 
 static void ForceOverrideAction(Actor* actor, std::string actionString, const Scriptable* target = nullptr)
@@ -5274,7 +5283,7 @@ void Actor::PlayHitSound(const DataFileMgr* resdata, int damagetype, bool suffix
 				break;
 		}
 
-		Sound.Format("H_{}_{}{}", dmg_types[type - 1], armor_types[armor], RAND(1, 3));
+		Sound.Format("H_{}_{}{}", dmg_types[type - 1], armor_types[armor], RAND_COSMETIC(1, 3));
 	} else {
 		if (levels) {
 			Sound.Format("HIT_0{}{:c}{:c}", type, armor + 'A', suffix ? '1' : 0);
@@ -7377,6 +7386,7 @@ void Actor::MoveToInitiativeList()
 	InitiativeSlot slot;
 	slot.actor = this;
 
+	RNG::getInstance().reseedRules((1ULL << 60) | GetGlobalID());
 	slot.initiative = core->tbcManager.GetInitiative(this);
 	slot.image = LanePicture();
 
@@ -7394,11 +7404,23 @@ void Actor::InitRound(ieDword gameTime)
 	secondround = !secondround;
 
 	//reset variables used in PerformAttack
-	attackcount = 0;
-	attacksperround = 0;
 	Timers.nextAttack = 0;
 	Timers.lastAttack = 0;
 
+	CountAttacks();
+	Timers.roundStart = gameTime;
+
+	//print a little message :)
+	Log(MESSAGE, "InitRound", "Name: {} | Attacks: {} | Start: {}", fmt::WideToChar { ShortName }, attacksperround, gameTime);
+
+	// this might not be the right place, but let's give it a go
+	if (attacksperround && InParty) {
+		core->Autopause(AUTOPAUSE::ENDROUND, this);
+	}
+}
+
+void Actor::CountAttacks()
+{
 	//add one for second round to get an extra attack only if we
 	//are x/2 attacks per round
 	attackcount = GetNumberOfAttacks();
@@ -7414,16 +7436,15 @@ void Actor::InitRound(ieDword gameTime)
 		attackcount = 1;
 	}
 
-	//set our apr and starting round time
+	//set our apr
 	attacksperround = attackcount;
-	Timers.roundStart = gameTime;
+}
 
-	//print a little message :)
-	Log(MESSAGE, "InitRound", "Name: {} | Attacks: {} | Start: {}", fmt::WideToChar { ShortName }, attacksperround, gameTime);
-
-	// this might not be the right place, but let's give it a go
-	if (attacksperround && InParty) {
-		core->Autopause(AUTOPAUSE::ENDROUND, this);
+void Actor::HoldTime(ieDword ticks)
+{
+	fxqueue.DelayEffects(ticks);
+	for (ieDword* time : { &Timers.roundStart, &Timers.nextAttack, &Timers.lastAttack, &Modal.LastApplyTime, &Modal.RoundEnd }) {
+		if (*time) *time += ticks;
 	}
 }
 
@@ -8537,6 +8558,8 @@ void Actor::CalculateAttackResult()
 void Actor::AttackTurnBased()
 {
 	Game* game = core->GetGame();
+	// The dice of an attack depend on the turn, the attacker and the target, not on the frame (test seed).
+	RNG::getInstance().reseedRules((4ULL << 60) | (static_cast<uint64_t>(core->tbcManager.roundTurnBased) << 44) | (static_cast<uint64_t>(core->tbcManager.currentTurnBasedList) << 40) | (static_cast<uint64_t>(GetGlobalID() & 0xfffff) << 20) | (objects.LastTarget & 0xfffff));
 
 	// don't let imprisoned or otherwise missing actors continue their attack
 	if (Modified[IE_AVATARREMOVAL]) return;
@@ -8567,6 +8590,7 @@ void Actor::AttackTurnBased()
 		return;
 	}
 
+	if (!volley) core->tbcManager.UpdateAttacks(this);
 	if (attackcount <= 0 || attacksperround == 0) {
 		return;
 	}
@@ -8814,6 +8838,8 @@ void Actor::ModifyDamage(Scriptable* hitter, int& damage, int& resisted, int dam
 	if (damage > 0) {
 		resisted = HandleDamageTypeMods(damagetype, attacker, damage, weaponEnchantment);
 	}
+
+	if (damage <= 0 && resisted) Tactics::NoteUselessDamage(this, damagetype);
 
 	// don't complain when sarevok is 100% resistant in the cutscene that grants you the slayer form
 	if (damage <= 0 && !core->InCutSceneMode()) {
@@ -10083,7 +10109,7 @@ bool Actor::HandleActorStance()
 		ca->autoSwitchOnEnd = false;
 		return true;
 	}
-	int x = RAND(0, 24);
+	int x = RAND_COSMETIC(0, 24);
 	if ((stanceID == IE_ANI_AWAKE) && !x) {
 		SetStance(IE_ANI_HEAD_TURN);
 		return true;
@@ -10677,11 +10703,7 @@ void Actor::WeaponChanged(const CREItem* oldWeapon)
 	}
 	tbc.PayWeaponChange(this);
 	// The second attack of the round is lost (docs/RULES.md, F110)
-	for (auto& slot : tbc.initiatives[0]) {
-		if (slot.actor == this) {
-			slot.laterPhases = 0;
-		}
-	}
+	tbc.DropLaterPhases(this);
 	if (tbc.currentTurnBasedActor == this && tbc.currentTurnBasedList != 0) {
 		tbc.UseMainAction();
 	}
@@ -10982,6 +11004,7 @@ void Actor::ModifyWeaponDamage(const WeaponInfo& wi, Actor* target, int& damage,
 
 	if (weaponImmunity) {
 		//'my weapon has no effect'
+		Tactics::NoteUselessWeapon(this, target);
 		damage = 0;
 		critical = false;
 		if (InParty) {
