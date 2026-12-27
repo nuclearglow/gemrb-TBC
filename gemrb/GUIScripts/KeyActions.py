@@ -37,7 +37,7 @@ BUTTON, ENGINE, SCRIPT = range (3)
 FIXED, FIXED1 = 1, 2
 # It must have a key, because no button on the screen does the same.
 NEEDED = 4
-# The game does not have the function yet. The keys are reserved.
+# The game does not have the function yet. It gets a free key when it comes: D and S scroll the map.
 LATER = 8
 
 # places: where the key works. R: map in real time, F: map in a turn-based fight, D: dialogue, S: window,
@@ -49,10 +49,10 @@ Action = namedtuple ("Action", "name places type target label help keys flags", 
 SECTIONS = (
 	("General", (
 		Action ("INVENTORY", "RFSA", PRESS, "GUIINV.ToggleInventoryWindow", "Inventory", "the inventory opens or closes.", ["I"]),
-		Action ("RECORD", "RFSA", PRESS, "GUIREC.ToggleRecordsWindow", "Record", "the record of the character opens or closes.", ["R"]),
+		Action ("RECORD", "RFSA", PRESS, "GUIREC.ToggleRecordsWindow", "Record", "the record of the character opens or closes.", ["C"]),
 		Action ("JOURNAL", "RFSA", PRESS, "GUIJRNL.ToggleJournalWindow", "Journal", "the journal opens or closes.", ["J"]),
 		Action ("AREA_MAP", "RFSA", PRESS, "GUIMA.ToggleMapWindow", "Area map", "the map of the area opens or closes.", ["M"]),
-		Action ("MAGE_BOOK", "RFSA", PRESS, "KeyActions.ToggleMageBook", "Mage book", "the mage book opens or closes.", ["W"]),
+		Action ("MAGE_BOOK", "RFSA", PRESS, "KeyActions.ToggleMageBook", "Mage book", "the mage book opens or closes.", ["K"]),
 		Action ("PRIEST_SCROLL", "RFSA", PRESS, "GUIPR.TogglePriestWindow", "Priest scroll", "the priest scroll opens or closes.", ["P"]),
 		Action ("OPTIONS", "RFSA", PRESS, "GUIOPT.ToggleOptionsWindow", "Options", "the options open or close.", ["O"]),
 		Action ("RETURN_TO_GAME", "SA", PRESS, "GUICommonWindows.CloseTopWindow", "Return to game", "the open window closes.", ["G"]),
@@ -70,13 +70,13 @@ SECTIONS = (
 	) + (
 		Action ("FIRST_HALF", "RF", PRESS, "engine", "Select the first half", "you select the first half of the party.", ["0", "Num 0"]),
 		Action ("SECOND_HALF", "RF", PRESS, "engine", "Select the second half", "you select the second half of the party.", ["Minus"]),
-		Action ("SELECT_ALL", "RF", PRESS, "engine", "Select all", "you select all characters.", ["Equals", "Plus"]),
+		Action ("SELECT_ALL", "RF", PRESS, "engine", "Select all", "you select all characters.", ["Ctrl+A", "Plus"]),
 	)),
 	("View & Map", (
-		Action ("SCROLL_UP", "RFA", HOLD, "engine", "Scroll up", "the map moves while you hold the key.", ["Up"]),
-		Action ("SCROLL_DOWN", "RFA", HOLD, "engine", "Scroll down", "the map moves while you hold the key.", ["Down"]),
-		Action ("SCROLL_LEFT", "RFA", HOLD, "engine", "Scroll left", "the map moves while you hold the key.", ["Left"]),
-		Action ("SCROLL_RIGHT", "RFA", HOLD, "engine", "Scroll right", "the map moves while you hold the key.", ["Right"]),
+		Action ("SCROLL_UP", "RFA", HOLD, "engine", "Scroll up", "the map moves while you hold the key.", ["Up", "W"]),
+		Action ("SCROLL_DOWN", "RFA", HOLD, "engine", "Scroll down", "the map moves while you hold the key.", ["Down", "S"]),
+		Action ("SCROLL_LEFT", "RFA", HOLD, "engine", "Scroll left", "the map moves while you hold the key.", ["Left", "A"]),
+		Action ("SCROLL_RIGHT", "RFA", HOLD, "engine", "Scroll right", "the map moves while you hold the key.", ["Right", "D"]),
 		Action ("ZOOM_IN", "RFDA", REPEAT, "engine", "Zoom in", "the map becomes larger. Hold the key to continue.", ["Page Up", "Num Plus"]),
 		Action ("ZOOM_OUT", "RFDA", REPEAT, "engine", "Zoom out", "the map becomes smaller. Hold the key to continue.", ["Page Down", "Num Minus"]),
 		Action ("ZOOM_RESET", "RFDA", PRESS, "engine", "Zoom 100 %", "the map gets its normal size.", ["Home"]),
@@ -90,8 +90,8 @@ SECTIONS = (
 		Action ("LOCATION", "RF", PRESS, "GUICommon.LocationPressed", "Show the location", "the message window shows the position of the pointer.", ["X", "L"]),
 	)),
 	("Actions & Slots", tuple (
-		# F5 and F9 save and load
-		Action ("BAR_%d" % i, "RF", PRESS, "button", "Action bar button %d" % i, "the same as a click on button %d of the action bar." % i, [("Shift+F%d" if i in (5, 9) else "F%d") % i])
+		# the keys that the user of bgturn selected
+		Action ("BAR_%d" % i, "RF", PRESS, "button", "Action bar button %d" % i, "the same as a click on button %d of the action bar." % i, [("Shift+%d" if i in (1, 2, 3, 4, 6) else "Shift+F%d") % i])
 		for i in range (1, 13)
 	) + (
 		Action ("ATTACK", "RF", PRESS, "slot", "Attack", "then you click on the target.", []),
@@ -123,15 +123,15 @@ SECTIONS = (
 	)),
 	("Real time with pause", (
 		Action ("PAUSE", "R", PRESS, "engine", "Pause, continue", "the game stops or continues.", ["Space"]),
-		Action ("PARTY_AI", "R", PRESS, "GUICommonWindows.AIPress", "Party AI on, off", "with the AI, the characters also act without an order.", ["A"]),
-		Action ("REST", "R", PRESS, "GUICommonWindows.RestPress", "Rest", "the party rests.", ["Z"]),
+		Action ("PARTY_AI", "R", PRESS, "GUICommonWindows.AIPress", "Party AI on, off", "with the AI, the characters also act without an order.", []),
+		Action ("REST", "R", PRESS, "GUICommonWindows.RestPress", "Rest", "the party rests.", ["R"]),
 	)),
 	("Turn Based Combat", (
 		Action ("TB_MODE", "RF", RELEASE, "engine", "Turn based mode on, off", "fights run in turns or in real time.", ["Enter"], NEEDED),
 		Action ("END_TURN", "F", RELEASE, "engine", "End the turn", "the turn of the active character ends.", ["Space"], NEEDED),
 		Action ("STOP_ACTION", "F", RELEASE, "engine", "Stop the action", "the active character stops, for example on a long way.", ["Escape"], FIXED1),
-		Action ("DELAY_TURN", "F", RELEASE, "engine", "Delay the turn", "", ["D"], LATER),
-		Action ("SKIP_ENEMIES", "F", RELEASE, "engine", "Skip the enemy turns", "", ["S"], LATER),
+		Action ("DELAY_TURN", "F", RELEASE, "engine", "Delay the turn", "", [], LATER),
+		Action ("SKIP_ENEMIES", "F", RELEASE, "engine", "Skip the enemy turns", "", [], LATER),
 		Action ("TURN_DETAILS", "F", PRESS, "engine", "Details of the turn order", "", ["T"], LATER),
 	)),
 	("Dialogue & Windows", tuple (
@@ -164,7 +164,7 @@ CHEATS = tuple (Action ("CHEAT_" + name, "RFDC", RELEASE, "engine", label, "", [
 	("REVERSE_PARTY", "reverse the sequence of the party", "Ctrl+E"),
 	("BANTER", "start the banter of the party", "Ctrl+I"),
 	("CENTER", "move the camera to the character", "Ctrl+P"),
-	("NEXT_ANIMATION", "next animation of the creature", "Ctrl+A"),
+	("NEXT_ANIMATION", "next animation of the creature", "Ctrl+Shift+A"),
 	("PREVIOUS_ANIMATION", "previous animation of the creature", "Ctrl+Z"),
 	("NEXT_STANCE", "next stance of the creature", "Ctrl+S"),
 	("PLAY_EFFECT", "show the next spell effect", "Ctrl+L"),
