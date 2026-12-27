@@ -242,7 +242,8 @@ def getProfi(TextAreaControl):
 		# 4294967296 overflows to -1 on some arches, so we use a smaller invalid strref
 		stat = TmpTable.GetValue (i, 0) + IE_PROFICIENCYBASTARDSWORD
 		Weapon = TmpTable.GetValue (i, 1, GTV_REF)
-		Value = GemRB.GetPlayerStat (MyChar, stat)
+		# bits 3-5 have the points of the inactive class of a dual-class character
+		Value = GemRB.GetPlayerStat (MyChar, stat) & 0x07
 		if Value:
 			pluses = " " + "+" * Value
 			TextAreaControl.Append (Weapon + pluses + "\n")
