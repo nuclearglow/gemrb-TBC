@@ -576,6 +576,9 @@ bool Window::DispatchEvent(const Event& event)
 				}
 
 				target->MouseWheelScroll(delta);
+				// a different view can be below the mouse now, and the mouse did not move
+				View* below = SubviewAt(ConvertPointFromScreen(screenPos), false, true);
+				if (below != hoverView && !trackingView) DispatchMouseMotion(below, event.mouse);
 				return true;
 			}
 		case Event::MouseMove:
