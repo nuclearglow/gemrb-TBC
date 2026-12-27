@@ -1437,6 +1437,10 @@ bool TurnBasedCombatManager::EnemyInView(const Actor* actor) const
 	if (!HasParty(area) || !area->IsVisible(actor->Pos)) {
 		return false;
 	}
+	// No fight starts while no enemy can see or detect the party (ticket B267)
+	if (!roundTurnBased && !Tactics::Detects(actor)) {
+		return false;
+	}
 	// The attack of an invisible enemy starts a fight. In a fight, it must search for the party or
 	// attack it (docs/RULES.md, B119).
 	if (roundTurnBased && IsHidden(actor)) {
@@ -1629,6 +1633,8 @@ void TurnBasedCombatManager::UpdateTurnBased()
 
 	UpdateEnvironmentPhase();
 	UpdateKeptRolls();
+
+	if (!cutscene) Tactics::RollDetection();
 
 	// An enemy that the party can see starts the combat. Do not wait until it attacks.
 	AddVisibleEnemies();
@@ -1909,7 +1915,10 @@ void TurnBasedCombatManager::RefreshLanePictures()
 
 void TurnBasedCombatManager::resetTurnBased()
 {
-	if (roundTurnBased > 0) TBXLog("COMBAT-END");
+	if (roundTurnBased > 0) {
+		TBXLog("COMBAT-END");
+		Tactics::ForgetDetection();
+	}
 	if (core->GetGame() && timeTurnBased) {
 		core->GetGame()->RewindGameTime(timeTurnBased);
 	}

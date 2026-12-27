@@ -23,6 +23,8 @@
 
 #include <map>
 #include <set>
+#include <utility>
+#include <vector>
 
 namespace GemRB::Tactics {
 
@@ -36,6 +38,42 @@ namespace {
 	std::set<ScriptID> fallen;
 	std::set<ScriptID> seen;
 	unsigned int updates = 0;
+
+	// These stay while no fight runs: the fight state is reset in each update then
+	std::set<std::pair<ScriptID, ScriptID>> detected; // observer, target
+	std::set<std::pair<ScriptID, ScriptID>> near; // within 10 feet at the last update
+	std::map<ScriptID, uint32_t> rolled; // the round of the last roll
+	std::set<ScriptID> provoked; // the party attacked it
+
+	bool IsPartySide(const Actor* actor)
+	{
+		return actor->GetStat(IE_EA) <= EA_GOODCUTOFF && actor->ValidTarget(GA_NO_DEAD | GA_NO_UNSCHEDULED);
+	}
+
+	// Invisible, not hidden in shadows: a hidden thief has Move Silently (docs/RULES.md, F268)
+	bool IsMagicallyInvisible(const Actor* actor)
+	{
+		return actor->GetStat(IE_STATE_ID) & (STATE_INVISIBLE | STATE_INVIS2) && actor->Modal.State != Modal::Stealth;
+	}
+
+	// The round of a fight. Without a fight, the game time gives the rounds.
+	uint32_t RoundNow()
+	{
+		const int round = core->tbcManager.roundTurnBased;
+		if (round > 0) return round;
+		return 0x80000000u + core->GetGame()->GetGameTimeReal() / (core->Time.round_sec * core->Time.defaultTicksPerSec);
+	}
+
+	// Saving throw against spells. Only a success shows in the log.
+	bool RollToNotice(Actor* observer)
+	{
+		const int roll = core->Roll(1, 20, 0) + static_cast<int>(observer->GetStat(IE_LUCK));
+		const int needs = static_cast<int>(observer->GetStat(IE_SAVEVSSPELL));
+		if (TBXEnabled()) TBXLog(fmt::format("NOTICE roll={} needs={} {}", roll, needs, TBXActor(observer)));
+		if (roll < needs) return false;
+		Say(observer, fmt::format(u"notices an invisible creature: Save vs Spell {}, needs {}.", roll, needs));
+		return true;
+	}
 
 	bool IsEnemy(const Actor* actor)
 	{
@@ -159,8 +197,81 @@ void UpdateAwareness(bool now)
 	}
 }
 
+void RollDetection()
+{
+	const Map* area = core->GetGame()->GetCurrentArea();
+	if (!area) return;
+	std::vector<const Actor*> invisible;
+	for (const Actor* actor : area->GetAllActors()) {
+		if (IsPartySide(actor) && IsMagicallyInvisible(actor)) invisible.push_back(actor);
+	}
+	if (invisible.empty()) {
+		near.clear();
+		return;
+	}
+
+	const uint32_t round = RoundNow();
+	for (Actor* enemy : area->GetAllActors()) {
+		if (!IsEnemy(enemy) || !enemy->ValidTarget(GA_NO_UNSCHEDULED) || !CanLook(enemy)) continue;
+		if (enemy->GetStat(IE_SEEINVISIBLE)) continue;
+		const ScriptID id = enemy->GetGlobalID();
+		if (enemy->GetStat(IE_INT) >= 13 && enemy->GetXPLevel(true) >= 10) {
+			// a clever and strong monster: one roll in each round for all that are in its sight range
+			std::vector<const Actor*> inRange;
+			for (const Actor* target : invisible) {
+				if (!detected.count({ id, target->GetGlobalID() }) && CanSee(enemy, target, true, 0)) inRange.push_back(target);
+			}
+			const auto last = rolled.find(id);
+			if (inRange.empty() || (last != rolled.end() && last->second == round)) continue;
+			rolled[id] = round;
+			if (!RollToNotice(enemy)) continue;
+			for (const Actor* target : inRange) {
+				detected.emplace(id, target->GetGlobalID());
+			}
+			continue;
+		}
+		// each other monster: one roll when an invisible creature walks within 10 feet
+		for (const Actor* target : invisible) {
+			const std::pair<ScriptID, ScriptID> pair { id, target->GetGlobalID() };
+			if (!WithinPersonalRange(enemy, target, 10)) {
+				near.erase(pair);
+			} else if (target->InMove() && !detected.count(pair) && near.insert(pair).second && RollToNotice(enemy)) {
+				detected.insert(pair);
+			}
+		}
+	}
+}
+
+bool Detected(const Actor* observer, const Actor* target)
+{
+	return !detected.empty() && detected.count({ observer->GetGlobalID(), target->GetGlobalID() });
+}
+
+bool Detects(const Actor* enemy)
+{
+	if (provoked.count(enemy->GetGlobalID())) return true;
+	const Map* area = enemy->GetCurrentArea();
+	if (!area || !CanLook(enemy)) return false;
+	for (const Actor* other : area->GetAllActors()) {
+		if (IsPartySide(other) && Looks(enemy, other)) return true;
+	}
+	return false;
+}
+
+void ForgetDetection()
+{
+	detected.clear();
+	near.clear();
+	rolled.clear();
+	provoked.clear();
+}
+
 void NoteAttackSeen(const Actor* attacker, const Actor* target)
 {
+	// the attack on an enemy starts the fight, also when the enemy cannot see the attacker
+	if (attacker && target && IsEnemy(target) && attacker->GetStat(IE_EA) <= EA_GOODCUTOFF) {
+		provoked.insert(target->GetGlobalID());
+	}
 	if (!Enabled() || !core->IsTurnBased() || !attacker || !target) return;
 	if (IsEnemy(target)) {
 		Alert(const_cast<Actor*>(target), attacker->Pos);

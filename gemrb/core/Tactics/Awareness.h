@@ -30,6 +30,18 @@ namespace Tactics {
 	// now: look also between two looks.
 	GEM_EXPORT void UpdateAwareness(bool now = false);
 
+	// Feature F268: an enemy rolls to notice an invisible creature of the party side
+	void RollDetection();
+
+	// True if the roll of the observer for this creature was successful
+	GEM_EXPORT bool Detected(const Actor* observer, const Actor* target);
+
+	// True if the enemy can see a creature of the party side, or the party attacked it (ticket B267)
+	bool Detects(const Actor* enemy);
+
+	// Drops the results of the rolls and the attacks. Call it at the end of a fight.
+	void ForgetDetection();
+
 	// The attack of a creature on another creature
 	GEM_EXPORT void NoteAttackSeen(const Actor* attacker, const Actor* target);
 
