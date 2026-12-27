@@ -69,7 +69,7 @@ def OpenLevelUpWindow():
 	"""Sets up the level up window."""
 	import GUIREC
 
-	global LevelUpWindow, TextAreaControl, NewProfPoints, actor
+	global LevelUpWindow, TextAreaControl, InfoCounter, NewProfPoints, actor
 	global DoneButton, OldStats
 	global NewSkillPoints, KitName, LevelDiff
 	global Level, Classes, NumClasses, DualSwap, IsMulti
@@ -305,6 +305,8 @@ def OpenLevelUpWindow():
 	if GameCheck.IsBG2OrEE ():
 		TextAreaControl = LevelUpWindow.GetControl(110)
 		TextAreaControl.SetText(GetLevelUpNews())
+		# the first push of INFORMATION shows the overview
+		InfoCounter = 1
 	else:
 		TextAreaControl = LevelUpWindow.GetControl(42)
 		TextAreaControl.SetText(GUIREC.GetStatOverview(pc, LevelDiff))
