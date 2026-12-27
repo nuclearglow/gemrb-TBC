@@ -125,6 +125,8 @@ static EventNameType GUIEvent[MAX_ACT_COUNT] {};
 static Store* rhstore = nullptr;
 
 static EffectRef fx_learn_spell_ref = { "Spell:Learn", -1 };
+static EffectRef fx_create_contingency_ref = { "CreateContingency", -1 };
+static EffectRef fx_contingency_ref = { "CastSpellOnCondition", -1 };
 
 
 #define GET_GAME() \
@@ -12977,6 +12979,24 @@ and executes the appropriate scripting command.\n\
 **See also:** [UseItem](UseItem.md)\n\
 ");
 
+// A spell that opens the contingency window. False if this contingency is already active: then the effect only shows
+// a message, and the spell must stay.
+static bool StartsContingency(const ResRef& spellRes, const Actor* caster)
+{
+	if (caster->fxqueue.HasEffectWithSource(fx_contingency_ref, spellRes)) return false;
+	const Spell* spl = gamedata->GetSpell(spellRes, true);
+	if (!spl) return false;
+	const ieDword opcode = EffectQueue::ResolveEffect(fx_create_contingency_ref);
+	bool found = false;
+	for (const SPLExtHeader& header : spl->ext_headers) {
+		for (const Effect& fx : header.features) {
+			found = found || fx.Opcode == opcode;
+		}
+	}
+	gamedata->FreeSpell(spl, spellRes, false);
+	return found;
+}
+
 static PyObject* GemRB_SpellCast(PyObject* /*self*/, PyObject* args)
 {
 	unsigned int globalID;
@@ -13046,6 +13066,12 @@ static PyObject* GemRB_SpellCast(PyObject* /*self*/, PyObject* args)
 			gc->TryToCast(actor, actor);
 			break;
 		case TARGET_NONE:
+			// a contingency has a casting time and is spent, as a spell on the caster (B257)
+			if (StartsContingency(spelldata.spellName, actor)) {
+				gc->SetupCasting(spelldata.spellName, spelldata.type, spelldata.level, spelldata.slot, GA_NO_DEAD, 1);
+				gc->TryToCast(actor, actor);
+				break;
+			}
 			//reset the cursor
 			gc->ResetTargetMode();
 			//this is always instant casting without spending the spell
