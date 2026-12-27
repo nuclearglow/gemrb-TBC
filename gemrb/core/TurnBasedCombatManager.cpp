@@ -253,7 +253,7 @@ void TurnBasedCombatManager::DropLaterPhases(const Actor* actor)
 
 bool TurnBasedCombatManager::IsAttackAbility(const ResRef& spell)
 {
-	return spell == "SPCL900" || spell == "SPCL901" || spell == "SPCL905";
+	return spell == "SPCL820" || spell == "SPCL900" || spell == "SPCL901" || spell == "SPCL905";
 }
 
 void TurnBasedCombatManager::NoteAttackAbility(Actor* actor)
