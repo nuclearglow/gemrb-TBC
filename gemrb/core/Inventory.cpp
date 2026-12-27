@@ -143,6 +143,16 @@ void Inventory::CopyFrom(const Actor* source)
 	CalculateWeight();
 }
 
+void Inventory::CopyItems(const Inventory& source)
+{
+	InventoryType = source.InventoryType;
+	SetSlotCount(source.Slots.size());
+	for (size_t i = 0; i < Slots.size(); ++i) {
+		if (source.Slots[i]) Slots[i] = new CREItem(*source.Slots[i]);
+	}
+	CalculateWeight();
+}
+
 void Inventory::AddItem(CREItem* item)
 {
 	if (!item) return; //invalid items get no slot
@@ -614,7 +624,7 @@ void Inventory::SetSlotItem(CREItem* item, unsigned int slot)
 	CalculateWeight();
 
 	//update the action bar next time
-	if (Owner->IsSelected()) {
+	if (Owner && Owner->IsSelected()) {
 		core->SetEventFlag(EF_ACTION);
 	}
 }

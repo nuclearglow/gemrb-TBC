@@ -10,6 +10,7 @@
 //   shot NAME         save a screenshot
 //   py ID CODE        run Python code and write the result to ID.json
 //   resize W H        set the size of the window in pixels
+//   down KEY, up KEY  press or release a key, the key stays down for the next commands
 //   perf NAME         write the frame times since the last "perf" to NAME.json (needs GEMRB_PERF)
 //   quit              stop the game
 #include "ControlPipe.h"
@@ -157,6 +158,13 @@ void ControlPipe::Parse(const std::string& line, Uint32 windowID, const ShotFn& 
 		steps.emplace_back([=] { Key(windowID, code, false); });
 		// the engine reads the modifier state when it processes the event
 		steps.emplace_back([] { SDL_SetModState(KMOD_NONE); });
+	} else if (command == "down" || command == "up") {
+		// the key stays down for the next commands
+		std::string name;
+		in >> name;
+		const SDL_Keycode code = SDL_GetKeyFromName(name.c_str());
+		const bool down = command == "down";
+		steps.emplace_back([=] { Key(windowID, code, down); });
 	} else if (command == "shift") {
 		// the Shift key stays down until "shift off"
 		std::string state;

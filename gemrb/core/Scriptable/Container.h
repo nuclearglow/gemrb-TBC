@@ -28,6 +28,7 @@
 #include "Scriptable/Highlightable.h"
 
 #include <array>
+#include <memory>
 
 namespace GemRB {
 
@@ -38,6 +39,16 @@ namespace GemRB {
 #define CONT_RESET 8
 //#define CONT_          16 // "Remove only"
 #define CONT_DISABLED (32 | 128) //bg2 and pst uses different bits, luckily they are not overlapping
+
+/** bgturn: the creature that left a pile */
+struct LootOwner {
+	String name;
+	ieStrRef strref = ieStrRef::INVALID; // the source of the name, if it has one
+	ResRef picture; // the small portrait
+	bool monster = false; // the picture is for the option Monster Portraits
+	uint8_t side = 0; // LootRow::Side
+	bool pieces = false; // there is no body
+};
 
 class GEM_EXPORT Container : public Highlightable {
 public:
@@ -69,6 +80,7 @@ public:
 	ieWord LockDifficulty = 0;
 	Inventory inventory;
 	ieStrRef OpenFail = ieStrRef::INVALID;
+	std::unique_ptr<LootOwner> owner; // only for a pile
 	//these are not saved
 	std::array<Holder<Sprite2D>, MAX_GROUND_ICON_DRAWN> groundicons;
 	//keyresref is stored in Highlightable

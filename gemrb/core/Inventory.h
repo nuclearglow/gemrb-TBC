@@ -216,6 +216,8 @@ public:
 
 	/** duplicates the source inventory into the current one, marking items as undroppable */
 	void CopyFrom(const Actor* source);
+	/** makes an exact copy of the items, for a test of the space. The copy has no owner: a change has no effect on the game */
+	void CopyItems(const Inventory& source);
 	/** adds an item to the inventory */
 	void AddItem(CREItem* item);
 	/** Returns number of items in the inventory */
