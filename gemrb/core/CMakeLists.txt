@@ -68,6 +68,15 @@ FILE(GLOB gemrb_core_LIB_SRCS
 	TileMap.cpp
 	TileOverlay.cpp
 	TraversabilityCache.cpp
+	Tactics/Group.cpp
+	Tactics/Knowledge.cpp
+	Tactics/Movement.cpp
+	Tactics/Narrator.cpp
+	Tactics/Options.cpp
+	Tactics/Planner.cpp
+	Tactics/ScriptFilter.cpp
+	Tactics/SpellFacts.cpp
+	Tactics/SpellOptions.cpp
 	TurnBasedCombatManager.cpp
 	VEFObject.cpp
 	WorldMap.cpp

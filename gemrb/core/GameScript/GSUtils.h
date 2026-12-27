@@ -121,6 +121,8 @@ GoalRange GetItemGoalRange(const ResRef& itemRes, int header, const Scriptable* 
 // The reach of a weapon for the path finder
 GoalRange GetAttackGoalRange(unsigned int weaponRange, const Scriptable* attacker, const Scriptable* target);
 void ShowTurnBasedMessage(Actor* actor, const String& text, bool refused = true);
+/** TBC: true, with a message, if a party member carries too much to walk to its target. */
+bool RefuseOverloadedWalk(Actor* actor);
 /** TBC: the cast is not possible in this turn: only walk. False if the caster can walk and cast, or if there is no way. */
 bool WalkInsteadOfCast(Actor* actor, const Point& p, int distance, bool takesRound, const GoalRange& range = GoalRange());
 /** TBC: true if the spell takes the full round. Then the caster cannot walk and cast in the same round. */
@@ -158,6 +160,8 @@ void SetupWishCore(Scriptable* Sender, TableMgr::index_t column, int picks);
 void AmbientActivateCore(const Scriptable* Sender, const Action* parameters, bool flag);
 // TBC: the casting time of the current spell runs in the turn of the actor
 bool SpellCountsDownInTurn(const Scriptable* Sender);
+// TBC: the current spell takes effect after the turn of the actor
+bool SpellWaitsForRound(const Scriptable* Sender);
 void SpellCore(Scriptable* Sender, Action* parameters, int flags);
 void SpellPointCore(Scriptable* Sender, Action* parameters, int flags);
 Gem_Polygon* GetPolygon2DA(ieDword index);

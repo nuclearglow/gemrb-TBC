@@ -2159,7 +2159,8 @@ bool Game::CastOnRest() const
 void Game::TimeStop(Actor* owner, ieDword end)
 {
 	timestopper = owner;
-	timestopEnd = end;
+	// TBC: the turns of the caster count, not the time (docs/RULES.md, B244)
+	timestopEnd = core->tbcManager.NoteTimeStop(owner, end - GetGameTime()) ? 0 : end;
 }
 
 // check if the passed actor is a victim of timestop
@@ -2454,13 +2455,17 @@ ieByte* Game::AllocateMazeData()
 
 int Game::RemainingTimestop() const
 {
+	const auto& tbc = core->tbcManager;
+	if (tbc.TimeStopRuns()) {
+		return (tbc.timeStop.turnsLeft + 1) * core->Time.round_sec * core->Time.defaultTicksPerSec;
+	}
 	int remaining = timestopEnd - GameTime;
 	return remaining > 0 ? remaining : 0;
 }
 
 bool Game::IsTimestopActive() const
 {
-	return timestopEnd > GameTime;
+	return core->tbcManager.TimeStopRuns() || timestopEnd > GameTime;
 }
 
 bool Game::RandomEncounter(ResRef& BaseArea) const
@@ -2572,14 +2577,14 @@ void Game::CheckAreaComment()
 	if (CombatCounter) return;
 	if (core->InCutSceneMode()) return;
 	if (GameTime % 600 != 0) return;
-	if (RAND(1, 100) > 16) return; // yep, the original used 16 %
+	if (RAND_COSMETIC(1, 100) > 16) return; // yep, the original used 16 %
 
 	// randomly pick a pc
 	size_t offset = RAND<size_t>(1, PCs.size());
 	const Actor* pc = PCs[offset - 1];
 	static const Actor* prevPC = nullptr;
 	if (!pc) return; // defensive check if we ever switch to sparse storage
-	if (pc == prevPC && RAND(1, 10) != 1) return;
+	if (pc == prevPC && RAND_COSMETIC(1, 10) != 1) return;
 
 	prevPC = pc;
 	AutoTable tm = gamedata->LoadTable("comment", true);

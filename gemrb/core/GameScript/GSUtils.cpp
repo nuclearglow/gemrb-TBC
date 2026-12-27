@@ -1404,6 +1404,12 @@ void BeginDialog(Scriptable* Sender, const Action* parameters, int Flags)
 		if (!(Flags & BD_NOEMPTY)) {
 			displaymsg->DisplayConstantStringName(HCStrings::NothingToSay, GUIColors::RED, tar);
 		}
+	} else if ((Flags & BD_LOCMASK) == BD_TARGET && core->IsTurnBased()) {
+		// TBC: only a conversation that the player starts costs the action of the turn (docs/RULES.md, B247)
+		Actor* starter = Scriptable::As<Actor>(Sender);
+		if (starter && starter->InInitiativeList() && core->tbcManager.SpendMainAction(starter)) {
+			starter->RemoveFromAdditionInitiativeLists();
+		}
 	}
 
 	Sender->ReleaseCurrentAction();
@@ -1821,6 +1827,13 @@ void ShowTurnBasedMessage(Actor* actor, const String& text, bool refused)
 	displaymsg->DisplayStringName(text, refused ? GUIColors::RED : GUIColors::WHITE, actor);
 }
 
+bool RefuseOverloadedWalk(Actor* actor)
+{
+	if (!core->IsTurnBased() || !actor->IsPC() || actor->GetEncumbranceFactor(false) <= 2) return false;
+	ShowTurnBasedMessage(actor, core->GetString(HCStrings::CantMove));
+	return true;
+}
+
 bool SpellTakesRound(const ResRef& spellRes, Actor* caster)
 {
 	const Spell* spl = gamedata->GetSpell(spellRes, true);
@@ -1911,6 +1924,12 @@ MNT MoveNearerTo(Scriptable* Sender, const Point& p, int distance, MNT flags, co
 				}
 				Sender->ReleaseCurrentAction();
 				return (static_cast<int>(flags) & 1) ? flags : MNT::None;
+			}
+			// Without this, the order waits for a walk that never starts (B258).
+			// An order with NoRelease tries again from the same place: see UseContainer.
+			if (!bool(flags & MNT::NoRelease) && RefuseOverloadedWalk(actor)) {
+				Sender->ReleaseCurrentAction();
+				return MNT::None;
 			}
 		}
 	}
@@ -2456,6 +2475,7 @@ static bool InterruptSpellcasting(Scriptable* Sender)
 
 	// ouch, we got hit
 	if (Sender->InterruptCasting) {
+		if (TBXEnabled()) TBXLog("CAST-DISRUPTED " + TBXActor(Sender));
 		if (caster->InParty) {
 			displaymsg->DisplayConstantString(HCStrings::SpellDisrupted, GUIColors::WHITE, Sender);
 		} else {
@@ -2545,6 +2565,14 @@ bool SpellCountsDownInTurn(const Scriptable* Sender)
 	int castingTime = SpellCastingTime(Sender);
 	// The last tick is also for a spell with no casting time that waited for a free attack (B85)
 	return (castingTime >= 1 && castingTime <= 8) || Sender->CurrentActionState == 1;
+}
+
+// Turn-based mode: a spell that takes effect after the turn of its caster. It has the status "Casting", or it is
+// the spell of a scroll, a forced spell or an innate ability with a casting time of one round.
+bool SpellWaitsForRound(const Scriptable* Sender)
+{
+	if (Sender->CurrentActionState <= 0) return false;
+	return Sender->CastingSpell || (Sender->SpellCountdown && !SpellCountsDownInTurn(Sender));
 }
 
 // Turn-based mode: a short spell (casting time 1 to 8) of the actor on its turn counts down
@@ -2772,8 +2800,12 @@ void SpellCore(Scriptable* Sender, Action* parameters, int flags)
 				return;
 			}
 			if (RefuseRoundSpellAfterWalk(Sender, flags)) return;
-			core->tbcManager.UseAllMainActions();
-			((Actor*) Sender)->RemoveFromAdditionInitiativeLists();
+			if (TurnBasedCombatManager::IsAttackAbility(spellResRef)) {
+				core->tbcManager.NoteAttackAbility(act);
+			} else {
+				core->tbcManager.UseAllMainActions();
+				act->RemoveFromAdditionInitiativeLists();
+			}
 		}
 		parameters->int2Parameter = 1;
 	}

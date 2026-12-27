@@ -472,8 +472,11 @@ void GameControl::WillDraw(const Region& /*drawFrame*/, const Region& /*clip*/)
 		Perf::Zone zone("zoom");
 		UpdateZoom();
 	}
+	// after the zoom: the move of the turn gives the center of the view
+	core->timer.DoGlide();
 	{
 		Perf::Zone zone("cursor");
+		UpdateLastActorAfterMove();
 		UpdateCursor();
 	}
 	{
@@ -1923,10 +1926,34 @@ Holder<Sprite2D> GameControl::Cursor() const
 /** Mouse Over Event */
 bool GameControl::OnMouseOver(const MouseEvent& me)
 {
-	const Map* area = CurrentArea();
-	if (!area) {
+	if (!CurrentArea()) {
 		return false;
 	}
+
+	UpdateLastActor(me.Pos());
+	return true;
+}
+
+void GameControl::UpdateLastActorAfterMove()
+{
+	if (!cameraMoved || !CurrentArea() || !IsReceivingEvents()) return;
+	// a click or a drag keeps its target until the button goes up
+	if (EventMgr::MouseDown() || EventMgr::FingerDown()) return;
+
+	// a panel and the turn order lane have their own labels, and a portrait sets the last actor
+	const Point mousePos = EventMgr::MousePos();
+	if (core->GetWindowManager()->IsPanelAt(mousePos) || SubviewAt(ConvertPointFromScreen(mousePos))) return;
+
+	cameraMoved = false;
+	const ieDword oldActorID = lastActorID;
+	UpdateLastActor(mousePos);
+	if (lastActorID != oldActorID) WindowManager::RestartTooltip();
+}
+
+void GameControl::UpdateLastActor(const Point& screenPos)
+{
+	const Map* area = CurrentArea();
+	if (!area) return;
 
 	Actor* lastActor = area->GetActorByGlobalID(lastActorID);
 
@@ -1949,8 +1976,8 @@ bool GameControl::OnMouseOver(const MouseEvent& me)
 		PulsateBorder(false);
 	}
 
-	// GameMousePos() has the position of the previous event here: OnGlobalMouseMove runs after this function
-	Point gameMousePos = ConvertPointToMap(me.Pos());
+	// GameMousePos() can have the position of the previous event here: OnGlobalMouseMove runs after OnMouseOver
+	Point gameMousePos = ConvertPointToMap(screenPos);
 	// let us target party members even if they are invisible
 	lastActor = area->GetActor(gameMousePos, GA_NO_DEAD | GA_NO_UNSCHEDULED);
 	// In turn-based mode, the body of a creature is also a target, not only the circle at its feet
@@ -1974,8 +2001,6 @@ bool GameControl::OnMouseOver(const MouseEvent& me)
 
 	SetLastActor(lastActor);
 	PulsateBorder(true);
-
-	return true;
 }
 
 void GameControl::UpdateCursor()
@@ -2373,6 +2398,7 @@ void GameControl::MoveViewportUnlockedTo(Point p, bool center)
 
 void GameControl::CameraChanged()
 {
+	cameraMoved = true;
 	viewport = zoomView.DrawingViewport();
 	const Region view = Viewport();
 	core->GetAudioDrv()->SetListenerPosition(view.origin + view.size.Center());
@@ -2573,6 +2599,28 @@ bool GameControl::RefuseInFreeAttack(const Actor* source)
 		return false;
 	}
 	String msg = fmt::format(u"{} can only attack in this turn.", source->GetShortName());
+	displaymsg->DisplayString(std::move(msg), GUIColors::WHITE, nullptr);
+	return true;
+}
+
+// A conversation costs the main action of the turn (docs/RULES.md, B247). Refuse it if the character
+// cannot pay for it now, and tell the player why.
+bool GameControl::RefuseTalk(const Actor* source)
+{
+	if (!core->IsTurnBased() || !source->InInitiativeList()) {
+		return false;
+	}
+	const TurnBasedCombatManager& tbc = core->tbcManager;
+	String msg;
+	if (source != tbc.currentTurnBasedActor) {
+		msg = fmt::format(u"{} can talk only in its own turn.", source->GetShortName());
+	} else if (tbc.FreeAttackRuns() || tbc.currentTurnBasedList != 0) {
+		msg = fmt::format(u"{} can only attack in this turn.", source->GetShortName());
+	} else if (!tbc.HasMainAction()) {
+		msg = fmt::format(u"{} has no action left to talk.", source->GetShortName());
+	} else {
+		return false;
+	}
 	displaymsg->DisplayString(std::move(msg), GUIColors::WHITE, nullptr);
 	return true;
 }
@@ -2827,6 +2875,9 @@ void GameControl::TryToCast(Actor* source, const Actor* tgt)
 void GameControl::TryToTalk(Actor* source, const Actor* tgt) const
 {
 	if (source->GetStat(IE_SEX) == SEX_ILLUSION || source->fxqueue.HasEffectWithParam(puppet_ref, 3)) {
+		return;
+	}
+	if (RefuseTalk(source)) {
 		return;
 	}
 	//Nidspecial1 is just an unused action existing in all games
@@ -3338,6 +3389,11 @@ void GameControl::CommandSelectedMovement(const Point& p, bool formation, bool a
 		}
 		// an order does not change a free attack or the missiles of the round
 		if (core->tbcManager.MakesFreeAttack(actor) || core->tbcManager.VolleyRuns(actor)) {
+			continue;
+		}
+		// in turn-based mode, tell the player why an overloaded character does not walk (B258, see RefuseOverloadedWalk)
+		if (core->IsTurnBased() && actor->GetEncumbranceFactor(false) > 2) {
+			displaymsg->DisplayConstantStringName(HCStrings::CantMove, GUIColors::WHITE, actor);
 			continue;
 		}
 		// don't stop the party if we're just trying to add a waypoint

@@ -903,6 +903,10 @@ public:
 	void MoveToInitiativeList();
 	/* starts combat round*/
 	void InitRound(ieDword gameTime);
+	// A time stop runs: the clock of the fight stands still for this actor (docs/RULES.md, B244)
+	void HoldTime(ieDword ticks);
+	/** calculates the number of attacks of the current round */
+	void CountAttacks();
 	/* returns melee penalty */
 	int MeleePenalty() const;
 	/* gets the to hit value */

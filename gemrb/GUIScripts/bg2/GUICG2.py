@@ -96,9 +96,11 @@ def OnLoad():
 			continue
 		if Allowed==2:
 			GemRB.SetVar("MAGESCHOOL",5) #illusionist
-		Button.SetState(IE_GUI_BUTTON_ENABLED)
 		Button.OnPress (ClassPress)
 		Button.SetVarAssoc("Class", i)
+		# SetVarAssoc selects the button: clear it, the player must select
+		Button.SetState(IE_GUI_BUTTON_ENABLED)
+	GemRB.SetVar ("Class", 0)
 
 	MultiClassButton = ClassWindow.GetControl(10)
 	MultiClassButton.SetText(11993)

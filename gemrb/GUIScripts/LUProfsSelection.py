@@ -95,7 +95,6 @@ def SetupProfsWindow (pc, proftype, window, callback, level1=[0,0,0], level2=[1,
 		ProfsOffsetPress = 69
 		ProfsNumButtons = 8
 		ProfsTextArea = ProfsWindow.GetControl (68)
-		ProfsTextArea.SetText (9588)
 		if (scroll):
 			ProfsScrollBar = ProfsWindow.GetControl (78)
 
@@ -146,7 +145,6 @@ def SetupProfsWindow (pc, proftype, window, callback, level1=[0,0,0], level2=[1,
 		Profs2ndOffsetStar = 92
 		Profs2ndOffsetLabel = 126
 		ProfsTextArea = ProfsWindow.GetControl (74)
-		ProfsTextArea.SetText (9588)
 		if (scroll):
 			ProfsScrollBar = ProfsWindow.GetControl (None)
 		OddIDs = 1
@@ -158,7 +156,6 @@ def SetupProfsWindow (pc, proftype, window, callback, level1=[0,0,0], level2=[1,
 		ProfsOffsetPress = -1 #FIXME
 		ProfsNumButtons = 8
 		ProfsTextArea = ProfsWindow.GetControl (74)
-		ProfsTextArea.SetText (9588)
 		if (scroll):
 			ProfsScrollBar = ProfsWindow.GetControl (None)
 	elif proftype == LUPROFS_TYPE_DUALCLASS: #dualclass
@@ -169,7 +166,6 @@ def SetupProfsWindow (pc, proftype, window, callback, level1=[0,0,0], level2=[1,
 		ProfsOffsetPress = 66
 		ProfsNumButtons = 8
 		ProfsTextArea = ProfsWindow.GetControl (74)
-		ProfsTextArea.SetText (9588)
 		if (scroll):
 			ProfsScrollBar = ProfsWindow.GetControl (78)
 	else: #unknown
@@ -296,6 +292,11 @@ def SetupProfsWindow (pc, proftype, window, callback, level1=[0,0,0], level2=[1,
 	if ProfsPointsLeft > ProfsAssignable:
 		ProfsPointsLeft = ProfsAssignable
 	GemRB.SetVar ("ProfsPointsLeft", ProfsPointsLeft)
+
+	#the help text of BG1 contains the number of points
+	if proftype in (LUPROFS_TYPE_CHARGEN, LUPROFS_TYPE_DUALCLASS):
+		GemRB.SetToken ("number", str(ProfsPointsLeft))
+		ProfsTextArea.SetText (9588)
 
 	# setup the +/- and info controls
 	for i in range (ProfsNumButtons):

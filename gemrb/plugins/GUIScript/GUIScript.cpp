@@ -3937,7 +3937,7 @@ PyDoc_STRVAR(GemRB_GetTooltipState__doc,
 **Description:** Returns the tooltip texts at the mouse. Tests use this.\n\
 \n\
 **Return value:** a dictionary. tooltip: the tooltip text of the game window. maptip: the tooltip text\n\
-of the map. viewport: the area point at the top left corner of the game view. zoom: see GetTurnBasedState. pos: the area position\n\
+of the map. shown: the text of the tooltip on the screen. viewport: the area point at the top left corner of the game view. zoom: see GetTurnBasedState. pos: the area position\n\
 of each actor of the turn order, by global ID.\n\
 ");
 
@@ -3957,9 +3957,10 @@ static PyObject* GemRB_GetTooltipState(PyObject* /*self*/, PyObject* /*args*/)
 		}
 	}
 	Point origin = gc ? gc->Viewport().origin : Point();
-	return Py_BuildValue("{s:N,s:N,s:[i,i],s:d,s:N}",
+	return Py_BuildValue("{s:N,s:N,s:N,s:[i,i],s:d,s:N}",
 			     "tooltip", PyString_FromStringObj(gameWin ? gameWin->TooltipText() : String()),
 			     "maptip", PyString_FromStringObj(gc ? gc->TooltipText() : String()),
+			     "shown", PyString_FromStringObj(core->GetWindowManager()->ShownTooltip()),
 			     "viewport", origin.x, origin.y,
 			     "zoom", gc ? gc->Zoom() : 1.0,
 			     "pos", pos);

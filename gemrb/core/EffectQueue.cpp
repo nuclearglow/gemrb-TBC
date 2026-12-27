@@ -42,6 +42,7 @@
 #include "GameScript/GameScript.h" // only for ID_Allegiance
 #include "Logging/Logging.h"
 #include "Scriptable/Actor.h"
+#include "Tactics/Knowledge.h"
 
 namespace GemRB {
 
@@ -1054,6 +1055,7 @@ static inline int CheckMagicResistance(const Actor* actor, const Effect* fx, con
 	if (resisted) {
 		// we take care of irresistible spells a few checks above, so selective mr has no impact here anymore
 		displaymsg->DisplayConstantStringName(HCStrings::MagicResisted, GUIColors::WHITE, actor);
+		Tactics::NoteResisted(actor);
 		Log(MESSAGE, "EffectQueue", "{} resisted effect: {}", fmt::WideToChar { actor->GetName() }, globals.Opcodes[fx->Opcode].Name);
 		return FX_NOT_APPLIED;
 	}
@@ -1568,6 +1570,16 @@ void EffectQueue::SetDuration(const ResRef& source, ieDword casterID, ieDword ti
 	for (auto& fx : effects) {
 		if (fx.TimingMode == FX_DURATION_ABSOLUTE && fx.Duration > now && fx.CasterID == casterID && fx.SourceRef == source) {
 			fx.Duration = time;
+		}
+	}
+}
+
+void EffectQueue::DelayEffects(ieDword ticks)
+{
+	for (auto& fx : effects) {
+		if (fx.TimingMode == FX_DURATION_JUST_EXPIRED || DelayType(fx.TimingMode & 0xff) == TimingType::Permanent) continue;
+		if (fx.Duration <= 0xffffffff - ticks) {
+			fx.Duration += ticks;
 		}
 	}
 }

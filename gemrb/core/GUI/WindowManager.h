@@ -171,6 +171,10 @@ public:
 	Window* GetFocusWindow() const;
 
 	static void SetTooltipDelay(int);
+	/** Remove the tooltip. The new one shows after the usual delay. */
+	static void RestartTooltip();
+	/** The text of the tooltip on the screen */
+	const String& ShownTooltip() const { return tooltip.tt.Text(); }
 };
 
 

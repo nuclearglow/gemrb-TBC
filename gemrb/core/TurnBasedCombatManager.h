@@ -24,6 +24,7 @@
 
 #include <map>
 #include <set>
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -32,6 +33,12 @@ namespace GemRB {
 class Action;
 class Actor;
 class Map;
+class Scriptable;
+
+// Experiment log of enemy turns. It is off unless GEMRB_TBXLOG names a file.
+GEM_EXPORT bool TBXEnabled();
+GEM_EXPORT void TBXLog(const std::string& line);
+GEM_EXPORT std::string TBXActor(Scriptable* who);
 
 // =============================================================================
 // Initiative Slot - represents one actor's turn in the initiative order
@@ -50,6 +57,9 @@ struct InitiativeSlot {
 	float movesKept = 1.0f; // List 0 only: the movement at the start of the turn, less than 1 after turn-based mode off and on
 	bool meleeAttack = false; // The actor made a melee attack in this phase
 	int laterPhases = 0; // List 0 only: the number of later phases that the attacks of the round can give
+	bool laterPhasesLost = false; // List 0 only: the actor walked or changed the weapon and gets no later phase in this round
+	bool attackAbility = false; // List 0 only: the actor used an attack ability in this turn (B245)
+	bool attackAbilityEnded = false; // List 0 only: the actor used an attack ability in the last round (B245)
 	ieDword volleyTarget = 0; // List 0 only: the actor shot at this target. laterPhases is the number of missiles left (B235)
 	int CurrentActionStateDescrease = 0; // Timer for action state decrease
 };
@@ -105,6 +115,8 @@ public:
 	bool currentTurnBasedSaved = false;
 	// A free attack (attack of opportunity) runs: the Old fields hold the turn of the actor that moves
 	bool FreeAttackRuns() const { return currentTurnBasedSaved; }
+	// A conversation runs in a fight. The fight waits for its end.
+	bool TalkRuns() const;
 	// The actor makes a free attack now. No order of the player changes it (docs/RULES.md, B33, B70)
 	bool MakesFreeAttack(const Actor* actor) const { return actor && actor == currentTurnBasedActor && FreeAttackRuns(); }
 
@@ -242,9 +254,12 @@ public:
 
 	// Global IDs of the creatures that left the party (B167) or are imprisoned (B222) and still have a slot
 	std::set<ieDword> leavers;
+	// The hostile creatures of the turn order. One that becomes neutral leaves it.
+	std::set<ieDword> foes;
 	// The creature left the party or is imprisoned. UpdateLeavers takes it out of the turn order.
 	void NoteLeave(const Actor* actor);
 	void UpdateLeavers();
+	void UpdateSurrenders();
 
 	// -------------------------------------------------------------------------
 	// Cutscene in a fight (docs/RULES.md, B228)
@@ -282,6 +297,48 @@ public:
 	std::set<ieDword> joinedInRound;
 	// Put the slot into its place in list 0. The other creatures keep their order.
 	void Join(const InitiativeSlot& slot);
+
+	// -------------------------------------------------------------------------
+	// Time Stop (docs/RULES.md, B244)
+	// The spell interrupts the round. Its caster gets TIME_STOP_TURNS turns, each with an environment phase.
+	// The clock stands still for all other creatures. Then the round continues.
+	// -------------------------------------------------------------------------
+
+	static constexpr int TIME_STOP_TURNS = 3;
+
+	struct HeldSlot {
+		ieDword actorID = 0;
+		int list = 0;
+		InitiativeSlot slot; // the actor pointer can be invalid: use actorID
+	};
+	struct TimeStopState {
+		ieDword casterID = 0; // 0: no Time Stop
+		int turnsLeft = 0; // the turns after the current turn
+		int turn = 0; // the number of the current turn, 0 before the first one
+		uint32_t length = 0; // the time in real time, in ticks
+		bool started = false; // the round is interrupted
+		// The interrupted round
+		bool environment = false; // the environment phase of the round ran
+		int list = 0;
+		uint32_t timeLeft = 0; // the time to the end of the phase
+		std::vector<ieDword> waiting; // the creatures of the list that had no turn yet
+		std::vector<HeldSlot> laterSlots;
+		HeldSlot casterSlot;
+		int casterAttacks = 0;
+		ieDword casterCooldown = 0;
+	};
+	TimeStopState timeStop;
+
+	bool TimeStopRuns() const { return timeStop.casterID && !cutscenePlays; }
+	// A different value for each turn of the actor in a fight. A Time Stop gives more than one turn in a round.
+	uint64_t TurnKey(const Actor* actor) const;
+	// The spell takes effect. False: no turn-based fight, or the caster is not in it.
+	bool NoteTimeStop(Actor* caster, uint32_t length);
+	void StartTimeStop();
+	void NextTimeStopTurn();
+	void EndTimeStop();
+	// The time of the fight moves on, but not for the creatures and the clouds that the spell stops
+	static void HoldStopped(uint32_t ticks);
 
 	// A creature that is not a character of the party and fights for it
 	bool IsAlly(const Actor* actor) const;
@@ -342,6 +399,14 @@ public:
 
 	// The actor gets no later phase in this round
 	void DropLaterPhases(const Actor* actor);
+
+	// Whirlwind Attack, Greater Whirlwind Attack and Critical Strike do not use the action. The actor
+	// attacks with the effect in the same turn (docs/RULES.md, B245).
+	static bool IsAttackAbility(const ResRef& spell);
+	void NoteAttackAbility(Actor* actor);
+	// After such an ability, count the attacks of the round again before the first attack, also in the
+	// next round: the effect ends after InitRound counts the attacks
+	void UpdateAttacks(Actor* actor);
 
 	// All missiles of the round fly in the turn, at the same target (docs/RULES.md, B235)
 	// The actor makes a shot in its turn
@@ -442,6 +507,8 @@ public:
 
 	// End current actor's turn
 	void EndTurn();
+	// Give the turn to the creature in the current slot, or to the next slot that can have a turn
+	void NextTurn();
 
 	// The player gave the order to cast a spell or to use an item
 	void NoteCastOrder(const Actor* actor);
@@ -455,6 +522,8 @@ public:
 	// takes part in a fight, but it does not start one (docs/RULES.md, B119).
 	void AddVisibleEnemies() const;
 	void AddVisibleEnemies(const Map* area, int flags) const;
+	// The party sees an enemy that starts a turn-based fight in the next update
+	bool FightStarts() const;
 
 	// The party can be in more than one area in a fight (docs/RULES.md, B97).
 	// A living party member is in the area

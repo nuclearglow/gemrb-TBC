@@ -49,12 +49,26 @@ RNG::RNG()
 	}
 
 	// GEMRB_SEED gives the same sequence in each test run
-	const char* fixedSeed = std::getenv("GEMRB_SEED");
-	if (fixedSeed) {
-		seed = static_cast<uint32_t>(std::strtoul(fixedSeed, nullptr, 10));
+	const char* fixedSeedText = std::getenv("GEMRB_SEED");
+	if (fixedSeedText) {
+		seed = static_cast<uint32_t>(std::strtoul(fixedSeedText, nullptr, 10));
 	}
 
 	engine.seed(seed);
+	fixedSeed = fixedSeedText != nullptr;
+	baseSeed = seed;
+	cosmeticEngine.seed(static_cast<uint64_t>(seed) ^ 0x9e3779b97f4a7c15ULL);
+}
+
+void RNG::reseedRules(uint64_t key) noexcept
+{
+	if (!fixedSeed) return;
+	// splitmix64 of seed and key
+	uint64_t z = (static_cast<uint64_t>(baseSeed) << 32) ^ key;
+	z += 0x9e3779b97f4a7c15ULL;
+	z = (z ^ (z >> 30)) * 0xbf58476d1ce4e5b9ULL;
+	z = (z ^ (z >> 27)) * 0x94d049bb133111ebULL;
+	engine.seed(z ^ (z >> 31));
 }
 
 /**
