@@ -25,6 +25,7 @@
 #include "Interface.h"
 #include "WindowManager.h"
 
+#include "GUI/Button.h"
 #include "GUI/GUIScriptInterface.h"
 #include "Logging/Logging.h"
 
@@ -570,6 +571,11 @@ bool Window::DispatchEvent(const Event& event)
 				GameControl* gc = core->GetGameControl();
 				if (!target && gc && gc->GetWindow() == this && gc->ZoomInDialog(event.mouse.Pos(), delta)) {
 					return true;
+				}
+				// A button does not use the wheel. In the row of a list, the list behind it scrolls.
+				if (target && !target->GetEventProxy() && dynamic_cast<Button*>(target)) {
+					View* list = target->ProxyViewBehind();
+					if (list) target = list;
 				}
 				if (target == nullptr || target->IsDisabled()) {
 					target = this;
