@@ -38,6 +38,7 @@
 #include "GUI/AreaPreview.h"
 #include "GUI/EventMgr.h"
 #include "GUI/GameControlDefs.h"
+#include "GUI/LootCircle.h"
 #include "GUI/ZoomView.h"
 #include "Video/Video.h"
 
@@ -131,6 +132,7 @@ private:
 	AreaPreview attackPreview; // the weapon or the ammunition, with the mouse on an enemy
 	ieDword buttonCaster = 0;
 	CloudBorders cloudBorders;
+	LootCircle lootCircle;
 	// outside turn-based mode: the walk to the place of the cast
 	TurnBasedRouteKey castRouteKey;
 	TurnBasedRoute castRoute;
@@ -214,6 +216,7 @@ private:
 	void PlaceAfterWalk(AreaPreview::Place& place, const Actor* target, int walk, const GoalRange& goal);
 	void StartAreaPreview();
 	void UpdateAreaPreview();
+	void UpdateLootCircle();
 	void UpdateAttackPreview();
 	void WarnPortraits();
 	void DrawZoomedMap(Map* area, uint32_t debugFlags, const Region& clip);
@@ -274,6 +277,9 @@ public:
 		return attackPreview.IsVisible() ? attackPreview : areaPreview;
 	}
 	const CloudBorders& GetCloudBorders() const { return cloudBorders; }
+	const LootCircle& GetLootCircle() const { return lootCircle; }
+	/** A script removed the object below the mouse. */
+	void ForgetHoverObject() { overMe = nullptr; }
 	/** Shows the area of a spell or an item that starts at once: the mouse is on its button. */
 	void ShowButtonArea(Actor* caster, const ResRef& name, int itemHeader);
 	void HideButtonArea() { buttonPreview.Stop(); }

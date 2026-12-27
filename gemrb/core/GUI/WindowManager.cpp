@@ -32,6 +32,7 @@
 #include "GUI/GameControl.h"
 #include "Video/Perf.h"
 
+#include <algorithm>
 #include <ctime>
 
 #define WIN_IT(w) \
@@ -159,6 +160,13 @@ Window* WindowManager::ModalWindow() const
 {
 	Window* fwin = windows.front();
 	return fwin->Flags() & Window::Modal ? fwin : nullptr;
+}
+
+bool WindowManager::IsModalKey(KeyboardKey key) const
+{
+	return std::any_of(windows.begin(), windows.end(), [key](const Window* win) {
+		return win->IsVisible() && win->Flags() & Window::Modal && win->HasHotKey(key);
+	});
 }
 
 /** Show a Window in Modal Mode */

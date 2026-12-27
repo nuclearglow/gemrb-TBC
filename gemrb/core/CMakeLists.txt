@@ -39,6 +39,7 @@ FILE(GLOB gemrb_core_LIB_SRCS
 	Logging/Logger.cpp
 	Logging/Loggers/Stdio.cpp
 	Logging/Logging.cpp
+	LootArea.cpp
 	Map.cpp
 	MapReverb.cpp
 	MoviePlayer.cpp
@@ -63,6 +64,7 @@ FILE(GLOB gemrb_core_LIB_SRCS
 	Spellbook.cpp
 	Sprite2D.cpp
 	SpriteCover.cpp
+	SpritePainter.cpp
 	SrcMgr.cpp
 	Store.cpp
 	TileMap.cpp
@@ -99,6 +101,7 @@ FILE(GLOB gemrb_core_LIB_SRCS
 	GUI/GUIFactory.cpp
 	GUI/GameControl.cpp
 	GUI/Label.cpp
+	GUI/LootCircle.cpp
 	GUI/MapControl.cpp
 	GUI/Progressbar.cpp
 	GUI/ScrollBar.cpp

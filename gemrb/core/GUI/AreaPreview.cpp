@@ -31,6 +31,10 @@ constexpr int RAYS = 144;
 constexpr int BANDS = 6;
 constexpr int SCREEN_FEET = 100; // a larger circle has no fill: it covers the full screen
 constexpr float LINE_HALF = 9; // pixels
+// The long parts of a border that turns, in rays: the length with the gap, the length of the line, the speed for each second
+constexpr int DASH = 12;
+constexpr int DASH_LINE = 9;
+constexpr int DASH_SPEED = 6;
 
 // The speed of the moving fill. Seconds() is real time: the frame rate and the game speed do not change it.
 constexpr float FANCY_SPEED = 0.5F;
@@ -424,6 +428,31 @@ void AreaPreview::BuildShape(Area& area, const Projectile& pro, const Map* map, 
 	}
 }
 
+void AreaPreview::ShowCircle(const Map* map, const Point& at, int radius, const Color& color, bool empty, const CircleLook& newLook)
+{
+	alone = true;
+	look = newLook;
+	place = Place();
+	place.at = at;
+	place.blocked = empty;
+	visible = true;
+	fancy = core->GetDictionary().Get("Fancy Spell Area Effect", 0) != 0;
+	areas.resize(1);
+	Area& area = areas[0];
+	area.radius = radius;
+	area.color = color;
+	area.centre = at;
+	area.border.clear();
+	area.fill.clear();
+	const bool walls = !bool(map->GetBlocked(at) & PathMapFlags::SIDEWALL);
+	for (int i = 0; i < RAYS; ++i) {
+		const float angle = 2 * M_PI * i / RAYS;
+		const Point p(at.x + std::lround(radius * 16 * std::cos(angle)), at.y + std::lround(radius * 12 * std::sin(angle)));
+		area.border.push_back(p);
+		area.fill.push_back(walls ? StopAtWall(map, at, p) : p);
+	}
+}
+
 // the party knows that this creature is there
 static bool IsKnown(const Map* map, const Actor* actor)
 {
@@ -582,7 +611,8 @@ void AreaPreview::DrawFill(const Area& area, const Point& viewport, const Color&
 		} else {
 			alpha += 7 * std::sin(time * 2.2F) * part;
 		}
-		return std::max(alpha, 12.0F) * strength;
+		alpha = std::max(alpha, 12.0F) * strength;
+		return look.clear > 1 ? alpha * (2 - look.clear) : 255 - (255 - alpha) * look.clear;
 	};
 
 	for (size_t i = 0; i < count; ++i) {
@@ -658,7 +688,7 @@ void AreaPreview::DrawBorder(const Area& area, const Point& viewport, const Colo
 		bool open = area.border[i] == area.fill[i] && area.border[next] == area.fill[next];
 		if (cloud) {
 			// a cloud stays: the border has long parts that turn slowly, and a second line in it
-			bool gap = (i + static_cast<size_t>(time * 6)) % 12 >= 9;
+			bool gap = (i + static_cast<size_t>(time * DASH_SPEED)) % DASH >= DASH_LINE;
 			if (!gap) line(area.border[i], area.border[next], open ? 2.5F : 1, open ? WithAlpha(bright, 230) : thin);
 			Point a = Between(area.centre, area.border[i], 0.94F);
 			Point b = Between(area.centre, area.border[next], 0.94F);
@@ -687,6 +717,36 @@ void AreaPreview::DrawBorder(const Area& area, const Point& viewport, const Colo
 			line(Point(area.centre.x + std::lround(feet * 16 * std::cos(a)), area.centre.y + std::lround(feet * 12 * std::sin(a))),
 			     Point(area.centre.x + std::lround(feet * 16 * std::cos(b)), area.centre.y + std::lround(feet * 12 * std::sin(b))), 1.5F, WithAlpha(bright, 220));
 		}
+	}
+	mesh.Draw();
+}
+
+// a thin border, without a spell
+void AreaPreview::DrawCircle(const Area& area, const Point& viewport, const Color& color) const
+{
+	Triangles mesh;
+	const Color bright = Mix(color, ColorWhite, place.blocked ? 0.1F : 0.35F);
+	const Point c = area.centre - viewport;
+	const float turned = Seconds() * DASH_SPEED;
+	for (int i = 0; i < RAYS; ++i) {
+		// the part of this step that has a line
+		float from = 0;
+		float to = 1;
+		if (look.turning) {
+			const float at = std::fmod(i + turned, float(DASH));
+			if (at >= DASH_LINE)
+				from = DASH - at;
+			else
+				to = std::min(1.0F, DASH_LINE - at);
+			if (from >= to) continue;
+		}
+		const float a = 2 * M_PI * (i + from) / RAYS;
+		const float b = 2 * M_PI * (i + to) / RAYS;
+		const int next = (i + 1) % RAYS;
+		const bool open = area.border[i] == area.fill[i] && area.border[next] == area.fill[next];
+		mesh.Line(c.x + area.radius * 16 * std::cos(a), c.y + area.radius * 12 * std::sin(a),
+			  c.x + area.radius * 16 * std::cos(b), c.y + area.radius * 12 * std::sin(b),
+			  look.width, look.width * 0.75F, WithAlpha(open ? bright : color, open ? 230 : 120));
 	}
 	mesh.Draw();
 }
@@ -754,7 +814,11 @@ void AreaPreview::Draw(const Point& viewport) const
 		if (place.later || place.blocked) color = Grayish(color);
 		// a cone or a line without a creature under the pointer shows its direction
 		if (!place.blocked || area.kind == Kind::Cone || area.kind == Kind::Line) DrawFill(area, viewport, color);
-		DrawBorder(area, viewport, color);
+		if (alone) {
+			DrawCircle(area, viewport, color);
+		} else {
+			DrawBorder(area, viewport, color);
+		}
 	}
 	for (const Mark& mark : marks) {
 		DrawMark(mark, viewport);
@@ -765,7 +829,7 @@ void AreaPreview::Draw(const Point& viewport) const
 void AreaPreview::DrawText(const Point& mouse) const
 {
 	if (!IsVisible()) return;
-	std::vector<std::pair<String, Color>> lines;
+	Lines lines;
 	for (const Cause& cause : causes) {
 		String line = cause.name;
 		if (cause.chance > 0 && cause.chance < 100) line += fmt::format(u" ({} %)", cause.chance);
@@ -796,19 +860,23 @@ void AreaPreview::DrawText(const Point& mouse) const
 		lines.emplace_back(u"end of round", Color(190, 190, 190, 255));
 	}
 	if (lines.empty()) return;
+	const bool clock = place.later || (slow && core->IsTurnBased() && !place.blocked);
+	DrawLines(lines, mouse + Point(30, 22), mouse - Point(12, 12), clock);
+}
 
+void AreaPreview::DrawLines(const Lines& lines, const Point& right, const Point& left, bool clock)
+{
 	const auto font = core->GetTextFont();
 	const int height = font->LineHeight;
 	Size size(0, height * static_cast<int>(lines.size()));
 	for (const auto& line : lines) {
 		size.w = std::max(size.w, font->StringSize(line.first).w);
 	}
-	const bool clock = place.later || (slow && core->IsTurnBased() && !place.blocked);
 	const int icon = clock ? height : 0;
-	Region box(mouse + Point(30, 22), Size(size.w + icon + 12, size.h + 6));
+	Region box(right, Size(size.w + icon + 12, size.h + 6));
 	const Size screen = VideoDriver->GetScreenSize();
-	if (box.x + box.w > screen.w) box.x = mouse.x - box.w - 12;
-	if (box.y + box.h > screen.h) box.y = mouse.y - box.h - 12;
+	if (box.x + box.w > screen.w) box.x = std::max(0, left.x - box.w);
+	if (box.y + box.h > screen.h) box.y = left.y - box.h;
 	VideoDriver->DrawRect(box, Color(12, 10, 8, 170), true, BlitFlags::BLENDED);
 	VideoDriver->DrawRect(box, Color(140, 120, 80, 200), false, BlitFlags::BLENDED);
 

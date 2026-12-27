@@ -27,6 +27,7 @@
 
 #include "GUI/EventMgr.h"
 #include "GUI/Window.h"
+#include "GUI/WindowManager.h"
 
 #include <utility>
 
@@ -634,18 +635,19 @@ void Button::DoToggle()
 	UpdateDictValue();
 }
 
+Holder<Sprite2D> Button::FitPicture(Holder<Sprite2D> picture, int width)
+{
+	// try fitting to width if rescaling is possible, otherwise we automatically crop
+	const unsigned int ratio = picture ? CeilDiv(picture->Frame.w, width) : 1;
+	return ratio > 1 ? VideoDriver->SpriteScaleDown(picture, ratio) : picture;
+}
+
 /** Sets the Picture */
 void Button::SetPicture(Holder<Sprite2D> newpic)
 {
 	ClearPictureList();
-	Picture = std::move(newpic);
+	Picture = FitPicture(std::move(newpic), frame.w);
 	if (Picture) {
-		// try fitting to width if rescaling is possible, otherwise we automatically crop
-		unsigned int ratio = CeilDiv(Picture->Frame.w, frame.w);
-		if (ratio > 1) {
-			Holder<Sprite2D> img = VideoDriver->SpriteScaleDown(Picture, ratio);
-			Picture = std::move(img);
-		}
 		flags |= IE_GUI_BUTTON_PICTURE;
 	} else {
 		flags &= ~IE_GUI_BUTTON_PICTURE;
@@ -758,6 +760,7 @@ bool Button::SetHotKey(KeyboardKey key, short mod, bool global)
 
 bool Button::HandleHotKey(const Event& e)
 {
+	if (hotKey.global && core->GetWindowManager()->IsModalKey(hotKey.key)) return false;
 	if (IsReceivingEvents() && e.type == Event::KeyDown) {
 		// only run once on keypress (or should it be KeyRelease?)
 		// we could support both; key down = left mouse down, key up = left mouse up

@@ -783,6 +783,9 @@ void AREImporter::GetInfoPoint(DataStream* str, int idx, Map* map) const
 	}
 }
 
+// bgturn: "LOOT", at the start of the unused bytes of a pile
+constexpr ieDword LOOT_OWNER = 0x544f4f4c;
+
 void AREImporter::GetContainer(DataStream* str, int idx, Map* map)
 {
 	str->Seek(ContainersOffset + idx * 0xC0, GEM_STREAM_START);
@@ -831,7 +834,23 @@ void AREImporter::GetContainer(DataStream* str, int idx, Map* map)
 	str->ReadResRef(keyResRef);
 	str->Seek(4, GEM_CURRENT_POS); // break difficulty
 	str->ReadStrRef(openFail);
-	// 14 reserved dwords
+	// 14 reserved dwords. bgturn: the creature that left the pile
+	ieDword magic;
+	std::unique_ptr<LootOwner> owner;
+	str->ReadDword(magic);
+	if (magic == LOOT_OWNER && containerType == IE_CONTAINER_PILE) {
+		ieDword flags;
+		ieVariable name;
+		owner = std::make_unique<LootOwner>();
+		str->ReadStrRef(owner->strref);
+		str->ReadResRef(owner->picture);
+		str->ReadDword(flags);
+		str->ReadVariable(name);
+		owner->side = flags & 3;
+		owner->pieces = flags & 4;
+		owner->monster = flags & 8;
+		owner->name = owner->strref == ieStrRef::INVALID ? StringFromTLK(StringView(name)) : core->GetString(owner->strref);
+	}
 
 	str->Seek(VerticesOffset + firstIndex * 4, GEM_STREAM_START);
 
@@ -882,6 +901,7 @@ void AREImporter::GetContainer(DataStream* str, int idx, Map* map)
 	c->KeyResRef = keyResRef;
 	if (!openFail) openFail = ieStrRef(-1); // rewrite 0 to -1
 	c->OpenFail = openFail;
+	c->owner = std::move(owner);
 }
 
 void AREImporter::GetDoor(DataStream* str, int idx, Map* map, PluginHolder<TileMapMgr> tmm) const
@@ -2154,6 +2174,16 @@ int AREImporter::PutContainers(DataStream* stream, const Map* map, ieDword& Vert
 		stream->WriteResRefLC(c->KeyResRef);
 		stream->WriteDword(0); //unknown80
 		stream->WriteStrRef(c->OpenFail);
+		if (c->owner && c->containerType == IE_CONTAINER_PILE && tmpDword) {
+			const LootOwner& owner = *c->owner;
+			stream->WriteDword(LOOT_OWNER);
+			stream->WriteStrRef(owner.strref);
+			stream->WriteResRef(owner.picture);
+			stream->WriteDword(owner.side | (owner.pieces ? 4 : 0) | (owner.monster ? 8 : 0));
+			stream->WriteVariable(ieVariable(TLKStringFromString(owner.name)));
+			stream->WriteFilling(4);
+			continue;
+		}
 		stream->WriteFilling(56); //unknown or unused stuff
 	}
 	return 0;

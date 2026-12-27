@@ -141,6 +141,8 @@ public:
 	/** Run an action of the key files (KeyActions). begin: false at the end of a key that the player holds.
 	 * Returns false if it is not an action of this class. */
 	bool RunKeyAction(const std::string& name, bool begin) const;
+	/** An open modal window uses this key: the key does nothing in the other windows. */
+	bool IsModalKey(KeyboardKey key) const;
 	bool PresentModalWindow(Window* win);
 
 	CursorFeedback SetCursorFeedback(CursorFeedback feedback);

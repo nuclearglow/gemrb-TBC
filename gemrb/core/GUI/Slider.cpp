@@ -51,6 +51,14 @@ void Slider::DrawSelf(const Region& rgn, const Region& /*clip*/)
 	}
 }
 
+void Slider::SetSteps(unsigned short count, short distance)
+{
+	KnobStepsCount = count;
+	KnobStep = distance;
+	Pos = std::min<unsigned int>(Pos, count ? count - 1 : 0);
+	MarkDirty();
+}
+
 /** Returns the actual Slider Position */
 unsigned int Slider::GetPosition() const
 {

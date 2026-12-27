@@ -281,5 +281,141 @@ def OpenGUIEnhancementsWindow ():
 		if cid not in keep and Window.GetControl (cid):
 			Window.DeleteControl (cid)
 
+	if GameCheck.IsBG2 () or GameCheck.IsBG1 ():
+		AddLootButton (Window, controlIDs["help"])
+
 	Window.ShowModal (MODAL_SHADOW_GRAY)
 	return
+
+LOOT_BUTTON = 50
+def AddLootButton (Window, helpID):
+	"""The button Loot below the rows opens a page. The help text gets smaller."""
+
+	if GameCheck.IsBG1 ():
+		place = (48, 258, 253, 22)
+		text = (283, 54)
+		bam, cycle, frames = "GUIMCC", 0, (2, 3, 0, 1)
+	else:
+		Window.SetBackground ("GOPSNDB")
+		place = (122, 322, 243, 22)
+		text = (353, 59)
+		bam, cycle, frames = "GUIGENC3", 0, (0, 1, 0, 2)
+	# the help text and its scroll bar
+	for control in (helpID, helpID + 1):
+		view = Window.GetControl (control)
+		if view:
+			frame = view.GetFrame ()
+			view.SetFrame ({ 'x' : frame["x"], 'y' : text[0], 'w' : frame["w"], 'h' : text[1] })
+	button = Window.CreateButton (LOOT_BUTTON, *place)
+	button.SetSprites (bam, cycle, *frames)
+	button.SetFont ("STONESML")
+	button.SetText ("LOOT")
+	button.OnPress (OpenLootOptionsWindow)
+
+PREVIEW_BOX = 51
+ANIMATED_BOX = 52
+def OpenLootOptionsWindow ():
+	"""The page of the loot circle and the loot window. It uses the sliders and the check box of the sound page."""
+
+	GemRB.GetView ("SUB_WIN", 1).Close ()
+	names = ("Always Enhanced Loot", "Loot Circle Radius", "Loot Circle Transparency", "Animated Loot Circle", "Loot Valuables Ratio", "Loot Distribution Preview")
+	old = [GemRB.GetVar (name) for name in names]
+	alwaysText = "Always use Enhanced Loot: the golden circle shows when the mouse is on a body or on an item on the ground, and there is more loot in the circle. A click opens the window for all loot in the circle. The loot key shows the circle also without this option. Not in a turn-based fight.\nDefault Value: off."
+	radiusText = "Loot Circle Radius: the size of the golden circle, from 5 to 20 feet. The game loots all bodies and items in this circle.\nDefault Value: 10 feet."
+	clearText = "Loot Circle Transparency: how clearly the ground shows through the golden circle, from 50 to 100 percent. A small value makes the circle more solid. With 100 percent, the game shows only the border of the circle.\nDefault Value: 80 percent."
+	ratioText = "Take Valuables from: the button Take Valuables takes an item with this value or more in gold for each pound, from 1 to 50. It always takes gold, ammunition (arrows, bolts and bullets), quest items and items that are not identified.\nDefault Value: 5 gold per lb."
+	previewText = "Loot Distribution Preview: with the mouse on Take All or Take Valuables, faint pictures show which backpack slots get the items. The golden slots, the warning, the new gold and the new weights always show.\nDefault Value: on."
+	animatedText = "Animated Loot Circle: the border of the golden circle is a dashed line that turns slowly, also while the game is paused. Clear the box to show a thin full line.\nDefault Value: on."
+
+	Window = GemRB.LoadWindow (7, "GUIOPT")
+	Window.AddAlias ("SUB_WIN", 1)
+	Window.SetFlags (WF_BORDERLESS, OP_OR)
+	Window.SetBackground ("GOPSNDSB")
+	Window.GetControl (0x0fffffff).SetText ("LOOT" if GameCheck.IsBG1 () else "Loot")
+	# control, name button, name label
+	used = ((26, 28, 26), (1, 16, 10), (2, 17, 11), (ANIMATED_BOX, 20, 22), (3, 18, 12), (PREVIEW_BOX, 19, 13))
+	for control in (4, 22, 13):
+		Window.DeleteControl (control)
+	# the window has only one check box
+	for new in (PREVIEW_BOX, ANIMATED_BOX):
+		box = Window.CreateButton (new, 0, 0, 21, 21)
+		if not GameCheck.IsBG1 ():
+			box.SetSprites ("ROUNDBUT", 0, 0, 1, 2, 3)
+
+	if GameCheck.IsBG1 ():
+		left, width, right, top, step = 6, 191, 200, 30, 37
+	else:
+		left, width, right, top, step = 36, 208, 250, 100, 34
+		text = Window.GetControl (14)
+		frame = text.GetFrame ()
+		text.SetFrame ({ 'x' : frame["x"], 'y' : 328, 'w' : frame["w"], 'h' : 84 })
+		bar = Window.GetControl (15)
+		if bar:
+			frame = bar.GetFrame ()
+			bar.SetFrame ({ 'x' : frame["x"], 'y' : 328, 'w' : frame["w"], 'h' : 84 })
+	for i, (control, button, label) in enumerate (used):
+		y = top + i * step
+		box = i in (0, 3, 5)
+		Window.GetControl (control).SetPos (right + (2 if box else 0), y + (4 if box or not GameCheck.IsBG1 () else 0))
+		for name in (button, label + 0x10000000):
+			Window.GetControl (name).SetFrame ({ 'x' : left, 'y' : y, 'w' : width, 'h' : 30 })
+
+	help = GUIOPTControls.OptHelpText (14, "Hold the loot key V: a golden circle shows the loot around the mouse. A click opens the window for all of it.")
+
+	def Close (cancel):
+		if cancel:
+			for name, value in zip (names, old):
+				GemRB.SetVar (name, value)
+		else:
+			GemRB.SaveConfig ()
+		Window.Close ()
+		OpenGUIEnhancementsWindow ()
+
+	GUIOPTControls.OptDone (lambda: Close (False), 24)
+	GUIOPTControls.OptCancel (lambda: Close (True), 25)
+	GUIOPTControls.OptCheckbox (alwaysText, 26, 28, None, names[0])
+	Window.GetControl (26 + 0x10000000).SetText ("Always use Enhanced Loot")
+	GUIOPTControls.OptCheckbox (animatedText, ANIMATED_BOX, 20, None, names[3])
+	Window.GetControl (22 + 0x10000000).SetText ("Animated Loot Circle")
+	GUIOPTControls.OptCheckbox (previewText, PREVIEW_BOX, 19, None, names[5])
+	Window.GetControl (13 + 0x10000000).SetText ("Loot Distribution Preview")
+
+	def AddSlider (row, low, high, distance, title, unit, text, size = 1, default = None):
+		control, button, label = used[row]
+		name = names[row]
+		position = "Loot Slider %d" % row # a name with more than 32 letters does not work
+		slider = Window.GetControl (control)
+		slider.SetSteps ((high - low) // size + 1, distance)
+		caption = Window.GetControl (label + 0x10000000)
+		value = None
+		if not GameCheck.IsBG1 ():
+			value = Window.CreateLabel (60 + row, 390, top + row * step, 100, 30, "NORMAL", "", IE_FONT_ALIGN_LEFT | IE_FONT_ALIGN_MIDDLE | IE_FONT_SINGLE_LINE)
+			value.SetColor ({ 'r' : 255, 'g' : 204, 'b' : 104 })
+		def Show ():
+			number = "%d %s" % (GemRB.GetVar (name), unit)
+			if value:
+				caption.SetText (title)
+				value.SetText (number)
+			else:
+				caption.SetText (title + ":\n" + number)
+		def Change ():
+			# a slider starts at 0
+			GemRB.SetVar (name, low + size * GemRB.GetVar (position))
+			Show ()
+			help.SetText (text)
+		number = GemRB.GetVar (name) or default or low
+		if default and number not in range (low, high + 1, size):
+			number = default # a value of an old slider
+		GemRB.SetVar (name, min (high, max (low, number)))
+		GemRB.SetVar (position, (GemRB.GetVar (name) - low) // size)
+		slider.SetVarAssoc (position, 1)
+		slider.OnChange (Change)
+		GUIOPTControls.OptBuddyLabel (button, None, text, help.Value)
+		Show ()
+
+	AddSlider (1, 5, 20, 7, "Loot Circle Radius", "feet", radiusText)
+	# the long name has no space in BG1
+	AddSlider (2, 50, 100, 10, "Circle Transparency" if GameCheck.IsBG1 () else "Loot Circle Transparency", "percent", clearText, 5, 80)
+	AddSlider (4, 1, 50, 2, "Take Valuables from", "gold per lb", ratioText)
+
+	Window.ShowModal (MODAL_SHADOW_GRAY)
