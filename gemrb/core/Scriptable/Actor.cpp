@@ -6879,11 +6879,13 @@ Holder<Sprite2D> Actor::CopyPortrait(int which) const
 
 namespace {
 	// bgturn: the table bgtportr.2da of the monster portraits (docs/portraits/OPTION.md).
-	// Columns: SCRIPT, NAME (strref), ANIM (animation ID), SMALL (picture), LARGE (picture).
+	// Columns: SCRIPT, NAME (strref), ANIM (animation ID), SMALL (picture), LARGE (picture), VIVID (picture).
+	// SMALL is the look "Natural". VIVID is the small picture of the look "Vivid". A table can be without VIVID.
 	struct MonsterPortraitTable {
 		std::unordered_map<std::string, ResRef> byScript;
 		std::map<std::pair<ieDword, ieDword>, ResRef> byName;
 		std::unordered_map<ieDword, ResRef> byAnimation;
+		ResRefMap<ResRef> vivid; // the key is the picture of the look "Natural"
 	};
 
 	const MonsterPortraitTable& GetMonsterPortraitTable()
@@ -6900,6 +6902,10 @@ namespace {
 					continue;
 				}
 				ResRef picture = small;
+				const std::string& vivid = tab->QueryField(row, 5);
+				if (!vivid.empty() && vivid != "*" && vivid.size() <= 8) {
+					result.vivid.emplace(picture, ResRef(vivid));
+				}
 				std::string script = tab->QueryField(row, 0);
 				const std::string& name = tab->QueryField(row, 1);
 				const std::string& animation = tab->QueryField(row, 2);
@@ -6924,8 +6930,18 @@ namespace {
 
 Holder<Sprite2D> Actor::LanePicture() const
 {
-	const ResRef picture = LanePictureName(core->GetDictionary().Get("Monster Portraits", 0) != 0);
+	return LoadLanePicture(LanePictureName(core->GetDictionary().Get("Monster Portraits", 0) != 0));
+}
+
+Holder<Sprite2D> Actor::LoadLanePicture(ResRef picture)
+{
 	if (picture.IsEmpty()) return nullptr;
+	// 2 is "Vivid". Without that picture the creature keeps the look "Natural".
+	if (core->GetDictionary().Get("Monster Portraits", 0) == 2) {
+		const auto& vivid = GetMonsterPortraitTable().vivid;
+		auto look = vivid.find(picture);
+		if (look != vivid.end()) picture = look->second;
+	}
 	ResourceHolder<ImageMgr> im = gamedata->GetResourceHolder<ImageMgr>(picture, true);
 	return im ? im->GetSprite2D() : nullptr;
 }

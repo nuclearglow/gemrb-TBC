@@ -7879,8 +7879,7 @@ static PyObject* GemRB_GetLootPicture(PyObject* /*self*/, PyObject* args)
 	if (row.body) {
 		picture = row.body->LanePicture();
 	} else if (pile->owner && (!pile->owner->monster || core->GetDictionary().Get("Monster Portraits", 0))) {
-		ResourceHolder<ImageMgr> im = gamedata->GetResourceHolder<ImageMgr>(pile->owner->picture, true);
-		if (im) picture = im->GetSprite2D();
+		picture = Actor::LoadLanePicture(pile->owner->picture);
 	}
 	SpritePainter painter(size);
 	Region place(Point(), size);
