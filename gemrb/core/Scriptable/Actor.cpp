@@ -6876,11 +6876,17 @@ Holder<Sprite2D> Actor::CopyPortrait(int which) const
 
 namespace {
 	// bgturn: the table bgtportr.2da of the monster portraits (docs/portraits/OPTION.md).
-	// Columns: SCRIPT, NAME (strref), ANIM (animation ID), SMALL (picture), LARGE (picture).
+	// Columns: SCRIPT, NAME (strref), ANIM (animation ID), SMALL (picture), LARGE (picture), VIVID (picture).
+	// SMALL is the look "Natural". VIVID is the small picture of the look "Vivid". A table can be without VIVID.
+	struct MonsterPicture {
+		ResRef natural;
+		ResRef vivid;
+	};
+
 	struct MonsterPortraitTable {
-		std::unordered_map<std::string, ResRef> byScript;
-		std::map<std::pair<ieDword, ieDword>, ResRef> byName;
-		std::unordered_map<ieDword, ResRef> byAnimation;
+		std::unordered_map<std::string, MonsterPicture> byScript;
+		std::map<std::pair<ieDword, ieDword>, MonsterPicture> byName;
+		std::unordered_map<ieDword, MonsterPicture> byAnimation;
 	};
 
 	const MonsterPortraitTable& GetMonsterPortraitTable()
@@ -6896,7 +6902,11 @@ namespace {
 				if (small.empty() || small == "*" || small.size() > 8) {
 					continue;
 				}
-				ResRef picture = small;
+				MonsterPicture picture { ResRef(small), ResRef() };
+				const std::string& vivid = tab->QueryField(row, 5);
+				if (!vivid.empty() && vivid != "*" && vivid.size() <= 8) {
+					picture.vivid = vivid;
+				}
 				std::string script = tab->QueryField(row, 0);
 				const std::string& name = tab->QueryField(row, 1);
 				const std::string& animation = tab->QueryField(row, 2);
@@ -6923,12 +6933,13 @@ Holder<Sprite2D> Actor::LanePicture() const
 {
 	// an own portrait always wins; with the option off the result is the same as before
 	Holder<Sprite2D> own = CopyPortrait(1);
-	if (own || !core->GetDictionary().Get("Monster Portraits", 0)) {
+	ieDword look = core->GetDictionary().Get("Monster Portraits", 0);
+	if (own || !look) {
 		return own;
 	}
 
 	const MonsterPortraitTable& table = GetMonsterPortraitTable();
-	ResRef picture;
+	MonsterPicture picture;
 	std::string script = GetScriptName().c_str();
 	StringToLower(script);
 	ieDword animationID = BaseStats[IE_ANIMATION_ID];
@@ -6945,7 +6956,9 @@ Holder<Sprite2D> Actor::LanePicture() const
 		return nullptr;
 	}
 
-	ResourceHolder<ImageMgr> im = gamedata->GetResourceHolder<ImageMgr>(picture, true);
+	// 2 is "Vivid". Without that picture the creature keeps the look "Natural".
+	const ResRef& shown = look == 2 && !picture.vivid.IsEmpty() ? picture.vivid : picture.natural;
+	ResourceHolder<ImageMgr> im = gamedata->GetResourceHolder<ImageMgr>(shown, true);
 	return im ? im->GetSprite2D() : nullptr;
 }
 
