@@ -646,6 +646,9 @@ def BuildSpellList (pc, spelltype, level):
 		spell = s["SpellResRef"]
 		if spell in Exclusions[level]:
 			continue
+		# the target is the caster
+		if Target == 1 and GemRB.IsHarmfulSpell (pc, spell):
+			continue
 		SpellList[spell] = s["MemoCount"]
 	return
 

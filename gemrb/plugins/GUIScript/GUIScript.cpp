@@ -70,6 +70,7 @@
 #include "Scriptable/InfoPoint.h"
 #include "Streams/FileStream.h"
 #include "System/FileFilters.h"
+#include "Tactics/SpellFacts.h"
 #include "Video/Video.h"
 
 #include <algorithm>
@@ -9807,6 +9808,32 @@ static PyObject* GemRB_CheckSpecialSpell(PyObject* /*self*/, PyObject* args)
 	return PyLong_FromLong(ret);
 }
 
+PyDoc_STRVAR(GemRB_IsHarmfulSpell__doc,
+	     "===== IsHarmfulSpell =====\n\
+\n\
+**Prototype:** GemRB.IsHarmfulSpell (globalID, SpellResRef)\n\
+\n\
+**Description:** Checks if a spell harms its target.\n\
+\n\
+**Parameters:**\n\
+  * globalID - global or party ID of the caster\n\
+  * SpellResRef - spell resource to check\n\
+\n\
+**Return value:** boolean\n\
+\n\
+**See also:** [GetSpell](GetSpell.md)");
+
+static PyObject* GemRB_IsHarmfulSpell(PyObject* /*self*/, PyObject* args)
+{
+	int globalID;
+	PyObject* SpellResRef = nullptr;
+	PARSE_ARGS(args, "iO", &globalID, &SpellResRef);
+	GET_GAME();
+	GET_ACTOR_GLOBAL();
+
+	return PyBool_FromLong(Tactics::IsHarmful(actor, ResRefFromPy(SpellResRef)));
+}
+
 PyDoc_STRVAR(GemRB_GetSpelldataIndex__doc,
 	     "===== GetSpelldataIndex =====\n\
 \n\
@@ -14811,6 +14838,7 @@ static PyMethodDef GemRBMethods[] = {
 	METHOD(IncreaseReputation, METH_VARARGS),
 	METHOD(IsDraggingItem, METH_NOARGS),
 	METHOD(IsDualWielding, METH_VARARGS),
+	METHOD(IsHarmfulSpell, METH_VARARGS),
 	METHOD(IsValidStoreItem, METH_VARARGS),
 	METHOD(LearnSpell, METH_VARARGS),
 	METHOD(LeaveContainer, METH_VARARGS),
