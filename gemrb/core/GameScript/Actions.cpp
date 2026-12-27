@@ -6009,6 +6009,11 @@ void GameScript::UseContainer(Scriptable* Sender, Action* parameters)
 		Sender->ReleaseCurrentAction();
 		return;
 	}
+	// In reach, the tries above open a pile without a walk (B258)
+	if (distance > MAX_OPERATING_DISTANCE && RefuseOverloadedWalk(actor)) {
+		Sender->ReleaseCurrentAction();
+		return;
+	}
 	MoveNearerTo(Sender, container, needed, MNT::NoRelease);
 }
 

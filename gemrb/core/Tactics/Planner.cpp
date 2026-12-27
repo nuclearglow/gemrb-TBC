@@ -27,6 +27,7 @@
 #include "TurnBasedCombatManager.h"
 
 #include "GUI/GameControl.h"
+#include "GameScript/GSUtils.h"
 #include "GameScript/GameScript.h"
 #include "Scriptable/Actor.h"
 
@@ -128,7 +129,7 @@ namespace {
 	{
 		// An attack that did not land must not go on at the start of the next turn: it runs before the
 		// planner decides. A long spell keeps its action.
-		if (!(actor->CurrentActionState && actor->CastingSpell)) StopCombatOrder(actor);
+		if (!SpellWaitsForRound(actor)) StopCombatOrder(actor);
 		if (TBXEnabled()) TBXLog(fmt::format("PLAN-END {} {}#{}", reason, actor->GetScriptName().c_str(), actor->GetGlobalID()));
 		core->EndTurn();
 	}
@@ -173,6 +174,11 @@ namespace {
 			if (!nearest) return;
 			step.point = nearest->Pos;
 		}
+		if (EndsInOwnCloud(context, step)) {
+			Say(actor, u"waits.");
+			if (TBXEnabled()) TBXLog("PLAN wait " + TBXActor(actor));
+			return;
+		}
 		plan.steps = { step };
 		Say(actor, u"looks for the enemy.");
 		if (TBXEnabled()) TBXLog("PLAN search " + TBXActor(actor));
@@ -183,12 +189,15 @@ namespace {
 		Context context = MakeContext(actor);
 		if (!context.area) return;
 		context.focus = FocusTarget(context);
+		FindOwnClouds(context);
 
 		ChooseWeapon(context);
 		std::vector<Option> options;
 		AddAttackOptions(context, options);
 		AddSpellOptions(context, options);
 		AddItemOptions(context, options);
+		// A cloud acts one time in each round: the actor must not end its walk in its own cloud.
+		options.erase(std::remove_if(options.begin(), options.end(), [&context](const Option& option) { return EndsInOwnCloud(context, option.steps.back()); }), options.end());
 		AdjustForMovement(context, options);
 		AdjustForGroup(context, options);
 		if (options.empty()) {
@@ -201,7 +210,7 @@ namespace {
 		Step retreat;
 		if (FindRetreat(context, retreat)) {
 			plan.steps = { retreat };
-			const auto far = std::find_if(options.begin(), options.end(), [](const Option& option) { return option.steps.back().kind != StepKind::Attack && !option.slow; });
+			const auto far = std::find_if(options.begin(), options.end(), [&](const Option& option) { return option.steps.back().kind != StepKind::Attack && !option.slow && !InOwnArea(option, retreat.point); });
 			if (far != options.end()) plan.steps.push_back(far->steps.back());
 			Say(actor, u"retreats.");
 			if (TBXEnabled()) TBXLog("PLAN retreat " + TBXActor(actor));
@@ -246,6 +255,8 @@ namespace {
 		if (!area || !slot || !core->tbcManager.HasMainAction()) return false;
 		// Take only a target that the weapon can reach in this turn
 		const bool walk = slot->movesleft > 0.05f;
+		Context context = MakeContext(actor);
+		FindOwnClouds(context);
 		// Without a step, there is no way to the target of the order. After some steps, there can be one.
 		if (actor->Pos == plan.orderPos) plan.noWay.push_back(plan.steps[plan.step].target);
 		for (const ScriptID id : plan.targets) {
@@ -254,6 +265,7 @@ namespace {
 			if (!foe || !CanStrike(actor, foe, walk)) continue;
 			Step step;
 			step.target = id;
+			if (EndsInOwnCloud(context, step)) continue;
 			actor->Stop();
 			if (!Issue(actor, step)) continue;
 			if (TBXEnabled()) TBXLog(fmt::format("PLAN {} retarget #{}", TBXActor(actor), step.target));
@@ -273,7 +285,8 @@ namespace {
 		// a limited time.
 		const bool waitForMissiles = actor->lastInit && Now() - actor->lastInit <= MISSILE_TICKS;
 		if (actor->InAttack() || actor->BlowIsPending()) return true;
-		if (actor->CurrentActionState > 0 && !actor->CastingSpell && !actor->SpellResRef.IsEmpty() && !actor->Immobile()) return true;
+		// A long spell takes effect after the turn: nothing plays (B260)
+		if (actor->CurrentActionState > 0 && !SpellWaitsForRound(actor) && !actor->SpellResRef.IsEmpty() && !actor->Immobile()) return true;
 		if (actor->GetStance() == IE_ANI_CONJURE && !actor->GetCurrentStanceAnim().empty()) return true;
 		const Map* area = actor->GetCurrentArea();
 		if (!area || !waitForMissiles) return false;
@@ -335,12 +348,6 @@ namespace {
 			}
 		}
 		gc->FrameTurn(empty ? Region() : Region(left, top, right - left, bottom - top));
-	}
-
-	// The long spell of an actor runs: the status "Casting" (docs/RULES.md, B19).
-	bool IsPreparing(const Actor* actor)
-	{
-		return actor->CurrentActionState && actor->CastingSpell;
 	}
 }
 
@@ -412,7 +419,7 @@ void Update(Actor* actor)
 	// plan would tell the player about actions that do not occur.
 	if (!IsAware(actor)) {
 		Say(actor, u"has not noticed the fight.");
-	} else if (!IsPreparing(actor) && !actor->Immobile()) {
+	} else if (!SpellWaitsForRound(actor) && !actor->Immobile()) {
 		MakePlan(actor, plan);
 	}
 	ShowPlan(actor, plan.steps);
@@ -462,6 +469,12 @@ void Watch(Actor* actor)
 		plan.progress = now;
 		const Step& step = plan.steps[plan.step];
 		if (UsesMainAction(step) && !tbc.HasMainAction()) return;
+		// the first step can change the way of the second one
+		if (plan.step) {
+			Context context = MakeContext(actor);
+			FindOwnClouds(context);
+			if (EndsInOwnCloud(context, step)) return;
+		}
 		Issue(actor, step);
 		return;
 	}
@@ -475,7 +488,7 @@ void Watch(Actor* actor)
 		plan.issued = false;
 		plan.progress = now;
 		if (plan.step < plan.steps.size()) {
-			if (!IsPreparing(actor)) actor->Stop();
+			if (!SpellWaitsForRound(actor)) actor->Stop();
 			return;
 		}
 		if (step.kind == StepKind::Attack && tbc.HasMainAction()) {

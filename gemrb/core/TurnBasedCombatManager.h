@@ -57,6 +57,9 @@ struct InitiativeSlot {
 	float movesKept = 1.0f; // List 0 only: the movement at the start of the turn, less than 1 after turn-based mode off and on
 	bool meleeAttack = false; // The actor made a melee attack in this phase
 	int laterPhases = 0; // List 0 only: the number of later phases that the attacks of the round can give
+	bool laterPhasesLost = false; // List 0 only: the actor walked or changed the weapon and gets no later phase in this round
+	bool attackAbility = false; // List 0 only: the actor used an attack ability in this turn (B245)
+	bool attackAbilityEnded = false; // List 0 only: the actor used an attack ability in the last round (B245)
 	ieDword volleyTarget = 0; // List 0 only: the actor shot at this target. laterPhases is the number of missiles left (B235)
 	int CurrentActionStateDescrease = 0; // Timer for action state decrease
 };
@@ -398,6 +401,14 @@ public:
 
 	// The actor gets no later phase in this round
 	void DropLaterPhases(const Actor* actor);
+
+	// Whirlwind Attack, Greater Whirlwind Attack and Critical Strike do not use the action. The actor
+	// attacks with the effect in the same turn (docs/RULES.md, B245).
+	static bool IsAttackAbility(const ResRef& spell);
+	void NoteAttackAbility(Actor* actor);
+	// After such an ability, count the attacks of the round again before the first attack, also in the
+	// next round: the effect ends after InitRound counts the attacks
+	void UpdateAttacks(Actor* actor);
 
 	// All missiles of the round fly in the turn, at the same target (docs/RULES.md, B235)
 	// The actor makes a shot in its turn

@@ -1827,6 +1827,13 @@ void ShowTurnBasedMessage(Actor* actor, const String& text, bool refused)
 	displaymsg->DisplayStringName(text, refused ? GUIColors::RED : GUIColors::WHITE, actor);
 }
 
+bool RefuseOverloadedWalk(Actor* actor)
+{
+	if (!core->IsTurnBased() || !actor->IsPC() || actor->GetEncumbranceFactor(false) <= 2) return false;
+	ShowTurnBasedMessage(actor, core->GetString(HCStrings::CantMove));
+	return true;
+}
+
 bool SpellTakesRound(const ResRef& spellRes, Actor* caster)
 {
 	const Spell* spl = gamedata->GetSpell(spellRes, true);
@@ -1917,6 +1924,12 @@ MNT MoveNearerTo(Scriptable* Sender, const Point& p, int distance, MNT flags, co
 				}
 				Sender->ReleaseCurrentAction();
 				return (static_cast<int>(flags) & 1) ? flags : MNT::None;
+			}
+			// Without this, the order waits for a walk that never starts (B258).
+			// An order with NoRelease tries again from the same place: see UseContainer.
+			if (!bool(flags & MNT::NoRelease) && RefuseOverloadedWalk(actor)) {
+				Sender->ReleaseCurrentAction();
+				return MNT::None;
 			}
 		}
 	}
@@ -2554,6 +2567,14 @@ bool SpellCountsDownInTurn(const Scriptable* Sender)
 	return (castingTime >= 1 && castingTime <= 8) || Sender->CurrentActionState == 1;
 }
 
+// Turn-based mode: a spell that takes effect after the turn of its caster. It has the status "Casting", or it is
+// the spell of a scroll, a forced spell or an innate ability with a casting time of one round.
+bool SpellWaitsForRound(const Scriptable* Sender)
+{
+	if (Sender->CurrentActionState <= 0) return false;
+	return Sender->CastingSpell || (Sender->SpellCountdown && !SpellCountsDownInTurn(Sender));
+}
+
 // Turn-based mode: a short spell (casting time 1 to 8) of the actor on its turn counts down
 // in real time, as in real-time mode. The spell takes effect in the same turn and the animation
 // runs to the end. The countdown keeps the turn open (lastInit), as an attack does.
@@ -2779,8 +2800,12 @@ void SpellCore(Scriptable* Sender, Action* parameters, int flags)
 				return;
 			}
 			if (RefuseRoundSpellAfterWalk(Sender, flags)) return;
-			core->tbcManager.UseAllMainActions();
-			((Actor*) Sender)->RemoveFromAdditionInitiativeLists();
+			if (TurnBasedCombatManager::IsAttackAbility(spellResRef)) {
+				core->tbcManager.NoteAttackAbility(act);
+			} else {
+				core->tbcManager.UseAllMainActions();
+				act->RemoveFromAdditionInitiativeLists();
+			}
 		}
 		parameters->int2Parameter = 1;
 	}

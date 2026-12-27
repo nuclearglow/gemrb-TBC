@@ -2459,10 +2459,15 @@ bool Projectile::MakesCloud() const
 	return ExtFlags & PEF_WALL || CalculateExplosionCount() > 1;
 }
 
+bool Projectile::IsCloud() const
+{
+	if (!Extension || !effects) return false;
+	return state == ProjectileState::EXPLODING_AGAIN && !IsCone() && !(ExtFlags & (PEF_LINE | PEF_CONTINUE));
+}
+
 bool Projectile::IsKnownCloud() const
 {
-	if (!knownArea || !Extension || !effects) return false;
-	return state == ProjectileState::EXPLODING_AGAIN && !IsCone() && !(ExtFlags & (PEF_LINE | PEF_CONTINUE));
+	return knownArea && IsCloud();
 }
 
 // The turn of the caster does not end before this flame is gone

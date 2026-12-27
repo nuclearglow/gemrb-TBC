@@ -87,7 +87,8 @@ def OnLoad():
 	DoneButton = RaceWindow.GetControl(5)
 	DoneButton.SetText(11973)
 	DoneButton.MakeDefault()
-	DoneButton.SetState(IE_GUI_BUTTON_DISABLED)
+	# the disabled frame of this button does not exist
+	DoneButton.SetDisabled(True)
 
 	TextAreaControl = RaceWindow.GetControl(2)
 	TextAreaControl.SetText(17256)
@@ -102,7 +103,7 @@ def RacePress():
 	Race = GemRB.GetVar("HatedRace") or 0
 	Row = RaceTable.FindValue(1, Race)
 	TextAreaControl.SetText(RaceTable.GetValue(Row, 2) )
-	DoneButton.SetState(IE_GUI_BUTTON_ENABLED)
+	DoneButton.SetDisabled(False)
 	return
 
 def BackPress():

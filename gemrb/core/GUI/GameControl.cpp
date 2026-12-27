@@ -3257,6 +3257,11 @@ void GameControl::CommandSelectedMovement(const Point& p, bool formation, bool a
 		if (core->tbcManager.MakesFreeAttack(actor) || core->tbcManager.VolleyRuns(actor)) {
 			continue;
 		}
+		// in turn-based mode, tell the player why an overloaded character does not walk (B258, see RefuseOverloadedWalk)
+		if (core->IsTurnBased() && actor->GetEncumbranceFactor(false) > 2) {
+			displaymsg->DisplayConstantStringName(HCStrings::CantMove, GUIColors::WHITE, actor);
+			continue;
+		}
 		// don't stop the party if we're just trying to add a waypoint
 		if (!append) {
 			actor->Stop();
