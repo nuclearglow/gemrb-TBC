@@ -1261,6 +1261,10 @@ bool GameControl::OnKeyPress(const KeyboardEvent& Key, unsigned short mod)
 			SelectActor(pc + 1, true);
 			break;
 		default:
+			// no menus over a dialog
+			if (InDialog()) {
+				return View::OnKeyPress(Key, 0);
+			}
 			if (!core->GetKeyMap()->ResolveKey(Key.keycode, 0)) {
 				game->SendHotKey(towupper(Key.character));
 				return View::OnKeyPress(Key, 0);
