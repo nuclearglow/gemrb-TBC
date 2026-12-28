@@ -36,6 +36,7 @@ import GUISAVE
 import GUIOPTControls
 import GUIOPTExtra
 import GUIOPTKeys
+import GUIOPTSettings
 import KeyActions
 from GUIDefines import *
 from ie_sounds import GEM_SND_VOL_MUSIC, GEM_SND_VOL_AMBIENTS
@@ -100,6 +101,17 @@ def InitOptionsWindow (Window):
 		MoviesButton = Window.GetControl (14)
 		MoviesButton.SetText (15415)
 		MoviesButton.OnPress (OpenMovieWindow)
+
+	# bgturn: one button for all settings. It takes the place of the video button.
+	if GUIOPTSettings.Active ():
+		# the menu has the name "Settings", not "Options"
+		Window.GetControl (0x10000003).SetText ("Game Settings")
+		Button = Window.GetControl (7)
+		Button.SetText ("Settings")
+		Button.OnPress (GUIOPTSettings.OpenSettingsWindow)
+		for control in (8, 9):
+			Window.GetControl (control).SetVisible (False)
+		return
 
 	# GemRB extras
 	frame = ReturnButton.GetFrame ()

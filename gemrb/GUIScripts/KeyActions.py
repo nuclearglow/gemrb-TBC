@@ -54,7 +54,7 @@ SECTIONS = (
 		Action ("AREA_MAP", "RFSA", PRESS, "GUIMA.ToggleMapWindow", "Area map", "the map of the area opens or closes.", ["M"]),
 		Action ("MAGE_BOOK", "RFSA", PRESS, "KeyActions.ToggleMageBook", "Mage book", "the mage book opens or closes.", ["K"]),
 		Action ("PRIEST_SCROLL", "RFSA", PRESS, "GUIPR.TogglePriestWindow", "Priest scroll", "the priest scroll opens or closes.", ["P"]),
-		Action ("OPTIONS", "RFSA", PRESS, "GUIOPT.ToggleOptionsWindow", "Options", "the options open or close.", ["O"]),
+		Action ("OPTIONS", "RFSA", PRESS, "GUIOPT.ToggleOptionsWindow", "Settings", "the settings menu opens or closes.", ["O"]),
 		Action ("RETURN_TO_GAME", "SA", PRESS, "GUICommonWindows.CloseTopWindow", "Return to game", "the open window closes.", ["G"]),
 		Action ("QUICK_SAVE", "RF", PRESS, "GUISAVE.QuickSavePressed", "Quick save", "the game saves at once.", ["F5"]),
 		Action ("QUICK_LOAD", "RF", PRESS, "KeyActions.QuickLoad", "Quick load", "the game loads the last quick save at once.", ["F9"]),

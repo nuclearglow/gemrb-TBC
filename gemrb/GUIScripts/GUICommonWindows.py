@@ -101,7 +101,12 @@ def InitOptionButton(Window, Index, HotKey=True):
 		print("InitOptionButton cannot find the button: " + Index)
 		return
 
-	Button.SetTooltip (OptionTip[Index])
+	tip = OptionTip[Index]
+	if Index == 'Options':
+		import GUIOPTSettings
+		if GUIOPTSettings.Active ():
+			tip = "Settings"
+	Button.SetTooltip (tip)
 	if HotKey and Button.SetKeyAction (KeyNames.get (Index)):
 		import KeyActions
 		Button.OnPress (KeyActions.GetFunction (KeyNames[Index]))

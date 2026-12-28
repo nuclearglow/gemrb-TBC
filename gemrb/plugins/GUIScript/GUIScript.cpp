@@ -28,6 +28,7 @@
 #include "EffectQueue.h"
 #include "Game.h"
 #include "GameData.h"
+#include "ImageMgr.h"
 #include "Interface.h"
 #include "Item.h"
 #include "KeyActions.h"
@@ -2102,6 +2103,31 @@ static PyObject* GemRB_CreateView(PyObject* /*self*/, PyObject* args)
 
 				lbl->SetAlignment(alignment);
 				view = lbl;
+			}
+			break;
+		case IE_GUI_SLIDER:
+			{
+				// bgturn: a slider for a window without a CHU file
+				PyObject* pyBack;
+				PyObject* pyKnob;
+				int knobX;
+				int knobY;
+				int step;
+				int count;
+				PARSE_ARGS(constructArgs, "OOiiii", &pyBack, &pyKnob, &knobX, &knobY, &step, &count);
+				ResRef backRef = ResRefFromPy(pyBack);
+				ResRef knobRef = ResRefFromPy(pyKnob);
+				ResourceHolder<ImageMgr> back = gamedata->GetResourceHolder<ImageMgr>(backRef);
+				auto knob = gamedata->GetFactoryResourceAs<const AnimationFactory>(knobRef, IE_BAM_CLASS_ID, true);
+				if (!back || !knob) {
+					return RuntimeError(fmt::format("{} MOS or {} BAM not found!", backRef, knobRef));
+				}
+
+				Slider* slider = new Slider(rgn, Point(knobX, knobY), step, count);
+				slider->SetImage(IE_GUI_SLIDER_BACKGROUND, back->GetSprite2D());
+				slider->SetImage(IE_GUI_SLIDER_KNOB, knob->GetFrame(0, 0));
+				slider->SetImage(IE_GUI_SLIDER_GRABBEDKNOB, knob->GetFrame(1, 0));
+				view = slider;
 			}
 			break;
 		case IE_GUI_SCROLLBAR:

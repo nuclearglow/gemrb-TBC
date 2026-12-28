@@ -78,7 +78,8 @@ def OnLoad():
 		MoviesButton.OnPress (MoviesPress)
 	SinglePlayerButton.SetText (15413)
 	ExitButton.SetText (15417)
-	OptionsButton.SetText (13905)
+	import GUIOPTSettings
+	OptionsButton.SetText ("Settings" if GUIOPTSettings.Active () else 13905)
 	SinglePlayerButton.OnPress (SinglePlayerPress)
 	ExitButton.OnPress (ExitPress)
 	OptionsButton.OnPress (OptionsPress)
@@ -193,7 +194,12 @@ def ExitPress():
 	return
 
 def OptionsPress():
-	GemRB.SetNextScript ("StartOpt")
+	# bgturn: the settings window opens directly, without a menu
+	import GUIOPTSettings
+	if GUIOPTSettings.Active ():
+		GUIOPTSettings.OpenSettingsWindow ()
+	else:
+		GemRB.SetNextScript ("StartOpt")
 	return
 
 def MoviesPress():

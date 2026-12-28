@@ -85,7 +85,8 @@ def _Short (key):
 	return text
 
 class KeyWindow:
-	def __init__ (self):
+	def __init__ (self, onClose = None):
+		self.onClose = onClose
 		# the player can change the files while the game runs
 		KeyActions.Reload ()
 		self.keys = KeyActions.Copy (KeyActions.Keys)
@@ -106,7 +107,7 @@ class KeyWindow:
 		self.window.AddAlias ("KEYWIN")
 		self.window.SetFlags (WF_BORDERLESS, OP_OR)
 		self.Create ()
-		self.window.OnClose (lambda: KeyActions.Listen (None))
+		self.window.OnClose (lambda: self.Closed ())
 		KeyActions.Listen (self.OnKey)
 		self.Update ()
 		self.window.ShowModal (MODAL_SHADOW_GRAY)
@@ -185,6 +186,11 @@ class KeyWindow:
 		self.done.OnPress (lambda: self.Done ())
 		self.cancel = self.Plate (221, 331, 441, CANCEL_PLATE, "STONEBIG", "Cancel")
 		self.cancel.OnPress (lambda: self.Cancel ())
+		self.back = None
+		if self.onClose:
+			# the way back to the window that opened this one. It asks about changed keys, as "Cancel".
+			self.back = self.Plate (222, 268, 413, KEY_PLATE, "STONESML", "Settings")
+			self.back.OnPress (lambda: self.Cancel ())
 
 		# a click on an empty place
 		window.CreateButton (1, 0, 0, 640, 480).OnPress (lambda: self.Stop ())
@@ -320,7 +326,9 @@ class KeyWindow:
 			button.SetState (IE_GUI_BUTTON_UNPRESSED if self.handlers[i] else IE_GUI_BUTTON_DISABLED)
 		for button in (self.done, self.cancel):
 			button.SetState (IE_GUI_BUTTON_UNPRESSED if self.state == NORMAL else IE_GUI_BUTTON_DISABLED)
-		for button in (*self.tools, self.done, self.cancel):
+		if self.back:
+			self.back.SetVisible (self.state == NORMAL)
+		for button in filter (None, (*self.tools, self.back, self.done, self.cancel)):
 			button.SetBorder (0, CURSOR, button == self.button, 0)
 
 	canSwap = canUse = None
@@ -426,6 +434,8 @@ class KeyWindow:
 	def Buttons (self):
 		"""The buttons that the player can press now. None is the list."""
 		buttons = [button for button, handler in zip (self.tools, self.handlers) if handler]
+		if self.back:
+			buttons.append (self.back)
 		return [None] + buttons + [self.done, self.cancel] if self.state == NORMAL else buttons
 
 	def NextButton (self, step):
@@ -442,7 +452,7 @@ class KeyWindow:
 			self.OnTool (self.tools.index (self.button))
 		elif self.button == self.done:
 			self.Done ()
-		else:
+		else: # "Settings" and "Cancel"
 			self.Cancel ()
 
 	def TakeKey (self, code, mod, down, repeat):
@@ -666,11 +676,17 @@ class KeyWindow:
 	def Close (self):
 		self.window.Close ()
 
+	def Closed (self):
+		KeyActions.Listen (None)
+		if self.onClose:
+			self.onClose ()
+
 def _Count (number):
 	return "1 key" if number == 1 else "%d keys" % number
 
 Window = None
 
-def OpenKeyWindow ():
+def OpenKeyWindow (onClose = None):
+	"""onClose: the settings window opened this one. It gets the keys again."""
 	global Window
-	Window = KeyWindow ()
+	Window = KeyWindow (onClose)

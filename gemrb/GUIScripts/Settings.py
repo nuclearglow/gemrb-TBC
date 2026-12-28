@@ -1,0 +1,211 @@
+# GemRB - Infinity Engine Emulator
+# Copyright (C) 2026 The GemRB Project
+#
+# This program is free software; you can redistribute it and/or
+# modify it under the terms of the GNU General Public License
+# as published by the Free Software Foundation; either version 2
+# of the License, or (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with this program; if not, write to the Free Software
+# Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.
+#
+
+# Settings.py - bgturn: all settings of the settings window, and their sections.
+# GUIOPTSettings.py shows them. A new setting needs an entry here and a line in defaults.ini.
+
+import GemRB
+import KeyActions
+from GUIDefines import *
+from ie_sounds import GEM_SND_VOL_MUSIC, GEM_SND_VOL_AMBIENTS
+
+BOX, SLIDER, CHOICE = range (3)
+
+class Setting:
+	def __init__ (self, kind, label, variable, help, default, **more):
+		self.kind = kind
+		self.label = label
+		self.variable = variable
+		self.help = help
+		self.default = default
+		self.bit = None # a box for one bit of a variable with flags
+		self.low, self.high, self.step = 0, 1, 1 # slider
+		self.show = None # the text of the value of a slider
+		self.values = () # choice: (value, text)
+		self.apply = None # makes a new value work at once
+		self.available = None # the setting shows only if this gives True
+		self.locked = None # the player cannot change it if this gives True
+		for name, value in more.items ():
+			setattr (self, name, value)
+
+	def Get (self):
+		value = GemRB.GetVar (self.variable)
+		if value is None:
+			value = self.default if self.bit is None else 0
+		if self.bit is not None:
+			return 1 if value & self.bit else 0
+		return value
+
+	def Set (self, value):
+		if self.bit is not None:
+			flags = GemRB.GetVar (self.variable) or 0
+			value = flags | self.bit if value else flags & ~self.bit
+		SetRaw (self, value)
+
+	def Reset (self):
+		if not (self.locked and self.locked ()):
+			self.Set (self.default)
+
+def SetRaw (setting, value):
+	"""Writes the whole variable and makes it work."""
+	if value == GemRB.GetVar (setting.variable):
+		return
+	if setting.variable == "Always Run" and GemRB.GetView ("GC"):
+		# the game view keeps its own copy: the function changes both
+		GemRB.GameControlToggleAlwaysRun ()
+		return
+	GemRB.SetVar (setting.variable, value)
+	if setting.apply:
+		setting.apply ()
+
+def Box (label, variable, help, default = 0, **more):
+	return Setting (BOX, label, variable, help, default, **more)
+
+def Bit (label, variable, bit, help, default = 0, **more):
+	return Setting (BOX, label, variable, help, default, bit = bit, **more)
+
+def Slider (label, variable, help, default, low, high, step, **more):
+	return Setting (SLIDER, label, variable, help, default, low = low, high = high, step = step, **more)
+
+def Choice (label, variable, help, default, values, **more):
+	return Setting (CHOICE, label, variable, help, default, values = values, **more)
+
+def _Gamma ():
+	GemRB.SetGamma (min (40, max (0, GemRB.GetVar ("Brightness Correction") or 0)), min (5, max (0, GemRB.GetVar ("Gamma Correction") or 0)))
+
+def _Ambient ():
+	GemRB.UpdateVolume (GEM_SND_VOL_AMBIENTS)
+
+def _Music ():
+	GemRB.UpdateVolume (GEM_SND_VOL_MUSIC)
+
+def _Volume (label, variable, help, apply = None):
+	return Slider (label, variable, help, 100, 0, 100, 10, apply = apply)
+
+def _Portraits ():
+	if GemRB.GetView ("GC"):
+		GemRB.RefreshLanePictures ()
+
+def _Has (variable):
+	return lambda: bool (GemRB.GetVar (variable))
+
+def _Loot (label, variable, help, default, low, high, step, unit):
+	return Slider (label, variable, help, default, low, high, step, show = lambda value: "%d %s" % (value, unit))
+
+DIFFICULTIES = ("Easy", "Normal", "Core rules", "Hard", "Insane")
+SOUND_FREQUENCY = ((3, "Always"), (2, "Seldom"), (1, "Never"))
+
+def Sections ():
+	"""The sections of the window: (name, settings). The help texts have the present keys."""
+	zoom = KeyActions.TextOf (("ZOOM_IN", "Page Up"), ("ZOOM_OUT", "Page Down"))
+	loot = KeyActions.TextOf (("LOOT", "V"))
+	ap = "Auto Pause State"
+	log = "Effect Text Level"
+	gui = "GUIEnhancements"
+
+	general = [
+		Slider ("Difficulty", "Difficulty Level", "Strength of enemies and damage to the party.", 2, 0, 4, 1,
+			show = lambda value: DIFFICULTIES[min (4, max (0, value))], locked = lambda: GemRB.GetVar ("Nightmare Mode") == 1),
+		Box ("Rest until healed", "Heal Party on Rest", "A rest continues until the party is healed."),
+		Slider ("Tooltip delay", "Tooltips", "Time before a tooltip shows. At the right end, no tooltip shows.", 50, 0, 100, 10,
+			apply = lambda: GemRB.UpdateTooltipDelay ()),
+		Box ("Keys on tooltips", "Hotkeys On Tooltips", "A tooltip also shows the key of the button.", 1),
+	]
+	view = [
+		Slider ("Mouse scroll speed", "Mouse Scroll Speed", "Speed of the map at the edge of the screen.", 15, 0, 50, 5,
+			apply = lambda: GemRB.SetMouseScrollSpeed (GemRB.GetVar ("Mouse Scroll Speed"))),
+		Slider ("Key scroll speed", "Keyboard Scroll Speed", "Speed of the map with the scroll keys.", 50, 0, 50, 5),
+		Bit ("Stop scroll on focus loss", gui, GE_UNFOCUS_STOPS_SCROLLING, "The map stops when the mouse leaves the game window.", 1),
+		Box ("Smooth zooming", "Smooth Zooming", "The mouse wheel and the keys %s and %s change the size of the map." % zoom, 1),
+		Slider ("Circle markers", "GUI Feedback Level", "How many creatures have a coloured circle at their feet.", 5, 1, 6, 1),
+		Box ("Group infravision", "Infravision", "One character with infravision is enough for the red night view.", 1),
+		Box ("Dither always", "Always Dither", "A creature behind a wall always shows through the wall."),
+		Box ("Weather", "Weather", "Rain, snow and lightning show on the map.", 1),
+	]
+	party = [
+		Bit ("Identify on transfer", gui, GE_TRY_IDENTIFY_ON_TRANSFER, "The game tries to identify an item when you move it.", 1),
+		Bit ("Remember identified", gui, GE_PERSISTENT_IDENTIFICATION, "An item of a known kind is identified at once.", 1),
+		Bit ("Open bags directly", gui, GE_ALWAYS_OPEN_CONTAINER_ITEMS, "A bag opens its item list at once.", 1),
+		Bit ("Grey empty containers", gui, GE_CONTAINERS, "An empty chest has a grey outline.", 1),
+		Bit ("Mark new scrolls", gui, GE_MARK_SCROLLS, "A scroll that you can learn has an outline.", 1),
+		Box ("Always run", "Always Run", "Characters run and do not walk."),
+	]
+	lootSection = [
+		Box ("Always enhanced loot", "Always Enhanced Loot", "The golden loot circle shows with the mouse on a body or an item. The key %s shows it also without this." % loot),
+		_Loot ("Loot circle radius", "Loot Circle Radius", "Size of the loot circle, 5 to 20 feet.", 10, 5, 20, 1, "feet"),
+		_Loot ("Circle transparency", "Loot Circle Transparency", "How clearly the ground shows through the circle.", 80, 50, 100, 5, "%"),
+		Box ("Animated loot circle", "Animated Loot Circle", "The border of the circle turns slowly.", 1),
+		_Loot ("Valuables from", "Loot Valuables Ratio", "Take Valuables takes items with this value for each pound, or more.", 5, 1, 50, 1, "gp/lb"),
+		Box ("Loot preview", "Loot Distribution Preview", "Faint pictures show which backpack slots get the items.", 1),
+	]
+	fight = [
+		Box ("Camera follows turn", "Camera Follows Turn", "In a turn-based fight, the camera moves to the creature that has the turn.", 1),
+		Box ("Show spell areas", "Show Spell Areas", "The area of a spell shows while you select the target.", 1),
+		Box ("Fancy spell areas", "Fancy Spell Area Effect", "Slow waves of colour fill the area of a spell."),
+		Box ("Full lightning path", "Show Lightning Bolt full path", "The full way of a lightning bolt shows, with each bounce."),
+	]
+	pause = [
+		Box ("Centre on character", "Auto Pause Center", "The view moves to the character that caused the pause.", 1),
+	] + [Bit (label, ap, bit, "Pause when %s." % text) for label, bit, text in (
+		("Character hit", 4, "a character is hit"), ("Character injured", 8, "a character is badly injured"),
+		("Character dies", 16, "a character dies"), ("Character attacked", 2, "a character is attacked"),
+		("Weapon unusable", 1, "a weapon cannot be used"), ("Target gone", 32, "the target of a character is destroyed"),
+		("End of round", 64, "a round ends"), ("Enemy sighted", 128, "the party sees an enemy"),
+		("Spell cast", 512, "a spell is cast"), ("Trap found", 256, "a trap is found"))]
+	talk = [
+		Box ("Subtitles", "Subtitles", "Spoken lines of characters also show as text."),
+		Bit ("To hit rolls", log, 1, "The log shows the attack rolls."),
+		Bit ("Combat information", log, 2, "The log shows damage and other combat data.", 1),
+		Bit ("Actions", log, 4, "The log shows the actions of creatures.", 1),
+		Bit ("State changes", log, 8, "The log shows conditions, for example asleep or poisoned.", 1),
+		Bit ("Selection text", log, 16, "The text of a selected character shows.", 1),
+		Bit ("Other messages", log, 32, "Experience points, gold and other messages.", 1),
+		Box ("Hit points over heads", "HP Over Head", "The hit points of party members show above them."),
+	]
+	graphics = [
+		Box ("Full screen", "Full Screen", "The game uses the full screen.", None,
+			apply = lambda: GemRB.SetFullScreen (GemRB.GetVar ("Full Screen"))),
+		Slider ("Brightness", "Brightness Correction", "Makes the picture lighter or darker.", 0, 0, 40, 4, apply = _Gamma),
+		Slider ("Contrast", "Gamma Correction", "Changes the contrast of the picture.", 0, 0, 5, 1, apply = _Gamma),
+		Box ("Enhanced graphics", "Enhanced Graphics", "Painted night scenes with lit windows, lamps and candles.", 1,
+			available = _Has ("Enhanced Graphics Set"), apply = lambda: GemRB.SelectAreaGraphics (GemRB.GetVar ("Enhanced Graphics"))),
+		Box ("Improved icons", "Improved Icons", "Improved icons for spells, scrolls and items.", 1,
+			available = _Has ("Improved Icons Set"), apply = lambda: GemRB.SelectIconSet (GemRB.GetVar ("Improved Icons"))),
+		Choice ("AI portraits", "Monster Portraits", "Painted portraits (made with AI) for creatures without a portrait.", 0,
+			((0, "Off"), (1, "Natural"), (2, "Vivid")), available = _Has ("Monster Portraits Set"), apply = _Portraits),
+		Box ("Transparent shadows", "Translucent Shadows", "Creatures have soft, transparent shadows."),
+		Box ("Gore", "Gore", "Creatures can burst into pieces."),
+		Box ("Screen shake", "Critical Hit Screen Shake", "The screen shakes on a critical hit.", 1),
+	]
+	sound = [
+		_Volume ("Ambient volume", "Volume Ambients", "Wind, water, birds and other sounds of a place.", _Ambient),
+		_Volume ("Effects volume", "Volume SFX", "Weapons, spells, doors."),
+		_Volume ("Voice volume", "Volume Voices", "Spoken lines."),
+		_Volume ("Music volume", "Volume Music", "Music.", _Music),
+		_Volume ("Movie volume", "Volume Movie", "Sound of the movies."),
+		Box ("Environmental audio", "Environmental Audio", "Sound effects of the room, for example an echo in a cave.", 1),
+		Box ("Battle cries", "Attack Sounds", "Characters shout when they attack.", 1),
+		Box ("Footsteps", "Footsteps", "Characters make sounds when they walk.", 1),
+		Choice ("Command sounds", "Command Sounds Frequency", "How often a character answers an order.", 2, SOUND_FREQUENCY),
+		Choice ("Selection sounds", "Selection Sounds Frequency", "How often a character speaks when you select it.", 2, SOUND_FREQUENCY),
+	]
+
+	sections = (("General", general), ("View & Map", view), ("Party & Items", party), ("Loot", lootSection),
+		("Turn Based Combat", fight), ("Real time with pause", pause), ("Dialogue & Messages", talk),
+		("Graphics", graphics), ("Sound", sound))
+	return [(name, [setting for setting in settings if not setting.available or setting.available ()]) for name, settings in sections]

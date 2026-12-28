@@ -190,6 +190,11 @@ class GView:
 		frame = _ExtractFrame(args[0:4])
 		return self.CreateSubview(control, IE_GUI_BUTTON, frame, args[4:])
 
+	def CreateSlider(self, control, *args):
+		"""bgturn: x, y, w, h, background MOS, knob BAM, knob x, knob y, pixels for each step, number of positions"""
+		frame = _ExtractFrame(args[0:4])
+		return self.CreateSubview(control, IE_GUI_SLIDER, frame, args[4:])
+
 	def CreateScrollBar(self, control, frame, bam=None):
 		view = CreateView (control, IE_GUI_SCROLLBAR, frame, CreateScrollbarARGs(bam))
 		return self.AddSubview (view)
