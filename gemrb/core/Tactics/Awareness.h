@@ -36,7 +36,8 @@ namespace Tactics {
 	// True if the roll of the observer for this creature was successful
 	GEM_EXPORT bool Detected(const Actor* observer, const Actor* target);
 
-	// True if the enemy can see a creature of the party side, or the party attacked it (ticket B267)
+	// True if the enemy can see a creature of the party side, or the party attacked it, or the enemy is
+	// held and the party sees it (ticket B267)
 	bool Detects(const Actor* enemy);
 
 	// Drops the results of the rolls and the attacks. Call it at the end of a fight.

@@ -41,7 +41,6 @@ namespace {
 
 	// These stay while no fight runs: the fight state is reset in each update then
 	std::set<std::pair<ScriptID, ScriptID>> detected; // observer, target
-	std::set<std::pair<ScriptID, ScriptID>> near; // within 10 feet at the last update
 	std::map<ScriptID, uint32_t> rolled; // the round of the last roll
 	std::set<ScriptID> provoked; // the party attacked it
 
@@ -206,7 +205,6 @@ void RollDetection()
 		if (IsPartySide(actor) && IsMagicallyInvisible(actor)) invisible.push_back(actor);
 	}
 	if (invisible.empty()) {
-		near.clear();
 		return;
 	}
 
@@ -214,30 +212,23 @@ void RollDetection()
 	for (Actor* enemy : area->GetAllActors()) {
 		if (!IsEnemy(enemy) || !enemy->ValidTarget(GA_NO_UNSCHEDULED) || !CanLook(enemy)) continue;
 		if (enemy->GetStat(IE_SEEINVISIBLE)) continue;
+		// One roll in each round (feature F268). A clever and strong monster looks in its full sight range,
+		// each other monster only within 10 feet.
 		const ScriptID id = enemy->GetGlobalID();
-		if (enemy->GetStat(IE_INT) >= 13 && enemy->GetXPLevel(true) >= 10) {
-			// a clever and strong monster: one roll in each round for all that are in its sight range
-			std::vector<const Actor*> inRange;
-			for (const Actor* target : invisible) {
-				if (!detected.count({ id, target->GetGlobalID() }) && CanSee(enemy, target, true, 0)) inRange.push_back(target);
-			}
-			const auto last = rolled.find(id);
-			if (inRange.empty() || (last != rolled.end() && last->second == round)) continue;
-			rolled[id] = round;
-			if (!RollToNotice(enemy)) continue;
-			for (const Actor* target : inRange) {
-				detected.emplace(id, target->GetGlobalID());
-			}
-			continue;
-		}
-		// each other monster: one roll when an invisible creature walks within 10 feet
+		const auto last = rolled.find(id);
+		if (last != rolled.end() && last->second == round) continue;
+		const bool strong = enemy->GetStat(IE_INT) >= 13 && enemy->GetXPLevel(true) >= 10;
+		std::vector<const Actor*> inRange;
 		for (const Actor* target : invisible) {
-			const std::pair<ScriptID, ScriptID> pair { id, target->GetGlobalID() };
-			if (!WithinPersonalRange(enemy, target, 10)) {
-				near.erase(pair);
-			} else if (target->InMove() && !detected.count(pair) && near.insert(pair).second && RollToNotice(enemy)) {
-				detected.insert(pair);
-			}
+			if (detected.count({ id, target->GetGlobalID() })) continue;
+			if (!strong && !WithinPersonalRange(enemy, target, 10)) continue;
+			if (CanSee(enemy, target, true, 0)) inRange.push_back(target);
+		}
+		if (inRange.empty()) continue;
+		rolled[id] = round;
+		if (!RollToNotice(enemy)) continue;
+		for (const Actor* target : inRange) {
+			detected.emplace(id, target->GetGlobalID());
 		}
 	}
 }
@@ -251,9 +242,14 @@ bool Detects(const Actor* enemy)
 {
 	if (provoked.count(enemy->GetGlobalID())) return true;
 	const Map* area = enemy->GetCurrentArea();
-	if (!area || !CanLook(enemy)) return false;
+	// A held or stunned enemy cannot look. The party that sees it starts the fight.
+	const bool held = enemy->Immobile();
+	if (!area || (!held && !CanLook(enemy))) return false;
 	for (const Actor* other : area->GetAllActors()) {
-		if (IsPartySide(other) && Looks(enemy, other)) return true;
+		if (!IsPartySide(other)) continue;
+		if (!held && Looks(enemy, other)) return true;
+		// EnemyInView already made sure that the party sees the enemy
+		if (held && !other->IsInvisibleTo(enemy)) return true;
 	}
 	return false;
 }
@@ -261,7 +257,6 @@ bool Detects(const Actor* enemy)
 void ForgetDetection()
 {
 	detected.clear();
-	near.clear();
 	rolled.clear();
 	provoked.clear();
 }
