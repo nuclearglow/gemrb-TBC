@@ -84,28 +84,69 @@ LootRow GetLootRow(const Map* map, Container* pile)
 	return MakeRow(pile, GetDead(map));
 }
 
+// The party sees this point in the circle
+static bool InView(const Map* map, const Point& p, const Point& centre, int feet)
+{
+	if (!InLootCircle(p, centre, feet) || !map->IsExplored(p)) return false; // the map shows piles in the fog
+	// a circle around a point in a wall has no line of sight
+	return bool(map->GetBlocked(centre) & PathMapFlags::SIDEWALL) || map->IsVisibleLOS(centre, p, nullptr);
+}
+
+static int WayOnGround(const Point& p, const Point& centre)
+{
+	const Point way = p - centre;
+	return way.x * way.x * 9 + way.y * way.y * 16;
+}
+
 std::vector<LootRow> CollectLoot(const Map* map, const Point& centre, int feet)
 {
 	std::vector<LootRow> rows;
 	const std::vector<Actor*> dead = GetDead(map);
 
-	// a circle around a point in a wall has no line of sight
-	const bool walls = !bool(map->GetBlocked(centre) & PathMapFlags::SIDEWALL);
 	for (Container* pile : map->TMap->GetContainers()) {
 		if (pile->containerType != IE_CONTAINER_PILE) continue;
 		if (!pile->inventory.GetSlotCount() || pile->Flags & CONT_DISABLED) continue;
-		if (!InLootCircle(pile->Pos, centre, feet) || !map->IsExplored(pile->Pos)) continue; // the map shows piles in the fog
-		if (walls && !map->IsVisibleLOS(centre, pile->Pos, nullptr)) continue;
+		if (!InView(map, pile->Pos, centre, feet)) continue;
 		LootRow row = MakeRow(pile, dead);
 		if (!row.slots.empty()) rows.push_back(std::move(row));
 	}
 
 	auto key = [&centre](const LootRow& row) {
-		const Point way = row.pile->Pos - centre;
-		return std::make_tuple(row.side, way.x * way.x * 9 + way.y * way.y * 16, row.pile->GetGlobalID());
+		return std::make_tuple(row.side, WayOnGround(row.pile->Pos, centre), row.pile->GetGlobalID());
 	};
 	std::sort(rows.begin(), rows.end(), [&key](const LootRow& a, const LootRow& b) { return key(a) < key(b); });
 	return rows;
+}
+
+Container* GetGroundPile(Map* map, const Point& centre, int feet)
+{
+	const std::vector<Actor*> dead = GetDead(map);
+	Container* best = nullptr;
+	for (Container* pile : map->TMap->GetContainers()) {
+		if (pile->containerType != IE_CONTAINER_PILE || pile->Flags & CONT_DISABLED) continue;
+		if (best && WayOnGround(best->Pos, centre) <= WayOnGround(pile->Pos, centre)) continue;
+		if (!InView(map, pile->Pos, centre, feet) || MakeRow(pile, dead).side != LootRow::Side::Items) continue;
+		best = pile;
+	}
+	if (best) return best;
+
+	// a pile covers one square of the search map
+	const auto middle = [](const Point& p) { return SearchmapPoint(p).ToNavmapPoint() + Point(8, 6); };
+	std::vector<Point> places;
+	for (int y = -feet; y <= feet; ++y) {
+		for (int x = -feet; x <= feet; ++x) {
+			places.push_back(middle(centre + Point(x * 16, y * 12)));
+		}
+	}
+	std::sort(places.begin(), places.end(), [&centre](const Point& a, const Point& b) { return WayOnGround(a, centre) < WayOnGround(b, centre); });
+	for (const Point& p : places) {
+		if (!InView(map, p, centre, feet) || !bool(map->GetBlocked(p) & PathMapFlags::PASSABLE)) continue;
+		if (map->TMap->GetContainer(p, IE_CONTAINER_PILE) || map->TMap->GetContainer(p, -1)) continue;
+		// the pile must not become the loot of a body
+		const bool body = std::any_of(dead.begin(), dead.end(), [&p, &middle](const Actor* actor) { return middle(actor->Pos) == p; });
+		if (!body) return map->GetPile(p);
+	}
+	return map->GetPile(centre);
 }
 
 LootState GetLootState(const Actor* actor, const Map* map, const Point& centre)

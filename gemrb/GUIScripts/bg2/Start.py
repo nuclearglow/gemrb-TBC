@@ -82,13 +82,22 @@ def RunStartEE():
 	# maybe just create it and reuse it for quick load, taking the most recent of the various quick saves?
 
 	OptButton = StartWindow.GetControl (4)
-	OptButton.SetText (13905)
-	OptButton.OnPress (lambda: GemRB.SetNextScript ("StartOpt"))
+	import GUIOPTSettings
+	OptButton.SetText ("Settings" if GUIOPTSettings.Active () else 13905)
+	OptButton.OnPress (OpenOptions)
 
 	ExitButton = StartWindow.GetControl (5)
 	ExitButton.SetText (13731)
 	ExitButton.OnPress (lambda: GemRB.Quit())
 	ExitButton.MakeEscape ()
+
+def OpenOptions():
+	# bgturn: the settings window opens directly, without a menu
+	import GUIOPTSettings
+	if GUIOPTSettings.Active ():
+		GUIOPTSettings.OpenSettingsWindow ()
+	else:
+		GemRB.SetNextScript ("StartOpt")
 
 def RunStartBG1EE():
 	StartWindow = GemRB.LoadWindow(7, "START")

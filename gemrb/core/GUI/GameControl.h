@@ -101,6 +101,8 @@ private:
 	bool escapeKeyDown = false;
 	// This view got a key press of Space in a dialog. Its key release does not end the turn.
 	bool spaceInDialog = false;
+	// the key of the action SHOW_CONTAINERS is down (KeyActions)
+	bool showContainers = false;
 	unsigned int DialogueFlags = DF_FREEZE_SCRIPTS;
 	String DisplayText;
 	unsigned int DisplayTextTime = 0;
@@ -238,6 +240,16 @@ private:
 	/** The camera moved below a mouse that did not move: find the creature that is now below the mouse. */
 	void UpdateLastActorAfterMove();
 	bool OnZoomKey(const Event& event);
+	bool ZoomStepByKey(int direction);
+
+	void PressArrowKey(KeyboardKey keycode);
+	void ReleaseArrowKey(KeyboardKey keycode);
+	bool HoldArrowKey(KeyboardKey keycode, bool down);
+	void SelectFirstHalf();
+	void SelectSecondHalf();
+	void SelectPair(int pair);
+	/** TBC: stop the action of the character with the turn, for example a long walk */
+	static void StopTurnBasedAction();
 	int MessageWindowHeight() const;
 	/** Move the camera, in pixels of the screen. */
 	bool MoveViewportBy(const Point& distance);
@@ -348,6 +360,9 @@ public:
 	/** The wheel or a key on the area map: the center stays. False if the game does not zoom now. */
 	bool ZoomByWheel(const Point& delta);
 	bool ZoomByKey(const Event& event);
+	/** Run an action of the key files (KeyActions). begin: false at the end of a key that the player holds.
+	 * Returns false if it is not an action of the map, or if it is not possible now. */
+	bool RunKeyAction(const std::string& name, bool begin);
 
 	/** Selects one or all PC */
 	void SelectActor(int whom, int type = -1);

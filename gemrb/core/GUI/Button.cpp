@@ -23,6 +23,7 @@
 #include "defsounds.h"
 
 #include "Interface.h"
+#include "KeyActions.h"
 
 #include "GUI/EventMgr.h"
 #include "GUI/Window.h"
@@ -36,7 +37,6 @@ Button::Button(const Region& frame)
 	: Control(frame)
 {
 	ControlType = IE_GUI_BUTTON;
-	HotKeyCallback = METHOD_CALLBACK(&Button::HandleHotKey, this);
 
 	SetFont(core->GetButtonFont());
 	SetFlags(IE_GUI_BUTTON_NORMAL, BitOp::OR);
@@ -51,16 +51,18 @@ Button::~Button()
 	if (hotKey.global) {
 		UnregisterHotKey();
 	}
+	SetKeyActions({});
 }
 
 void Button::UnregisterHotKey()
 {
 	if (hotKey) {
 		if (hotKey.global) {
-			EventMgr::UnRegisterHotKeyCallback(HotKeyCallback, hotKey.key, hotKey.mod);
+			EventMgr::UnRegisterHotKeyCallback(hotKey.id, hotKey.key, hotKey.mod);
 		} else {
-			window->UnRegisterHotKeyCallback(HotKeyCallback, hotKey.key);
+			window->UnRegisterHotKeyCallback(hotKey.id, hotKey.key);
 		}
+		hotKey = HotKey();
 	}
 }
 
@@ -417,6 +419,14 @@ String Button::TooltipText() const
 	}
 
 	ieDword showHotkeys = core->GetDictionary().Get("Hotkeys On Tooltips", 0);
+	if (showHotkeys && !keyActions.empty()) {
+		String keys = core->GetKeyActions()->KeyText(keyActions);
+		if (keys.empty()) return Control::TooltipText();
+		const String text = tooltip.length() ? tooltip : QueryText();
+		if (text.length()) return keys + u": " + text;
+		// an empty place of the action bar has no picture, and its key does nothing
+		return buttonImages[ButtonImage::Unpressed] || Picture ? keys : u"";
+	}
 	if (showHotkeys && hotKey) {
 		String s;
 		switch (hotKey.key) {
@@ -728,31 +738,49 @@ bool Button::SetHotKey(KeyboardKey key, short mod, bool global)
 		return true;
 	}
 
+	const auto callback = METHOD_CALLBACK(&Button::HandleHotKey, this);
 	if (global) {
-		if (EventMgr::RegisterHotKeyCallback(HotKeyCallback, key, mod)) {
+		hotKey.id = EventMgr::RegisterHotKeyCallback(callback, key, mod);
+		if (hotKey.id) {
 			hotKey.key = key;
 			hotKey.mod = mod;
 			hotKey.global = true;
 			return true;
 		}
-	} else if (window->RegisterHotKeyCallback(HotKeyCallback, key)) { // FIXME: this doesn't respect mod param
-		hotKey.key = key;
-		hotKey.mod = mod;
-		return true;
+	} else {
+		hotKey.id = window->RegisterHotKeyCallback(callback, key); // FIXME: this doesn't respect mod param
+		if (hotKey.id) {
+			hotKey.key = key;
+			hotKey.mod = mod;
+			return true;
+		}
 	}
 	return false;
 }
 
 bool Button::HandleHotKey(const Event& e)
 {
-	if (hotKey.global && core->GetWindowManager()->IsModalKey(hotKey.key)) return false;
+	if (hotKey.global && core->GetWindowManager()->IsBehindModal(window)) return false;
 	if (IsReceivingEvents() && e.type == Event::KeyDown) {
 		// only run once on keypress (or should it be KeyRelease?)
 		// we could support both; key down = left mouse down, key up = left mouse up
-		DoToggle();
-		return PerformAction();
+		return Press();
 	}
 	return false;
 }
 
+bool Button::Press()
+{
+	DoToggle();
+	return PerformAction();
+}
+
+void Button::SetKeyActions(std::vector<std::string> names)
+{
+	if (names.empty() && keyActions.empty()) return;
+	KeyActions* keys = core->GetKeyActions();
+	if (!keys) return;
+	keyActions = std::move(names);
+	keys->SetButton(this, keyActions);
+}
 }

@@ -58,6 +58,8 @@ public:
 	CREItem* RemoveItem(unsigned int idx, unsigned int count);
 	//adds an item to the container's inventory
 	int AddItem(CREItem* item);
+	//adds an item before the item at idx
+	void InsertItem(CREItem* item, size_t idx);
 	//draws the ground icons
 	Region DrawingRegion() const override;
 	void Draw(bool highlight, const Region& screen, Color tint, BlitFlags flags) const;

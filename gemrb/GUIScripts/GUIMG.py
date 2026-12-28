@@ -66,11 +66,11 @@ def InitMageWindow (window):
 
 	Button = MageWindow.GetControl (1)
 	Button.OnPress (MagePrevLevelPress)
-	Button.SetHotKey (GEM_LEFT, 0, True)
+	Button.SetKey ("PAGE_BACK", GEM_LEFT, 0, True)
 
 	Button = MageWindow.GetControl (2)
 	Button.OnPress (MageNextLevelPress)
-	Button.SetHotKey (GEM_RIGHT, 0, True)
+	Button.SetKey ("PAGE_NEXT", GEM_RIGHT, 0, True)
 
 	# contingencies
 	Button = MageWindow.GetControl (55)
@@ -644,7 +644,10 @@ def BuildSpellList (pc, spelltype, level):
 			continue
 
 		spell = s["SpellResRef"]
-		if spell in Exclusions[level]:
+		if spell.lower() in Exclusions[level]:
+			continue
+		# the target is the caster
+		if Target == 1 and GemRB.IsHarmfulSpell (pc, spell):
 			continue
 		SpellList[spell] = s["MemoCount"]
 	return

@@ -197,9 +197,10 @@ def OnLoad():
 	if GameCheck.IsBG2 ():
 		CharGenCommon.PositionCharGenWin (AbilityWindow)
 
-	Button = AbilityWindow.CreateButton (2000, 0, 0, 0, 0)
+	# the window can be open already, then it has the button
+	Button = AbilityWindow.GetControl (2000) or AbilityWindow.CreateButton (2000, 0, 0, 0, 0)
 	Button.OnPress (GiveAll18)
-	Button.SetHotKey ("8", GEM_MOD_CTRL, True)
+	Button.SetKey ("CHEAT_BEST_ABILITIES", "8", GEM_MOD_CTRL, True)
 
 	RerollButton = AbilityWindow.GetControl (2)
 	RerollButton.SetText (11982)
@@ -225,7 +226,9 @@ def OnLoad():
 		Button.SetValue (i)
 		# delete the labels and use the buttons instead
 		if GameCheck.IsBG2 ():
-			AbilityWindow.DeleteControl (i + 0x10000009)
+			Label = AbilityWindow.GetControl (i + 0x10000009)
+			if Label:
+				AbilityWindow.DeleteControl (Label)
 			Button.SetText (AbilityTable.GetValue (i, 0))
 			Button.SetFlags (IE_GUI_BUTTON_ALIGN_RIGHT, OP_OR)
 			Button.SetState (IE_GUI_BUTTON_LOCKED)

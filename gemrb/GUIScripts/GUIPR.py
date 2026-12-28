@@ -43,11 +43,11 @@ def InitPriestWindow (Window):
 	
 	Button = Window.GetControl (1)
 	Button.OnPress (PriestPrevLevelPress)
-	Button.SetHotKey (GEM_LEFT, 0, True)
+	Button.SetKey ("PAGE_BACK", GEM_LEFT, 0, True)
 
 	Button = Window.GetControl (2)
 	Button.OnPress (PriestNextLevelPress)
-	Button.SetHotKey (GEM_RIGHT, 0, True)
+	Button.SetKey ("PAGE_NEXT", GEM_RIGHT, 0, True)
 
 	#setup level buttons
 	if GameCheck.IsBG2OrEE ():

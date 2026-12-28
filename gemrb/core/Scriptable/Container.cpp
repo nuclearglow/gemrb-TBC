@@ -127,6 +127,14 @@ int Container::AddItem(CREItem* item)
 	return ASI_SUCCESS;
 }
 
+void Container::InsertItem(CREItem* item, size_t idx)
+{
+	inventory.InsertItem(item, idx);
+	if (containerType == IE_CONTAINER_PILE && idx < MAX_GROUND_ICON_DRAWN) {
+		RefreshGroundIcons();
+	}
+}
+
 void Container::RefreshGroundIcons()
 {
 	int i = std::min(inventory.GetSlotCount(), MAX_GROUND_ICON_DRAWN);

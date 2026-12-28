@@ -39,6 +39,8 @@
 #include "Scriptable/Actor.h"
 #include "fmt/ranges.h"
 
+#include <algorithm>
+
 namespace GemRB {
 
 static int SLOT_HEAD = -1;
@@ -157,6 +159,13 @@ void Inventory::AddItem(CREItem* item)
 {
 	if (!item) return; //invalid items get no slot
 	Slots.push_back(item);
+	CalculateWeight();
+}
+
+void Inventory::InsertItem(CREItem* item, size_t slot)
+{
+	if (!item) return;
+	Slots.insert(Slots.begin() + std::min(slot, Slots.size()), item);
 	CalculateWeight();
 }
 

@@ -151,9 +151,9 @@ public:
 	void RedrawControls(const Control::varname_t& VarName) const;
 
 	bool DispatchEvent(const Event&);
-	bool RegisterHotKeyCallback(EventMgr::EventCallback, KeyboardKey key);
-	bool UnRegisterHotKeyCallback(const EventMgr::EventCallback&, KeyboardKey key);
-	bool HasHotKey(KeyboardKey key) const { return HotKeys.count(key); }
+	EventMgr::HotKeyId RegisterHotKeyCallback(EventMgr::EventCallback, KeyboardKey key);
+	bool UnRegisterHotKeyCallback(EventMgr::HotKeyId id, KeyboardKey key);
+	bool HasHotKey(KeyboardKey key) const { return HotKeys.count(key) > 0; }
 
 	bool IsOpaque() const override { return (Flags() & AlphaChannel) == 0; }
 	bool HitTest(const Point& p) const override;
@@ -170,10 +170,11 @@ public:
 	void DropLayers();
 
 private: // Private attributes
-	using KeyMap = std::map<KeyboardKey, EventMgr::EventCallback>;
+	using KeyMap = std::map<KeyboardKey, std::pair<EventMgr::HotKeyId, EventMgr::EventCallback>>;
 
 	std::set<Control*> Controls;
 	KeyMap HotKeys;
+	EventMgr::HotKeyId lastHotKeyId = 0;
 
 	View* focusView = nullptr; // keyboard focus
 	bool focusRequested = false; // SetFocused selected focusView

@@ -12,6 +12,7 @@
 #ifndef TACTICS_SPELLFACTS_H
 #define TACTICS_SPELLFACTS_H
 
+#include "exports.h"
 #include "ie_types.h"
 
 #include "Resource.h"
@@ -52,12 +53,16 @@ namespace Tactics {
 		ieWord projectile = 0; // of an area spell
 		ResRef source; // the spell that makes the area. Empty: an item
 		std::vector<ieDword> harms; // the harmful effects
+		bool harmsTarget = false; // it has a harmful effect that starts immediately and does not only take effects away
 		bool summons = false; // it summons a creature
 		bool dispels = false; // it only takes effects away
 		bool slow = false; // a wizard or priest spell with a casting time of one round or more
 	};
 
 	SpellFacts ReadSpell(Actor* caster, const ResRef& resref);
+
+	// True if the spell harms its target. A spell that summons creatures or only takes effects away is not harmful.
+	GEM_EXPORT bool IsHarmful(Actor* caster, const ResRef& resref);
 
 	// Facts from one use of an item. A potion has its effects on the drinker.
 	SpellFacts ReadItemUse(const ITMExtHeader& header, bool potion);

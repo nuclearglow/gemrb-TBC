@@ -21,6 +21,8 @@
 #include "SDL20Video.h"
 
 #include "Interface.h"
+#include "KeyActions.h"
+#include "ScriptEngine.h"
 
 #include "Video/Perf.h"
 
@@ -1117,6 +1119,9 @@ int SDL20VideoDriver::ProcessEvent(const SDL_Event& event)
 				case SDL_WINDOWEVENT_RESTORED: //SDL 1.3
 					core->GetMusicLoop().Resume(); //this is for ANDROID mostly
 					break;
+				case SDL_WINDOWEVENT_FOCUS_LOST:
+					if (core->GetKeyActions()) core->GetKeyActions()->FocusLost();
+					break;
 				// SDL_WINDOWEVENT_RESIZED and SDL_WINDOWEVENT_SIZE_CHANGED are handled automatically
 				default:
 					break;
@@ -1151,8 +1156,13 @@ int SDL20VideoDriver::ProcessEvent(const SDL_Event& event)
 				// we do not want these events to cascade down to SDL_KEYDOWN, so we return here instead of at default .
 				return SDLVideoDriver::ProcessEvent(event);
 			}
+		case SDL_KEYMAPCHANGED:
+			// a different keyboard layout: the tooltips show only keys that it has
+			if (core->GetKeyActions()) core->GetGUIScriptEngine()->RunFunction("KeyActions", "KeyboardChanged");
+			break;
 		case SDL_KEYDOWN:
-			if (SDL_GetModState() & KMOD_CTRL) {
+			// with key files, the player can use Ctrl+V for an action
+			if ((SDL_GetModState() & KMOD_CTRL) && (InTextInput() || !core->GetKeyActions())) {
 				switch (event.key.keysym.sym) {
 					case SDLK_v:
 						if (SDL_HasClipboardText()) {
@@ -1191,6 +1201,15 @@ void SDL20VideoDriver::StartTextInput()
 bool SDL20VideoDriver::InTextInput()
 {
 	return SDL_IsTextInputActive();
+}
+
+bool SDL20VideoDriver::HasKey(unsigned short key) const
+{
+	// each keyboard has the keys with no character
+	if (key < ' ' || (key >= 0x7f && key < 0xa0) || key >= ScancodeKey(0)) return true;
+	// SDL also finds a character that needs Shift
+	const SDL_Scancode scancode = SDL_GetScancodeFromKey(key);
+	return scancode != SDL_SCANCODE_UNKNOWN && SDL_GetKeyFromScancode(scancode) == key;
 }
 
 bool SDL20VideoDriver::TouchInputEnabled()
