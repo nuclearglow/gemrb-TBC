@@ -79,8 +79,7 @@ void KeyActions::SetActions(std::vector<Action> newActions)
 	actions = std::move(newActions);
 	keys.clear();
 	for (size_t i = 0; i < actions.size(); ++i) {
-		if (actions[i].runner == Runner::Button) actions[i].places |= Modal | LoadScreen;
-		if (actions[i].places & Screen) actions[i].places |= LoadScreen;
+		if (actions[i].runner == Runner::Button) actions[i].places |= Modal;
 		for (const Key& key : actions[i].keys) {
 			if (key.code) keys.emplace(KeyId(key.code, key.mod), i);
 		}
@@ -216,19 +215,9 @@ void KeyActions::RemoveButton(const Button* button)
 	}
 }
 
-// The window that must close first. After a load, the load screen closes itself: the game behind it is ready.
-static const Window* ModalWindow()
-{
-	const Window* modal = core->GetWindowManager()->ModalWindow();
-	const Control* progress = modal ? GetControl<Control>("LOAD_PROG", 0) : nullptr;
-	// see Interface::LoadProgress
-	const bool ready = progress && progress->GetWindow() == modal && progress->IsDisabled();
-	return ready ? nullptr : modal;
-}
-
 bool KeyActions::PressButton(const std::string& name) const
 {
-	const Window* modal = ModalWindow();
+	const Window* modal = core->GetWindowManager()->ModalWindow();
 	const auto range = buttons.equal_range(name);
 	for (auto it = range.first; it != range.second; ++it) {
 		Button* button = it->second;
@@ -262,9 +251,8 @@ namespace {
 			if (VideoDriver->InTextInput()) return 0;
 			const WindowManager* wm = core->GetWindowManager();
 			const GameControl* gc = core->GetGameControl();
-			if (ModalWindow()) return KeyActions::Modal;
+			if (wm->ModalWindow()) return KeyActions::Modal;
 			if (!gc) return 0;
-			if (wm->ModalWindow()) return KeyActions::LoadScreen;
 			if (gc->GetScreenFlags().Test(ScreenFlags::Cutscene)) return KeyActions::Cutscene;
 
 			const Window* gameWin = wm->GetGameWindow();

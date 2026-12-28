@@ -62,8 +62,7 @@ public:
 		SpellList = 32, // the map, while the action bar shows a list with more pages. These actions go first.
 		Cutscene = 64,
 		Modal = 128, // a window that must close first. Only its own buttons work.
-		Always = 256, // each place, also the main menu
-		LoadScreen = 512 // the picture that shows for a moment after a load. The buttons and the window keys work.
+		Always = 256 // each place, also the main menu
 	};
 
 	enum class Type : uint8_t {
@@ -113,7 +112,7 @@ public:
 	explicit KeyActions(std::unique_ptr<Host> host);
 	/** The key actions of the running game. */
 	static std::unique_ptr<KeyActions> ForGame();
-	/** The places of a row of KeyActions.py: R, F, D, S, A, L, C, E in the order of the enum, without Modal and LoadScreen. */
+	/** The places of a row of KeyActions.py: R, F, D, S, A, L, C, E in the order of the enum, without Modal. */
 	static uint32_t PlacesFromLetters(const std::string& letters);
 
 	void SetActions(std::vector<Action> newActions);

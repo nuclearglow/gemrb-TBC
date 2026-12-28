@@ -323,25 +323,6 @@ TEST_F(KeyActionsTest, OnlyButtonsWorkInAModalWindow)
 	EXPECT_EQ(Calls(), List { "free, has action" });
 }
 
-TEST_F(KeyActionsTest, WindowKeysAndButtonsWorkInTheLoadScreen)
-{
-	host->place = KeyActions::LoadScreen;
-	Down('i');
-	Up('i');
-	Down('1');
-	Up('1');
-	Down(F5, GEM_MOD_SHIFT);
-	Up(F5, GEM_MOD_SHIFT);
-	EXPECT_EQ(Calls(), (List { "INVENTORY", "MEMBER_1", "BAR_5" }));
-	Down(F5);
-	Up(F5);
-	Down(' ');
-	Up(' ');
-	Down('e');
-	Up('e');
-	EXPECT_EQ(Calls(), (List { "free, has action", "free, has action", "free, has action" }));
-}
-
 TEST_F(KeyActionsTest, AListOnTheActionBarGoesFirst)
 {
 	host->refused.clear();
