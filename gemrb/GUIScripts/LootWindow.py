@@ -164,6 +164,13 @@ def Layout (W, H, people):
 def IsUnknown (slot, item):
 	return not slot["Flags"] & IE_INV_ITEM_IDENTIFIED and item["LoreToID"] > 0
 
+def GetWeight (slot, number = None):
+	"""The weight of the stack in a slot, or of a number of its items. The same as Inventory::CalculateWeight"""
+	item = GemRB.GetItem (slot["ItemResRef"])
+	if number is None:
+		number = slot["Usages0"]
+	return item["Weight"] * (number if item["MaxStackAmount"] and number else 1)
+
 def IsAmmunition (slot):
 	"""Arrows, bolts and bullets: all that itemtype.2da allows in a quiver slot. Thrown weapons are weapons there"""
 	return GemRB.CanUseItemType (SLOT_QUIVER, slot["ItemResRef"]) != 0
@@ -224,6 +231,7 @@ class LootRow:
 	def __init__ (self, loot):
 		self.loot = loot
 		self.face = loot.AddButton (loot.List, (0, 0, FACE[0] + 4, FACE[1] + 4))
+		self.face.SetAction (lambda: loot.PutOnGround (), IE_ACT_DRAG_DROP_DST)
 		self.name = loot.AddLabel (loot.List, (0, 0, SLOT * loot.cols, 16), "STONESML", IE_FONT_ALIGN_LEFT | IE_FONT_ALIGN_MIDDLE | IE_FONT_SINGLE_LINE)
 		self.slots = []
 		self.shown = {}
@@ -251,6 +259,8 @@ class LootRow:
 		"""Shows the loot of a body at this height. Gives the height of the row."""
 		loot = self.loot
 		items = row["Items"]
+		if "Hole" in row:
+			items = items[:row["Hole"]] + [None] + items[row["Hole"]:]
 		cols = loot.cols
 		lines = max (1, -(-len (items) // cols))
 		self.Place (self.face, 3, y - 2)
@@ -263,7 +273,7 @@ class LootRow:
 		text = row["Name"] + (" +%d" % more if more > 0 else "")
 		self.name.SetText (GemRB.FitText (text, "STONESML", SLOT * loot.cols, 1))
 		while len (self.slots) < lines * cols:
-			self.slots.append (ItemSlot (loot, loot.List, True))
+			self.slots.append (ItemSlot (loot, loot.List))
 		for i, slot in enumerate (self.slots):
 			if i < lines * cols:
 				self.Place (slot.button, 51 + i % cols * SLOT, y + 18 + i // cols * SLOT)
@@ -274,8 +284,11 @@ class LootRow:
 		return 24 + SLOT * lines
 
 class ItemSlot:
-	def __init__ (self, loot, parent, take, pos = (0, 0)):
+	def __init__ (self, loot, parent, pc = 0, pos = (0, 0)):
+		"""pc: the character with this backpack, 0: a slot of the loot"""
 		self.loot = loot
+		self.pc = pc
+		self.number = None # the slot of the backpack
 		self.item = None
 		self.shown = 0
 		self.glow = None
@@ -287,8 +300,8 @@ class ItemSlot:
 		button.OnMouseEnter (lambda: loot.ShowTip (self))
 		button.OnMouseLeave (lambda: loot.HideTip (self))
 		button.OnRightPress (lambda: loot.ShowInfo (self.item))
-		if take:
-			button.OnPress (lambda: loot.TakeOne (self.item))
+		button.OnPress (lambda: loot.PickUp (self))
+		button.SetAction (lambda: loot.PutDown (self), IE_ACT_DRAG_DROP_DST)
 
 	def Show (self, item, pc):
 		shown = (pc, item["ItemResRef"], item["Usages0"], item["Flags"]) if item else None
@@ -360,9 +373,7 @@ class PartyRow:
 		self.limit = loot.AddLabel (view, (85, y + 73, 56, 10), "NUMBER", IE_FONT_ALIGN_RIGHT | IE_FONT_ALIGN_TOP | IE_FONT_SINGLE_LINE)
 		self.loadPlus = loot.AddLabel (view, (47, y + 38, 60, 14), "NORMAL", IE_FONT_ALIGN_LEFT | IE_FONT_ALIGN_TOP | IE_FONT_SINGLE_LINE)
 		self.loadPlus.SetColor (PLUS)
-		self.slots = [ItemSlot (loot, view, False, (147 + i % 8 * SLOT, y + i // 8 * SLOT)) for i in range (16)]
-		for slot in self.slots:
-			slot.button.OnPress (press)
+		self.slots = [ItemSlot (loot, view, pc, (147 + i % 8 * SLOT, y + i // 8 * SLOT)) for i in range (16)]
 		self.why = loot.AddButton (view, (151, y + 27, 328, 30))
 		self.why.SetFont ("NORMAL")
 		self.why.SetColor (HELP)
@@ -388,6 +399,7 @@ class PartyRow:
 		slots = GemRB.GetSlots (self.pc, SLOT_INVENTORY, 0)
 		self.places = dict (zip (slots, self.slots))
 		for i, slot in enumerate (self.slots):
+			slot.number = slots[i] if i < len (slots) else None
 			item = GemRB.GetSlotItem (self.pc, slots[i]) if i < len (slots) else None
 			if item:
 				InventoryCommon.TryAutoIdentification (self.pc, GemRB.GetItem (item["ItemResRef"]), slots[i], item, identify)
@@ -421,6 +433,11 @@ class LootWindow:
 		self.tip = None
 		self.tipSlot = None
 		self.hover = None # the button below the mouse: the function that tells if it takes an item
+		# the item on the pointer
+		self.origin = None # the slot that it left empty: (character or 0, pile, slot)
+		self.gap = None # the same slot in the list: (row, position in the row, content of the row)
+		self.swaps = [] # the slots where it changed places with a different item
+		self.loads = {} # the weights before
 		self.glows = [GlowPicture (SLOT - 2, SLOT - 2, state < 2, state > 0) for state in range (3)]
 		self.backs = [RowPicture (486, PC_ROW, state) for state in range (3)]
 		party = range (1, GemRB.GetPartySize () + 1)
@@ -462,6 +479,9 @@ class LootWindow:
 		self.Subtitle.SetColor (LIGHT)
 
 		self.List = self.AddView (Window, IE_GUI_SCROLLVIEW, { 'x' : x + 9, 'y' : 89, 'w' : lw - 18, 'h' : panel - 18 }, (STEP,))
+		# behind the rows
+		self.Ground = self.AddButton (self.List, (0, 0, lw - 18, panel - 18))
+		self.Ground.SetAction (lambda: self.PutOnGround (), IE_ACT_DRAG_DROP_DST)
 		self.Party = self.AddView (Window, IE_GUI_SCROLLVIEW, { 'x' : rx + 9, 'y' : 89, 'w' : rw - 18, 'h' : panel - 18 }, (PC_ROW,))
 		self.people = [PartyRow (self, pc, 2 + i * PC_ROW) for i, pc in enumerate (party)]
 
@@ -471,6 +491,7 @@ class LootWindow:
 			button = self.AddButton (Window, (bx + i * (bw + 6), h - 53, bw, 36))
 			self.SetUpButton (button, text, wanted)
 			button.OnPress (press)
+		button.SetAction (lambda: self.Close (), IE_ACT_DRAG_DROP_DST)
 		button.MakeEscape ()
 
 		box = GoldBox (gx, h - 17)
@@ -578,6 +599,14 @@ class LootWindow:
 				ground = row
 				ground["Name"] = "Items"
 				rows.append (row)
+		if self.gap:
+			# the slot of the item on the pointer stays, also if the row has no more items
+			at, position, old = self.gap
+			row = next ((row for row in rows if row["Side"] == old["Side"] and (row["Pile"] == old["Pile"] or not row["Side"])), None)
+			if not row:
+				row = dict (old, Items = [])
+				rows.insert (at, row)
+			row["Hole"] = position
 		return rows
 
 	def Update (self):
@@ -587,6 +616,7 @@ class LootWindow:
 		if not rows:
 			self.Close ()
 			return False
+		self.content = rows
 		self.Subtitle.SetText (Summary (rows))
 		self.count = sum (len (row["Items"]) for row in rows)
 		y = 3
@@ -603,6 +633,7 @@ class LootWindow:
 			self.EndView = self.AddView (self.List, IE_GUI_VIEW, { 'x' : 0, 'y' : y, 'w' : 1, 'h' : 1 })
 			if old:
 				GemRB.RemoveView (old, True)
+			self.Ground.SetSize (self.List.GetFrame ()["w"], max (y, self.panel - 18))
 			Scrollable.Scroll (self.List, 0, 0, True)
 		for person in self.people:
 			person.Update ()
@@ -634,7 +665,7 @@ class LootWindow:
 		text = warning = ""
 		more = []
 		weights = {}
-		if self.hover:
+		if self.hover and not GemRB.IsDraggingItem ():
 			items, plan = self.Take (self.hover, True)
 			marks = dict (zip (items, plan["Results"]))
 			gold = plan["Gold"]
@@ -765,16 +796,103 @@ class LootWindow:
 
 	# --- take ---
 
-	def TakeOne (self, item):
-		if not item or not self.people[self.pc - 1].able:
+	def PickUp (self, slot):
+		"""A click on a slot with no item on the pointer. Gold goes to the party at once."""
+		item = slot.item
+		if GemRB.IsDraggingItem ():
 			return
-		result = GemRB.TakeLoot (self.pc, item["Pile"], item["Slot"])
-		if not self.Update ():
+		if not item:
+			if slot.pc:
+				self.Select (slot.pc)
 			return
-		if result == 0:
-			self.SetMessage ("", "The backpack of %s is full." % self.GetName ())
-		elif result == 1:
-			self.SetMessage ("", "%s has no space for the rest." % self.GetName ())
+		if not self.people[(slot.pc or self.pc) - 1].able:
+			return
+		self.Forget ()
+		self.loads = { person.pc: GemRB.GetPlayerStat (person.pc, IE_ENCUMBRANCE) for person in self.people }
+		if slot.pc:
+			self.origin = (slot.pc, 0, slot.number)
+			GemRB.DragItem (slot.pc, slot.number, item["ItemResRef"])
+		else:
+			self.origin = (0, item["Pile"], item["Slot"])
+			self.gap = next ((n, i, row) for n, row in enumerate (self.content) for i, other in enumerate (row["Items"]) if other is item)
+			GemRB.DragLoot (item["Pile"], item["Slot"])
+		if not GemRB.IsDraggingItem ():
+			self.Forget ()
+		if self.Update () and slot.pc and not self.origin:
+			self.SetMessage ("", "This item cannot leave the backpack of %s." % self.GetName (slot.pc))
+
+	def PutDown (self, slot):
+		"""A click on a slot with an item on the pointer"""
+		item = slot.item
+		if not slot.pc and not item:
+			self.PutOnGround ()
+			return
+		if slot.pc and slot.number is None:
+			return
+		held = GemRB.GetSlotItem (0, 0)
+		most = GemRB.GetItem (held["ItemResRef"])["MaxStackAmount"]
+		number = held["Usages0"]
+		stack = item and most > 1 and held["Flags"] & IE_INV_ITEM_STACKED and item["ItemResRef"].upper () == held["ItemResRef"].upper ()
+		if stack:
+			number = min (number, most - item["Usages0"])
+			if number <= 0:
+				self.SetMessage ("", "This stack is full.")
+				return
+		if slot.pc:
+			load = GemRB.GetPlayerStat (slot.pc, IE_ENCUMBRANCE) + GetWeight (held, number)
+			if item and not stack:
+				load -= GetWeight (item)
+			# a character with too much weight can move the own items
+			if load > max (GemRB.GetMaxEncumbrance (slot.pc), self.loads.get (slot.pc, 0)):
+				self.SetMessage ("", "This item is too heavy for %s." % self.GetName (slot.pc))
+				return
+		place = (slot.pc, 0, slot.number) if slot.pc else (0, item["Pile"], item["Slot"])
+		result = self.Exchange (place)
+		if not GemRB.IsDraggingItem ():
+			self.Forget ()
+		elif result == 3:
+			self.swaps.append (place)
+		if self.Update () and not result:
+			self.SetMessage ("", "These items cannot change places.")
+
+	def PutOnGround (self):
+		"""A click on the loot with an item on the pointer"""
+		if GemRB.IsDraggingItem ():
+			self.DropOnGround ()
+			self.Forget ()
+			self.Update ()
+
+	def DropOnGround (self):
+		GemRB.DropLoot (GemRB.GetLootGround (*self.centre, GetRadius ()), 0xffff, 0)
+
+	def Exchange (self, place):
+		"""Puts the item from the pointer into a slot. An item of the slot goes to the pointer. Gives the result of DropDraggedItem"""
+		pc, pile, slot = place
+		if pc:
+			return GemRB.DropDraggedItem (pc, slot, 1)
+		return GemRB.DropLoot (pile, slot, 1)
+
+	def PutBack (self):
+		"""The item on the pointer goes back to its last place. Each item that has this place now also goes one step back."""
+		for place in reversed (self.swaps):
+			if self.Exchange (place) != 3:
+				break
+		pc, pile, slot = self.origin
+		if pc:
+			GemRB.DropDraggedItem (pc, slot, 1)
+		else:
+			GemRB.DropLoot (pile, slot, 0)
+		if GemRB.IsDraggingItem ():
+			self.DropOnGround ()
+		self.Forget ()
+
+	def Forget (self):
+		"""There is no item on the pointer"""
+		if self.origin and self.origin[1]:
+			GemRB.CleanLoot (self.origin[1])
+		self.origin = None
+		self.gap = None
+		self.swaps = []
 
 	def Take (self, wanted, preview):
 		"""Takes the items for a button. Each item goes to the first character who has space. The order starts with the selected one.
@@ -787,6 +905,8 @@ class LootWindow:
 		return items, GemRB.TakeLoots (people, items, preview)
 
 	def TakeMany (self, wanted):
+		if GemRB.IsDraggingItem ():
+			return
 		items, result = self.Take (wanted, False)
 		last = result["Last"]
 		if last:
@@ -810,6 +930,8 @@ class LootWindow:
 		global Loot
 		self.Window = None
 		Loot = None
+		if GemRB.IsDraggingItem () and self.origin:
+			self.PutBack ()
 		GemRB.GamePause (self.pause, 3)
 
 def OpenLootWindow (x, y):

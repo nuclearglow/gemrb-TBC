@@ -516,7 +516,9 @@ void GameControl::WillDraw(const Region& /*drawFrame*/, const Region& /*clip*/)
 			numScrollCursor = (numScrollCursor + 1) % 15;
 		}
 	} else if (!window->IsDisabled()) {
-		window->SetCursor(nullptr);
+		// an item on the pointer stays: the loot window is open over the map
+		const ItemDragOp* item = core->GetDraggedItem();
+		window->SetCursor(item ? item->cursor : nullptr);
 	}
 
 	const Map* area = CurrentArea();

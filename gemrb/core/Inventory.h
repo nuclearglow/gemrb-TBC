@@ -220,6 +220,8 @@ public:
 	void CopyItems(const Inventory& source);
 	/** adds an item to the inventory */
 	void AddItem(CREItem* item);
+	/** adds an item to a pile before this slot. The items after it move one slot down */
+	void InsertItem(CREItem* item, size_t slot);
 	/** Returns number of items in the inventory */
 	int CountItems(const ResRef& resRef, bool charges, bool checkBags = false) const;
 	/** looks for a particular item in a slot */

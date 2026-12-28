@@ -7829,7 +7829,7 @@ PyDoc_STRVAR(GemRB_GetLoot__doc,
   * 'Count'  - the number of all slots in the pile\n\
   * 'Items'  - a list of items, see GetContainerItem. 'Slot' is the slot in the pile.\n\
 \n\
-**See also:** [TakeLoot](TakeLoot.md)\n\
+**See also:** [DragLoot](DragLoot.md), [TakeLoots](TakeLoots.md)\n\
 ");
 
 static PyObject* GemRB_GetLoot(PyObject* /*self*/, PyObject* args)
@@ -7919,23 +7919,6 @@ static PyObject* GemRB_GetLootState(PyObject* /*self*/, PyObject* args)
 	return PyLong_FromLong(UnderType(GetLootState(actor, map, p)));
 }
 
-PyDoc_STRVAR(GemRB_TakeLoot__doc,
-	     "===== TakeLoot =====\n\
-\n\
-**Prototype:** GemRB.TakeLoot (globalID, pile, slot)\n\
-\n\
-**Description:** bgturn: Moves an item from a pile to the backpack of a character. Gold goes to the gold of the party. \n\
-The items after it in the pile move one slot up. An empty pile goes away.\n\
-\n\
-**Parameters:**\n\
-  * globalID - party ID or global ID of the character\n\
-  * pile     - the global ID of the pile\n\
-  * slot     - the slot in the pile\n\
-\n\
-**Return value:** 2: taken, 1: a part of the stack is taken and the rest is in the last slot, 0: no space\n\
-\n\
-**See also:** [GetLoot](GetLoot.md), [TakeLoots](TakeLoots.md)");
-
 // An empty pile goes away
 static void CleanLootPile(const Map* map, Container* pile)
 {
@@ -7943,27 +7926,6 @@ static void CleanLootPile(const Map* map, Container* pile)
 	GameControl* gc = core->GetGameControl();
 	if (gc) gc->ForgetHoverObject();
 	map->TMap->CleanupContainer(pile);
-}
-
-static PyObject* GemRB_TakeLoot(PyObject* /*self*/, PyObject* args)
-{
-	int globalID;
-	int id;
-	int slot;
-	PARSE_ARGS(args, "iii", &globalID, &id, &slot);
-	GET_GAME();
-	GET_ACTOR_GLOBAL();
-	GET_MAP();
-	Container* pile = map->GetContainerByGlobalID(id);
-	if (!pile || slot < 0 || slot >= pile->inventory.GetSlotCount()) return RuntimeError("Loot not found!");
-
-	ResRef sound;
-	const int res = TakeFromContainer(actor, pile, slot, sound);
-	if (sound) {
-		core->GetAudioPlayback().Play(sound, AudioPreset::ScreenAction, SFXChannel::GUI);
-	}
-	CleanLootPile(map, pile);
-	return PyLong_FromLong(res);
 }
 
 PyDoc_STRVAR(GemRB_TakeLoots__doc,
@@ -7990,7 +7952,7 @@ Gold goes to the gold of the party. A preview uses copies of the backpacks and c
                 number is the new number in the stack. added is less than number if the slot has a part of the stack now\n\
   * 'Weights' - only in a preview: {character: the new weight of the items}\n\
 \n\
-**See also:** [GetLoot](GetLoot.md), [TakeLoot](TakeLoot.md)");
+**See also:** [GetLoot](GetLoot.md), [DragLoot](DragLoot.md)");
 
 // Tells if the actor can carry the full stack. The same as Inventory::CalculateWeight.
 static bool IsTooHeavy(const Actor* actor, const Inventory& bag, const CREItem* si)
@@ -11013,6 +10975,164 @@ static PyObject* GemRB_DragItem(PyObject* /*self*/, PyObject* args)
 	}
 
 	core->DragItem(si, ResRefFromPy(resref));
+	Py_RETURN_NONE;
+}
+
+PyDoc_STRVAR(GemRB_DragLoot__doc,
+	     "===== DragLoot =====\n\
+\n\
+**Prototype:** GemRB.DragLoot (pile, slot)\n\
+\n\
+**Description:** bgturn: Starts to drag an item from a pile. Gold goes to the gold of the party. \n\
+The items after it in the pile move one slot up. An empty pile stays until CleanLoot.\n\
+\n\
+**Parameters:**\n\
+  * pile - the global ID of the pile\n\
+  * slot - the slot in the pile\n\
+\n\
+**Return value:** N/A\n\
+\n\
+**See also:** [GetLoot](GetLoot.md), [DropLoot](DropLoot.md), [CleanLoot](CleanLoot.md)");
+
+// An item from a pile goes to the pointer, or gold to the gold of the party
+static void DragFromPile(CREItem* si)
+{
+	const int gold = core->CanMoveItem(si);
+	if (gold != -1) {
+		core->GetGame()->PartyGold += gold;
+		delete si;
+		return;
+	}
+	// no character is the owner
+	dragOwner = 0;
+	dragWeaponOwner = 0;
+	tbcDragSlot = -1;
+	tbcLooter = 0;
+	core->DragItem(si, si->ItemResRef);
+}
+
+static PyObject* GemRB_DragLoot(PyObject* /*self*/, PyObject* args)
+{
+	int id;
+	int slot;
+	PARSE_ARGS(args, "ii", &id, &slot);
+	GET_GAME();
+	GET_MAP();
+	Container* pile = map->GetContainerByGlobalID(id);
+	if (!pile || slot < 0 || slot >= pile->inventory.GetSlotCount()) return RuntimeError("Loot not found!");
+	if (core->GetDraggedItem() || !core->CanMoveItem(pile->inventory.GetSlotItem(slot))) Py_RETURN_NONE;
+
+	CREItem* si = pile->RemoveItem(slot, 0);
+	ResRef sound;
+	OverrideSound(si->ItemResRef, sound, IS_GET);
+	if (sound) {
+		core->GetAudioPlayback().Play(sound, AudioPreset::ScreenAction, SFXChannel::GUI);
+	}
+	DragFromPile(si);
+	Py_RETURN_NONE;
+}
+
+PyDoc_STRVAR(GemRB_DropLoot__doc,
+	     "===== DropLoot =====\n\
+\n\
+**Prototype:** GemRB.DropLoot (pile, slot, exchange)\n\
+\n\
+**Description:** bgturn: Puts the dragged item into a pile.\n\
+\n\
+**Parameters:**\n\
+  * pile     - the global ID of the pile\n\
+  * slot     - the slot in the pile\n\
+  * exchange - 0: put the item before the item in the slot. \n\
+               1: add it to an equal stack in the slot, else drag the item of the slot. Gold goes to the gold of the party.\n\
+\n\
+**Return value:** integer, 0 (failure), 1 (a part of the stack), 2 (success) or 3 (swapped item)\n\
+\n\
+**See also:** [DragLoot](DragLoot.md), [GetLootGround](GetLootGround.md)");
+
+static PyObject* GemRB_DropLoot(PyObject* /*self*/, PyObject* args)
+{
+	int id;
+	int slot;
+	int exchange;
+	PARSE_ARGS(args, "iii", &id, &slot, &exchange);
+	GET_GAME();
+	GET_MAP();
+	Container* pile = map->GetContainerByGlobalID(id);
+	if (!pile || slot < 0 || (exchange && slot >= pile->inventory.GetSlotCount())) return RuntimeError("Loot not found!");
+	if (!core->GetDraggedItem()) return PyLong_FromLong(ASI_FAILED);
+
+	CREItem* si = core->GetDraggedItem()->item;
+	ResRef sound;
+	OverrideSound(si->ItemResRef, sound, IS_DROP);
+	int res = ASI_SUCCESS;
+	if (!exchange) {
+		pile->InsertItem(si, slot);
+		core->ReleaseDraggedItem();
+	} else {
+		// this deletes the dragged item if the stack gets all
+		res = pile->inventory.MergeItems(slot, si);
+		if (res == ASI_SUCCESS) {
+			core->ReleaseDraggedItem();
+		} else if (res == ASI_FAILED) {
+			if (!core->CanMoveItem(pile->inventory.GetSlotItem(slot))) return PyLong_FromLong(ASI_FAILED);
+			CREItem* old = pile->RemoveItem(slot, 0);
+			pile->InsertItem(si, slot);
+			core->ReleaseDraggedItem();
+			DragFromPile(old);
+			res = ASI_SWAPPED;
+		}
+	}
+	if (sound) {
+		core->GetAudioPlayback().Play(sound, AudioPreset::ScreenAction, SFXChannel::GUI);
+	}
+	return PyLong_FromLong(res);
+}
+
+PyDoc_STRVAR(GemRB_GetLootGround__doc,
+	     "===== GetLootGround =====\n\
+\n\
+**Prototype:** GemRB.GetLootGround (x, y, feet)\n\
+\n\
+**Description:** bgturn: Gives a pile without a body in a circle. Makes an empty pile if there is none.\n\
+\n\
+**Parameters:** see GetLoot\n\
+\n\
+**Return value:** the global ID of the pile\n\
+\n\
+**See also:** [GetLoot](GetLoot.md), [DropLoot](DropLoot.md), [CleanLoot](CleanLoot.md)");
+
+static PyObject* GemRB_GetLootGround(PyObject* /*self*/, PyObject* args)
+{
+	Point p;
+	int feet;
+	PARSE_ARGS(args, "iii", &p.x, &p.y, &feet);
+	GET_GAME();
+	GET_MAP();
+	return PyLong_FromLong(GetGroundPile(map, p, feet)->GetGlobalID());
+}
+
+PyDoc_STRVAR(GemRB_CleanLoot__doc,
+	     "===== CleanLoot =====\n\
+\n\
+**Prototype:** GemRB.CleanLoot (pile)\n\
+\n\
+**Description:** bgturn: Removes a pile if it is empty.\n\
+\n\
+**Parameters:**\n\
+  * pile - the global ID of the pile\n\
+\n\
+**Return value:** N/A\n\
+\n\
+**See also:** [DragLoot](DragLoot.md)");
+
+static PyObject* GemRB_CleanLoot(PyObject* /*self*/, PyObject* args)
+{
+	int id;
+	PARSE_ARGS(args, "i", &id);
+	GET_GAME();
+	GET_MAP();
+	Container* pile = map->GetContainerByGlobalID(id);
+	if (pile) CleanLootPile(map, pile);
 	Py_RETURN_NONE;
 }
 
@@ -14720,6 +14840,7 @@ static PyMethodDef GemRBMethods[] = {
 	METHOD(CheckFeatCondition, METH_VARARGS),
 	METHOD(CheckSpecialSpell, METH_VARARGS),
 	METHOD(CheckVar, METH_VARARGS),
+	METHOD(CleanLoot, METH_VARARGS),
 	METHOD(ClearActions, METH_VARARGS),
 	METHOD(CloseRighthandStore, METH_NOARGS),
 	METHOD(ConsoleWindowLog, METH_VARARGS),
@@ -14736,7 +14857,9 @@ static PyMethodDef GemRBMethods[] = {
 	METHOD(DispelEffect, METH_VARARGS),
 	METHOD(DisplayString, METH_VARARGS),
 	METHOD(DragItem, METH_VARARGS),
+	METHOD(DragLoot, METH_VARARGS),
 	METHOD(DropDraggedItem, METH_VARARGS),
+	METHOD(DropLoot, METH_VARARGS),
 	METHOD(DumpActor, METH_VARARGS),
 	METHOD(DumpViews, METH_NOARGS),
 	METHOD(EnableCheatKeys, METH_VARARGS),
@@ -14786,9 +14909,9 @@ static PyMethodDef GemRBMethods[] = {
 	METHOD(FitText, METH_VARARGS),
 	METHOD(GetTextWidth, METH_VARARGS),
 	METHOD(GetLoot, METH_VARARGS),
+	METHOD(GetLootGround, METH_VARARGS),
 	METHOD(GetLootPicture, METH_VARARGS),
 	METHOD(GetLootState, METH_VARARGS),
-	METHOD(TakeLoot, METH_VARARGS),
 	METHOD(TakeLoots, METH_VARARGS),
 	METHOD(GetContainerItem, METH_VARARGS),
 	METHOD(GetCurrentArea, METH_NOARGS),

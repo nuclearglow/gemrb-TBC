@@ -47,6 +47,8 @@ constexpr int LOOT_DISTANCE = 40; // feet, from the centre of the circle to the 
 GEM_EXPORT std::vector<LootRow> CollectLoot(const Map* map, const Point& centre, int feet);
 /** The loot of one pile */
 GEM_EXPORT LootRow GetLootRow(const Map* map, Container* pile);
+/** The pile without a body that is the nearest to the centre of the circle. Makes an empty pile if there is none. */
+GEM_EXPORT Container* GetGroundPile(Map* map, const Point& centre, int feet);
 /** Tells if the character can take loot from this circle */
 GEM_EXPORT LootState GetLootState(const Actor* actor, const Map* map, const Point& centre);
 /** The distance of the ellipse on the ground: 1 foot is 16 pixels wide and 12 pixels high. */
