@@ -244,7 +244,8 @@ def DisplayOverview(step):
 					continue
 				Weapon = GemRB.GetString (strref)
 				StatID = TmpTable.GetValue (i+8, 0)
-				Value = GemRB.GetPlayerStat (MyChar, StatID )
+				# bits 3-5 have the points of the inactive class of a dual-class character
+				Value = GemRB.GetPlayerStat (MyChar, StatID) & 0x07
 				if Value:
 					pluses = " "
 					for plus in range(0, Value):

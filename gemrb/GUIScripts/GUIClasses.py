@@ -94,6 +94,7 @@ class GView:
 	'SetEventProxy': _GemRB.View_SetEventProxy,
 	'GetFrame': _GemRB.View_GetFrame,
 	'SetFrame': _GemRB.View_SetFrame,
+	'GetWindowPos': _GemRB.View_GetWindowPos,
 	'SetBackground': _GemRB.View_SetBackground,
 	'SetFlags': _GemRB.View_SetFlags,
 	'SetResizeFlags': _GemRB.View_SetResizeFlags,
@@ -224,7 +225,9 @@ class GWindow(GView, Scrollable):
 		for alias, cid in map.items():
 			control = self.GetControl(cid)
 			if control:
-				control.AddAlias(alias, self.ID)
+				# the window can be open already, then the control has the alias
+				if self.GetControlAlias(alias) != control:
+					control.AddAlias(alias, self.ID)
 			else:
 				print("no control with id=" + str(cid))
 
@@ -388,7 +391,9 @@ class GProgressBar(GControl):
 		self.SetAction(handler, IE_ACT_CUSTOM)
 
 class GSlider(GControl):
-	pass
+	methods = {
+		'SetSteps': _GemRB.Slider_SetSteps
+	}
 
 @add_metaclass(metaIDWrapper)
 class GSaveGame:

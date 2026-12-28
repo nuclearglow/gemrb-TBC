@@ -135,6 +135,8 @@ public:
 
 	bool FocusWindow(Window* win);
 	Window* ModalWindow() const;
+	/** An open modal window uses this key: the key does nothing in the other windows. */
+	bool IsModalKey(KeyboardKey key) const;
 	bool PresentModalWindow(Window* win);
 
 	CursorFeedback SetCursorFeedback(CursorFeedback feedback);

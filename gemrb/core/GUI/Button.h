@@ -127,6 +127,8 @@ public:
 	void SetState(State state);
 	/** Sets the Text of the current control */
 	void SetText(String string) override;
+	/** The picture as a button of this width shows it */
+	static Holder<Sprite2D> FitPicture(Holder<Sprite2D> picture, int width);
 	/** Sets the Picture */
 	void SetPicture(Holder<Sprite2D> Picture);
 	void SetAnimation(SpriteAnimation* anim);

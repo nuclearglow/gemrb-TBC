@@ -215,7 +215,7 @@ def SetupSkillsWindow (pc, skilltype, window, callback, level1=[0,0,0], level2=[
 		for i in range(SkillsTable.GetRowCount()-2):
 			# -2/+2 to compensate for the special first_level and rate rows
 			SkillName = SkillsTable.GetRowName (i+2)
-			if SkillsTable.GetValue (SkillName, SkillsKitName) is not None:
+			if SkillsTable.GetValue (SkillName, SkillsKitName) != -1:
 				SkillsIndices.append(i)
 
 		LevelDiff = []
@@ -435,6 +435,7 @@ def SkillsNullify (pc = None):
 	for i in range(SkillsTable.GetRowCount()-2):
 		GemRB.SetVar ("Skill "+str(i), 0)
 		GemRB.SetVar ("SkillBase "+str(i), 0)
+		GemRB.SetVar ("SkillDisplayMod "+str(i), 0)
 		if pc:
 			SkillName = SkillsTable.GetRowName (i+2)
 			SkillID = SkillsTable.GetValue (SkillName, "ID")

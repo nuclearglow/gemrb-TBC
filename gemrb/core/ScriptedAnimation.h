@@ -140,6 +140,8 @@ public:
 	bool effect_owned = false;
 	Holder<PlaybackHandle> soundHandle;
 	tick_t starttime = 0;
+	// only the caster acts in a Time Stop of a turn-based fight, so this is an animation of its spell (B244)
+	bool madeInTimeStop = InTurnBasedTimeStop();
 
 public:
 	//draws the next frame of the videocell
@@ -182,6 +184,9 @@ public:
 private:
 	Animation* PrepareAnimation(const AnimationFactory& af, Animation::index_t cycle, Animation::index_t i, bool loop = false) const;
 	bool UpdatePhase();
+	static bool InTurnBasedTimeStop();
+	/* a time stop holds the animation */
+	bool IsStopped() const;
 	void GetPaletteCopy();
 	void IncrementPhase();
 	/* stops any sound playing */

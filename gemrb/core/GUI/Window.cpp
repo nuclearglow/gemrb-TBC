@@ -25,6 +25,7 @@
 #include "Interface.h"
 #include "WindowManager.h"
 
+#include "GUI/Button.h"
 #include "GUI/GUIScriptInterface.h"
 #include "Logging/Logging.h"
 
@@ -110,9 +111,9 @@ void Window::SubviewAdded(View* view, View* /*parent*/)
 void Window::SubviewRemoved(View* subview, View* parent)
 {
 	assert(subview);
-	Control* ctrl = dynamic_cast<Control*>(subview);
-	if (ctrl) {
-		Controls.erase(ctrl);
+	// also the controls inside of it
+	for (auto it = Controls.begin(); it != Controls.end();) {
+		it = subview->ContainsView(*it) ? Controls.erase(it) : std::next(it);
 	}
 
 	if (subview->ContainsView(trackingView)) {
@@ -571,11 +572,19 @@ bool Window::DispatchEvent(const Event& event)
 				if (!target && gc && gc->GetWindow() == this && gc->ZoomInDialog(event.mouse.Pos(), delta)) {
 					return true;
 				}
+				// A button does not use the wheel. In the row of a list, the list behind it scrolls.
+				if (target && !target->GetEventProxy() && dynamic_cast<Button*>(target)) {
+					View* list = target->ProxyViewBehind();
+					if (list) target = list;
+				}
 				if (target == nullptr || target->IsDisabled()) {
 					target = this;
 				}
 
 				target->MouseWheelScroll(delta);
+				// a different view can be below the mouse now, and the mouse did not move
+				View* below = SubviewAt(ConvertPointFromScreen(screenPos), false, true);
+				if (below != hoverView && !trackingView) DispatchMouseMotion(below, event.mouse);
 				return true;
 			}
 		case Event::MouseMove:

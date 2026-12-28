@@ -487,6 +487,10 @@ void GameControl::WillDraw(const Region& /*drawFrame*/, const Region& /*clip*/)
 		Perf::Zone zone("areapreview");
 		UpdateAreaPreview();
 	}
+	{
+		Perf::Zone zone("lootcircle");
+		UpdateLootCircle();
+	}
 
 	bool update_scripts = !(DialogueFlags & DF_FREEZE_SCRIPTS);
 
@@ -684,6 +688,7 @@ void GameControl::DrawSelf(const Region& screen, const Region& clip)
 	area->DrawOverheadText();
 	DrawTrackingArrows();
 	GetAreaPreview().DrawText(ConvertPointFromScreen(screenMousePos));
+	lootCircle.DrawText(*this);
 
 	if (lastActorID && !(DialogueFlags & DF_FREEZE_SCRIPTS)) {
 		const Actor* actor = GetLastActor();
@@ -938,6 +943,23 @@ void GameControl::UpdateAttackPreview()
 	attackPreview.Update(place);
 }
 
+// The circle uses the mouse before the other things on the map
+void GameControl::UpdateLootCircle()
+{
+	const Window* hoverWindow = core->GetWindowManager()->GetHoverWindow();
+	const bool onMap = hoverWindow == GetWindow() && !SubviewAt(ConvertPointFromScreen(screenMousePos));
+	Container* over = Scriptable::As<Container>(overMe);
+	const bool otherObject = overMe && (overMe->Type == ST_DOOR || (over && over->containerType != IE_CONTAINER_PILE));
+	lootCircle.Update(*this, GameMousePos(), onMap, !lastActorID && !otherObject && !isSelectionRect && !isFormationRotation, over);
+	if (lootCircle.IsActive()) {
+		lastCursor = lootCircle.HasLoot() ? IE_CURSOR_TAKE : IE_CURSOR_NORMAL;
+	} else if (Container* pile = lootCircle.SinglePile()) {
+		// a click on the body opens its pile
+		overMe = pile;
+		lastCursor = IE_CURSOR_TAKE;
+	}
+}
+
 void GameControl::UpdateAreaPreview()
 {
 	Map* area = CurrentArea();
@@ -1052,6 +1074,7 @@ void GameControl::DrawTargetReticles() const
 {
 	cloudBorders.Draw(viewport.origin);
 	GetAreaPreview().Draw(viewport.origin);
+	lootCircle.Draw(viewport.origin);
 	DrawTurnBasedRoute();
 
 	const Point& gameMousePos = GameMousePos();
@@ -1147,6 +1170,7 @@ bool GameControl::OnKeyPress(const KeyboardEvent& Key, unsigned short mod)
 	} else if (keycode == ' ' && InDialog()) {
 		spaceInDialog = true;
 	}
+	if (keycode == LootCircle::KEY && !mod && lootCircle.KeyDown(*this)) return true;
 	if (mod) {
 		// the random bitshift is to skip checking hotkeys with mods
 		// eg. ctrl-j should be ignored for keymap.ini handling and
@@ -1606,6 +1630,7 @@ bool GameControl::OnKeyRelease(const KeyboardEvent& key, unsigned short mod)
 		spaceInDialog = false;
 	}
 
+	if (key.keycode == LootCircle::KEY && lootCircle.KeyUp()) return true;
 	if (mod & GEM_MOD_CTRL) {
 		return OnCheatKeyRelease(key, mod);
 	}
@@ -2083,7 +2108,7 @@ bool GameControl::OnMouseDrag(const MouseEvent& me)
 		return true;
 	}
 
-	if (targetMode != TargetMode::None) {
+	if (targetMode != TargetMode::None || lootCircle.IsActive()) {
 		// we are in a target mode; nothing here applies
 		return true;
 	}
@@ -2933,6 +2958,7 @@ bool GameControl::OnMouseDown(const MouseEvent& me, unsigned short Mod)
 
 	Point p = ConvertPointFromScreen(me.Pos());
 	gameClickPoint = ConvertPointToMap(me.Pos());
+	if (me.button == GEM_MB_ACTION && lootCircle.IsActive()) return true;
 
 	switch (me.button) {
 		case GEM_MB_MENU: //right click.
@@ -3003,6 +3029,12 @@ bool GameControl::OnMouseUp(const MouseEvent& me, unsigned short Mod)
 
 	//heh, i found no better place
 	core->CloseCurrentContainer();
+
+	if (me.button == GEM_MB_ACTION && lootCircle.IsActive()) {
+		ClearMouseState();
+		lootCircle.Click(*this);
+		return true;
+	}
 
 	Point p = ConvertPointToMap(me.Pos());
 	bool isDoubleClick = me.repeats == 2;

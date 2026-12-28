@@ -552,6 +552,19 @@ View* View::SubviewAt(const Point& p, bool ignoreTransparency, bool recursive)
 	return NULL;
 }
 
+View* View::ProxyViewBehind() const
+{
+	if (superView == nullptr) return nullptr;
+
+	View* behind = nullptr;
+	const Point center = frame.Center();
+	for (View* view : superView->subViews) {
+		if (view == this) break;
+		if (view->eventProxy && view->IsVisible() && view->frame.PointInside(center)) behind = view;
+	}
+	return behind;
+}
+
 bool View::ContainsView(const View* view) const
 {
 	if (view == NULL) {

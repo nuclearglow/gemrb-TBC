@@ -41,6 +41,7 @@
 #include "ImageMgr.h"
 #include "Interface.h"
 #include "Item.h"
+#include "LootArea.h"
 #include "Map.h"
 #include "PolymorphCache.h" // stupid polymorph cache hack
 #include "Projectile.h"
@@ -4625,6 +4626,7 @@ static void ChunkActor(Actor* actor)
 
 	// TODO: play chunky animation / particles #128
 	// for now fake a fountain by spawning more actors to explode
+	actor->wholeAnimationID = actor->BaseStats[IE_ANIMATION_ID];
 	actor->SetBase(IE_ANIMATION_ID, 0x220);
 	// disable movement etc., just in case
 	actor->SetBaseBit(IE_STATE_ID, STATE_STUNNED, true);
@@ -6202,6 +6204,7 @@ bool Actor::CheckOnDeath()
 		// drop everything remaining, but ignore TNO, as he needs to keep his gear
 		if (game->protagonist != PM_NO || GetScriptName() != game->GetPC(0, false)->GetScriptName()) {
 			DropItem("", 0);
+			KeepLootOwner(this, LastDamageType & (DAMAGE_CHUNKING | DAMAGE_DISINTEGRATE));
 		}
 		InternalFlags |= IF_DUMPED;
 		ClearCurrentStanceAnims();
@@ -6877,11 +6880,13 @@ Holder<Sprite2D> Actor::CopyPortrait(int which) const
 
 namespace {
 	// bgturn: the table bgtportr.2da of the monster portraits (docs/portraits/OPTION.md).
-	// Columns: SCRIPT, NAME (strref), ANIM (animation ID), SMALL (picture), LARGE (picture).
+	// Columns: SCRIPT, NAME (strref), ANIM (animation ID), SMALL (picture), LARGE (picture), VIVID (picture).
+	// SMALL is the look "Natural". VIVID is the small picture of the look "Vivid". A table can be without VIVID.
 	struct MonsterPortraitTable {
 		std::unordered_map<std::string, ResRef> byScript;
 		std::map<std::pair<ieDword, ieDword>, ResRef> byName;
 		std::unordered_map<ieDword, ResRef> byAnimation;
+		ResRefMap<ResRef> vivid; // the key is the picture of the look "Natural"
 	};
 
 	const MonsterPortraitTable& GetMonsterPortraitTable()
@@ -6898,6 +6903,10 @@ namespace {
 					continue;
 				}
 				ResRef picture = small;
+				const std::string& vivid = tab->QueryField(row, 5);
+				if (!vivid.empty() && vivid != "*" && vivid.size() <= 8) {
+					result.vivid.emplace(picture, ResRef(vivid));
+				}
 				std::string script = tab->QueryField(row, 0);
 				const std::string& name = tab->QueryField(row, 1);
 				const std::string& animation = tab->QueryField(row, 2);
@@ -6922,17 +6931,33 @@ namespace {
 
 Holder<Sprite2D> Actor::LanePicture() const
 {
-	// an own portrait always wins; with the option off the result is the same as before
-	Holder<Sprite2D> own = CopyPortrait(1);
-	if (own || !core->GetDictionary().Get("Monster Portraits", 0)) {
-		return own;
+	return LoadLanePicture(LanePictureName(core->GetDictionary().Get("Monster Portraits", 0) != 0));
+}
+
+Holder<Sprite2D> Actor::LoadLanePicture(ResRef picture)
+{
+	if (picture.IsEmpty()) return nullptr;
+	// 2 is "Vivid". Without that picture the creature keeps the look "Natural".
+	if (core->GetDictionary().Get("Monster Portraits", 0) == 2) {
+		const auto& vivid = GetMonsterPortraitTable().vivid;
+		auto look = vivid.find(picture);
+		if (look != vivid.end()) picture = look->second;
 	}
+	ResourceHolder<ImageMgr> im = gamedata->GetResourceHolder<ImageMgr>(picture, true);
+	return im ? im->GetSprite2D() : nullptr;
+}
+
+ResRef Actor::LanePictureName(bool monsters) const
+{
+	// an own portrait always wins; with the option off the result is the same as before
+	if (CopyPortrait(1)) return SmallPortrait;
+	if (!monsters) return {};
 
 	const MonsterPortraitTable& table = GetMonsterPortraitTable();
 	ResRef picture;
 	std::string script = GetScriptName().c_str();
 	StringToLower(script);
-	ieDword animationID = BaseStats[IE_ANIMATION_ID];
+	const ieDword animationID = wholeAnimationID ? wholeAnimationID : BaseStats[IE_ANIMATION_ID];
 	auto byScript = script.empty() ? table.byScript.end() : table.byScript.find(script);
 	auto byName = table.byName.find(std::make_pair(static_cast<ieDword>(LongStrRef), animationID));
 	auto byAnimation = table.byAnimation.find(animationID);
@@ -6942,12 +6967,8 @@ Holder<Sprite2D> Actor::LanePicture() const
 		picture = byName->second;
 	} else if (byAnimation != table.byAnimation.end()) {
 		picture = byAnimation->second;
-	} else {
-		return nullptr;
 	}
-
-	ResourceHolder<ImageMgr> im = gamedata->GetResourceHolder<ImageMgr>(picture, true);
-	return im ? im->GetSprite2D() : nullptr;
+	return picture;
 }
 
 ResRef Actor::GetDialog(int flags) const
