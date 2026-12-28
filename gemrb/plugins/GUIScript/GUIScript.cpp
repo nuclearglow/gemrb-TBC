@@ -30,6 +30,7 @@
 #include "GameData.h"
 #include "Interface.h"
 #include "Item.h"
+#include "KeyActions.h"
 #include "KeyMap.h"
 #include "LootArea.h"
 #include "Map.h"
@@ -3097,6 +3098,145 @@ static PyObject* GemRB_Button_SetHotKey(PyObject* self, PyObject* args)
 	btn->SetHotKey(hotkey, mods, global);
 
 	Py_RETURN_NONE;
+}
+
+PyDoc_STRVAR(GemRB_Button_SetKeyAction__doc,
+	     "===== Button_SetKeyAction =====\n\
+\n\
+**Metaclass Prototype:** SetKeyAction(names)\n\
+\n\
+**Description:** Gives a button to one or more actions of KeyActions.py. The keys of an action with the runner\n\
+\"button\" press the button. The tooltip shows the keys of all its actions. It does nothing in a game without\n\
+key files (configuration: KeymapFile).\n\
+\n\
+**Parameters:**\n\
+  * names - the names of the actions with a space between them. Empty: no action.\n\
+\n\
+**Return value:** bool - False if the game has no key files");
+
+static PyObject* GemRB_Button_SetKeyAction(PyObject* self, PyObject* args)
+{
+	const char* names = nullptr;
+	PARSE_ARGS(args, "Oz", &self, &names);
+	Button* btn = GetView<Button>(self);
+	ABORT_IF_NULL(btn);
+
+	std::vector<std::string> actions;
+	if (names && *names) actions = Explode<std::string, std::string>(names, ' ');
+	btn->SetKeyActions(std::move(actions));
+	return PyBool_FromLong(core->GetKeyActions() != nullptr);
+}
+
+PyDoc_STRVAR(GemRB_SetKeyActions__doc,
+	     "===== SetKeyActions =====\n\
+\n\
+**Prototype:** GemRB.SetKeyActions (rows)\n\
+\n\
+**Description:** Sets the actions that have keys. KeyActions.py calls it in a game with key files.\n\
+\n\
+**Parameters:**\n\
+  * rows - a list of tuples (name, places, type, runner, keys, text)\n\
+    * places - letters: R map, F turn-based fight, D dialogue, S window, A area map, L list on the action bar,\n\
+      C cutscene, E each place\n\
+    * type - 0: at the key press, 1: again while the player holds the key, 2: at the key release, 3: hold\n\
+    * runner - 0: the button with this action, 1: the engine, 2: the function KeyActions.Run\n\
+    * keys - a list of tuples (code, modifiers)\n\
+    * text - the keys for a tooltip\n\
+\n\
+**Return value:** N/A");
+
+static PyObject* GemRB_SetKeyActions(PyObject* /*self*/, PyObject* args)
+{
+	PyObject* rows = nullptr;
+	PARSE_ARGS(args, "O!", &PyList_Type, &rows);
+	KeyActions* keyActions = core->GetKeyActions();
+	if (!keyActions) {
+		return RuntimeError("The game has no key files.");
+	}
+
+	std::vector<KeyActions::Action> actions;
+	for (Py_ssize_t i = 0; i < PyList_Size(rows); ++i) {
+		const char* name = nullptr;
+		const char* places = nullptr;
+		int type = 0;
+		int runner = 0;
+		PyObject* keys = nullptr;
+		PyObject* text = nullptr;
+		PARSE_ARGS(PyList_GetItem(rows, i), "ssiiO!O", &name, &places, &type, &runner, &PyList_Type, &keys, &text);
+
+		KeyActions::Action action;
+		action.name = name;
+		action.places = KeyActions::PlacesFromLetters(places);
+		action.type = static_cast<KeyActions::Type>(type);
+		action.runner = static_cast<KeyActions::Runner>(runner);
+		action.text = PyString_AsStringObj(text);
+		for (Py_ssize_t j = 0; j < PyList_Size(keys); ++j) {
+			KeyActions::Key key;
+			PARSE_ARGS(PyList_GetItem(keys, j), "HH", &key.code, &key.mod);
+			action.keys.push_back(key);
+		}
+		actions.push_back(std::move(action));
+	}
+	keyActions->SetActions(std::move(actions));
+	Py_RETURN_NONE;
+}
+
+PyDoc_STRVAR(GemRB_ListenKeys__doc,
+	     "===== ListenKeys =====\n\
+\n\
+**Prototype:** GemRB.ListenKeys (on)\n\
+\n\
+**Description:** If on is True, the function KeyActions.KeyEvent (code, modifiers, down, repeat) gets each key, and\n\
+no other part of the game gets it. Only a game with key files has this.\n\
+\n\
+**Return value:** N/A");
+
+static PyObject* GemRB_ListenKeys(PyObject* /*self*/, PyObject* args)
+{
+	int on = 0;
+	PARSE_ARGS(args, "p", &on);
+	KeyActions* keyActions = core->GetKeyActions();
+	if (!keyActions) {
+		return RuntimeError("The game has no key files.");
+	}
+	keyActions->SetListening(on);
+	// a text field must not get the text of the keys
+	if (on && VideoDriver->InTextInput()) VideoDriver->StopTextInput();
+	Py_RETURN_NONE;
+}
+
+PyDoc_STRVAR(GemRB_PressKeyButton__doc,
+	     "===== PressKeyButton =====\n\
+\n\
+**Prototype:** GemRB.PressKeyButton (name)\n\
+\n\
+**Description:** Presses the button that has this action (Button.SetKeyAction).\n\
+\n\
+**Return value:** bool - False if no such button is on the screen and ready");
+
+static PyObject* GemRB_PressKeyButton(PyObject* /*self*/, PyObject* args)
+{
+	const char* name = nullptr;
+	PARSE_ARGS(args, "s", &name);
+	const KeyActions* keyActions = core->GetKeyActions();
+	return PyBool_FromLong(keyActions && keyActions->PressButton(name));
+}
+
+PyDoc_STRVAR(GemRB_HasKey__doc,
+	     "===== HasKey =====\n\
+\n\
+**Prototype:** GemRB.HasKey (code)\n\
+\n\
+**Description:** Tells if the keyboard has a key with this code. A character can be on no key of its own, for\n\
+example the plus sign on a keyboard of the USA.\n\
+\n\
+**Return value:** bool");
+
+static PyObject* GemRB_HasKey(PyObject* /*self*/, PyObject* args)
+{
+	unsigned short code = 0;
+	PARSE_ARGS(args, "H", &code);
+	return PyBool_FromLong(VideoDriver->HasKey(code));
 }
 
 PyDoc_STRVAR(GemRB_GameSetPartySize__doc,
@@ -7106,6 +7246,12 @@ Spellbook Icon\
 \n\
 **See also:** [Button_SetItemIcon](Button_SetItemIcon.md)");
 
+// The function key of a button of the action bar. With key files, ActionsWindow.py sets the actions of the button.
+static void SetFunctionKey(Button* btn, int Function)
+{
+	if (!core->GetKeyActions()) btn->SetHotKey(GEM_FUNCTIONX(Function), 0, true);
+}
+
 static PyObject* SetSpellIcon(Button* btn, const ResRef& SpellResRef, int type, int tooltip, int Function)
 {
 	ABORT_IF_NULL(btn);
@@ -7147,7 +7293,7 @@ static PyObject* SetSpellIcon(Button* btn, const ResRef& SpellResRef, int type, 
 	}
 	if (tooltip) {
 		SetViewTooltipFromRef(btn, spell->SpellName);
-		btn->SetHotKey(GEM_FUNCTIONX(Function), 0, true);
+		SetFunctionKey(btn, Function);
 	}
 	gamedata->FreeSpell(spell, SpellResRef, false);
 	//no incref here!
@@ -7287,7 +7433,7 @@ static PyObject* SetItemIcon(Button* btn, const ResRef& ItemResRef, int Which, i
 	if (tooltip) {
 		//later getitemname could also return tooltip stuff
 		SetViewTooltipFromRef(btn, item->GetItemName(tooltip == 2));
-		btn->SetHotKey(GEM_FUNCTIONX(Function), 0, true);
+		SetFunctionKey(btn, Function);
 	}
 
 	if (!bam3ResRef.IsEmpty()) {
@@ -10474,6 +10620,7 @@ PyDoc_STRVAR(GemRB_GetItem__doc,
   * 'MaxCharge'          - the maximum amount of charges\n\
   * 'Tooltips'           - the item tooltips\n\
   * 'Locations'          - the item extended header's ability locations\n\
+  * 'AttackTypes'        - the item extended header's attack types\n\
   * 'Spell'              - the spell's strref if the item is a copyable scroll\n\
   * 'UsabilityBitmask'   - class usability bitmask\n\
   * 'KitUsability'       - kit usability bitmask\n\
@@ -10529,18 +10676,22 @@ static PyObject* GemRB_GetItem(PyObject* /*self*/, PyObject* args)
 
 	PyObject* tooltiptuple = PyTuple_New(ehc);
 	PyObject* locationtuple = PyTuple_New(ehc);
+	PyObject* attacktuple = PyTuple_New(ehc);
 	for (size_t i = 0; i < ehc; ++i) {
 		const ITMExtHeader* eh = &item->ext_headers[i];
 		PyTuple_SetItem(tooltiptuple, i, PyLong_FromStrRef(eh->Tooltip));
 		PyTuple_SetItem(locationtuple, i, PyLong_FromLong(eh->Location));
+		PyTuple_SetItem(attacktuple, i, PyLong_FromLong(eh->AttackType));
 		PyDict_SetItemString(dict, "MaxCharge", DecRef(PyLong_FromLong, eh->Charges));
 	}
 
 	PyDict_SetItemString(dict, "Tooltips", tooltiptuple);
 	PyDict_SetItemString(dict, "Locations", locationtuple);
+	PyDict_SetItemString(dict, "AttackTypes", attacktuple);
 
 	Py_DecRef(tooltiptuple);
 	Py_DecRef(locationtuple);
+	Py_DecRef(attacktuple);
 
 	int function = 0;
 
@@ -12364,7 +12515,7 @@ static PyObject* SetActionIcon(Button* btn, PyObject* dict, int Index, int Funct
 		SetViewTooltipFromRef(btn, GUITooltip[Index]);
 	}
 
-	btn->SetHotKey(GEM_FUNCTIONX(Function), 0, true);
+	SetFunctionKey(btn, Function);
 
 	//no incref
 	return Py_None;
@@ -15074,6 +15225,10 @@ static PyMethodDef GemRBMethods[] = {
 	METHOD(GetTurnBasedScrollOffset, METH_NOARGS),
 	METHOD(GetTurnBasedState, METH_NOARGS),
 	METHOD(SetTestAttackRolls, METH_VARARGS),
+	METHOD(SetKeyActions, METH_VARARGS),
+	METHOD(ListenKeys, METH_VARARGS),
+	METHOD(PressKeyButton, METH_VARARGS),
+	METHOD(HasKey, METH_VARARGS),
 	METHOD(GetAreaHits, METH_NOARGS),
 	METHOD(GetAreaPreview, METH_VARARGS),
 	METHOD(GetCloudBorders, METH_NOARGS),
@@ -15091,6 +15246,7 @@ static PyMethodDef GemRBInternalMethods[] = {
 	METHOD(Button_SetAnimation, METH_VARARGS),
 	METHOD(Button_SetBorder, METH_VARARGS),
 	METHOD(Button_SetHotKey, METH_VARARGS),
+	METHOD(Button_SetKeyAction, METH_VARARGS),
 	METHOD(Button_SetItemIcon, METH_VARARGS),
 	METHOD(Button_SetOverlay, METH_VARARGS),
 	METHOD(Button_SetPLT, METH_VARARGS),

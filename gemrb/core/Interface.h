@@ -74,6 +74,7 @@ class Font;
 class Game;
 class GameControl;
 class Item;
+class KeyActions;
 class KeyMap;
 class Label;
 class Map;
@@ -361,6 +362,7 @@ private:
 	// SetTimer gives these pointers to the controls. A removed timer must not move or free the other timers.
 	std::list<std::shared_ptr<Timer>> timers;
 	KeyMap* keymap = nullptr;
+	std::unique_ptr<KeyActions> keyActions;
 	Scriptable* CutSceneRunner = nullptr;
 
 	int MaximumAbility = 0;
@@ -506,6 +508,11 @@ public:
 	KeyMap* GetKeyMap() const
 	{
 		return keymap;
+	}
+	/** The keys that the player can change. Null in a game without key files (configuration: KeymapFile). */
+	KeyActions* GetKeyActions() const
+	{
+		return keyActions.get();
 	}
 
 	/** Gets the WorldMap class, returns the current worldmap or the first worldmap containing the area*/
@@ -653,6 +660,7 @@ private:
 	void LoadSprites();
 	void LoadFonts();
 	void LoadGemRBINI();
+	void InitKeyActions();
 	/** Load the encoding table selected in gemrb.cfg */
 	bool LoadEncoding();
 

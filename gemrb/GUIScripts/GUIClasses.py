@@ -344,6 +344,7 @@ class GButton(GControl):
 		'SetBorder': _GemRB.Button_SetBorder,
 		'EnableBorder': _GemRB.Button_EnableBorder,
 		'SetHotKey': _GemRB.Button_SetHotKey,
+		'SetKeyAction': _GemRB.Button_SetKeyAction,
 		'SetAnchor': _GemRB.Button_SetAnchor,
 		'SetPushOffset': _GemRB.Button_SetPushOffset,
 		'SetState': _GemRB.Button_SetState,
@@ -358,6 +359,11 @@ class GButton(GControl):
 	
 	def SetBAM(self, resref, cycle, frame, pal = -1):
 		return self.SetPicture(GemRB.GetSprite(resref, pal, cycle, frame))
+
+	def SetKey(self, action, *hotkey):
+		"""The keys of an action that the player can change (KeyActions.py), or the hot key in a game without key files."""
+		if not self.SetKeyAction(action):
+			self.SetHotKey(*hotkey)
 
 	def MakeDefault(self, glob=False):
 		return self.SetHotKey(GEM_RETURN, 0, glob)

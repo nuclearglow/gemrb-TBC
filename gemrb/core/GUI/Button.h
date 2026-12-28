@@ -37,6 +37,7 @@
 #include "GUI/GUIAnimation.h"
 #include "GUI/TextSystem/Font.h"
 
+#include <string>
 #include <vector>
 
 namespace GemRB {
@@ -165,6 +166,10 @@ public:
 	void SetPushOffset(int x, int y);
 
 	bool SetHotKey(KeyboardKey key, short mod = 0, bool global = false);
+	/** The actions of the key files (KeyActions) that press this button. The tooltip shows their keys. */
+	void SetKeyActions(std::vector<std::string> names);
+	/** Press the button, as a key does. */
+	bool Press();
 	//KeyboardKey GetHotKey() { return hotKey.key; }
 
 private: // Private attributes
@@ -193,18 +198,19 @@ private: // Private attributes
 	/** frame settings */
 	ButtonBorder borders[MAX_NUM_BORDERS] {};
 
-	EventMgr::EventCallback HotKeyCallback;
-
 	struct HotKey {
 		KeyboardKey key = '\0';
 		short mod = 0;
 		bool global = false;
+		EventMgr::HotKeyId id = 0;
 
 		explicit operator bool() const
 		{
 			return key != '\0';
 		}
 	} hotKey;
+
+	std::vector<std::string> keyActions;
 
 	void UnregisterHotKey();
 

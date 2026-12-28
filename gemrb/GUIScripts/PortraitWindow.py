@@ -112,7 +112,7 @@ def GetPortraitButtons (Window, ExtraSlots=0, Mode="vertical"):
 
 	for i in range(min(oldSlotCount, MAX_PARTY_SIZE + ExtraSlots)): # the default chu/game limit or less
 		btn = Window.GetControl(i)
-		btn.SetHotKey(chr(ord('1') + i), 0, True)
+		btn.SetKey("MEMBER_%d" % (i + 1), chr(ord('1') + i), 0, True)
 		btn.SetVarAssoc("portrait", i + 1)
 		list.append(btn)
 
@@ -260,7 +260,7 @@ def SetupPortraitButton (Button, pcID, needControls = 0):
 	if pcID == 10:
 		Button.SetHotKey('0', 0, True)
 	else:
-		Button.SetHotKey(chr(ord('0') + pcID), 0, True)
+		Button.SetKey("MEMBER_%d" % pcID, chr(ord('0') + pcID), 0, True)
 
 def AddStatusFlagLabel (Button, i):
 	# label for status flags (dialog, store, level up)
@@ -345,6 +345,7 @@ def OpenPortraitWindow (needcontrols=0, pos=WINDOW_RIGHT|WINDOW_VCENTER):
 			Button = Window.GetControl (7)
 		Button.SetTooltip (10485)
 		Button.OnPress (GUICommon.SelectAllOnPress)
+		Button.SetKeyAction ("SELECT_ALL")
 	elif not GameCheck.IsIWD2(): # Rest
 		Button = Window.GetControl (6)
 		if Button:

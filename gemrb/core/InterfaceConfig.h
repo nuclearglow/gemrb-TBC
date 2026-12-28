@@ -142,6 +142,11 @@ struct CoreSettings {
 	std::string ZoomOutKey = "PageDown";
 	std::string ZoomResetKey = "Home";
 
+	// The default keys (JSON). The player can change the keys in the game. Empty: keymap.ini and fixed keys.
+	path_t KeymapFile;
+	// The keys of the cheats (JSON). Empty: no cheat keys. Only for a game with KeymapFile.
+	path_t CheatKeysFile;
+
 	// wrong values in the configuration: the log does not run yet when the file is read
 	std::vector<std::string> warnings;
 

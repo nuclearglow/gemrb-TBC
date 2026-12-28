@@ -66,11 +66,11 @@ def InitMageWindow (window):
 
 	Button = MageWindow.GetControl (1)
 	Button.OnPress (MagePrevLevelPress)
-	Button.SetHotKey (GEM_LEFT, 0, True)
+	Button.SetKey ("PAGE_BACK", GEM_LEFT, 0, True)
 
 	Button = MageWindow.GetControl (2)
 	Button.OnPress (MageNextLevelPress)
-	Button.SetHotKey (GEM_RIGHT, 0, True)
+	Button.SetKey ("PAGE_NEXT", GEM_RIGHT, 0, True)
 
 	# contingencies
 	Button = MageWindow.GetControl (55)

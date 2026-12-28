@@ -361,7 +361,7 @@ class PartyRow:
 		self.back.OnPress (press)
 		if pc < 10:
 			# the global keys of the portraits do nothing while this window is open
-			self.back.SetHotKey (chr (ord ('0') + pc))
+			self.back.SetKey ("MEMBER_%d" % pc, chr (ord ('0') + pc))
 		self.face = loot.AddButton (view, (3, y + 10, FACE[0] + 4, FACE[1] + 4))
 		self.face.OnPress (press)
 		self.label = loot.AddLabel (view, (48, y, 98, 26), "NORMAL", IE_FONT_ALIGN_CENTER | IE_FONT_ALIGN_MIDDLE)

@@ -21,6 +21,7 @@
 #include "SDLVideo.h"
 
 #include "Interface.h"
+#include "KeyActions.h"
 #include "SDLSurfaceDrawing.h"
 #include "ScriptEngine.h"
 
@@ -172,6 +173,56 @@ static SDL_Keycode TranslateKeycode(SDLKey sym)
 	return sym;
 }
 
+#if SDL_VERSION_ATLEAST(2, 0, 0)
+// The key codes for a game with key files (KeyActions). There each key has its own code: without key files, a key
+// with no character can have the code of a letter, for example Insert has the code of I.
+static KeyboardKey KeyCode(const SDL_Keysym& key)
+{
+	const SDL_Scancode scancode = key.scancode ? key.scancode : SDL_GetScancodeFromKey(key.sym);
+	switch (scancode) {
+		case SDL_SCANCODE_LSHIFT:
+		case SDL_SCANCODE_RSHIFT:
+			return KEY_SHIFT;
+		case SDL_SCANCODE_LCTRL:
+		case SDL_SCANCODE_RCTRL:
+			return KEY_CTRL;
+		default:
+			break;
+	}
+	// The number pad has its own keys. Without Num Lock, it has the arrow keys and the keys near them.
+	if (scancode >= SDL_SCANCODE_KP_1 && scancode <= SDL_SCANCODE_KP_PERIOD && (key.mod & KMOD_NUM)) return ScancodeKey(scancode);
+	if (scancode == SDL_SCANCODE_KP_0) return ScancodeKey(SDL_SCANCODE_INSERT);
+	if (scancode == SDL_SCANCODE_KP_PERIOD) return GEM_DELETE;
+
+	const SDL_Keycode code = TranslateKeycode(key.sym);
+	if (code & SDLK_SCANCODE_MASK) return ScancodeKey(code & 0xfff);
+	if (code <= 0 || code >= ScancodeKey(0)) return ScancodeKey(scancode);
+	return static_cast<KeyboardKey>(code);
+}
+
+// A key event for a game with key files. The key release has the code of the key press, also if Num Lock changes.
+void SDLVideoDriver::ProcessKey(const SDL_KeyboardEvent& key)
+{
+	const bool down = key.type == SDL_KEYDOWN;
+	KeyboardKey code = KeyCode(key.keysym);
+	const auto pressed = keysDown.find(key.keysym.scancode);
+	if (down) {
+		keysDown[key.keysym.scancode] = code;
+	} else if (pressed != keysDown.end()) {
+		code = pressed->second;
+		keysDown.erase(pressed);
+	}
+
+	Event e = EventMgr::CreateKeyEvent(code, down, GetModState(key.keysym.mod));
+	e.keyboard.autoRepeat = key.repeat != 0;
+	// the text of the key comes in its own event
+	const bool character = e.keyboard.character != 0;
+	if (down && character && InTextInput() && e.mod == 0) return;
+	e.keyboard.character = character ? static_cast<KeyboardKey>(SDL_GetKeyFromScancode(key.keysym.scancode)) : 0;
+	EvntManager->DispatchEvent(std::move(e));
+}
+#endif
+
 // in cutscenes: disable everything but cursor moves, cheats and console interaction
 // and make sure textscreens still work, since they're started by scripts
 // mouse moves are exempted only to prevent unexpected warping
@@ -208,6 +259,13 @@ int SDLVideoDriver::ProcessEvent(const SDL_Event& event)
 	if (BlocksEvents(event, modstate)) {
 		return GEM_OK;
 	}
+
+#if SDL_VERSION_ATLEAST(2, 0, 0)
+	if ((event.type == SDL_KEYDOWN || event.type == SDL_KEYUP) && core->GetKeyActions()) {
+		ProcessKey(event.key);
+		return GEM_OK;
+	}
+#endif
 
 	/* Loop until there are no events left on the queue */
 	switch (event.type) {
@@ -350,46 +408,44 @@ void SDLVideoDriver::ProcessAxisMotion()
 	const bool wantDown = gamepadControl.yAxisRValue > 0;
 	const bool wantUp = gamepadControl.yAxisRValue < 0;
 
+	auto scroll = [this](KeyboardKey key, bool down) {
+		Event e = EventMgr::CreateKeyEvent(key, down, 0);
+		e.keyboard.gamepad = true;
+		EvntManager->DispatchEvent(std::move(e));
+	};
+
 	if (gamepadControl.gamepadScrollRightKeyPressed && !wantRight) {
 		gamepadControl.gamepadScrollRightKeyPressed = false;
-		auto e = EventMgr::CreateKeyEvent(GEM_RIGHT, false, 0);
-		EvntManager->DispatchEvent(std::move(e));
+		scroll(GEM_RIGHT, false);
 	}
 	if (gamepadControl.gamepadScrollLeftKeyPressed && !wantLeft) {
 		gamepadControl.gamepadScrollLeftKeyPressed = false;
-		auto e = EventMgr::CreateKeyEvent(GEM_LEFT, false, 0);
-		EvntManager->DispatchEvent(std::move(e));
+		scroll(GEM_LEFT, false);
 	}
 	if (gamepadControl.gamepadScrollDownKeyPressed && !wantDown) {
 		gamepadControl.gamepadScrollDownKeyPressed = false;
-		auto e = EventMgr::CreateKeyEvent(GEM_DOWN, false, 0);
-		EvntManager->DispatchEvent(std::move(e));
+		scroll(GEM_DOWN, false);
 	}
 	if (gamepadControl.gamepadScrollUpKeyPressed && !wantUp) {
 		gamepadControl.gamepadScrollUpKeyPressed = false;
-		auto e = EventMgr::CreateKeyEvent(GEM_UP, false, 0);
-		EvntManager->DispatchEvent(std::move(e));
+		scroll(GEM_UP, false);
 	}
 
 	if (wantRight && !gamepadControl.gamepadScrollRightKeyPressed) {
 		gamepadControl.gamepadScrollRightKeyPressed = true;
-		auto e = EventMgr::CreateKeyEvent(GEM_RIGHT, true, 0);
-		EvntManager->DispatchEvent(std::move(e));
+		scroll(GEM_RIGHT, true);
 	}
 	if (wantLeft && !gamepadControl.gamepadScrollLeftKeyPressed) {
 		gamepadControl.gamepadScrollLeftKeyPressed = true;
-		auto e = EventMgr::CreateKeyEvent(GEM_LEFT, true, 0);
-		EvntManager->DispatchEvent(std::move(e));
+		scroll(GEM_LEFT, true);
 	}
 	if (wantDown && !gamepadControl.gamepadScrollDownKeyPressed) {
 		gamepadControl.gamepadScrollDownKeyPressed = true;
-		auto e = EventMgr::CreateKeyEvent(GEM_DOWN, true, 0);
-		EvntManager->DispatchEvent(std::move(e));
+		scroll(GEM_DOWN, true);
 	}
 	if (wantUp && !gamepadControl.gamepadScrollUpKeyPressed) {
 		gamepadControl.gamepadScrollUpKeyPressed = true;
-		auto e = EventMgr::CreateKeyEvent(GEM_UP, true, 0);
-		EvntManager->DispatchEvent(std::move(e));
+		scroll(GEM_UP, true);
 	}
 }
 

@@ -70,9 +70,12 @@ WindowManager::WindowManager(PluginHolder<Video> vid, std::shared_ptr<GUIFactory
 	EventMgr::EventCallback cb = METHOD_CALLBACK(&WindowManager::DispatchEvent, this);
 	EventMgr::RegisterEventMonitor(cb);
 
-	cb = METHOD_CALLBACK(&WindowManager::HotKey, this);
-	EventMgr::RegisterHotKeyCallback(cb, 'f', GEM_MOD_CTRL);
-	EventMgr::RegisterHotKeyCallback(cb, GEM_GRAB, 0);
+	// with key files, the player can change these keys (RunKeyAction)
+	if (core->config.KeymapFile.empty()) {
+		cb = METHOD_CALLBACK(&WindowManager::HotKey, this);
+		EventMgr::RegisterHotKeyCallback(cb, 'f', GEM_MOD_CTRL);
+		EventMgr::RegisterHotKeyCallback(cb, GEM_GRAB, 0);
+	}
 
 	screen = Region(Point(), video->GetScreenSize());
 	// FIXME: technically we should unset the current video event manager...
@@ -343,29 +346,59 @@ void WindowManager::CloseAllWindows() const
 bool WindowManager::HotKey(const Event& event) const
 {
 	if (event.type == Event::KeyDown && event.keyboard.repeats == 1) {
-		auto& vars = core->GetDictionary();
-		bool fullscreen;
 		switch (event.keyboard.keycode) {
 			case 'f':
-				video->ToggleFullscreenMode();
-				fullscreen = (bool) vars.Get("Full Screen", 0);
-				vars.Set("Full Screen", !fullscreen);
+				ToggleFullScreen();
 				return true;
 			case GEM_GRAB:
-				if (core->config.ScreenshotPath.empty()) {
-					video->ToggleGrabInput();
-				} else {
-					char name[40];
-					std::time_t now = std::time(nullptr);
-					std::strftime(name, sizeof(name), "shot-%Y%m%d-%H%M%S.bmp", std::localtime(&now));
-					video->RequestScreenshot(PathJoin(core->config.ScreenshotPath, name));
-				}
+				SaveScreenshot();
 				return true;
 			default:
 				return false;
 		}
 	}
 	return false;
+}
+
+void WindowManager::ToggleFullScreen() const
+{
+	auto& vars = core->GetDictionary();
+	video->ToggleFullscreenMode();
+	const bool fullscreen = (bool) vars.Get("Full Screen", 0);
+	vars.Set("Full Screen", !fullscreen);
+}
+
+void WindowManager::SaveScreenshot() const
+{
+	if (core->config.ScreenshotPath.empty()) {
+		video->ToggleGrabInput();
+		return;
+	}
+	char name[40];
+	std::time_t now = std::time(nullptr);
+	std::strftime(name, sizeof(name), "shot-%Y%m%d-%H%M%S.bmp", std::localtime(&now));
+	video->RequestScreenshot(PathJoin(core->config.ScreenshotPath, name));
+}
+
+void WindowManager::ShowTooltipNow()
+{
+	if (TooltipTime + ToolTipDelay > GetMilliseconds()) {
+		TooltipTime -= ToolTipDelay;
+	}
+}
+
+bool WindowManager::RunKeyAction(const std::string& name, bool begin) const
+{
+	if (name == "SHOW_HIT_POINTS") {
+		if (begin) ShowTooltipNow();
+	} else if (name == "FULL_SCREEN") {
+		ToggleFullScreen();
+	} else if (name == "SCREENSHOT") {
+		SaveScreenshot();
+	} else {
+		return false;
+	}
+	return true;
 }
 
 bool WindowManager::IsPanelAt(const Point& p) const
@@ -499,10 +532,8 @@ bool WindowManager::DispatchEvent(const Event& event)
 			hoverWin = nullptr;
 		}
 		// handled here instead of as a hotkey, so also gamecontrol can do its thing
-	} else if (event.type == Event::KeyDown && event.keyboard.keycode == GEM_TAB) {
-		if (TooltipTime + ToolTipDelay > GetMilliseconds()) {
-			TooltipTime -= ToolTipDelay;
-		}
+	} else if (event.type == Event::KeyDown && event.keyboard.keycode == GEM_TAB && core->config.KeymapFile.empty()) {
+		ShowTooltipNow();
 	}
 
 	WindowList::const_iterator it = windows.begin();

@@ -28,6 +28,7 @@
 #include "GUI/EventMgr.h"
 #include "Video/Video.h"
 
+#include <map>
 #include <vector>
 
 namespace GemRB {
@@ -90,6 +91,8 @@ protected:
 	GamepadControl gamepadControl;
 #if SDL_VERSION_ATLEAST(2, 0, 0)
 	ControlPipe controlPipe;
+	std::map<SDL_Scancode, KeyboardKey> keysDown; // the keys that are down and their codes at the key press
+	void ProcessKey(const SDL_KeyboardEvent& key);
 #endif
 
 	int CreateDriverDisplay(const char* title, bool vsync) override;

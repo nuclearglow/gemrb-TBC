@@ -66,6 +66,7 @@ bool EventMgr::TouchInputEnabled = false;
 
 EventMgr::buttonbits EventMgr::mouseButtonFlags;
 EventMgr::buttonbits EventMgr::modKeys;
+EventMgr::buttonbits EventMgr::gamepadModKeys;
 Point EventMgr::mousePos;
 std::map<uint64_t, TouchEvent::Finger> EventMgr::fingerStates;
 EventMgr::buttonbits EventMgr::controllerButtonStates;
@@ -164,9 +165,16 @@ void EventMgr::SetModState(unsigned short mod, bool set)
 {
 	if (set) {
 		modKeys |= buttonbits(mod);
+		gamepadModKeys |= buttonbits(mod);
 	} else {
 		modKeys &= ~buttonbits(mod);
+		gamepadModKeys &= ~buttonbits(mod);
 	}
+}
+
+bool EventMgr::GamepadModState(unsigned short mod)
+{
+	return (gamepadModKeys & buttonbits(mod)).any();
 }
 
 bool EventMgr::MouseButtonState(EventButton btn)
@@ -231,7 +239,7 @@ void EventMgr::DispatchEvent(Event&& e) const
 
 		const auto& range = HotKeys.equal_range(flags);
 		for (auto it = range.first; it != range.second; ++it) {
-			if (it->second(e)) {
+			if (it->second.second(e)) {
 				return;
 			}
 		}
@@ -349,27 +357,28 @@ void EventMgr::DispatchEvent(Event&& e) const
 	}
 }
 
-bool EventMgr::RegisterHotKeyCallback(const EventCallback& cb, KeyboardKey key, short mod)
+EventMgr::HotKeyId EventMgr::RegisterHotKeyCallback(const EventCallback& cb, KeyboardKey key, short mod)
 {
 	if (key < ' ') { // allowing certain non printables (eg 'F' keys)
-		return false;
+		return 0;
 	}
 
 	int flags = mod << 16;
 	flags |= key;
 
-	HotKeys.emplace(flags, cb);
-	return true;
+	static HotKeyId lastId = 0;
+	HotKeys.emplace(flags, std::make_pair(++lastId, cb));
+	return lastId;
 }
 
-void EventMgr::UnRegisterHotKeyCallback(const EventCallback& cb, KeyboardKey key, short mod)
+void EventMgr::UnRegisterHotKeyCallback(HotKeyId id, KeyboardKey key, short mod)
 {
 	int flags = mod << 16;
 	flags |= key;
 
 	const auto& range = HotKeys.equal_range(flags);
 	for (auto item = range.first; item != range.second;) {
-		if (FunctionTargetsEqual(cb, item->second)) {
+		if (item->second.first == id) {
 			item = HotKeys.erase(item);
 		} else {
 			++item;

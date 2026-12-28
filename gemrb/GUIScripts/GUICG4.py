@@ -200,7 +200,7 @@ def OnLoad():
 	# the window can be open already, then it has the button
 	Button = AbilityWindow.GetControl (2000) or AbilityWindow.CreateButton (2000, 0, 0, 0, 0)
 	Button.OnPress (GiveAll18)
-	Button.SetHotKey ("8", GEM_MOD_CTRL, True)
+	Button.SetKey ("CHEAT_BEST_ABILITIES", "8", GEM_MOD_CTRL, True)
 
 	RerollButton = AbilityWindow.GetControl (2)
 	RerollButton.SetText (11982)

@@ -39,6 +39,75 @@ if GameCheck.IsIWD2 ():
 fistDrawn = True
 GUIBT_COUNT = 12
 
+# the buttons of the action bar that have an action of their own in KeyActions.py
+SLOT_KEYS = {
+	ACT_ATTACK: "ATTACK", ACT_STOP: "STOP", ACT_TALK: "TALK", ACT_DEFEND: "GUARD",
+	ACT_CAST: "CAST_SPELL", ACT_USE: "USE_ITEM", ACT_INNATE: "SPECIAL_ABILITY",
+	ACT_STEALTH: "STEALTH", ACT_SEARCH: "FIND_TRAPS", ACT_THIEVING: "THIEVING", ACT_TURN: "TURN_UNDEAD", ACT_BARDSONG: "BATTLE_SONG",
+	ACT_WEAPON1: "QUICK_WEAPON_1", ACT_WEAPON2: "QUICK_WEAPON_2", ACT_WEAPON3: "QUICK_WEAPON_3", ACT_WEAPON4: "QUICK_WEAPON_4",
+	ACT_QSPELL1: "QUICK_SPELL_1", ACT_QSPELL2: "QUICK_SPELL_2", ACT_QSPELL3: "QUICK_SPELL_3",
+	ACT_QSLOT1: "QUICK_ITEM_1", ACT_QSLOT2: "QUICK_ITEM_2", ACT_QSLOT3: "QUICK_ITEM_3"
+}
+
+def SetBarKeys (Button, index, name = ""):
+	"""The keys of a button: its place on the action bar and its function."""
+	Button.SetKeyAction (("BAR_%d %s" % (index + 1, name)).strip ())
+
+def PressSlot (name):
+	"""A key for a function of the action bar. It does only what the selected characters can do. Returns False if they cannot."""
+
+	if name.startswith ("FORMATION_"):
+		GemRB.GameSetFormation (int (name[-1]) - 1)
+		return True
+
+	groupActions = { "ATTACK": ActionAttackPressed, "STOP": ActionStopPressed, "TALK": ActionTalkPressed, "GUARD": ActionDefendPressed }
+	if name in groupActions:
+		if not GemRB.GetSelectedSize ():
+			return False
+		groupActions[name] ()
+		return True
+
+	if GemRB.GetSelectedSize () != 1:
+		return False
+	pc = GemRB.GameGetFirstSelectedActor ()
+	if name in ("MELEE_WEAPON", "RANGED_WEAPON"):
+		which = FindQuickWeapon (pc, name == "RANGED_WEAPON")
+		if which is None:
+			return False
+		# a second press of the button of the weapon in use starts an attack
+		return which == GemRB.GetEquippedQuickSlot (pc, 1) or PressSlot ("QUICK_WEAPON_%d" % (which + 1))
+
+	if GemRB.PressKeyButton (name):
+		return True
+	# a list can be on the action bar
+	oldLevel = GemRB.GetVar ("ActionLevel") or UAW_STANDARD
+	if oldLevel == UAW_STANDARD or name not in [SLOT_KEYS.get (action) for action in GemRB.GetPlayerActionRow (pc)]:
+		return False
+	SetActionLevel (UAW_STANDARD)
+	UpdateActionsWindow ()
+	if GemRB.PressKeyButton (name):
+		return True
+	SetActionLevel (oldLevel)
+	UpdateActionsWindow ()
+	return False
+
+def FindQuickWeapon (pc, ranged):
+	"""The number of the first quick weapon that is a ranged weapon, or that is not one. Returns None if there is no such weapon."""
+
+	stats = GemRB.GetPCStats (pc)
+	if not stats:
+		return None
+	for i, slot in enumerate (stats["QuickWeaponSlots"][:4]):
+		slotItem = GemRB.GetSlotItem (pc, slot, 1) if slot != 0xffff else None
+		if not slotItem:
+			continue
+		types = GemRB.GetItem (slotItem["ItemResRef"])["AttackTypes"]
+		header = stats["QuickWeaponHeaders"][i]
+		# 2: thrown or shot, 4: a launcher
+		if types and (types[header if header < len (types) else 0] in (2, 4)) == ranged:
+			return i
+	return None
+
 # The following four functions are currently unused in pst
 def EmptyControls ():
 	if GameCheck.IsPST():
@@ -89,14 +158,18 @@ def GroupControls ():
 	Button = CurrentWindow.GetControl (ActionBarControlOffset)
 	if GameCheck.IsBG2OrEE ():
 		Button.SetActionIcon (globals(), ACT_TALK, 1)
+		SetBarKeys (Button, 0, "TALK")
 	else:
 		Button.SetActionIcon (globals(), ACT_DEFEND, 1)
+		SetBarKeys (Button, 0, "GUARD")
 	Button.SetState (IE_GUI_BUTTON_UNPRESSED)
 	Button = CurrentWindow.GetControl (1 + ActionBarControlOffset)
 	Button.SetActionIcon (globals(), ACT_ATTACK, 2)
+	SetBarKeys (Button, 1, "ATTACK")
 	Button.SetState (IE_GUI_BUTTON_UNPRESSED)
 	Button = CurrentWindow.GetControl (2 + ActionBarControlOffset)
 	Button.SetActionIcon (globals(), ACT_STOP, 3)
+	SetBarKeys (Button, 2, "STOP")
 	Button.SetState (IE_GUI_BUTTON_UNPRESSED)
 	Button = CurrentWindow.GetControl (3 + ActionBarControlOffset)
 	Button.SetActionIcon (globals(), -1, 4)
@@ -122,7 +195,7 @@ def GroupControls ():
 		Button.OnRightPress (SetupFormation)
 		Button.SetTooltip (4935)
 		# 0x90 = F1 key
-		Button.SetHotKey (chr(7 + i + 0x90), 0, True)
+		Button.SetKey ("BAR_%d FORMATION_%d" % (8 + i, 1 + i), chr(7 + i + 0x90), 0, True)
 
 	# work around radiobutton preselection issue
 	for i in range (5):
@@ -266,7 +339,10 @@ def SetupItemAbilities(pc, slot, only):
 			Button.SetVarAssoc ("Ability", i)
 			Button.SetState (IE_GUI_BUTTON_ENABLED)
 			if Tips[i] != -1:
-				Button.SetTooltip ("F%d - %s" %(i, GemRB.GetString (Tips[i])))
+				if Button.SetKeyAction ("BAR_%d" % (i + ammoSlotCount + 1)):
+					Button.SetTooltip (Tips[i]) # the engine adds the key
+				else:
+					Button.SetTooltip ("F%d - %s" %(i, GemRB.GetString (Tips[i])))
 
 	if reset:
 		SetActionLevel (UAW_STANDARD)
@@ -452,6 +528,7 @@ def UpdateActionsWindow ():
 			Button.SetFont ("NUMBER")
 		Button.SetText ("")
 		Button.SetTooltip("")
+		SetBarKeys (Button, i)
 		Button.SetDisabled (False)
 		Button.OnMouseEnter (None)
 		Button.OnMouseLeave (None)
@@ -515,8 +592,11 @@ def UpdateActionsWindow ():
 			# use group attack icon and disable second weapon slot
 			Button = CurrentWindow.GetControl (1 + ActionBarControlOffset)
 			Button.SetActionIcon (globals(), ACT_ATTACK, 2)
+			SetBarKeys (Button, 1, "ATTACK")
 			Button = CurrentWindow.GetControl (2 + ActionBarControlOffset)
 			Button.SetActionIcon (globals(), -1, 0)
+			for i in range (2, 6):
+				SetBarKeys (CurrentWindow.GetControl (i + ActionBarControlOffset), i)
 			# the games showed quick spells, but these actors don't have the data for it
 			# we just disable the slots instead
 			Button = CurrentWindow.GetControl (3 + ActionBarControlOffset)
@@ -1330,6 +1410,9 @@ def SetupControls (Window, pc, actionOffset, customBar = None):
 				bookType = UnshiftBookType (bookType)
 			if bookType == IE_SPELL_TYPE_WIZARD:
 				state = IE_GUI_BUTTON_DISABLED
+
+		# a grey button does nothing, thus its function has no key
+		SetBarKeys (btn, i, SLOT_KEYS.get (actionRow[i], "") if state != IE_GUI_BUTTON_DISABLED else "")
 
 		if GameCheck.IsBG1 () and state == IE_GUI_BUTTON_DISABLED:
 			# sigh, the disabled frames in guibtbut are all pressed and fully saturated
