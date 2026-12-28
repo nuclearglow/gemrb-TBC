@@ -162,11 +162,10 @@ Window* WindowManager::ModalWindow() const
 	return fwin->Flags() & Window::Modal ? fwin : nullptr;
 }
 
-bool WindowManager::IsModalKey(KeyboardKey key) const
+bool WindowManager::IsBehindModal(const Window* win) const
 {
-	return std::any_of(windows.begin(), windows.end(), [key](const Window* win) {
-		return win->IsVisible() && win->Flags() & Window::Modal && win->HasHotKey(key);
-	});
+	const Window* modalWin = ModalWindow();
+	return modalWin && modalWin != win;
 }
 
 /** Show a Window in Modal Mode */

@@ -27,11 +27,14 @@ def OnLoad ():
 
 	BioWindow = GemRB.LoadWindow (23, "GUICG")
 	CharGenCommon.PositionCharGenWin(BioWindow)
-	BioWindow.DeleteControl (5)
-
-	EditTextArea = BioWindow.ReplaceSubview(3, IE_GUI_TEXTAREA, "NORMAL")
+	# the window can be open already, then it has the text area
+	if BioWindow.GetControl (5):
+		BioWindow.DeleteControl (5)
+		EditTextArea = BioWindow.ReplaceSubview(3, IE_GUI_TEXTAREA, "NORMAL")
+		EditTextArea.AddAlias("BIO")
+	else:
+		EditTextArea = GemRB.GetView ("BIO")
 	BIO = GemRB.GetToken("BIO")
-	EditTextArea.AddAlias("BIO")
 	EditTextArea.SetFlags(IE_GUI_TEXTAREA_EDITABLE, OP_OR)
 	EditTextArea.SetColor (ColorWhitish, TA_COLOR_NORMAL)
 

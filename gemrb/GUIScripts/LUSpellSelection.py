@@ -137,7 +137,10 @@ def OpenSpellsWindow (actor, table, level, diff, kit=0, gen=0, recommend=True, b
 		SpellsTextArea = SpellsWindow.GetControl (41 if GameCheck.IsBG2EE() else 27)
 		SpellPointsLeftLabel = SpellsWindow.GetControl (0x1000001b)
 		if (EnhanceGUI):
-			sb = SpellsWindow.CreateScrollBar (NewScrollBarID, {'x' : 325, 'y' : 42, 'w' : 16, 'h' : 252})
+			# the window can be open already, then it has the scrollbar
+			sb = SpellsWindow.GetControl (NewScrollBarID)
+			if not sb:
+				sb = SpellsWindow.CreateScrollBar (NewScrollBarID, {'x' : 325, 'y' : 42, 'w' : 16, 'h' : 252})
 			sb.SetVisible(False)
 		SpellStart = 2
 
@@ -166,10 +169,14 @@ def OpenSpellsWindow (actor, table, level, diff, kit=0, gen=0, recommend=True, b
 			SpellsTextArea = SpellsWindow.GetControl(26)
 			SpellPointsLeftLabel = SpellsWindow.GetControl (0x10000018)
 			# disable closing by ESC, so the new spells are not lost
-			# the unused button takes the key, because the done button already has ENTER
-			UnusedButton = SpellsWindow.GetControl (29)
-			if UnusedButton:
-				UnusedButton.MakeEscape ()
+			# a button with no size takes the key, because the done button already has ENTER
+			EscButton = SpellsWindow.CreateButton (1001, 0, 0, 0, 0)
+			EscButton.MakeEscape ()
+			# the help text of bg2 names this button
+			PickButton = SpellsWindow.GetControl (29)
+			if PickButton and recommend and GameCheck.IsBG2OrEE ():
+				PickButton.SetText (34210)
+				PickButton.OnPress (SpellsPickPress)
 		if(EnhanceGUI):
 			sb = SpellsWindow.CreateScrollBar (NewScrollBarID, {'x' : 290, 'y' : 142, 'w' : 16, 'h' : 252})
 			sb.SetVisible(False)
@@ -642,8 +649,7 @@ def SpellsCancelPress ():
 def SpellsPickPress ():
 	"""Auto-picks spells for the current level based on splautop.2da.
 
-	Only used in character generation.
-	Perhaps implement for sorcerers, if possible."""
+	Used in character generation, dual-classing and the level up of sorcerers."""
 
 	global SpellBook, SpellsSelectPointsLeft
 

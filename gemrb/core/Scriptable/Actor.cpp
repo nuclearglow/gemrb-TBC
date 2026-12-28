@@ -8662,7 +8662,8 @@ void Actor::AttackTurnBased()
 		wi = weaponInfo[0];
 	}
 
-	if (!WithinPersonalRange(this, target, GetWeaponRange(usedLeftHand, target)) || GetCurrentArea() != target->GetCurrentArea()) {
+	// The main hand gives the reach for both hands, as in AttackCore. usedLeftHand is still the hand of the last attack (B279).
+	if (!WithinPersonalRange(this, target, GetWeaponRange(false, target)) || GetCurrentArea() != target->GetCurrentArea()) {
 		// this is a temporary double-check, remove when bugfixed
 		Log(ERROR, "Actor", "Attack action didn't bring us close enough!");
 		return;

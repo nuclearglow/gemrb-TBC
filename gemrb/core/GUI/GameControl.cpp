@@ -520,7 +520,9 @@ void GameControl::WillDraw(const Region& /*drawFrame*/, const Region& /*clip*/)
 			numScrollCursor = (numScrollCursor + 1) % 15;
 		}
 	} else if (!window->IsDisabled()) {
-		window->SetCursor(nullptr);
+		// an item on the pointer stays: the loot window is open over the map
+		const ItemDragOp* item = core->GetDraggedItem();
+		window->SetCursor(item ? item->cursor : nullptr);
 	}
 
 	const Map* area = CurrentArea();
@@ -1414,6 +1416,10 @@ bool GameControl::OnKeyPress(const KeyboardEvent& Key, unsigned short mod)
 			SelectPair(keycode - '6');
 			break;
 		default:
+			// no menus over a dialog
+			if (InDialog()) {
+				return View::OnKeyPress(Key, 0);
+			}
 			if (!core->GetKeyMap()->ResolveKey(Key.keycode, 0)) {
 				game->SendHotKey(towupper(Key.character));
 				return View::OnKeyPress(Key, 0);

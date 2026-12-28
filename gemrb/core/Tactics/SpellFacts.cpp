@@ -170,6 +170,21 @@ namespace {
 		return PurposeOfEffect(fx) == Purpose::Summon;
 	}
 
+	// True if the effect harms its target immediately, also with an effect file (EFF).
+	// Damage at the end of a protection (Spirit Armor) does not count.
+	bool Harms(const Effect& fx)
+	{
+		if (fx.TimingMode == FX_DURATION_DELAY_LIMITED || fx.TimingMode == FX_DURATION_DELAY_PERMANENT) return false;
+		if (fx.Opcode == 58) return false; // dispel
+		if (fx.Opcode == 177) {
+			if (fx.Resource.IsEmpty()) return false;
+			const std::unique_ptr<Effect> inner(gamedata->GetEffect(fx.Resource));
+			return inner && inner->Opcode != 177 && Harms(*inner);
+		}
+		const Purpose purpose = PurposeOfEffect(fx);
+		return purpose == Purpose::Damage || purpose == Purpose::Disable || purpose == Purpose::Debuff;
+	}
+
 	void ReadEffect(const Effect& fx, bool forSelf, int level, SpellFacts& facts, int depth)
 	{
 		// the target of a summoning effect is usually the caster, also in a spell for a point
@@ -187,6 +202,7 @@ namespace {
 		}
 		if (purpose != Purpose::Summon && Rank(purpose) > Rank(facts.purpose)) facts.purpose = purpose;
 		if (purpose == Purpose::Damage || purpose == Purpose::Disable || purpose == Purpose::Debuff) facts.harms.push_back(fx.Opcode);
+		if (Harms(fx)) facts.harmsTarget = true;
 		if (fx.Opcode == 58) facts.dispels = true;
 		// a spell that casts another spell
 		if ((fx.Opcode != 146 && fx.Opcode != 148) || depth >= 2 || fx.Resource.IsEmpty()) return;
@@ -258,4 +274,16 @@ SpellFacts ReadSpell(Actor* caster, const ResRef& resref)
 	return facts;
 }
 
+bool IsHarmful(Actor* caster, const ResRef& resref)
+{
+	const Spell* spl = gamedata->GetSpell(resref, true);
+	if (!spl) return false;
+	const bool hostile = spl->Flags & SF_HOSTILE;
+	gamedata->FreeSpell(spl, resref, false);
+
+	const SpellFacts facts = ReadSpell(caster, resref);
+	// the data marks most summoning spells as hostile
+	if (facts.purpose == Purpose::Summon || facts.alliesOnly) return false;
+	return hostile || facts.harmsTarget;
+}
 }
