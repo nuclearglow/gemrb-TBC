@@ -225,7 +225,9 @@ class GWindow(GView, Scrollable):
 		for alias, cid in map.items():
 			control = self.GetControl(cid)
 			if control:
-				control.AddAlias(alias, self.ID)
+				# the window can be open already, then the control has the alias
+				if self.GetControlAlias(alias) != control:
+					control.AddAlias(alias, self.ID)
 			else:
 				print("no control with id=" + str(cid))
 
