@@ -14,9 +14,10 @@ static void ExpectDefaults(const TurnRules& rules)
 {
 	EXPECT_EQ(rules.freeAttacks, TurnRules::FreeAttacks::All);
 	EXPECT_EQ(rules.order, TurnRules::Order::OneRoll);
+	EXPECT_EQ(rules.spellHit, TurnRules::SpellHit::Stops);
 }
 
-static const StringView names[] = { "TB Opportunity Attacks", "TB Turn Order" };
+static const StringView names[] = { "TB Opportunity Attacks", "TB Turn Order", "TB Spell Hit" };
 
 TEST(TurnRulesTest, NoOptions)
 {
@@ -37,9 +38,11 @@ TEST(TurnRulesTest, EachRule)
 	variables_t options;
 	options.Set("TB Opportunity Attacks", 1);
 	options.Set("TB Turn Order", 1);
+	options.Set("TB Spell Hit", 1);
 	const TurnRules rules = TurnRules::Read(options);
 	EXPECT_EQ(rules.freeAttacks, TurnRules::FreeAttacks::Walking);
 	EXPECT_EQ(rules.order, TurnRules::Order::EachRound);
+	EXPECT_EQ(rules.spellHit, TurnRules::SpellHit::Roll);
 
 	options.Set("TB Opportunity Attacks", 0);
 	EXPECT_EQ(TurnRules::Read(options).freeAttacks, TurnRules::FreeAttacks::Off);

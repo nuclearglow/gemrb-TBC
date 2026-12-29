@@ -31,10 +31,15 @@ struct GEM_EXPORT TurnRules {
 		OneRoll = 0, // the order stays for the full fight
 		EachRound = 1
 	};
+	enum class SpellHit {
+		Stops = 0, // a hit always stops the spell
+		Roll = 1 // d20 below the damage and the spell level
+	};
 
 	// The default values are the game without options.
 	FreeAttacks freeAttacks = FreeAttacks::All;
 	Order order = Order::OneRoll;
+	SpellHit spellHit = SpellHit::Stops;
 
 	// An unknown number gives the default.
 	static TurnRules Read(const variables_t& options);

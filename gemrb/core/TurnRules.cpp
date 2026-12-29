@@ -25,6 +25,7 @@ TurnRules TurnRules::Read(const variables_t& options)
 	TurnRules rules;
 	ReadRule(options, "TB Opportunity Attacks", FreeAttacks::All, rules.freeAttacks);
 	ReadRule(options, "TB Turn Order", Order::EachRound, rules.order);
+	ReadRule(options, "TB Spell Hit", SpellHit::Roll, rules.spellHit);
 	return rules;
 }
 

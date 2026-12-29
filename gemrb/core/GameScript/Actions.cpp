@@ -7130,6 +7130,7 @@ static bool FreeAttackStopsItem(Actor* act, ieWord itemType, bool thrown, int sl
 	if (itemType != 11 && itemType != 35 && !thrownPotion) return false; // 11 = IT_SCROLL, 35 = IT_WAND
 	if (act->CurrentActionState == 0 && core->tbcManager.ProvokeByAction(act)) {
 		act->CurrentActionState = ITEM_PROVOKED;
+		act->SetSpellResRef(ResRef()); // a hit must not read the level of an old spell
 		return true;
 	}
 	if (thrownPotion || act->CurrentActionState != ITEM_HIT) return false;

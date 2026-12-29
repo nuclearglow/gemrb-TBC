@@ -165,6 +165,8 @@ def Sections ():
 			((0, "Off"), (1, "Walking"), (2, "All"))),
 		Choice ("Turn order", "TB Turn Order", "One roll: the order stays for the full fight. Each round: all creatures roll again at the start of a round.", 0,
 			((0, "One roll"), (1, "Each round"))),
+		Choice ("A hit stops a spell", "TB Spell Hit", "A creature that is hit while it casts loses the spell. By a roll: more damage and a higher spell level make this more likely.", 0,
+			((0, "Always"), (1, "By a roll"))),
 	]) + _Group ("View", [
 		Choice ("Camera follows turn", "Camera Follows Turn", "The camera moves to the creature that has the turn. Enemies: only for the turns of enemies.", 1,
 			((0, "Off"), (2, "Enemies"), (1, "All"))),

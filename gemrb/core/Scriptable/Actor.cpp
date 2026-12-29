@@ -4612,15 +4612,29 @@ void Actor::GetHit(int damage, bool killingBlow)
 	}
 }
 
+// Turn-based mode: a hit always stops a spell. With the option "By a roll", more damage and a higher spell level
+// make this more likely. A wand or a scroll has no spell level.
+bool Actor::HitStopsSpell(int damage) const
+{
+	if (!core->IsTurnBased() || core->tbcManager.rules.spellHit != TurnRules::SpellHit::Roll) return true;
+	int spellLevel = 0;
+	const Spell* spl = SpellResRef.IsEmpty() ? nullptr : gamedata->GetSpell(SpellResRef, true);
+	if (spl) {
+		spellLevel = spl->SpellLevel;
+		gamedata->FreeSpell(spl, SpellResRef, false);
+	}
+	return LuckyRoll(1, 20, 0) < damage + spellLevel;
+}
+
 // this has no effect in adnd
 // iwd2 however has two mechanisms: spell disruption and concentration checks:
 // - disruption is checked when a caster is damaged while casting
 // - concentration is checked when casting is taking place <= 5' from an enemy
 bool Actor::CheckSpellDisruption(int damage) const
 {
-	// a hit of a free attack always stops the spell or the use of a wand (docs/RULES.md, B85, B125)
+	// a hit of a free attack stops the spell or the use of a wand (docs/RULES.md, B85, B125)
 	if (core->IsTurnBased() && core->tbcManager.opportunity == GetGlobalID() && CurrentActionState > 0 && !third) {
-		return true;
+		return HitStopsSpell(damage);
 	}
 
 	if (!objects.LastSpellTarget && objects.LastTargetPos.IsInvalid()) {
@@ -4628,9 +4642,9 @@ bool Actor::CheckSpellDisruption(int damage) const
 		return false;
 	}
 
-	// status "Casting": a hit always stops the spell, with no roll
+	// status "Casting": a hit stops the spell
 	if (CastingSpell && !third) {
-		return true;
+		return HitStopsSpell(damage);
 	}
 
 	const Spell* spl = gamedata->GetSpell(SpellResRef, true);
