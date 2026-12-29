@@ -1016,6 +1016,8 @@ def GetPC():
 			UnselectBag ()
 			GemRB.CloseRighthandStore ()
 			UnselectNoRedraw ()
+			# no item is selected now: the button STEAL must not take the old one
+			GemRB.SetVar ("LeftIndex", None)
 	else:
 		PreviousPC = GemRB.GameGetSelectedPCSingle ()
 		pc = PreviousPC
