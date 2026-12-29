@@ -1,21 +1,6 @@
-/* GemRB - Infinity Engine Emulator
- * Copyright (C) 2003 The GemRB Project
- *
- * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
- * of the License, or (at your option) any later version.
-
- * This program is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
-
- * You should have received a copy of the GNU General Public License
- * along with this program; if not, write to the Free Software
- * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.
- *
- */
+// SPDX-FileCopyrightText: 2003 Contributors to the GemRB project <https://gemrb.org>
+//
+// SPDX-License-Identifier: GPL-2.0-or-later
 
 #include "DialogHandler.h"
 
@@ -210,7 +195,15 @@ static Actor* FindBanter(const Scriptable* target, const ResRef& dialog)
 	return target->GetCurrentArea()->GetActorByScriptName(pdtable->GetRowName(row));
 }
 
-static int GetDialogOptions(const Holder<DialogState> ds, std::vector<SelectOption>& options, Scriptable* target)
+static Color DialogOptionTint(ieStrRef strRef, const std::unordered_set<ieStrRef>* spoken)
+{
+	if (spoken && spoken->count(strRef)) {
+		return displaymsg->GetColor(GUIColors::TA_LB_SPOKEN);
+	}
+	return ColorWhite; // unchanged
+}
+
+static int GetDialogOptions(const Holder<DialogState> ds, std::vector<SelectOption>& options, Scriptable* target, const std::unordered_set<ieStrRef>* spoken)
 {
 	int idx = 0;
 	// first looking for a 'continue' opportunity, the order is descending (a la IE)
@@ -237,7 +230,8 @@ static int GetDialogOptions(const Holder<DialogState> ds, std::vector<SelectOpti
 			core->GetGameControl()->SetDialogueFlags(DF_OPENCONTINUEWINDOW, BitOp::OR);
 			break;
 		} else {
-			options.emplace_back(x, core->GetString(ds->transitions[x]->textStrRef));
+			ieStrRef strRef = ds->transitions[x]->textStrRef;
+			options.emplace_back(x, core->GetString(strRef), DialogOptionTint(strRef, spoken));
 		}
 	}
 
@@ -281,6 +275,7 @@ int DialogHandler::DialogChooseTransition(unsigned int choose, Scriptable*& targ
 
 	TextArea* ta = core->GetMessageTextArea();
 	if (tr->textStrRef != ieStrRef::INVALID) {
+		spokenChoices[dlg->resRef].insert(tr->textStrRef);
 		//allow_zero is for PST (deionarra's text)
 		ta->AppendText(u"\n");
 		displaymsg->DisplayStringName(tr->textStrRef, GUIColors::DIALOGPARTY, speaker, STRING_FLAGS::SOUND | STRING_FLAGS::SPEECH | STRING_FLAGS::ALLOW_ZERO);
@@ -384,6 +379,18 @@ int DialogHandler::DialogChooseTransition(unsigned int choose, Scriptable*& targ
 	return si;
 }
 
+// GUIEnhancements bit, see GE_DIM_SPOKEN_CHOICES in GUIDefines.py
+static constexpr int GE_DIM_SPOKEN_CHOICES = 128;
+
+const std::unordered_set<ieStrRef>* DialogHandler::SpokenChoices() const
+{
+	if (!(core->GetDictionary().Get("GUIEnhancements", 0) & GE_DIM_SPOKEN_CHOICES)) {
+		return nullptr;
+	}
+	const auto it = spokenChoices.find(dlg->resRef);
+	return it == spokenChoices.end() ? nullptr : &it->second;
+}
+
 bool DialogHandler::DialogChoose(unsigned int choose)
 {
 	TextArea* ta = core->GetMessageTextArea();
@@ -449,7 +456,9 @@ bool DialogHandler::DialogChoose(unsigned int choose)
 	}
 
 	std::vector<SelectOption> dialogOptions;
-	int idx = GetDialogOptions(ds, dialogOptions, target);
+	int idx = GetDialogOptions(ds, dialogOptions, target, SpokenChoices());
+	String tmp;
+	ta->SetColor(displaymsg->GetSpeakerColor(tmp, speaker), TextArea::COLOR_SELECTED);
 	ta->SetSelectOptions(dialogOptions, true);
 	ControlEventHandler handler = [this](const Control* c) {
 		DialogChoose(c->GetValue());

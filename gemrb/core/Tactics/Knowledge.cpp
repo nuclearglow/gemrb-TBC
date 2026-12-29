@@ -61,7 +61,7 @@ bool Sees(const Actor* observer, const Actor* target)
 	if (!area || target->IsInvisibleTo(observer)) return false;
 	// A fight is loud: an actor notices another one at two times its usual sight range.
 	if (!WithinRange(target, observer->Pos, observer->GetVisualRange() * 2)) return false;
-	return area->IsVisibleLOS(observer->SMPos, target->SMPos, observer);
+	return area->IsVisibleLOS(observer->SMPos, target->SMPos);
 }
 
 void RememberPlace(const Actor* target, int round)

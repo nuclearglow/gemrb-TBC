@@ -1,22 +1,6 @@
-/* GemRB - Infinity Engine Emulator
- * Copyright (C) 2022 The GemRB Project
- *
- * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
- * of the License, or (at your option) any later version.
-
- * This program is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
- * GNU General Public License for more details.
-
- * You should have received a copy of the GNU General Public License
- * along with this program; if not, write to the Free Software
- * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.
- *
- *
- */
+// SPDX-FileCopyrightText: 2022 Contributors to the GemRB project <https://gemrb.org>
+//
+// SPDX-License-Identifier: GPL-2.0-or-later
 
 #ifndef GEOMETRY_H
 #define GEOMETRY_H
@@ -25,6 +9,7 @@
 
 #include "Region.h"
 
+#include <cmath>
 #include <vector>
 
 namespace GemRB {
@@ -32,7 +17,25 @@ namespace GemRB {
 GEM_EXPORT float_t AngleFromPoints(const Point& p1, const Point& p2, bool exact = false);
 GEM_EXPORT float_t AngleFromPoints(float_t y, float_t x);
 GEM_EXPORT Point RotatePoint(const Point& p, float_t angle);
-GEM_EXPORT unsigned int Distance(const BasePoint& p, const BasePoint& q);
+
+/** Calculates distance between 2 points */
+inline unsigned int Distance(const BasePoint& p, const BasePoint& q)
+{
+	const long x = p.x - q.x;
+	const long y = p.y - q.y;
+	// sqrt(x*x + y*y), not std::hypot(x, y): hypot's extra work over plain sqrt is scaling to
+	// dodge overflow/underflow in the squaring step, which only matters when x*x+y*y itself would
+	// overflow double's exact-integer range.
+	// Verified accuracy vs hypot():
+	// every integer pair in [-32'000, 32'000] gives the same, correct result.
+	// The largest IE map was 5'120 x 3'712 px, way below 32'000.
+	// The results agree because x*x+y*y is exact in a double at this scale and
+	// IEEE-754 sqrt is correctly rounded, same as hypot().
+	// `std::sqrt` translates directly to a single CPU instruction on x86 and ARM architectures,
+	// while `std::hypotf` is a function call, which is costly on a hotpath
+	return (unsigned int) std::sqrt(static_cast<double>(x * x + y * y));
+}
+
 GEM_EXPORT unsigned int SquaredDistance(const BasePoint& p, const BasePoint& q);
 
 // returns twice the area of triangle a, b, c.

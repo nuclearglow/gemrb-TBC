@@ -1,22 +1,6 @@
-/* GemRB - Infinity Engine Emulator
- * Copyright (C) 2003 The GemRB Project
- *
- * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
- * of the License, or (at your option) any later version.
- *
- * This program is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
- * GNU General Public License for more details.
- *
- * You should have received a copy of the GNU General Public License
- * along with this program; if not, write to the Free Software
- * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.
- *
- *
- */
+// SPDX-FileCopyrightText: 2003 Contributors to the GemRB project <https://gemrb.org>
+//
+// SPDX-License-Identifier: GPL-2.0-or-later
 
 #include "MOSImporter.h"
 
@@ -129,7 +113,7 @@ Holder<Sprite2D> MOSImporter::GetSprite2Dv2()
 Holder<Sprite2D> MOSImporter::GetSprite2Dv1()
 {
 	Color Col[256];
-	unsigned char* pixels = (unsigned char*) malloc(size.Area() * 4);
+	uint32_t* pixels = static_cast<uint32_t*>(malloc(size.Area() * sizeof(uint32_t)));
 	unsigned char* blockpixels = (unsigned char*)
 		malloc(layout.v1.BlockSize * layout.v1.BlockSize);
 	ieDword blockoffset;
@@ -146,7 +130,17 @@ Holder<Sprite2D> MOSImporter::GetSprite2Dv1()
 			str->Seek(PalOffset + (y * Cols * 1024) +
 					  (x * 1024),
 				  GEM_STREAM_START);
-			str->Read(&Col[0], 1024);
+			// MOS V1 palettes are stored as BGRA bytes. Reading all four bytes
+			// directly into Color and later treating them as a native 32-bit
+			// pixel only worked by accident on little-endian hosts.
+			for (auto& color : Col) {
+				str->Read(&color.b, 1);
+				str->Read(&color.g, 1);
+				str->Read(&color.r, 1);
+				unsigned char unused;
+				str->Read(&unused, 1);
+				color.a = 0xff;
+			}
 			str->Seek(PalOffset + (Rows * Cols * 1024) +
 					  (y * Cols * 4) + (x * 4),
 				  GEM_STREAM_START);
@@ -156,22 +150,17 @@ Holder<Sprite2D> MOSImporter::GetSprite2Dv1()
 				  GEM_STREAM_START);
 			str->Read(blockpixels, bw * bh);
 			const unsigned char* bp = blockpixels;
-			unsigned char* startpixel = pixels +
-				((size.w * 4 * y) * 64) +
-				(4 * x * 64);
+			uint32_t* startpixel = pixels +
+				((size.w * y) * 64) +
+				(x * 64);
 			for (int h = 0; h < bh; h++) {
 				for (int w = 0; w < bw; w++) {
-					*startpixel = Col[*bp].r;
-					startpixel++;
-					*startpixel = Col[*bp].g;
-					startpixel++;
-					*startpixel = Col[*bp].b;
-					startpixel++;
-					*startpixel = Col[*bp].a;
-					startpixel++;
+					const Color& color = Col[*bp];
+					*startpixel++ = (static_cast<uint32_t>(color.r) << 16) |
+						(static_cast<uint32_t>(color.g) << 8) | color.b;
 					bp++;
 				}
-				startpixel = startpixel + (size.w * 4) - (4 * bw);
+				startpixel = startpixel + size.w - bw;
 			}
 		}
 	}

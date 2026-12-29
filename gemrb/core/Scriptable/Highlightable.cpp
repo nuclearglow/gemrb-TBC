@@ -1,21 +1,6 @@
-/* GemRB - Infinity Engine Emulator
-* Copyright (C) 2024 The GemRB Project
-*
-* This program is free software; you can redistribute it and/or
-* modify it under the terms of the GNU General Public License
-* as published by the Free Software Foundation; either version 2
-* of the License, or (at your option) any later version.
-*
-* This program is distributed in the hope that it will be useful,
-* but WITHOUT ANY WARRANTY; without even the implied warranty of
-* MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-* GNU General Public License for more details.
-*
-* You should have received a copy of the GNU General Public License
-* along with this program; if not, write to the Free Software
-* Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.
-*
-*/
+// SPDX-FileCopyrightText: 2024 Contributors to the GemRB project <https://gemrb.org>
+//
+// SPDX-License-Identifier: GPL-2.0-or-later
 
 #include "Highlightable.h"
 
@@ -67,7 +52,7 @@ void Highlightable::SetCursor(unsigned char cursorIndex)
 // set some triggers so trap scripts can deliver their payload
 bool Highlightable::TriggerTrap(int /*skill*/, ieDword ID)
 {
-	if (!Trapped) {
+	if (!Trapped && Type != ST_CONTAINER) { // containers always run their scripts
 		return false;
 	}
 	// actually this could be script name[0]
@@ -82,7 +67,7 @@ bool Highlightable::TriggerTrap(int /*skill*/, ieDword ID)
 	// should we always send Entered instead, also when !Trapped? Does not appear so, see history of InfoPoint::TriggerTrap
 	if (TrapResets()) {
 		AddTrigger(TriggerEntry(trigger_reset, GetGlobalID()));
-	} else if (core->HasFeature(GFFlags::RULES_3ED) || scriptName != "muck") {
+	} else if (Type != ST_CONTAINER && (core->HasFeature(GFFlags::RULES_3ED) || scriptName != "muck")) {
 		Trapped = false;
 	}
 
@@ -186,7 +171,7 @@ bool Highlightable::TryBashLock(Actor* actor, ieWord lockDifficulty, HCStrings f
 bool Highlightable::TryPickLock(Actor* actor, ieWord lockDifficulty, ieStrRef customFailStr, HCStrings failStr)
 {
 	if (lockDifficulty == 100) {
-		if (customFailStr != ieStrRef::INVALID) {
+		if (int(customFailStr) && customFailStr != ieStrRef::INVALID) {
 			displaymsg->DisplayStringName(customFailStr, GUIColors::XPCHANGE, actor, STRING_FLAGS::SOUND | STRING_FLAGS::SPEECH);
 		} else {
 			displaymsg->DisplayMsgAtLocation(failStr, FT_ANY, actor, actor, GUIColors::XPCHANGE);

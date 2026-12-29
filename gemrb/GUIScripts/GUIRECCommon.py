@@ -1,27 +1,14 @@
-# GemRB - Infinity Engine Emulator
-# Copyright (C) 2011 The GemRB Project
+# SPDX-FileCopyrightText: 2011 Contributors to the GemRB project <https://gemrb.org>
 #
-# This program is free software; you can redistribute it and/or
-# modify it under the terms of the GNU General Public License
-# as published by the Free Software Foundation; either version 2
-# of the License, or (at your option) any later version.
-#
-# This program is distributed in the hope that it will be useful,
-# but WITHOUT ANY WARRANTY; without even the implied warranty of
-# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-# GNU General Public License for more details.
-#
-# You should have received a copy of the GNU General Public License
-# along with this program; if not, write to the Free Software
-# Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.
-#
+# SPDX-License-Identifier: GPL-2.0-or-later
+
 # code shared between the common GUIREC and that of iwd2 (pst)
 import collections
 import GemRB
 import GameCheck
 import GUICommon
 import PaperDoll
-import Portrait
+import GUIPortraitCommon
 from GUIDefines import *
 from ie_stats import *
 from ie_restype import RES_WAV
@@ -33,19 +20,13 @@ NameField = ExportDoneButton = None
 ScriptsTable = None
 RevertButton = None
 
-SkillsTable = GemRB.LoadTable ("skills", False, True)
+SkillsTable = GemRB.LoadTable ("thiefscl", True, True)
 
 if GameCheck.IsBG2OrEE () or GameCheck.IsBG1():
 	BioStrRefSlot = 74
 else:
 	BioStrRefSlot = 63
 
-if GameCheck.IsBG2OrEE () or GameCheck.IsIWD2():
-	PortraitNameSuffix = "L"
-else:
-	PortraitNameSuffix = "G"
-
-PortraitPictureButton = None
 PortraitList1 = PortraitList2 = RowCount1 = RowCount2 = None
 
 # the available sounds
@@ -121,177 +102,44 @@ def OpenCustomizeWindow ():
 	SoundButton.OnPress (OpenSoundWindow)
 	ScriptButton.OnPress (OpenScriptWindow)
 	CustomizeDoneButton.OnPress (CustomizeWindow.Close)
-	CancelButton.OnPress (CustomizeWindow.Close) # FIXME: this should revert changes I assume
+	OldValues = GetCustomizeValues (pc)
+	CancelButton.OnPress (lambda: CancelCustomizeWindow (pc, OldValues))
 
 	CustomizeWindow.ShowModal (MODAL_SHADOW_GRAY)
 	return
 
+def GetCustomizeValues (pc):
+	BioRef = GemRB.GetPlayerString (pc, BioStrRefSlot)
+	return {
+		"Script" : GemRB.GetPlayerScript (pc),
+		"Portraits" : [GemRB.GetPlayerPortrait (pc, which)["ResRef"] for which in (0, 1)],
+		"Sound" : GemRB.GetPlayerSound (pc),
+		# the base values: an effect can change the current ones
+		"Colors" : { stat : GemRB.GetPlayerStat (pc, stat, 1) for stat in PaperDoll.ColorStatsFromPC (pc) },
+		"BioRef" : BioRef,
+		"BioText" : GemRB.GetString (BioRef)
+	}
+
+def CancelCustomizeWindow (pc, old):
+	# the small windows already changed the character, so put back what is different
+	new = GetCustomizeValues (pc)
+	if new["Script"] != old["Script"]:
+		GemRB.SetPlayerScript (pc, old["Script"] or "None")
+	if new["Portraits"] != old["Portraits"]:
+		GemRB.FillPlayerInfo (pc, *old["Portraits"])
+	if new["Sound"] != old["Sound"]:
+		GemRB.SetPlayerSound (pc, old["Sound"])
+	if new["Colors"] != old["Colors"]:
+		PaperDoll.SaveStats (old["Colors"], pc)
+	# the editor writes the new text into the same custom string
+	if GemRB.GetString (old["BioRef"]) != old["BioText"]:
+		GemRB.CreateString (old["BioRef"], old["BioText"])
+	if new["BioRef"] != old["BioRef"]:
+		GemRB.SetPlayerString (pc, BioStrRefSlot, old["BioRef"])
+	CustomizeWindow.Close ()
+
 def OpenPortraitSelectWindow ():
-	global PortraitPictureButton
-
-	SubCustomizeWindow = GemRB.LoadWindow (18, "GUIREC")
-	SubCustomizeWindow.AddAlias("SUB_WIN", 0)
-
-	PortraitPictureButton = SubCustomizeWindow.GetControl (0)
-	PortraitPictureButton.SetFlags (IE_GUI_BUTTON_PICTURE|IE_GUI_BUTTON_NO_IMAGE,OP_SET)
-	PortraitPictureButton.SetState (IE_GUI_BUTTON_LOCKED)
-
-	PortraitLeftButton = SubCustomizeWindow.GetControl (1)
-	PortraitLeftButton.SetState (IE_GUI_BUTTON_ENABLED)
-	PortraitLeftButton.OnPress (PortraitLeftPress)
-
-	PortraitRightButton = SubCustomizeWindow.GetControl (2)
-	PortraitRightButton.SetState (IE_GUI_BUTTON_ENABLED)
-	PortraitRightButton.OnPress (PortraitRightPress)
-
-	PortraitDoneButton = SubCustomizeWindow.GetControl (3)
-	PortraitDoneButton.SetState (IE_GUI_BUTTON_ENABLED)
-	PortraitDoneButton.OnPress (PortraitDonePress)
-	PortraitDoneButton.SetText (11973)
-	PortraitDoneButton.MakeDefault()
-
-	PortraitCancelButton = SubCustomizeWindow.GetControl (4)
-	PortraitCancelButton.SetState (IE_GUI_BUTTON_ENABLED)
-	PortraitCancelButton.OnPress (SubCustomizeWindow.Close)
-	PortraitCancelButton.SetText (13727)
-	PortraitCancelButton.MakeEscape()
-
-	PortraitCustomButton = SubCustomizeWindow.GetControl (5)
-	PortraitCustomButton.SetState (IE_GUI_BUTTON_ENABLED)
-	PortraitCustomButton.OnPress (OpenCustomPortraitWindow)
-	PortraitCustomButton.SetText (17545)
-
-	# get players gender and portrait
-	Pc = GemRB.GameGetSelectedPCSingle ()
-	PcPortrait = GemRB.GetPlayerPortrait (Pc, 0)["ResRef"]
-
-	# initialize and set portrait
-	Portrait.Init (Gender)
-	Portrait.Set (PcPortrait)
-	PortraitPictureButton.SetPicture (Portrait.Name () + PortraitNameSuffix, "NOPORTLG")
-
-	SubCustomizeWindow.ShowModal (MODAL_SHADOW_GRAY)
-	return
-
-def PortraitDonePress ():
-	pc = GemRB.GameGetSelectedPCSingle ()
-	# eh, different sizes
-	if GameCheck.IsBG2OrEE ():
-		GemRB.FillPlayerInfo (pc, Portrait.Name () + "M", Portrait.Name () + "S")
-	else:
-		GemRB.FillPlayerInfo (pc, Portrait.Name () + "L", Portrait.Name () + "S")
-	GemRB.GetView("SUB_WIN", 0).Close()
-	return
-
-def PortraitLeftPress ():
-	global PortraitPictureButton
-
-	PortraitPictureButton.SetPicture (Portrait.Previous () + PortraitNameSuffix, "NOPORTLG")
-
-def PortraitRightPress ():
-	global PortraitPictureButton
-
-	PortraitPictureButton.SetPicture (Portrait.Next () + PortraitNameSuffix, "NOPORTLG")
-
-def OpenCustomPortraitWindow ():
-	global PortraitList1, PortraitList2
-	global RowCount1, RowCount2
-
-	Window = GemRB.LoadWindow (19, "GUIREC")
-	Window.AddAlias("SUB_WIN", 1)
-
-	CustomPortraitDoneButton = Window.GetControl (10)
-	CustomPortraitDoneButton.SetState (IE_GUI_BUTTON_DISABLED)
-	CustomPortraitDoneButton.OnPress (CustomPortraitDonePress)
-	CustomPortraitDoneButton.SetText (11973)
-	CustomPortraitDoneButton.MakeDefault()
-
-	CustomPortraitCancelButton = Window.GetControl (11)
-	CustomPortraitCancelButton.SetState (IE_GUI_BUTTON_ENABLED)
-	CustomPortraitCancelButton.OnPress (Window.Close)
-	CustomPortraitCancelButton.SetText (13727)
-	CustomPortraitCancelButton.MakeEscape()
-
-	if not GameCheck.IsIWD1():
-		SmallPortraitButton = Window.GetControl (1)
-		SmallPortraitButton.SetFlags (IE_GUI_BUTTON_PICTURE|IE_GUI_BUTTON_NO_IMAGE,OP_SET)
-		LargePortraitButton = Window.GetControl (0)
-		LargePortraitButton.SetFlags (IE_GUI_BUTTON_PICTURE|IE_GUI_BUTTON_NO_IMAGE,OP_SET)
-
-	# Portrait List Large
-	PortraitList1 = Window.GetControl (2)
-	if GameCheck.IsIWD2():
-		RowCount1 = len(PortraitList1.ListResources (CHR_PORTRAITS, 2))
-	else:
-		RowCount1 = len(PortraitList1.ListResources (CHR_PORTRAITS, 1))
-	PortraitList1.OnSelect (LargeCustomPortrait)
-	PortraitList1.SetVarAssoc ("Row1",RowCount1)
-
-	# Portrait List Small
-	PortraitList2 = Window.GetControl (3)
-	RowCount2 = len(PortraitList2.ListResources (CHR_PORTRAITS, 0))
-	PortraitList2.OnSelect (SmallCustomPortrait)
-	PortraitList2.SetVarAssoc ("Row2",RowCount2)
-
-	Window.ShowModal (MODAL_SHADOW_GRAY)
-	return
-
-def CustomPortraitDonePress ():
-	pc = GemRB.GameGetSelectedPCSingle ()
-	GemRB.FillPlayerInfo (pc, PortraitList1.QueryText () , PortraitList2.QueryText ())
-	
-	#closing the generic portraits, because we just set a custom one
-	subwin = GemRB.GetView("SUB_WIN", 0)
-	if subwin:
-		subwin.Close()
-		
-	GemRB.GetView("SUB_WIN", 1).Close()
-	return
-
-def LargeCustomPortrait ():
-	Window = GemRB.GetView("SUB_WIN", 1)
-
-	Portrait = PortraitList1.QueryText ()
-	#small hack
-	if GemRB.GetVar ("Row1") == RowCount1:
-		return
-
-	Label = Window.GetControl (0x10000007)
-	Label.SetText (Portrait)
-
-	Button = Window.GetControl (10)
-	if Portrait=="":
-		Portrait = "NOPORTMD"
-		Button.SetState (IE_GUI_BUTTON_DISABLED)
-	else:
-		if PortraitList2.QueryText ()!="":
-			Button.SetState (IE_GUI_BUTTON_ENABLED)
-
-	Button = Window.GetControl (0)
-	Button.SetPicture (Portrait, "NOPORTMD")
-	return
-
-def SmallCustomPortrait ():
-	Window = GemRB.GetView("SUB_WIN", 1)
-
-	Portrait = PortraitList2.QueryText ()
-	#small hack
-	if GemRB.GetVar ("Row2") == RowCount2:
-		return
-
-	Label = Window.GetControl (0x10000008)
-	Label.SetText (Portrait)
-
-	Button = Window.GetControl (10)
-	if Portrait=="":
-		Portrait = "NOPORTSM"
-		Button.SetState (IE_GUI_BUTTON_DISABLED)
-	else:
-		if PortraitList1.QueryText ()!="":
-			Button.SetState (IE_GUI_BUTTON_ENABLED)
-
-	Button = Window.GetControl (1)
-	Button.SetPicture (Portrait, "NOPORTSM")
+	GUIPortraitCommon.OnLoad(True)
 	return
 
 def OpenSoundWindow ():
@@ -312,8 +160,10 @@ def OpenSoundWindow ():
 	DefaultAdded = GUICommon.AddDefaultVoiceSet (VoiceList, Voices)
 
 	# find the index of the current voice and preselect it
-	if OldVoiceSet in Voices:
-		VoiceList.SetVarAssoc ("Selected", Voices.index(OldVoiceSet) + int(DefaultAdded))
+	# a loaded game has the name in upper case
+	LowerVoices = [voice.lower () for voice in Voices]
+	if OldVoiceSet.lower () in LowerVoices:
+		VoiceList.SetVarAssoc ("Selected", LowerVoices.index (OldVoiceSet.lower ()) + int(DefaultAdded))
 	else: # "default"
 		VoiceList.SetVarAssoc ("Selected", 0)
 
@@ -652,7 +502,8 @@ def ExportEditChanged():
 	if "/" in ExportFileName or ":" in ExportFileName:
 		ExportFileName = ExportFileName.replace ("/", "").replace (":", "")
 		NameField.SetText (ExportFileName)
-	if ExportFileName == "":
+	# only spaces: the list of characters shows an empty row
+	if ExportFileName.strip () == "":
 		ExportDoneButton.SetState (IE_GUI_BUTTON_DISABLED)
 	else:
 		ExportDoneButton.SetState (IE_GUI_BUTTON_ENABLED)
@@ -662,20 +513,19 @@ def ExportEditChanged():
 SkillStatNames = { IE_PICKPOCKET : "PICK_POCKETS", IE_LOCKPICKING : "OPEN_LOCKS", IE_TRAPS : "FIND_TRAPS", IE_STEALTH : "STEALTH", IE_HIDEINSHADOWS : "HIDE_IN_SHADOWS", IE_DETECTILLUSIONS : "DETECT_ILLUSION", IE_SETTRAPS : "SET_TRAPS" }
 if GameCheck.IsBG2OrEE ():
 	SkillStatNames[IE_STEALTH] = "MOVE_SILENTLY"
-def GetValidSkill (pc, className, stat):
+def GetValidSkill (pc, stat):
 	val = GemRB.GetPlayerStat (pc, stat)
 	if val < 0:
 		return 0
 
-	if className == "BARD":
-		if stat != IE_PICKPOCKET:
-			return 0
-	elif className == "RANGER":
-		if stat != IE_STEALTH:
-			return 0
-	else:
-		if SkillsTable.GetValue (SkillStatNames[stat], className, GTV_INT) == -1:
-			return 0
+	# some kits like dark moon monks enable more skills than the base class
+	# but kits may also be missing from the table, so check the class too
+	className = GUICommon.GetClassRowName (pc)
+	kitName = GUICommon.GetKitRowName (pc)
+	classSkill = SkillsTable.GetValue (SkillStatNames[stat], className, GTV_INT)
+	kitSkill = SkillsTable.GetValue (SkillStatNames[stat], kitName, GTV_INT)
+	if kitSkill + classSkill == 0:
+		return 0
 
 	return val
 

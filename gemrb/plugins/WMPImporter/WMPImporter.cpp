@@ -1,22 +1,6 @@
-/* GemRB - Infinity Engine Emulator
- * Copyright (C) 2003 The GemRB Project
- *
- * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
- * of the License, or (at your option) any later version.
- *
- * This program is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
- * GNU General Public License for more details.
- *
- * You should have received a copy of the GNU General Public License
- * along with this program; if not, write to the Free Software
- * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.
- *
- *
- */
+// SPDX-FileCopyrightText: 2003 Contributors to the GemRB project <https://gemrb.org>
+//
+// SPDX-License-Identifier: GPL-2.0-or-later
 
 #include "WMPImporter.h"
 
@@ -77,11 +61,11 @@ bool WMPImporter::Open(DataStream* stream1, DataStream* stream2)
 	return true;
 }
 
-WorldMapArray* WMPImporter::GetWorldMapArray() const
+std::unique_ptr<WorldMapArray> WMPImporter::GetWorldMapArray() const
 {
 	assert(WorldMapsCount == WorldMapsCount1 + WorldMapsCount2);
 
-	WorldMapArray* ma = new WorldMapArray(WorldMapsCount);
+	auto ma = std::make_unique<WorldMapArray>(WorldMapsCount);
 	for (unsigned int i = 0; i < WorldMapsCount1; i++) {
 		WorldMap* m = ma->NewWorldMap(i);
 		GetWorldMap(str1, m, i);
@@ -119,6 +103,7 @@ void WMPImporter::GetWorldMap(DataStream* str, WorldMap* m, unsigned int index) 
 	str->ReadDword(AreaLinksCount);
 	str->ReadResRef(m->MapIconResRef);
 	str->ReadDword(m->Flags);
+	str->Read(m->endGarbage.data(), m->endGarbage.size());
 
 	// Load map bitmap
 	ResourceHolder<ImageMgr> mos = gamedata->GetResourceHolder<ImageMgr>(m->MapResRef);
@@ -196,7 +181,7 @@ WMPAreaLink* WMPImporter::GetAreaLink(DataStream* str, WMPAreaLink* al) const
 	return al;
 }
 
-int WMPImporter::GetStoredFileSize(WorldMapArray* wmap, unsigned int index)
+int WMPImporter::GetStoredFileSize(const WorldMapArray* wmap, unsigned int index)
 {
 	assert(!index || !wmap->IsSingle());
 
@@ -241,7 +226,7 @@ int WMPImporter::GetStoredFileSize(WorldMapArray* wmap, unsigned int index)
 	return headersize;
 }
 
-int WMPImporter::PutWorldMap(DataStream* stream1, DataStream* stream2, WorldMapArray* wmap) const
+int WMPImporter::PutWorldMap(DataStream* stream1, DataStream* stream2, const WorldMapArray* wmap) const
 {
 	if (!stream1 || !wmap) {
 		return -1;
@@ -266,7 +251,7 @@ int WMPImporter::PutLinks(DataStream* stream, const WorldMap* wmap) const
 		const WMPAreaLink* al = wmap->GetLink(i);
 
 		stream->WriteDword(al->AreaIndex);
-		stream->WriteVariableUC(al->DestEntryPoint);
+		stream->WriteVariable(al->DestEntryPoint);
 		stream->WriteDword(al->DistanceScale);
 		stream->WriteDword(al->DirectionFlags);
 		for (const auto& ref : al->EncounterAreaResRef) {
@@ -280,7 +265,6 @@ int WMPImporter::PutLinks(DataStream* stream, const WorldMap* wmap) const
 
 int WMPImporter::PutAreas(DataStream* stream, const WorldMap* wmap) const
 {
-	ieDword tmpDword;
 	unsigned int cnt = wmap->GetEntryCount();
 
 	for (unsigned i = 0; i < cnt; i++) {
@@ -288,9 +272,9 @@ int WMPImporter::PutAreas(DataStream* stream, const WorldMap* wmap) const
 
 		stream->WriteResRefUC(ae->AreaName);
 		stream->WriteResRefUC(ae->AreaResRef);
-		stream->WriteVariableUC(ae->ScriptName);
-		tmpDword = ae->GetAreaStatus();
-		stream->WriteDword(tmpDword);
+		stream->WriteVariable(ae->ScriptName);
+		ieDword areaStatus = ae->GetAreaStatus(true);
+		stream->WriteDword(areaStatus);
 		stream->WriteDword(ae->IconSeq);
 		ieDword coord = ae->pos.x;
 		stream->WriteDword(coord);
@@ -370,10 +354,9 @@ int WMPImporter::PutMap(DataStream* stream, const WorldMapArray* wmap, unsigned 
 		stream->WriteDword(AreaLinksCount);
 		stream->WriteResRef(map->MapIconResRef);
 		stream->WriteDword(map->Flags);
+		stream->Write(map->endGarbage.data(), map->endGarbage.size());
 		AreaEntriesOffset += AreaEntriesCount * 240;
 		AreaLinksOffset += AreaLinksCount * 216;
-
-		stream->WriteFilling(124);
 
 		if (!wmap->IsSingle() && !index) {
 			break;

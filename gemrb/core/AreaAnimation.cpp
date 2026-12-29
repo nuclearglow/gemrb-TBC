@@ -1,22 +1,6 @@
-/* GemRB - Infinity Engine Emulator
- * Copyright (C) 2025 The GemRB Project
- *
- * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
- * of the License, or (at your option) any later version.
-
- * This program is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
-
- * You should have received a copy of the GNU General Public License
- * along with this program; if not, write to the Free Software
- * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.
- *
- *
- */
+// SPDX-FileCopyrightText: 2025 Contributors to the GemRB project <https://gemrb.org>
+//
+// SPDX-License-Identifier: GPL-2.0-or-later
 
 // A class for ARE area animation structure handling
 
@@ -80,13 +64,12 @@ void AreaAnimation::InitAnimation()
 
 	auto GetAnimationPiece = [&af, this](index_t animCycle) {
 		Animation ret;
-		Animation* anim = af->GetCycle(animCycle);
+		auto anim = af->GetCycle(animCycle);
 		if (!anim)
 			anim = af->GetCycle(0);
 
 		assert(anim);
 		ret = std::move(*anim);
-		delete anim;
 
 		// this will make the animation stop when the game is stopped
 		// a possible gemrb feature to have this flag settable in .are
@@ -182,17 +165,17 @@ void AreaAnimation::Update(const AreaAnimation* master)
 {
 	if (animation.empty()) return;
 
-	Animation& firstAnim = animation[0];
+	auto& firstAnim = animation[0];
 	if (master && bool(firstAnim.flags & Animation::Flags::Sync)) {
-		firstAnim.GetSyncedNextFrame(&master->animation[0]);
+		firstAnim.GetSyncedNextFrame(master->animation[0]);
 	} else {
 		firstAnim.NextFrame();
 	}
 
 	for (size_t idx = 1; idx < animation.size(); ++idx) {
-		Animation& anim = animation[idx];
+		auto& anim = animation[idx];
 		if (bool(anim.flags & Animation::Flags::Sync)) {
-			anim.GetSyncedNextFrame(&firstAnim);
+			anim.GetSyncedNextFrame(firstAnim);
 		} else {
 			anim.NextFrame();
 		}

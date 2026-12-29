@@ -1,22 +1,6 @@
-/* GemRB - Infinity Engine Emulator
- * Copyright (C) 2003 The GemRB Project
- *
- * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
- * of the License, or (at your option) any later version.
-
- * This program is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
- * GNU General Public License for more details.
-
- * You should have received a copy of the GNU General Public License
- * along with this program; if not, write to the Free Software
- * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.
- *
- *
- */
+// SPDX-FileCopyrightText: 2003 Contributors to the GemRB project <https://gemrb.org>
+//
+// SPDX-License-Identifier: GPL-2.0-or-later
 
 #include "2DAImporter.h"
 
@@ -55,7 +39,7 @@ bool p2DAImporter::Open(std::unique_ptr<DataStream> str)
 
 	auto NextLine = [&]() -> bool {
 		while (str->ReadLine(line) != DataStream::Error) {
-			if (line[0] != '#') { // allow comments
+			if (line[0] != '#' && line[0] != '/') { // allow comments
 				return true;
 			}
 		}
@@ -197,12 +181,14 @@ p2DAImporter::index_t p2DAImporter::FindTableValue(index_t col, const key_t& val
 p2DAImporter::index_t p2DAImporter::FindTableValue(const key_t& col, long val, index_t start) const
 {
 	index_t coli = GetColumnIndex(col);
+	if (coli == npos) return npos;
 	return FindTableValue(coli, val, start);
 }
 
 p2DAImporter::index_t p2DAImporter::FindTableValue(const key_t& col, const key_t& val, index_t start) const
 {
 	index_t coli = GetColumnIndex(col);
+	if (coli == npos) return npos;
 	return FindTableValue(coli, val, start);
 }
 

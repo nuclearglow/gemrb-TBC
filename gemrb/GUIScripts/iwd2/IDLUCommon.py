@@ -1,21 +1,7 @@
-# GemRB - Infinity Engine Emulator
-# Copyright (C) 2014 The GemRB Project
+# SPDX-FileCopyrightText: 2014 Contributors to the GemRB project <https://gemrb.org>
 #
-# This program is free software; you can redistribute it and/or
-# modify it under the terms of the GNU General Public License
-# as published by the Free Software Foundation; either version 2
-# of the License, or (at your option) any later version.
-#
-# This program is distributed in the hope that it will be useful,
-# but WITHOUT ANY WARRANTY; without even the implied warranty of
-# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-# GNU General Public License for more details.
-#
-# You should have received a copy of the GNU General Public License
-# along with this program; if not, write to the Free Software
-# Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.
-#
-#
+# SPDX-License-Identifier: GPL-2.0-or-later
+
 # IDLUCommon.py - common functions related to leveling up in iwd2,
 #                 that are incompatible with the other games
 
@@ -57,7 +43,7 @@ def GetRace (pc):
 	Subrace = GemRB.GetPlayerStat (pc, IE_SUBRACE)
 	if Subrace:
 		Race = Race<<16 | Subrace
-	return CommonTables.Races.FindValue (3, Race)
+	return CommonTables.Races.FindValue ("ID", Race)
 
 def SetupSavingThrows (pc, Class, Chargen=False):
 	"""Updates an actors saving throws based upon level.
@@ -103,11 +89,6 @@ def LearnAnySpells (pc, BaseClassName, chargen=1):
 	MageTable = CommonTables.ClassSkills.GetValue (BaseClassName, "MAGESPELL", GTV_STR)
 	ClericTable = CommonTables.ClassSkills.GetValue (BaseClassName, "CLERICSPELL", GTV_STR)
 
-	# sorcerer types need this hack to not get too many spells
-	# for them the castable and known count progress differently
-	if Spellbook.HasSorcererBook (pc, BaseClassName):
-		MageTable = Spellbook.GetSpellLearningTable (MageTable)
-
 	# this is the current caster level to update to (for SetupSpellLevels)
 	level = 1
 	if not chargen:
@@ -134,11 +115,6 @@ def LearnAnySpells (pc, BaseClassName, chargen=1):
 				# actually checks level+1 (runs if level-1 has memorizations)
 				Spellbook.LearnPriestSpells (pc, slevel, booktype)
 				break
-
-		# FIXME: healing spell hack until we have a separate memo window/phase
-		idx = Spellbook.HasSpell (pc, booktype, 0, "sppr103")
-		if idx != -1:
-			GemRB.MemorizeSpell (pc, booktype, 0, idx, 1)
 
 		# set up shapes for druids
 		if not chargen and booktype == IE_IWD2_SPELL_DRUID:
@@ -190,7 +166,7 @@ def SetSpellFocus (pc):
 		if not bonus:
 			continue
 		# ok, so we have the feat and it does have a bonus assigned in the table
-		# make sure we don't duplicate the effect, since it is cummulative
+		# make sure we don't duplicate the effect, since it is cumulative
 		focused = GemRB.CountEffects (pc, "SpellFocus", bonus, i)
 		if focused:
 			continue

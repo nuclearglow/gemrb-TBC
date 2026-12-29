@@ -1,22 +1,6 @@
-/* GemRB - Infinity Engine Emulator
- * Copyright (C) 2004 The GemRB Project
- *
- * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
- * of the License, or (at your option) any later version.
-
- * This program is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
-
- * You should have received a copy of the GNU General Public License
- * along with this program; if not, write to the Free Software
- * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.
- *
- *
- */
+// SPDX-FileCopyrightText: 2004 Contributors to the GemRB project <https://gemrb.org>
+//
+// SPDX-License-Identifier: GPL-2.0-or-later
 
 // This class represents the .gam (savegame) file in the engine
 
@@ -35,11 +19,13 @@
 #include "MusicMgr.h"
 #include "Particles.h"
 #include "PluginMgr.h"
+#include "SaveGameIterator.h"
 #include "ScriptEngine.h"
 #include "Spell.h"
 #include "TableMgr.h"
 
 #include "GUI/GameControl.h"
+#include "GUI/WindowManager.h"
 #include "GameScript/GSUtils.h"
 #include "GameScript/GameScript.h"
 #include "Streams/DataStream.h"
@@ -87,7 +73,7 @@ Game::Game(void)
 	: Scriptable(ST_GLOBAL)
 {
 	SetScript(core->GlobalScript, 0);
-	weather = new Particles(200);
+	weather = std::make_unique<Particles>(200);
 	weather->SetRegion(0, 0, core->config.Width, core->config.Height);
 
 	//loading master areas
@@ -140,7 +126,6 @@ Game::Game(void)
 
 Game::~Game(void)
 {
-	delete weather;
 	for (auto map : Maps) {
 		delete map;
 	}
@@ -157,18 +142,6 @@ Game::~Game(void)
 
 	if (mazedata) {
 		free(mazedata);
-	}
-
-	for (auto journal : Journals) {
-		delete journal;
-	}
-
-	for (auto sp : savedpositions) {
-		delete sp;
-	}
-
-	for (auto pp : planepositions) {
-		delete pp;
 	}
 }
 
@@ -321,6 +294,17 @@ int Game::DelNPC(unsigned int slot, bool autoFree)
 	std::vector<Actor*>::iterator m = NPCs.begin() + slot;
 	NPCs.erase(m);
 	return 0;
+}
+
+void Game::ResolveItemExpiry() const
+{
+	const ieDword hour = GameTime / core->Time.hour_size;
+	for (const Actor* pc : PCs) {
+		pc->inventory.ResolveItemExpiry(hour);
+	}
+	for (const Actor* npc : NPCs) {
+		npc->inventory.ResolveItemExpiry(hour);
+	}
 }
 
 //i'm sure this could be faster
@@ -638,6 +622,11 @@ bool Game::SelectActor(Actor* actor, bool select, unsigned flags)
 		actor->Select(true);
 		assert(actor->IsSelected());
 		selected.push_back(actor);
+		// potentially update npc area index
+		const Actor* areaViewer = FindPC(NPCAreaViewed - 1);
+		if (areaViewer && !areaViewer->Selected) {
+			NPCAreaViewed = actor->InParty - 1;
+		}
 
 		if (!(flags & SELECT_QUIET) && selected.size() == 1) {
 			actor->PlaySelectionSound();
@@ -831,6 +820,10 @@ int Game::DelMap(unsigned int index, int forced)
 
 	// remove map from memory
 	core->SwapoutArea(Maps[index]);
+	// Purge all pathfinder references to this map under the pathfinder lock.
+	// This ensures no worker thread is dereferencing the map or its actors
+	// while we delete it.
+	PathFinderScheduler::OnMapDeletion(Maps[index]);
 	delete Maps[index];
 	Maps.erase(Maps.begin() + index);
 	// current map will be decreased
@@ -894,8 +887,7 @@ int Game::LoadMap(const ResRef& resRef, bool loadscreen)
 	int ret = AddMap(newMap);
 
 	// spawn creatures on a map already in the game
-	for (size_t i = 0; i < PCs.size(); i++) {
-		Actor* pc = PCs[i];
+	for (auto pc : PCs) {
 		if (pc->AreaName == resRef) {
 			newMap->AddActor(pc, false);
 		}
@@ -1027,7 +1019,6 @@ void Game::DeleteJournalEntry(ieStrRef strRef)
 	size_t i = Journals.size();
 	while (i--) {
 		if (Journals[i]->Text == strRef || strRef == ieStrRef(-1)) {
-			delete Journals[i];
 			Journals.erase(Journals.begin() + i);
 		}
 	}
@@ -1038,7 +1029,6 @@ void Game::DeleteJournalGroup(ieByte group)
 	size_t i = Journals.size();
 	while (i--) {
 		if (Journals[i]->Group == group) {
-			delete Journals[i];
 			Journals.erase(Journals.begin() + i);
 		}
 	}
@@ -1068,19 +1058,20 @@ bool Game::AddJournalEntry(ieStrRef strRef, JournalSection section, ieByte group
 			return true;
 		}
 	}
-	je = new GAMJournalEntry;
-	je->GameTime = GameTime;
+
+	auto newEntry = std::make_unique<GAMJournalEntry>();
+	newEntry->GameTime = GameTime;
 	ieDword chapter = 0;
 	if (!core->HasFeature(GFFlags::NO_NEW_VARIABLES)) {
 		chapter = GetGlobal("CHAPTER", 0);
 	}
-	je->Chapter = (ieByte) chapter;
-	je->unknown09 = 0;
-	je->Section = UnderType(section);
-	je->Group = group;
-	je->Text = strRef;
+	newEntry->Chapter = (ieByte) chapter;
+	newEntry->unknown09 = 0;
+	newEntry->Section = UnderType(section);
+	newEntry->Group = group;
+	newEntry->Text = strRef;
 
-	Journals.push_back(je);
+	Journals.push_back(std::move(newEntry));
 
 	// print some feedback, but it has to be constructed first
 	String msg(u"\n[color=bcefbc]");
@@ -1114,9 +1105,9 @@ bool Game::AddJournalEntry(ieStrRef strRef, JournalSection section, ieByte group
 	return true;
 }
 
-void Game::AddJournalEntry(GAMJournalEntry* entry)
+void Game::AddJournalEntry(std::unique_ptr<GAMJournalEntry> entry)
 {
-	Journals.push_back(entry);
+	Journals.push_back(std::move(entry));
 }
 
 unsigned int Game::GetJournalCount() const
@@ -1126,9 +1117,9 @@ unsigned int Game::GetJournalCount() const
 
 GAMJournalEntry* Game::FindJournalEntry(ieStrRef strRef) const
 {
-	for (auto entry : Journals) {
+	for (auto& entry : Journals) {
 		if (entry->Text == strRef) {
-			return entry;
+			return entry.get();
 		}
 	}
 
@@ -1140,7 +1131,7 @@ GAMJournalEntry* Game::GetJournalEntry(unsigned int index) const
 	if (index >= Journals.size()) {
 		return nullptr;
 	}
-	return Journals[index];
+	return Journals[index].get();
 }
 
 unsigned int Game::GetSavedLocationCount() const
@@ -1150,9 +1141,6 @@ unsigned int Game::GetSavedLocationCount() const
 
 void Game::ClearSavedLocations()
 {
-	for (auto sp : savedpositions) {
-		delete sp;
-	}
 	savedpositions.clear();
 }
 
@@ -1165,10 +1153,10 @@ GAMLocationEntry* Game::GetSavedLocationEntry(unsigned int i)
 		}
 		savedpositions.resize(i + 1);
 		while (current <= i) {
-			savedpositions[current++] = new GAMLocationEntry;
+			savedpositions[current++] = std::make_unique<GAMLocationEntry>();
 		}
 	}
-	return savedpositions[i];
+	return savedpositions[i].get();
 }
 
 unsigned int Game::GetPlaneLocationCount() const
@@ -1178,9 +1166,6 @@ unsigned int Game::GetPlaneLocationCount() const
 
 void Game::ClearPlaneLocations()
 {
-	for (auto pp : planepositions) {
-		delete pp;
-	}
 	planepositions.clear();
 }
 
@@ -1193,10 +1178,10 @@ GAMLocationEntry* Game::GetPlaneLocationEntry(unsigned int i)
 		}
 		planepositions.resize(i + 1);
 		while (current <= i) {
-			planepositions[current++] = new GAMLocationEntry;
+			planepositions[current++] = std::make_unique<GAMLocationEntry>();
 		}
 	}
-	return planepositions[i];
+	return planepositions[i].get();
 }
 
 const ResRef& Game::GetFamiliar(size_t index) const
@@ -1400,14 +1385,9 @@ void Game::PartyMemberDied(const Actor* actor) const
 
 void Game::IncrementChapter()
 {
-	//chapter first set to 0 (prologue)
-	auto lookup = locals.find("CHAPTER");
-	if (lookup != locals.cend()) {
-		lookup->second += 1;
-		//increment chapter only if it exists
-	} else if (!core->HasFeature(GFFlags::NO_NEW_VARIABLES)) {
-		locals["CHAPTER"] = 0;
-	}
+	// chapter first set to 0 (prologue), increment it only if it exists
+	// this initial part is handled by GAMImporter::LoadGame already
+	locals.IncrementOrCreate("CHAPTER", 1, core->HasFeature(GFFlags::NO_NEW_VARIABLES));
 
 	//clear statistics
 	for (const auto& pc : PCs) {
@@ -1477,7 +1457,7 @@ void Game::AdvanceTime(ieDword add, bool fatigue)
 		}
 
 		// check for day/night transitions
-		if (IsDay(hours) ^ IsDay(hours2)) {
+		if (int(IsDay(hours)) + int(IsDay(hours2)) == 1) {
 			ChangeSong(false, true);
 		}
 	}
@@ -1574,7 +1554,7 @@ bool Game::EveryoneDead() const
 	if (PCs.empty()) {
 		return true;
 	}
-	if (protagonist == PM_NO) {
+	if (protagonist == ProtagonistMode::No) {
 		const Actor* nameless = PCs[0];
 		// don't trigger this outside pst, our game loop depends on it
 		if (nameless->GetStat(IE_STATE_ID) & STATE_NOSAVE && core->HasFeature(GFFlags::PST_STATE_FLAGS)) {
@@ -1585,7 +1565,7 @@ bool Game::EveryoneDead() const
 		return false;
 	}
 	// if protagonist died
-	if (protagonist == PM_YES) {
+	if (protagonist == ProtagonistMode::Yes) {
 		if (PCs[0]->GetStat(IE_STATE_ID) & STATE_NOSAVE || PCs[0]->GetInternalFlag() & IF_JUSTDIED) {
 			return true;
 		}
@@ -1628,6 +1608,13 @@ void Game::UpdateScripts()
 {
 	Update();
 
+	// Collect paths the workers finished since the last Sync(), so an actor waiting on one can
+	// claim it in this tick instead of the next.
+	// Must precede Map::UpdateScripts() below, which is where DoStep() consumes foundPaths.
+	// The global script `Update()` above neither steps actors nor reads results, and running
+	// after it gives the workers a little more time to publish.
+	PathFinderScheduler::DrainCompletedPathsEarly();
+
 	PartyAttack = false;
 
 	for (size_t idx = 0; idx < Maps.size(); idx++) {
@@ -1666,9 +1653,13 @@ void Game::UpdateScripts()
 		}
 	}
 
+	// sync PathFinderScheduler after all scripts were updated and all unwanted maps deleted
+	PathFinderScheduler::Sync(Maps);
+
 	//this is used only for the death delay so far
 	if (eventHandler) {
 		if (!eventTimer) {
+			keepTimedEvent = false;
 			eventHandler();
 			eventHandler = nullptr;
 		}
@@ -1677,7 +1668,7 @@ void Game::UpdateScripts()
 
 	if (EveryoneDead()) {
 		//don't check it any more
-		protagonist = PM_NO;
+		protagonist = ProtagonistMode::No;
 		core->GetGUIScriptEngine()->RunFunction("GUIWORLD", "DeathWindow");
 		// That's for BG as the action bars to the left and right remain visible.
 		core->ToggleViewsEnabled(false, "NOT_DLG");
@@ -1689,15 +1680,54 @@ void Game::UpdateScripts()
 		core->GetGUIScriptEngine()->RunFunction("PartyReform", "OpenReformPartyWindow");
 		return;
 	}
+
+	SaveOnArrival();
 }
 
-void Game::SetTimedEvent(EventHandler func, int count)
+// The game cannot save in a fight. A party that left a fight gets its auto save here (B379).
+void Game::SaveOnArrival()
 {
+	if (ArrivalSaveArea.IsEmpty() || ArrivalSaveArea != CurrentArea) return;
+
+	const GameControl* gc = core->GetGameControl();
+	if (!gc || gc->InDialog() || core->InCutSceneMode()) return;
+	if (core->IsTurnBased() || core->tbcManager.roundTurnBased) return;
+
+	bool arrived = std::all_of(PCs.begin(), PCs.end(), [this](const Actor* pc) {
+		return !IsAlive(pc) || pc->GetCurrentArea() == area;
+	});
+	if (!arrived) return;
+
+	// the picture of the save is black until the game updates the fog of the area
+	bool inView = std::any_of(PCs.begin(), PCs.end(), [this](const Actor* pc) {
+		return IsAlive(pc) && area->IsVisible(pc->Pos);
+	});
+	if (!inView) return;
+
+	ArrivalSaveArea.Reset();
+	WindowManager* wm = core->GetWindowManager();
+	Holder<Sprite2D> preview = wm ? wm->GetScreenshotPreview() : nullptr;
+	core->GetSaveGameIterator()->CreateSaveGame(0, false, std::move(preview), true);
+}
+
+void Game::SetTimedEvent(EventHandler func, int count, bool keep)
+{
+	// a kept event (eg. the one opening the death window) can't be replaced
+	if (TimedEventKept()) {
+		Log(WARNING, "Game", "A kept timed event is pending, ignoring the new one.");
+		return;
+	}
 	eventTimer = count;
 	eventHandler = std::move(func);
+	keepTimedEvent = keep;
 }
 
-void Game::SetProtagonistMode(int mode)
+bool Game::TimedEventKept() const
+{
+	return keepTimedEvent && eventHandler;
+}
+
+void Game::SetProtagonistMode(ProtagonistMode mode)
 {
 	protagonist = mode;
 }
@@ -1729,9 +1759,8 @@ void Game::PlayerDream() const
 	Scriptable* Sender = GetPC(0, true);
 	if (!Sender) return;
 
-	GameScript* gs = new GameScript(ResRef("player1d"), Sender, 0, false);
+	auto gs = MakeHolder<GameScript>(ResRef("player1d"), Sender, 0, false);
 	gs->Update();
-	delete gs;
 }
 
 //Start a TextScreen dream for the protagonist
@@ -1760,6 +1789,13 @@ void Game::TextDream()
 		locals["DREAM"] = dream + 1;
 		core->SetEventFlag(EF_TEXTSCREEN);
 	}
+}
+
+// drmtxt2.2da is missing in some game data (the demo, total conversions)
+static bool HasTextDreams()
+{
+	std::unique_ptr<DataStream> textDreams { gamedata->GetResourceStream("drmtxt2", IE_2DA_CLASS_ID, true) };
+	return textDreams && textDreams->Size() > 0;
 }
 
 static EffectRef fx_disable_rest_ref = { "DisableRest", -1 };
@@ -1793,7 +1829,7 @@ bool Game::CanPartyRest(RestChecks checks, ieStrRef* err) const
 	}
 
 	const Actor* leader = GetPC(0, true);
-	assert(leader);
+	if (!leader) return false;
 	const Map* area = leader->GetCurrentArea();
 	//we let them rest if someone is paralyzed, but the others gather around
 	if (checks & RestChecks::Scattered) {
@@ -1867,8 +1903,23 @@ bool Game::CanPartyRest(RestChecks checks, ieStrRef* err) const
 	return true;
 }
 
+// temporarily silence "healed" messages to avoid spam from mass cure wounds
+void Game::SilenceHealing() const
+{
+	static EffectRef fx_protection_from_display_string_ref = { "Protection:String", -1 };
+	int ps = GetPartySize(true);
+	for (int idx = 0; idx < ps; idx++) {
+		Actor* tar = GetPC(idx, true);
+		if (!tar) continue;
+		auto fx = EffectQueue::CreateEffect(fx_protection_from_display_string_ref, 14022, 0, FX_DURATION_INSTANT_LIMITED);
+		if (!fx) continue;
+		fx->Duration = core->Time.round_size + GetGameTime();
+		tar->fxqueue.AddEffect(std::move(fx));
+	}
+}
+
 // this is the internal core rest function for the party
-bool Game::RestPartyInternal(RestChecks checks, int hp, int& hours, PendingHealing& pending)
+bool Game::RestPartyInternal(RestChecks checks, int hp, int& hours, bool untilHealed)
 {
 	int hoursLeft = 0;
 
@@ -1907,7 +1958,8 @@ bool Game::RestPartyInternal(RestChecks checks, int hp, int& hours, PendingHeali
 		// auto-cast memorized healing spells if requested and available
 		// run it only once, since it loops itself to save time
 		if (i + 1 == GetPartySize(true)) {
-			needToRepeat = CastOnRest(pending);
+			if (untilHealed) SilenceHealing();
+			needToRepeat = CastOnRest(untilHealed);
 		}
 		// removes fatigue, recharges spells
 		tar->Rest(hours);
@@ -1950,8 +2002,7 @@ bool Game::RestParty(RestChecks checks, int dream, int hp)
 	ieDword allowRepeatedRests = restUntilHealed && !(checks & RestChecks::NoRepeats);
 	bool interrupted = false;
 	int hours = 8;
-	PendingHealing pending;
-	interrupted = !RestPartyInternal(checks, hp, hours, pending);
+	interrupted = !RestPartyInternal(checks, hp, hours, allowRepeatedRests && hp != 0);
 	if (interrupted && hours != 8) return false; // true interrupt
 
 	// rest again?
@@ -1962,10 +2013,11 @@ bool Game::RestParty(RestChecks checks, int dream, int hp)
 	} else if (!interrupted) { // someone still needs healing
 		// skip further checks and avoid repeated movie play in areas with day/night movies
 		core->GetDictionary().Set("Heal Party on Rest", 99);
+		// count each rest, also the last one (B366)
 		bool repeat = true;
 		while (repeat) {
 			int hours2 = 8;
-			repeat = RestPartyInternal(RestChecks::NoCheck, hp, hours2, pending);
+			repeat = RestPartyInternal(RestChecks::NoCheck, hp, hours2, true);
 			hours += hours2;
 		}
 		core->GetDictionary().Set("Heal Party on Rest", restUntilHealed);
@@ -1977,18 +2029,8 @@ bool Game::RestParty(RestChecks checks, int dream, int hp)
 		displaymsg->DisplayString(restedMsg, GUIColors::WHITE, STRING_FLAGS::NONE);
 	}
 
-	// temporarily silence "healed" messages to avoid spam from mass cure wounds
-	// the payload happens after the rest, so we need to delay further
-	static EffectRef fx_protection_from_display_string_ref = { "Protection:String", -1 };
-	int ps = GetPartySize(true);
-	for (int idx = 0; idx < ps; idx++) {
-		Actor* tar = GetPC(idx, true);
-		if (!tar) continue;
-		Effect* fx = EffectQueue::CreateEffect(fx_protection_from_display_string_ref, 14022, 0, FX_DURATION_INSTANT_LIMITED);
-		if (!fx) continue;
-		fx->Duration = core->Time.round_size + GameTime;
-		tar->fxqueue.AddEffect(fx);
-	}
+	// the payload of delayed healing happens after the rest, so silence it further
+	SilenceHealing();
 
 	//movie, cutscene, and still frame dreams
 	bool cutscene = false;
@@ -1998,7 +2040,7 @@ bool Game::RestParty(RestChecks checks, int dream, int hp)
 			cutscene = true;
 			PlayerDream();
 			// all games have these bg1 leftovers, but only bg2 replaced the content
-		} else if (gamedata->GetResourceStream("drmtxt2", IE_2DA_CLASS_ID, true)->Size() > 0) {
+		} else if (HasTextDreams()) {
 			cutscene = true;
 			TextDream();
 		}
@@ -2047,8 +2089,27 @@ inline static int CastOnRestHealingAmount(const Actor* caster, const SpecialSpel
 	return healing;
 }
 
+inline static int MissingHP(const Actor* actor)
+{
+	return static_cast<int>(actor->GetStat(IE_MAXHITPOINTS) - actor->GetStat(IE_HITPOINTS));
+}
+
+// returns false if the spell didn't help
+static bool ApplyRestSpell(Actor* caster, Actor* target, const ResRef& spellRef)
+{
+	const Spell* spell = gamedata->GetSpell(spellRef);
+	if (!spell) return false;
+	int level = caster->GetCasterLevel(spell->SpellType);
+	gamedata->FreeSpell(spell, spellRef, false);
+
+	int hpneeded = MissingHP(target);
+	core->ApplySpell(spellRef, target, caster, level);
+	return MissingHP(target) < hpneeded;
+}
+
 // heal on rest and similar
-bool Game::CastOnRest(PendingHealing& pending) const
+// immediate: apply the healing right away, so repeated rests can account for it
+bool Game::CastOnRest(bool immediate) const
 {
 	using RestSpells = std::vector<HealingResource>;
 	using RestTargets = std::vector<Injured>;
@@ -2062,13 +2123,11 @@ bool Game::CastOnRest(PendingHealing& pending) const
 	RestTargets wholeparty;
 	int ps = GetPartySize(true);
 	int ps2 = ps;
-	// The slots count only the living members. A party ID can be the ID of a dead member.
 	for (int idx = 0; idx < ps; idx++) {
+		// the dead can't be healed, so don't wait for them
 		Actor* tar = GetPC(idx, true);
 		if (tar) {
-			// the spells of the last rest hit their target only after all rests
-			int hpneeded = static_cast<int>(tar->GetStat(IE_MAXHITPOINTS) - tar->GetStat(IE_HITPOINTS)) - pending[tar];
-			wholeparty.push_back(Injured(hpneeded, tar));
+			wholeparty.push_back(Injured(MissingHP(tar), tar));
 		}
 	}
 	// Following algorithm works thus:
@@ -2087,12 +2146,23 @@ bool Game::CastOnRest(PendingHealing& pending) const
 			while (ps-- && wholeparty.back().hpneeded > 0) {
 				Actor* tar = GetPC(ps, true);
 				while (tar && tar->spellbook.HaveSpell(specialSpell.resref, 0) && wholeparty.back().hpneeded > 0) {
-					tar->DirectlyCastSpell(tar, specialSpell.resref, 0, true, true);
-					for (auto& injuree : wholeparty) {
-						injuree.hpneeded -= CastOnRestHealingAmount(tar, specialSpell);
+					if (immediate) {
+						tar->spellbook.HaveSpell(specialSpell.resref, HS_DEPLETE);
+					} else {
+						tar->DirectlyCastSpell(tar, specialSpell.resref, 0, true, true);
 					}
+					bool helped = false;
+					for (auto& injuree : wholeparty) {
+						if (immediate) {
+							helped |= ApplyRestSpell(tar, injuree.character, specialSpell.resref);
+							injuree.hpneeded = MissingHP(injuree.character);
+						} else {
+							injuree.hpneeded -= CastOnRestHealingAmount(tar, specialSpell);
+						}
+					}
+					std::sort(wholeparty.begin(), wholeparty.end());
+					if (immediate && !helped) break;
 				}
-				std::sort(wholeparty.begin(), wholeparty.end());
 			}
 			ps = ps2;
 			// Gather rest of the spells
@@ -2125,12 +2195,32 @@ bool Game::CastOnRest(PendingHealing& pending) const
 	std::sort(wholeparty.begin(), wholeparty.end());
 	std::sort(healingspells.begin(), healingspells.end());
 	// Heal who's still injured
-	while (!healingspells.empty() && wholeparty.back().hpneeded > 0) {
+	while (immediate && !healingspells.empty() && wholeparty.back().hpneeded > 0) {
+		// if a spell doesn't help, try the weaker ones before giving others a turn
+		Injured& mostInjured = wholeparty.back();
+		bool helped = false;
+		for (size_t idx = healingspells.size(); idx-- > 0 && !helped;) {
+			HealingResource& healing = healingspells[idx];
+			// sorcerers could have used up the slots for another spell
+			bool available = healing.caster->spellbook.HaveSpell(healing.resRef, HS_DEPLETE);
+			helped = available && ApplyRestSpell(healing.caster, mostInjured.character, healing.resRef);
+			healing.amount--;
+			if (!available || healing.amount == 0) {
+				healingspells.erase(healingspells.begin() + idx);
+			}
+		}
+		if (!helped) mostInjured.hpneeded = 0;
+		// some spells heal their caster instead
+		for (auto& injuree : wholeparty) {
+			if (injuree.hpneeded > 0) injuree.hpneeded = MissingHP(injuree.character);
+		}
+		std::sort(wholeparty.begin(), wholeparty.end());
+	}
+	while (!immediate && !healingspells.empty() && wholeparty.back().hpneeded > 0) {
 		Injured& mostInjured = wholeparty.back();
 		HealingResource& mostHealing = healingspells.back();
 		// dream cutscenes prefer if the healing is delayed, so there's no gfx and sfx from the spells
 		mostHealing.caster->DirectlyCastSpell(mostInjured.character, mostHealing.resRef, 0, true, true);
-		//core->ApplySpell(mostHealing.resRef, mostInjured.character, mostHealing.caster, mostHealing.caster->GetAnyActiveCasterLevel());
 		mostHealing.amount--;
 		mostInjured.hpneeded -= mostHealing.amounthealed;
 		std::sort(wholeparty.begin(), wholeparty.end());
@@ -2140,7 +2230,7 @@ bool Game::CastOnRest(PendingHealing& pending) const
 	}
 	// Other rest-time spells
 	// Everybody gets something while stocks last!
-	// In other words a better priorization of targets is needed
+	// In other words a better prioritization of targets is needed
 	ieWord spelltarget = 0;
 	while (!nonhealingspells.empty()) {
 		HealingResource& restingSpell = nonhealingspells.back();
@@ -2155,11 +2245,11 @@ bool Game::CastOnRest(PendingHealing& pending) const
 		}
 	}
 
-	for (const auto& injuree : wholeparty) {
-		const Actor* tar = injuree.character;
-		pending[tar] = static_cast<int>(tar->GetStat(IE_MAXHITPOINTS) - tar->GetStat(IE_HITPOINTS)) - injuree.hpneeded;
+	if (immediate) {
+		for (auto& injuree : wholeparty) {
+			injuree.hpneeded = MissingHP(injuree.character);
+		}
 	}
-
 	std::sort(wholeparty.begin(), wholeparty.end());
 	return wholeparty.back().hpneeded > 0;
 }
@@ -2282,17 +2372,17 @@ bool Game::IsDay(int hour) const
 
 void Game::ChangeSong(bool always, bool force) const
 {
-	int Song;
+	AreaSong song;
 	static int BattleSong = 0;
 
 	if (!area) return;
 
 	if (CombatCounter) {
 		//battlesong
-		Song = SONG_BATTLE;
+		song = AreaSong::Battle;
 		BattleSong++;
 	} else {
-		Song = 0xffff; // will select SONG_DAY or SONG_NIGHT
+		song = AreaSong::Invalid; // will select AreaSong::Day or AreaSong::Night
 		BattleSong = 0;
 	}
 	//area may override the song played (stick in battlemusic)
@@ -2301,7 +2391,7 @@ void Game::ChangeSong(bool always, bool force) const
 	//is playing
 	// make sure we only start one battle song at a time, since we're called once per party member
 	if (BattleSong < 2) {
-		area->PlayAreaSong(Song, always, force);
+		area->PlayAreaSong(song, always, force);
 	}
 }
 
@@ -2423,7 +2513,7 @@ std::string Game::dump() const
 	for (const auto& map : Maps) {
 		AppendFormat(buffer, "{}\n", map->GetScriptName());
 	}
-	AppendFormat(buffer, "Current area: {}   Previous area: {}\n\n", CurrentArea, PreviousArea);
+	AppendFormat(buffer, "Current area: {}   Worldmap area: {}\n\n", CurrentArea, WorldMapArea);
 	if (Scripts[0]) {
 		AppendFormat(buffer, "Global script: {}\n", Scripts[0]->GetName());
 	}

@@ -1,22 +1,6 @@
-/* GemRB - Infinity Engine Emulator
- * Copyright (C) 2003 The GemRB Project
- *
- * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
- * of the License, or (at your option) any later version.
- *
- * This program is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
- * GNU General Public License for more details.
- *
- * You should have received a copy of the GNU General Public License
- * along with this program; if not, write to the Free Software
- * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.
- *
- *
- */
+// SPDX-FileCopyrightText: 2003 Contributors to the GemRB project <https://gemrb.org>
+//
+// SPDX-License-Identifier: GPL-2.0-or-later
 
 #include "TileMap.h"
 
@@ -32,17 +16,9 @@ namespace GemRB {
 
 TileMap::~TileMap(void)
 {
-	for (const InfoPoint* infoPoint : infoPoints) {
-		delete infoPoint;
-	}
-
-	for (const Door* door : doors) {
-		delete door;
-	}
-
-	for (const Container* container : containers) {
-		delete container;
-	}
+	infoPoints.clear();
+	doors.clear();
+	containers.clear();
 }
 
 //this needs in case of a tileset switch (for extended night)
@@ -53,10 +29,10 @@ void TileMap::ClearOverlays()
 }
 
 //tiled objects
-TileObject* TileMap::AddTile(const ResRef& ID, const ieVariable& Name, unsigned int Flags,
-			     unsigned short* openindices, int opencount, unsigned short* closeindices, int closecount)
+Holder<TileObject> TileMap::AddTile(const ResRef& ID, const ieVariable& Name, unsigned int Flags,
+				    unsigned short* openindices, int opencount, unsigned short* closeindices, int closecount)
 {
-	TileObject* tile = new TileObject();
+	auto tile = MakeHolder<TileObject>();
 	tile->flags = Flags;
 	tile->name = Name; // would probably need MakeVariable if the whole class wasn't unused
 	tile->tileset = ID;
@@ -71,14 +47,14 @@ TileObject* TileMap::GetTile(unsigned int idx)
 	if (idx >= tiles.size()) {
 		return nullptr;
 	}
-	return tiles[idx];
+	return tiles[idx].get();
 }
 
 //doors
-Door* TileMap::AddDoor(const ResRef& ID, const ieVariable& Name, unsigned int Flags,
-		       int ClosedIndex, std::vector<ieWord> indices, DoorTrigger&& dt)
+Holder<Door> TileMap::AddDoor(const ResRef& ID, const ieVariable& Name, unsigned int Flags,
+			      int ClosedIndex, std::vector<ieWord> indices, DoorTrigger&& dt)
 {
-	Door* door = new Door(overlays[0], std::move(dt));
+	auto door = MakeHolder<Door>(overlays[0], std::move(dt));
 	door->Flags = Flags;
 	door->closedIndex = ClosedIndex;
 	door->SetTiles(std::move(indices));
@@ -93,25 +69,25 @@ Door* TileMap::GetDoor(size_t idx) const
 	if (idx >= doors.size()) {
 		return nullptr;
 	}
-	return doors[idx];
+	return doors[idx].get();
 }
 
 Door* TileMap::GetDoor(const Point& p) const
 {
-	for (Door* door : doors) {
-		if (door->HitTest(p)) return door;
+	for (const auto& door : doors) {
+		if (door->HitTest(p)) return door.get();
 	}
 	return nullptr;
 }
 
 Door* TileMap::GetDoorByPosition(const Point& p) const
 {
-	for (Door* door : doors) {
+	for (const auto& door : doors) {
 		if (door->toOpen[0] == p) {
-			return door;
+			return door.get();
 		}
 		if (door->toOpen[1] == p) {
-			return door;
+			return door.get();
 		}
 	}
 	return nullptr;
@@ -119,16 +95,16 @@ Door* TileMap::GetDoorByPosition(const Point& p) const
 
 Door* TileMap::GetDoor(const ieVariable& Name) const
 {
-	for (Door* door : doors) {
+	for (const auto& door : doors) {
 		if (door->GetScriptName() == Name)
-			return door;
+			return door.get();
 	}
 	return nullptr;
 }
 
 void TileMap::UpdateDoors()
 {
-	for (Door* door : doors) {
+	for (const auto& door : doors) {
 		door->SetNewOverlay(overlays[0]);
 	}
 }
@@ -138,7 +114,7 @@ void TileMap::AutoLockDoors() const
 {
 	if (!core->HasFeature(GFFlags::RANDOM_BANTER_DIALOGS)) return;
 
-	for (Door* door : doors) {
+	for (const auto& door : doors) {
 		if (door->CantAutoClose()) continue;
 		if (core->Roll(1, 2, -1)) continue; // just a guess
 		door->SetDoorOpen(false, false, 0);
@@ -170,7 +146,7 @@ void TileMap::DrawOverlays(const Region& viewport, bool rain, BlitFlags flags)
 }
 
 //containers
-void TileMap::AddContainer(Container* c)
+void TileMap::AddContainer(Holder<Container> c)
 {
 	containers.push_back(c);
 }
@@ -180,14 +156,14 @@ Container* TileMap::GetContainer(size_t idx) const
 	if (idx >= containers.size()) {
 		return nullptr;
 	}
-	return containers[idx];
+	return containers[idx].get();
 }
 
 Container* TileMap::GetContainer(const ieVariable& Name) const
 {
-	for (Container* container : containers) {
+	for (const auto& container : containers) {
 		if (container->GetScriptName() == Name) {
-			return container;
+			return container.get();
 		}
 	}
 	return nullptr;
@@ -198,7 +174,7 @@ Container* TileMap::GetContainer(const ieVariable& Name) const
 //in this case, empty piles won't be found!
 Container* TileMap::GetContainer(const Point& position, int type) const
 {
-	for (Container* container : containers) {
+	for (const auto& container : containers) {
 		if (type != -1 && type != container->containerType) {
 			continue;
 		}
@@ -212,9 +188,9 @@ Container* TileMap::GetContainer(const Point& position, int type) const
 			if ((type == -1) && !container->inventory.GetSlotCount()) {
 				continue;
 			}
-			return container;
+			return container.get();
 		} else if (container->outline && container->outline->PointIn(position)) {
-			return container;
+			return container.get();
 		}
 	}
 	return nullptr;
@@ -222,7 +198,7 @@ Container* TileMap::GetContainer(const Point& position, int type) const
 
 Container* TileMap::GetContainerByPosition(const Point& position, int type) const
 {
-	for (Container* container : containers) {
+	for (const auto& container : containers) {
 		if (type != -1 && type != container->containerType) {
 			continue;
 		}
@@ -238,24 +214,26 @@ Container* TileMap::GetContainerByPosition(const Point& position, int type) cons
 			if ((type == -1) && !container->inventory.GetSlotCount()) {
 				continue;
 			}
-			return container;
+			return container.get();
 		}
-		return container;
+		return container.get();
 	}
 	return nullptr;
 }
 
 int TileMap::CleanupContainer(Container* container)
 {
-	if (container->containerType != IE_CONTAINER_PILE)
-		return 0;
-	if (container->inventory.GetSlotCount())
-		return 0;
+	if (container->containerType != IE_CONTAINER_PILE) return 0;
+	if (container->inventory.GetSlotCount()) return 0;
+	if (core->config.UseAsLibrary) return 0;
 
 	for (size_t i = 0; i < containers.size(); i++) {
-		if (containers[i] == container) {
+		if (containers[i].get() == container) {
 			containers.erase(containers.begin() + i);
-			delete container;
+			if (container == core->GetCurrentContainer()) {
+				// force cleanup higher up in case someone inspects it at the wrong time
+				core->SetCurrentContainer(nullptr, nullptr);
+			}
 			return 1;
 		}
 	}
@@ -265,9 +243,9 @@ int TileMap::CleanupContainer(Container* container)
 }
 
 //infopoints
-InfoPoint* TileMap::AddInfoPoint(const ieVariable& Name, unsigned short Type, const std::shared_ptr<Gem_Polygon>& outline)
+Holder<InfoPoint> TileMap::AddInfoPoint(const ieVariable& Name, unsigned short Type, const std::shared_ptr<Gem_Polygon>& outline)
 {
-	InfoPoint* ip = new InfoPoint();
+	auto ip = MakeHolder<InfoPoint>();
 	ip->SetScriptName(Name);
 	switch (Type) {
 		case 0:
@@ -286,10 +264,10 @@ InfoPoint* TileMap::AddInfoPoint(const ieVariable& Name, unsigned short Type, co
 			ip->Type = ST_PROXIMITY;
 			break;
 	}
-	ip->outline = outline;
-	if (ip->outline)
+	if (outline) {
+		ip->outline = outline;
 		ip->BBox = outline->BBox;
-	//ip->Active = true; //set active on creation
+	}
 	infoPoints.push_back(ip);
 	return ip;
 }
@@ -297,7 +275,7 @@ InfoPoint* TileMap::AddInfoPoint(const ieVariable& Name, unsigned short Type, co
 //if detectable is set, then only detectable infopoints will be returned
 InfoPoint* TileMap::GetInfoPoint(const Point& p, bool skipSilent) const
 {
-	for (InfoPoint* infoPoint : infoPoints) {
+	for (const auto& infoPoint : infoPoints) {
 		//these flags disable any kind of user interaction
 		//scripts can still access an infopoint by name
 		if (infoPoint->Flags & (INFO_DOOR | TRAP_DEACTIVATED))
@@ -321,10 +299,10 @@ InfoPoint* TileMap::GetInfoPoint(const Point& p, bool skipSilent) const
 
 		if (infoPoint->outline) {
 			if (infoPoint->outline->PointIn(p)) {
-				return infoPoint;
+				return infoPoint.get();
 			}
 		} else if (infoPoint->BBox.PointInside(p)) {
-			return infoPoint;
+			return infoPoint.get();
 		}
 	}
 	return nullptr;
@@ -332,9 +310,9 @@ InfoPoint* TileMap::GetInfoPoint(const Point& p, bool skipSilent) const
 
 InfoPoint* TileMap::GetInfoPoint(const ieVariable& Name) const
 {
-	for (InfoPoint* infoPoint : infoPoints) {
+	for (const auto& infoPoint : infoPoints) {
 		if (infoPoint->GetScriptName() == Name) {
-			return infoPoint;
+			return infoPoint.get();
 		}
 	}
 	return nullptr;
@@ -345,27 +323,27 @@ InfoPoint* TileMap::GetInfoPoint(size_t idx) const
 	if (idx >= infoPoints.size()) {
 		return nullptr;
 	}
-	return infoPoints[idx];
+	return infoPoints[idx].get();
 }
 
 InfoPoint* TileMap::GetTravelTo(const ResRef& Destination) const
 {
-	for (InfoPoint* infoPoint : infoPoints) {
+	for (const auto& infoPoint : infoPoints) {
 		if (infoPoint->Type != ST_TRAVEL) continue;
 
 		if (infoPoint->Destination == Destination) {
-			return infoPoint;
+			return infoPoint.get();
 		}
 	}
 	return nullptr;
 }
 
-InfoPoint* TileMap::AdjustNearestTravel(Point& p) const
+Holder<InfoPoint> TileMap::AdjustNearestTravel(Point& p) const
 {
 	unsigned int min = UINT_MAX;
-	InfoPoint* best = nullptr;
+	Holder<InfoPoint> best;
 
-	for (InfoPoint* infoPoint : infoPoints) {
+	for (const auto& infoPoint : infoPoints) {
 		if (infoPoint->Type != ST_TRAVEL) continue;
 
 		unsigned int dist = SquaredDistance(p, infoPoint->Pos);

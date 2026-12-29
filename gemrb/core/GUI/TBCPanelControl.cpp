@@ -302,7 +302,7 @@ namespace {
 	// horizontal middle of the picture. Their top is not lower than the top of the rest box.
 	void DrawLaneAnimation(Actor* actor, const Point& pic)
 	{
-		std::vector<std::pair<Animation*, Holder<Palette>>> anim = actor->GetCurrentStanceAnim();
+		const auto anim = actor->GetCurrentStanceAnim();
 		if (anim.empty() || !anim[0].first || !anim[0].first->GetFrameCount()) {
 			return;
 		}

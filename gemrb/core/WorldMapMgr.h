@@ -1,22 +1,6 @@
-/* GemRB - Infinity Engine Emulator
- * Copyright (C) 2003 The GemRB Project
- *
- * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
- * of the License, or (at your option) any later version.
- *
- * This program is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
- * GNU General Public License for more details.
- *
- * You should have received a copy of the GNU General Public License
- * along with this program; if not, write to the Free Software
- * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.
- *
- *
- */
+// SPDX-FileCopyrightText: 2003 Contributors to the GemRB project <https://gemrb.org>
+//
+// SPDX-License-Identifier: GPL-2.0-or-later
 
 /**
  * @file WorldMapMgr.h
@@ -42,10 +26,10 @@ namespace GemRB {
 class GEM_EXPORT WorldMapMgr : public Plugin {
 public:
 	virtual bool Open(DataStream* stream1, DataStream* stream2) = 0;
-	virtual WorldMapArray* GetWorldMapArray() const = 0;
+	virtual std::unique_ptr<WorldMapArray> GetWorldMapArray() const = 0;
 
-	virtual int GetStoredFileSize(WorldMapArray* wmap, unsigned int index) = 0;
-	virtual int PutWorldMap(DataStream* stream1, DataStream* stream2, WorldMapArray* wmap) const = 0;
+	virtual int GetStoredFileSize(const WorldMapArray* wmap, unsigned int index) = 0;
+	virtual int PutWorldMap(DataStream* stream1, DataStream* stream2, const WorldMapArray* wmap) const = 0;
 };
 
 }

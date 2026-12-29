@@ -1,22 +1,6 @@
-/* GemRB - Infinity Engine Emulator
- * Copyright (C) 2003 The GemRB Project
- *
- * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
- * of the License, or (at your option) any later version.
- *
- * This program is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
- *
- * You should have received a copy of the GNU General Public License
- * along with this program; if not, write to the Free Software
- * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.
- *
- *
- */
+// SPDX-FileCopyrightText: 2003 Contributors to the GemRB project <https://gemrb.org>
+//
+// SPDX-License-Identifier: GPL-2.0-or-later
 
 // This class implements IEScript, the scripting language used in various scripts (compiled) and dialogs (plain text).
 //
@@ -53,6 +37,10 @@
 #include "GUI/GameControl.h"
 #include "GameScript/GSUtils.h"
 #include "GameScript/Matching.h"
+#include "Streams/FileStream.h"
+#if defined(SUPPORTS_MEMSTREAM)
+	#include "Streams/MappedFileMemoryStream.h"
+#endif
 
 #include <algorithm>
 #include <array>
@@ -203,7 +191,7 @@ static const TriggerLink triggernames[] = {
 	{ "hasbounceeffects", GameScript::HasBounceEffects, 0 },
 	{ "hasdlc", GameScript::HasDLC, 0 },
 	{ "hasimmunityeffects", GameScript::HasImmunityEffects, 0 },
-	{ "hasinnateability", GameScript::HaveSpell, 0 }, //these must be the same
+	{ "hasinnateability", GameScript::HasInnateAbility, 0 },
 	{ "hasitem", GameScript::HasItem, 0 },
 	{ "hasitemcategory", GameScript::HasItemCategory, 0 },
 	{ "hasitemequiped", GameScript::HasItemEquipped, 0 }, //typo in bg2
@@ -321,7 +309,7 @@ static const TriggerLink triggernames[] = {
 	{ "nearbydialogue", GameScript::NearbyDialog, 0 },
 	{ "nearlocation", GameScript::NearLocation, 0 },
 	{ "nearsavedlocation", GameScript::NearSavedLocation, 0 },
-	{ "nexttriggerobject", NULL, 0 }, // handled inline
+	{ "nexttriggerobject", nullptr, TF_NEXT_OBJECT }, // handled in Condition::AddTrigger
 	{ "nightmaremodeon", GameScript::NightmareModeOn, 0 },
 	{ "notstatecheck", GameScript::NotStateCheck, 0 },
 	{ "nulldialog", GameScript::NullDialog, 0 },
@@ -879,7 +867,7 @@ static const ActionLink actionnames[] = {
 	{ "polymorph", GameScript::Polymorph, 0 },
 	{ "polymorphcopy", GameScript::PolymorphCopy, 0 },
 	{ "polymorphcopybase", GameScript::PolymorphCopyBase, 0 },
-	{ "polymorphex", GameScript::Polymorph, 0 }, //pst FIXME: has RangeModes int1 that we ignore
+	{ "polymorphex", GameScript::Polymorph, 0 },
 	{ "protectobject", GameScript::ProtectObject, 0 },
 	{ "protectpoint", GameScript::ProtectPoint, AF_BLOCKING },
 	{ "quitgame", GameScript::QuitGame, 0 },
@@ -924,6 +912,7 @@ static const ActionLink actionnames[] = {
 	{ "restorepartylocations", GameScript::RestorePartyLocation, 0 },
 	{ "restorezoomlevel", GameScript::RestoreZoomLevel, 0 },
 	{ "restparty", GameScript::RestParty, 0 },
+	{ "restpartyex", GameScript::RestPartyEx, 0 },
 	{ "restuntilhealed", GameScript::RestUntilHealed, 0 },
 	//this is in iwd2, same as movetosavedlocation, but with stats
 	{ "returntosavedlocation", GameScript::ReturnToSavedLocation, AF_BLOCKING | AF_ALIVE },
@@ -1128,9 +1117,9 @@ static const ActionLink actionnames[] = {
 	{ "verbalconstant", GameScript::VerbalConstant, 0 },
 	{ "verbalconstanthead", GameScript::VerbalConstantHead, 0 },
 	{ "wait", GameScript::Wait, AF_BLOCKING },
-	{ "waitsync", GameScript::Wait, AF_BLOCKING },
 	{ "waitanimation", GameScript::WaitAnimation, AF_BLOCKING }, //iwd2
 	{ "waitrandom", GameScript::WaitRandom, AF_BLOCKING | AF_ALIVE },
+	{ "waitsync", GameScript::WaitSync, AF_BLOCKING },
 	{ "weather", GameScript::Weather, 0 },
 	{ "xequipitem", GameScript::XEquipItem, 0 },
 	{ "zoomlock", GameScript::ZoomLock, 0 },
@@ -1607,7 +1596,6 @@ static void SetupOverrideActions()
 
 static void SetupOverrideTriggers()
 {
-	NextTriggerObjectID = 0;
 	size_t max = overrideTriggersTable->GetSize();
 	for (size_t j = 0; j < max; j++) {
 		int i = overrideTriggersTable->GetValueIndex(j);
@@ -1618,9 +1606,6 @@ static void SetupOverrideTriggers()
 		if (i >= MAX_TRIGGERS) {
 			Log(ERROR, "GameScript", "Trigger {} ({}) is too high, ignoring", i, trName);
 			continue;
-		}
-		if (!NextTriggerObjectID && !stricmp(trName.c_str(), "NextTriggerObject(O:Object*)")) {
-			NextTriggerObjectID = i;
 		}
 		const TriggerLink* poi = FindLink<TriggerLink>(trName, triggernames);
 		if (!poi) {
@@ -1840,29 +1825,37 @@ Script* GameScript::CacheScript(const ResRef& resRef, bool AIScript, bool silent
 		return cachedScript;
 	}
 
-	DataStream* stream = gamedata->GetResourceStream(resRef, type, silent);
+	std::unique_ptr<DataStream> stream { gamedata->GetResourceStream(resRef, type, silent) };
 	if (!stream) {
 		return NULL;
 	}
+
+#if defined(SUPPORTS_MEMSTREAM)
+	// scripts are parsed line by line and ReadLine reads byte by byte,
+	// which is expensive file I/O for loose files, so map them instead
+	if (dynamic_cast<FileStream*>(stream.get())) {
+		auto mapped = std::make_unique<MappedFileMemoryStream>(stream->originalfile);
+		if (mapped->isOk()) {
+			stream = std::move(mapped);
+		}
+	}
+#endif
 
 	std::string line;
 	stream->ReadLine(line, 10);
 	if (line.compare(0, 2, "SC") != 0) {
 		Log(WARNING, "GameScript", "Not a Compiled Script file");
-		delete stream;
 		return nullptr;
 	}
 
 	auto newScript = BcsCache.SetAt(resRef).first;
 
 	while (true) {
-		ResponseBlock* rB = ReadResponseBlock(stream);
+		Holder<ResponseBlock> rB = ReadResponseBlock(stream.get());
 		if (!rB)
 			break;
-		newScript->responseBlocks.push_back(rB);
-		stream->ReadLine(line, 10);
+		newScript->responseBlocks.push_back(std::move(rB));
 	}
-	delete stream;
 	return newScript;
 }
 
@@ -1892,7 +1885,7 @@ bool GameScript::Update(bool* continuing, bool* done)
 
 	RandomNumValue = RAND<int>();
 	for (size_t a = 0; a < script->responseBlocks.size(); a++) {
-		ResponseBlock* rB = script->responseBlocks[a];
+		auto rB = script->responseBlocks[a];
 		if (!rB->condition->Evaluate(MySelf)) {
 			continue;
 		}
@@ -1932,8 +1925,8 @@ bool GameScript::Update(bool* continuing, bool* done)
 				// IE even clears the path, shall we?
 				// yes we must :)
 				if (tbx) {
-					const Action* cur = MySelf->GetCurrentAction();
-					const Action* next = MySelf->GetNextAction();
+					const Holder<Action> cur = MySelf->GetCurrentAction();
+					const Holder<Action> next = MySelf->GetNextAction();
 					TBXLog(fmt::format("DROP {} onturn={} script={} newblock={} oldblock={} curint0={} next={} nextint0={}", TBXActor(MySelf), core->tbcManager.currentTurnBasedActor == MySelf ? 1 : 0, Name.c_str(), a, (int) lastResponseBlock, cur ? cur->int0Parameter : 0, next ? (int) next->actionID : -1, next ? next->int0Parameter : 0));
 				}
 				MySelf->Stop();
@@ -1942,7 +1935,7 @@ bool GameScript::Update(bool* continuing, bool* done)
 		}
 		if (tbx) TBXLog(fmt::format("DECIDE {} onturn={} script={} block={}", TBXActor(MySelf), core->tbcManager.currentTurnBasedActor == MySelf ? 1 : 0, Name.c_str(), a));
 		running = true;
-		Response* response = rB->responseSet->Choose(MySelf);
+		Holder<Response> response = rB->responseSet->Choose(MySelf);
 		if (response && response->StartsTalkOrRest()) startedTalkOrRest = true;
 		continueExecution = response && response->Execute(MySelf) != 0;
 		running = false;
@@ -1987,17 +1980,17 @@ void GameScript::EvaluateAllBlocks(bool testConditions)
 	// first response, take the object from the first action,
 	// and then add the actions to that object's queue.
 	for (const auto& rB : script->responseBlocks) {
-		const ResponseSet* rS = rB->responseSet;
+		const ResponseSet* rS = rB->responseSet.get();
 		if (rS->responses.empty()) continue;
 
-		Response* response = rS->responses[0];
+		auto response = rS->responses[0];
 		if (response->actions.empty()) continue;
 
-		const Action* action = response->actions[0];
-		Scriptable* target = GetScriptableFromObject(MySelf, action->objects[1]);
+		auto action = response->actions[0];
+		Scriptable* target = GetScriptableFromObject(MySelf, action->objects[1].get());
 		if (!target) {
 			// skip showing errors when party size is lower than the (original) max
-			const Object* oC = action->objects[1];
+			const Holder<Object> oC = action->objects[1];
 			if (oC && oC->objectFilters[0] > 21 && oC->objectFilters[0] < 27) continue; // Player2-Player6
 
 			Log(ERROR, "GameScript", "Failed to find CutSceneID target!");
@@ -2012,12 +2005,10 @@ void GameScript::EvaluateAllBlocks(bool testConditions)
 
 		// the original first queued them all similarly to DialogHandler::DialogChoose
 		if (target->Type != ST_ACTOR) {
-			Action* interrupt = GenerateAction("SetInterrupt(FALSE)");
-			interrupt->IncRef(); // SetInterrupt is an instant, so we need to ensure StartCutScene can safely delete it
+			Holder<Action> interrupt = GenerateAction("SetInterrupt(FALSE)");
 			response->actions.insert(response->actions.begin(), interrupt);
 			interrupt = GenerateAction("SetInterrupt(TRUE)");
-			interrupt->IncRef();
-			response->actions.push_back(interrupt);
+			response->actions.push_back(std::move(interrupt));
 		}
 		response->Execute(target);
 
@@ -2031,11 +2022,11 @@ void GameScript::ExecuteString(Scriptable* Sender, std::string string)
 	if (string.empty()) {
 		return;
 	}
-	Action* act = GenerateAction(std::move(string));
+	Holder<Action> act = GenerateAction(std::move(string));
 	if (!act) {
 		return;
 	}
-	Sender->AddActionInFront(act);
+	Sender->AddActionInFront(std::move(act));
 }
 
 //This must return integer because Or(3) returns 3
@@ -2044,13 +2035,31 @@ int GameScript::EvaluateString(Scriptable* Sender, const char* String)
 	if (String[0] == 0) {
 		return 0;
 	}
-	Trigger* tri = GenerateTrigger(String);
+	Holder<Trigger> tri = GenerateTrigger(String);
 	if (tri) {
 		int ret = tri->Evaluate(Sender);
-		tri->Release();
 		return ret;
 	}
 	return 0;
+}
+
+void Condition::AddTrigger(Holder<Trigger> trigger, Holder<Object>& nextTriggerObject)
+{
+	// handle NextTriggerObject
+	/* Defines the object that the next trigger will be evaluated in reference to. This trigger
+	 * does not evaluate and does not count as a trigger in an OR() block. This trigger ignores
+	 * the Eval() trigger when finding the next trigger to evaluate the object for. If the object
+	 * cannot be found, the next trigger will evaluate to false.
+	 */
+	if (triggerflags[trigger->triggerID] & TF_NEXT_OBJECT) {
+		nextTriggerObject = trigger->objectParameter;
+		return;
+	}
+	if (nextTriggerObject) {
+		trigger->senderObject = std::move(nextTriggerObject);
+	}
+
+	triggers.push_back(std::move(trigger));
 }
 
 bool Condition::Evaluate(Scriptable* Sender) const
@@ -2063,7 +2072,7 @@ bool Condition::Evaluate(Scriptable* Sender) const
 		return true;
 	}
 
-	for (const Trigger* tR : triggers) {
+	for (auto tR : triggers) {
 		//do not evaluate triggers in an Or() block if one of them
 		//was already True() ... but this sane approach was only used in iwd2!
 		if (!core->HasFeature(GFFlags::EFFICIENT_OR) || !ORcount || !subresult) {
@@ -2117,6 +2126,12 @@ int Trigger::Evaluate(Scriptable* Sender) const
 		    triggerID, tmpstr);
 		return 0;
 	}
+	if (senderObject) {
+		Sender = GetScriptableFromObject(Sender, senderObject.get());
+		if (!Sender) {
+			return 0;
+		}
+	}
 	ScriptDebugLog(DebugMode::TRIGGERS, "Executing trigger code: {:#x} {} (Sender: {} / {})", triggerID, tmpstr, Sender->GetScriptName(), fmt::WideToChar { Sender->GetName() });
 
 	int ret = func(Sender, this);
@@ -2130,11 +2145,11 @@ int Trigger::Evaluate(Scriptable* Sender) const
 
 int ResponseSet::Execute(Scriptable* Sender)
 {
-	Response* response = Choose(Sender);
+	Holder<Response> response = Choose(Sender);
 	return response ? response->Execute(Sender) : 0;
 }
 
-Response* ResponseSet::Choose(Scriptable* Sender) const
+Holder<Response> ResponseSet::Choose(Scriptable* Sender) const
 {
 	switch (responses.size()) {
 		case 0:
@@ -2147,7 +2162,7 @@ Response* ResponseSet::Choose(Scriptable* Sender) const
 
 	// ees added a switch-case mode with the Switch trigger
 	if (Sender->weightsAsCases) {
-		for (Response* response : responses) {
+		for (auto response : responses) {
 			if (response->weight == Sender->weightsAsCases) {
 				Sender->weightsAsCases = 0;
 				return response;
@@ -2159,14 +2174,14 @@ Response* ResponseSet::Choose(Scriptable* Sender) const
 		int randWeight = 0;
 		int maxWeight = 0;
 
-		for (const Response* response : responses) {
+		for (const auto& response : responses) {
 			maxWeight += response->weight;
 		}
 		if (maxWeight) {
 			randWeight = RAND_COSMETIC(0, maxWeight - 1);
 		}
 
-		for (Response* response : responses) {
+		for (auto response : responses) {
 			if (response->weight > randWeight) {
 				return response;
 			}
@@ -2179,7 +2194,7 @@ Response* ResponseSet::Choose(Scriptable* Sender) const
 bool Response::StartsTalkOrRest() const
 {
 	static const std::array<ActionFunction, 7> others { GameScript::Interact, GameScript::Rest, GameScript::RestNoSpells, GameScript::RestParty, GameScript::RestUntilHealed, GameScript::StartCutScene, GameScript::StartCutSceneMode };
-	return std::any_of(actions.begin(), actions.end(), [](const Action* aC) {
+	return std::any_of(actions.begin(), actions.end(), [](const Holder<Action>& aC) {
 		ActionFunction func = GemRB::actions[aC->actionID];
 		// DialogueInterrupt has the dialog flag, but it starts no dialog
 		if (func == GameScript::DialogueInterrupt) return false;
@@ -2202,7 +2217,7 @@ int Response::Execute(Scriptable* Sender)
 		Actor* tbxActor = Scriptable::As<Actor>(Sender);
 		if (tbxActor && !tbxActor->IsPC() && (tbxActor->InInitiativeList() || tbxActor->Modified[IE_EA] >= EA_EVILCUTOFF)) {
 			std::string list;
-			for (const Action* aC : actions) {
+			for (const auto& aC : actions) {
 				list += fmt::format(" {}:{}({},{})", aC->actionID, actionsTable->GetValue(aC->actionID), aC->int0Parameter, aC->string0Parameter.c_str());
 			}
 			TBXLog(fmt::format("RESP {}#{} weight={}{}", Sender->GetScriptName().c_str(), Sender->GetGlobalID(), weight, list));
@@ -2210,23 +2225,23 @@ int Response::Execute(Scriptable* Sender)
 	}
 
 	bool iwd2 = core->HasFeature(GFFlags::EFFICIENT_OR);
-	const Action* last = actions.back();
+	Holder<Action> last = actions.back();
 	bool hasContinue = false;
 	if (iwd2 && actionflags[last->actionID] & AF_CONTINUE) {
 		hasContinue = true;
 	}
 
 	for (size_t i = 0; i < actions.size(); i++) {
-		Action* aC = actions[i];
+		Holder<Action> aC = actions[i];
 		bool iwd2Instant = hasContinue && actionflags[aC->actionID] & AF_SCR_INSTANT;
 		if ((actionflags[aC->actionID] & AF_MASK) == AF_IMMEDIATE || iwd2Instant) {
 			// mimicking AddAction
 			Sender->SetInternalFlag(IF_ACTIVE, BitOp::OR);
 			if (startActive) Sender->SetInternalFlag(IF_IDLE, BitOp::NAND);
-			GameScript::ExecuteAction(Sender, aC);
+			GameScript::ExecuteAction(Sender, std::move(aC));
 			ret = 0;
 		} else if ((actionflags[aC->actionID] & AF_MASK) == AF_NONE) {
-			Sender->AddAction(aC);
+			Sender->AddAction(std::move(aC));
 			ret = 0;
 		} else if ((actionflags[aC->actionID] & AF_MASK) == AF_MASK) {
 			// covers also AF_CONTINUE, since Continue, the only user, also has AF_IMMEDIATE
@@ -2241,9 +2256,9 @@ static void PrintAction(std::string& buffer, int actionID)
 	AppendFormat(buffer, "Action: {} {}\n", actionID, actionsTable->GetValue(actionID));
 }
 
-static void HandleActionOverride(Scriptable* target, const Action* aC)
+static void HandleActionOverride(Scriptable* target, const Holder<Action> aC)
 {
-	Action* newAction = ParamCopyNoOverride(aC);
+	auto newAction = ParamCopyNoOverride(aC);
 	// mark the target action, so other ActionOverrides don't clear it
 	// only happened for queued actions, but since instants are gone immediately,
 	// it shouldn't matter that we set it on all
@@ -2261,7 +2276,7 @@ static void HandleActionOverride(Scriptable* target, const Action* aC)
 		target->ReleaseCurrentAction();
 	}
 
-	target->AddAction(newAction);
+	target->AddAction(std::move(newAction));
 	if (!(actionflags[aC->actionID] & AF_INSTANT)) {
 		assert(target->GetNextAction());
 		// there are plenty of places where it's vital that ActionOverride is not interrupted,
@@ -2295,7 +2310,7 @@ static bool CheckDeadException(const Scriptable* sender, int actionID)
 	return true;
 }
 
-void GameScript::ExecuteAction(Scriptable* Sender, Action* aC)
+void GameScript::ExecuteAction(Scriptable* Sender, Holder<Action> aC)
 {
 	int actionID = aC->actionID;
 
@@ -2306,13 +2321,12 @@ void GameScript::ExecuteAction(Scriptable* Sender, Action* aC)
 
 	// check for ActionOverride
 	// actions use the second and third object, so this is only set when overridden (see GenerateActionCore)
-	const Object* overrider = aC->objects[0];
+	const Object* overrider = aC->objects[0].get();
 	if (overrider) {
 		Scriptable* scr = GetScriptableFromObject(Sender, overrider);
 		if (CheckDeadException(scr, actionID)) {
 			scr = GetScriptableFromObject(Sender, overrider, GA_NO_DEAD);
 		}
-		aC->IncRef(); // if aC is us, we don't want it deleted!
 		Sender->ReleaseCurrentAction();
 
 		if (scr) {
@@ -2321,7 +2335,7 @@ void GameScript::ExecuteAction(Scriptable* Sender, Action* aC)
 				return;
 			}
 			ScriptDebugLog(DebugMode::ACTIONS, "Sender {} ran ActionOverride on {}", Sender->GetScriptName(), scr->GetScriptName());
-			HandleActionOverride(scr, aC);
+			HandleActionOverride(scr, std::move(aC));
 		} else {
 			// skip showing errors when party size is lower than the (original) max
 			bool pc = overrider->objectFilters[0] >= 21 && overrider->objectFilters[0] < 27; // Player2-Player6
@@ -2331,7 +2345,6 @@ void GameScript::ExecuteAction(Scriptable* Sender, Action* aC)
 				aC->dump();
 			}
 		}
-		aC->Release();
 		return;
 	}
 	if (CheckSleepException(Sender, actionID)) {
@@ -2366,17 +2379,10 @@ void GameScript::ExecuteAction(Scriptable* Sender, Action* aC)
 			return;
 		}
 	}
-	func(Sender, aC);
+	func(Sender, std::move(aC));
 
 	//don't bother with special flow control actions
 	if (actionflags[actionID] & AF_IMMEDIATE) {
-		//this action never entered the action queue, therefore shouldn't be freed
-		if (aC->GetRef() != 1) {
-			std::string buffer("Immediate action got queued!\n");
-			PrintAction(buffer, actionID);
-			Log(ERROR, "GameScript", "{}", buffer);
-			error("GameScript", "aborting...");
-		}
 		return;
 	}
 
@@ -2447,6 +2453,12 @@ std::string Trigger::dump() const
 	return buffer;
 }
 
+Holder<Action> Action::MakeAction() noexcept
+{
+	// not using MakeHolder since the Action ctor is now private
+	return Holder<Action>(new Action);
+}
+
 std::string Action::dump() const
 {
 	AssertCanary(__func__);
@@ -2463,7 +2475,7 @@ std::string Action::dump() const
 		}
 	}
 
-	AppendFormat(buffer, "RefCount: {}\tactionID: {}\n", RefCount, actionID);
+	AppendFormat(buffer, "RefCount: {}\tactionID: {}\n", shared_from_this().use_count() - 1, actionID);
 	Log(DEBUG, "GameScript", "{}", buffer);
 	return buffer;
 }

@@ -1,21 +1,7 @@
-# GemRB - Infinity Engine Emulator
-# Copyright (C) 2003 The GemRB Project
+# SPDX-FileCopyrightText: 2003 Contributors to the GemRB project <https://gemrb.org>
 #
-# This program is free software; you can redistribute it and/or
-# modify it under the terms of the GNU General Public License
-# as published by the Free Software Foundation; either version 2
-# of the License, or (at your option) any later version.
-#
-# This program is distributed in the hope that it will be useful,
-# but WITHOUT ANY WARRANTY; without even the implied warranty of
-# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-# GNU General Public License for more details.
-#
-# You should have received a copy of the GNU General Public License
-# along with this program; if not, write to the Free Software
-# Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
-#
-#
+# SPDX-License-Identifier: GPL-2.0-or-later
+
 #character generation, multi-class (GUICG10)
 import GemRB
 import CharGenCommon
@@ -40,13 +26,13 @@ def OnLoad():
 
 	MyChar = GemRB.GetVar ("Slot")
 	ClassCount = CommonTables.Classes.GetRowCount()+1
-	Race = GemRB.GetPlayerStat (MyChar, IE_RACE)
-	RaceName = CommonTables.Races.GetRowName(CommonTables.Races.FindValue (3, Race) )
+	RaceName = GUICommon.GetRaceRowName (MyChar)
 
 	MCRowIndices = []
+	ClassRaceTable = GemRB.LoadTable ("clsrcreq")
 	for i in range(1,ClassCount):
 		ClassName = CommonTables.Classes.GetRowName(i-1)
-		Allowed = CommonTables.Classes.GetValue(ClassName, RaceName)
+		Allowed = ClassRaceTable.GetValue (ClassName, RaceName, GTV_INT)
 		if CommonTables.Classes.GetValue (ClassName, "MULTI") == 0:
 			# not a multiclass
 			continue
@@ -87,7 +73,7 @@ def OnLoad():
 def ClassPress():
 	GUICG2.SetClass()
 	ClassName = GUICommon.GetClassRowName (GemRB.GetVar ("Class")-1, "index")
-	TextAreaControl.SetText (CommonTables.Classes.GetValue (ClassName, "DESC_REF"))
+	TextAreaControl.SetText (CommonTables.ClassText.GetValue (ClassName, "DESCSTR"))
 	DoneButton.SetDisabled(False)
 	return
 
@@ -105,7 +91,7 @@ def NextPress():
 
 	# find the class from the class table
 	ClassName = GUICommon.GetClassRowName (GemRB.GetVar ("Class")-1, "index")
-	Class = CommonTables.Classes.GetValue (ClassName, "ID")
+	Class = CommonTables.ClassText.GetValue (ClassName, "CLASSID")
 	GemRB.SetPlayerStat (MyChar, IE_CLASS, Class)
 
 	GemRB.SetNextScript("CharGen4") #alignment
@@ -124,7 +110,7 @@ def RedrawMCs():
 
 		offset = GemRB.GetVar ("TopIndex") or 0
 		t = GUICommon.GetClassRowName (MCRowIndices[i - 2 + offset][0], "index")
-		t = CommonTables.Classes.GetValue(t, "NAME_REF")
+		t = CommonTables.ClassText.GetValue (t, "LOWER")
 		Button.SetText(t )
 		if not MCRowIndices[i - 2 + offset][1]:
 			Button.SetState(IE_GUI_BUTTON_DISABLED)

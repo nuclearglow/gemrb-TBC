@@ -1,20 +1,6 @@
-# GemRB - Infinity Engine Emulator
-# Copyright (C) 2024 The GemRB Project
+# SPDX-FileCopyrightText: 2024 Contributors to the GemRB project <https://gemrb.org>
 #
-# This program is free software; you can redistribute it and/or
-# modify it under the terms of the GNU General Public License
-# as published by the Free Software Foundation; either version 2
-# of the License, or (at your option) any later version.
-#
-# This program is distributed in the hope that it will be useful,
-# but WITHOUT ANY WARRANTY; without even the implied warranty of
-# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
-# GNU General Public License for more details.
-#
-# You should have received a copy of the GNU General Public License
-# along with this program; if not, write to the Free Software
-# Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.
-#
+# SPDX-License-Identifier: GPL-2.0-or-later
 
 # ActionsWindow.py - functions to set up the main action bar (see UpdateActionsWindow)
 
@@ -652,6 +638,8 @@ def UpdateActionsWindow ():
 		SetupWeaponSets ()
 	elif level == UAW_CONFIGUREBAR:
 		SetupButtonChoices ()
+	elif level == UAW_MODALFEATS: # configurable feats like power attack
+		Spellbook.SetupModalFeats (CurrentWindow, ActionBarControlOffset)
 	else:
 		print("Invalid action level:", level)
 		SetActionLevel (UAW_STANDARD)
@@ -1706,11 +1694,12 @@ def SetWeaponButton (btn, action, pc, pcStats, invInfo, functionKey):
 
 	btn.SetBAM ("stonweap", 0, 0)
 	state = IE_GUI_BUTTON_UNPRESSED
+	weaponNumber = action - ACT_WEAPON1
 	if magicSlot == None:
 		if pcStats:
-			slot = pcStats["QuickWeaponSlots"][action - ACT_WEAPON1]
+			slot = pcStats["QuickWeaponSlots"][weaponNumber]
 		else:
-			slot = weaponSlot + (action - ACT_WEAPON1)
+			slot = weaponSlot + weaponNumber
 	else:
 		slot = magicSlot
 		action = ACT_WEAPON1 # avoid oob-ing QuickWeaponHeaders
@@ -1739,7 +1728,7 @@ def SetWeaponButton (btn, action, pc, pcStats, invInfo, functionKey):
 
 	btn.SetItemIcon (item["ItemResRef"], 4, 2 if item["Flags"] & IE_INV_ITEM_IDENTIFIED else 1, functionKey, item2ResRef)
 	if pcStats:
-		SetItemText (btn, item["Usages" + str(pcStats["QuickWeaponHeaders"][action - ACT_WEAPON1])], True)
+		SetItemText (btn, item["Usages" + str(pcStats["QuickWeaponHeaders"][weaponNumber])], True)
 	else:
 		SetItemText (btn, 0, True)
 

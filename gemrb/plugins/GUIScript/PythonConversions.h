@@ -1,20 +1,6 @@
-/* GemRB - Infinity Engine Emulator
- * Copyright (C) 2016 The GemRB Project
- *
- * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
- * of the License, or (at your option) any later version.
- *
- * This program is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
- *
- * You should have received a copy of the GNU General Public License
- * along with this program; if not, write to the Free Software
- * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.
- */
+// SPDX-FileCopyrightText: 2016 Contributors to the GemRB project <https://gemrb.org>
+//
+// SPDX-License-Identifier: GPL-2.0-or-later
 
 #ifndef PYTHON_CONVERSIONS_H
 #define PYTHON_CONVERSIONS_H
@@ -160,7 +146,7 @@ public:
 				PyBytes_AsStringAndSize(temp_bytes, &str, &len);
 				object = temp_bytes; // needs to outlive our use of wrap.str
 			} else { // raw data...
-				// CHECK: is this even possible now that erros are not "strict"?
+				// CHECK: is this even possible now that errors are not "strict"?
 				// maybe an assert is better
 				PyErr_Clear();
 				Py_IncRef(obj);
@@ -178,7 +164,7 @@ public:
 	PyStringWrapper(const PyStringWrapper&) = delete;
 	PyStringWrapper& operator=(const PyStringWrapper&) = delete;
 
-	PyStringWrapper(PyStringWrapper&& wrap)
+	PyStringWrapper(PyStringWrapper&& wrap) noexcept
 	{
 		std::swap(wrap.str, str);
 		std::swap(wrap.object, object);

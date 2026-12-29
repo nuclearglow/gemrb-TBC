@@ -1,22 +1,6 @@
-/* GemRB - Infinity Engine Emulator
- * Copyright (C) 2003 The GemRB Project
- *
- * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
- * of the License, or (at your option) any later version.
- *
- * This program is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
- * GNU General Public License for more details.
- *
- * You should have received a copy of the GNU General Public License
- * along with this program; if not, write to the Free Software
- * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.
- *
- *
- */
+// SPDX-FileCopyrightText: 2003 Contributors to the GemRB project <https://gemrb.org>
+//
+// SPDX-License-Identifier: GPL-2.0-or-later
 
 #ifndef WMPIMPORTER_H
 #define WMPIMPORTER_H
@@ -46,10 +30,10 @@ public:
 	~WMPImporter() override;
 	WMPImporter& operator=(const WMPImporter&) = delete;
 	bool Open(DataStream* stream1, DataStream* stream2) override;
-	WorldMapArray* GetWorldMapArray() const override;
+	std::unique_ptr<WorldMapArray> GetWorldMapArray() const override;
 
-	int GetStoredFileSize(WorldMapArray* wmap, unsigned int index) override;
-	int PutWorldMap(DataStream* stream1, DataStream* stream2, WorldMapArray* wmap) const override;
+	int GetStoredFileSize(const WorldMapArray* wmap, unsigned int index) override;
+	int PutWorldMap(DataStream* stream1, DataStream* stream2, const WorldMapArray* wmap) const override;
 
 private:
 	void GetWorldMap(DataStream* str, WorldMap* m, unsigned int index) const;

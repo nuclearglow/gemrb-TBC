@@ -1,24 +1,10 @@
-/* GemRB - Infinity Engine Emulator
- * Copyright (C) 2025 The GemRB Project
- *
- * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
- * of the License, or (at your option) any later version.
-
- * This program is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
- * GNU General Public License for more details.
-
- * You should have received a copy of the GNU General Public License
- * along with this program; if not, write to the Free Software
- * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.
- *
- */
+// SPDX-FileCopyrightText: 2025 Contributors to the GemRB project <https://gemrb.org>
+//
+// SPDX-License-Identifier: GPL-2.0-or-later
 
 #include "Playback.h"
 
+#include "Game.h"
 #include "Interface.h"
 
 namespace GemRB {
@@ -30,6 +16,11 @@ PlaybackHandle::PlaybackHandle(Holder<SoundSourceHandle> source, time_t length, 
 time_t PlaybackHandle::GetLengthMs() const
 {
 	return length;
+}
+
+const Holder<SoundSourceHandle>& PlaybackHandle::GetSourceHandle() const
+{
+	return source;
 }
 
 bool PlaybackHandle::IsPlaying() const
@@ -92,7 +83,6 @@ Holder<PlaybackHandle> AudioPlayback::Play(StringView resource, AudioPreset pres
 Holder<PlaybackHandle> AudioPlayback::Play(StringView resource, AudioPreset preset, SFXChannel channel, const Point& point)
 {
 	auto config = preset == AudioPreset::SpatialVoice ? core->GetAudioSettings().ConfigPresetSpatialVoice(channel, point) : core->GetAudioSettings().ConfigPresetByChannel(channel, point);
-
 	return Play(resource, config);
 }
 
@@ -122,7 +112,13 @@ Holder<PlaybackHandle> AudioPlayback::Play(StringView resource, const AudioPlayb
 
 	activeSources.insert(source);
 
-	return MakeHolder<PlaybackHandle>(std::move(source), cacheEntry.length, config.position.z);
+	auto handle = MakeHolder<PlaybackHandle>(std::move(source), cacheEntry.length, config.position.z);
+	if (config.spatial) {
+		auto game = core->GetGame();
+		core->GetAudioSpatialMonitor().AddHandleToMonitor(handle, game->CurrentArea);
+	}
+
+	return handle;
 }
 
 Holder<PlaybackHandle> AudioPlayback::PlayDefaultSound(size_t index, SFXChannel channel)

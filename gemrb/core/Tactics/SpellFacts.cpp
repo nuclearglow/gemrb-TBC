@@ -150,11 +150,10 @@ namespace {
 	// spell: its description can give the size. The cast uses the same size (docs/RULES.md, B217).
 	void ReadArea(ieWord projectile, const ResRef& spell, int level, SpellFacts& facts)
 	{
-		Projectile* pro = core->GetProjectileServer()->GetProjectileByIndex(projectile);
+		const auto pro = core->GetProjectileServer()->GetProjectileByIndex(projectile);
 		if (!pro) return;
 		if (!spell.IsEmpty()) pro->SetSize(SpellSize::Get(spell, level));
 		ReadArea(*pro, spell, facts);
-		delete pro;
 	}
 
 	// True if the effect summons a creature that fights, also with an effect file (EFF)
@@ -234,7 +233,7 @@ SpellFacts ReadItemUse(const ITMExtHeader& header, bool potion)
 	facts.onSelf = potion || header.Target == TARGET_SELF || header.Target == TARGET_NONE;
 	facts.onPoint = header.Target == TARGET_AREA;
 	facts.level = 3; // an item has no level
-	for (const Effect* fx : header.features) ReadEffect(*fx, facts.onSelf, 1, facts, 0);
+	for (const auto& fx : header.features) ReadEffect(*fx, facts.onSelf, 1, facts, 0);
 	ReadArea(header.ProjectileAnimation, ResRef(), 1, facts);
 	SetPurpose(facts);
 	return facts;

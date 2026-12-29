@@ -1,3 +1,18 @@
+GemRB v0.9.6 (2026-12-27):
+  New features:
+    - multithreaded pathfinding with better paths
+    - audio occlusion based on line of sight
+    - intoxication, TobEx Limit effect stacking, modal feats
+    - in-game configuration screen for otherwise hidden settings
+      - optional portrait window snapping, dimming of already used dialog lines
+    - moddable GUI code
+
+  Improved features:
+    - pathfinding, avatar and equipment drawing
+    - tooltips, fonts, iwd2 GUI, SDL1 backend
+    - save game and ee compatibility, effects, projectiles, big-endian support
+    - bugfixes
+
 GemRB v0.9.5 (2026-03-23):
   New features:
     - partial audio system rewrite for better (spatial) audio and music

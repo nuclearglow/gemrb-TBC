@@ -43,10 +43,10 @@ The following commands will try to configure, make and install GemRB.
   make
   make install
 
-By default, GemRB is installed into /usr/local ("fhs"). You can pass -DLAYOUT
-with "home" or "opt" to change the general layout and -DCMAKE_INSTALL_PREFIX
-to change the install path prefix. Check the toplevel CMakeLists.txt to see
-all the individual path components you can additionally alter.
+By default, GemRB is installed into /usr/local ("fhs"). You can pass
+-DCMAKE_INSTALL_PREFIX to change the install path and -DLAYOUT with "home"
+or "opt" to change the general file layout. Check the toplevel CMakeLists.txt
+to see all the individual path components you can additionally alter.
 
 Pass -DCMAKE_BUILD_TYPE=Debug to cmake if you want to create a debug build.
 
@@ -65,7 +65,7 @@ to the build options. By default, the build will try to use the legacy/Broadcom 
 If your system is using the Mesa OpenGL driver with KMS support, pass -DDISABLE_VIDEOCORE
 to disable the usage of the legacy/Broadcom drivers and you can use either OpenGL or GLES
 for the OPENGL_BACKEND option.
-Note: the Pi4 does not support the legacy/Broadcom GLES drivers, so you'll have to explicitely
+Note: the Pi4 does not support the legacy/Broadcom GLES drivers, so you'll have to explicitly
 pass -DDISABLE_VIDEOCORE to the 'cmake' build options.
 
 

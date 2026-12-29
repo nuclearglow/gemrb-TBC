@@ -1,24 +1,10 @@
-/* GemRB - Infinity Engine Emulator
- * Copyright (C) 2005 The GemRB Project
- *
- * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
- * of the License, or (at your option) any later version.
- *
- * This program is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
- *
- * You should have received a copy of the GNU General Public License
- * along with this program; if not, write to the Free Software
- * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.
- *
- *
- */
+// SPDX-FileCopyrightText: 2005 Contributors to the GemRB project <https://gemrb.org>
+//
+// SPDX-License-Identifier: GPL-2.0-or-later
 
 #include "EFFImporter.h"
+
+#include "Interface.h"
 
 using namespace GemRB;
 
@@ -64,7 +50,20 @@ static inline void fixAffectedLevels(Effect* fx)
 	}
 }
 
-Effect* EFFImporter::GetEffect()
+// tobex and ees use the same bit differently. Resolve the conflict here, so later use can be cleaner
+static ieDword FixSaveFlags(const Effect* fx, bool fix = true)
+{
+	if (!(fx->SavingThrowType & (SF_IGNORE_DIFFICULTY | SF_LIMIT_EFFECT_STACKING))) return 0;
+	if (core->HasFeature(GFFlags::HAS_EE_EFFECTS)) return 0;
+
+	if (fix) {
+		return (fx->SavingThrowType & ~SF_IGNORE_DIFFICULTY) | SF_LIMIT_EFFECT_STACKING;
+	} else {
+		return (fx->SavingThrowType & ~SF_LIMIT_EFFECT_STACKING) | SF_IGNORE_DIFFICULTY;
+	}
+}
+
+std::unique_ptr<Effect> EFFImporter::GetEffect()
 {
 	if (version == 1) {
 		return GetEffectV1();
@@ -75,12 +74,12 @@ Effect* EFFImporter::GetEffect()
 	}
 }
 
-Effect* EFFImporter::GetEffectV1()
+std::unique_ptr<Effect> EFFImporter::GetEffectV1()
 {
 	ieByte tmpByte;
 	ieWord tmpWord;
 
-	Effect* fx = new Effect;
+	auto fx = std::make_unique<Effect>();
 
 	str->ReadWord(tmpWord);
 	fx->Opcode = tmpWord;
@@ -103,20 +102,22 @@ Effect* EFFImporter::GetEffectV1()
 	str->ReadDword(fx->DiceThrown);
 	str->ReadDword(fx->DiceSides);
 	str->ReadDword(fx->SavingThrowType);
+	ieDword flags = FixSaveFlags(fx.get());
+	if (flags) fx->SavingThrowType = flags;
 	str->ReadDword(fx->SavingThrowBonus);
 	str->ReadWord(fx->IsVariable);
 	str->ReadWord(fx->IsSaveForHalfDamage);
-	fixAffectedLevels(fx);
+	fixAffectedLevels(fx.get());
 
 	fx->Pos.Invalidate();
 	fx->Source.Invalidate();
 	return fx;
 }
 
-Effect* EFFImporter::GetEffectV20()
+std::unique_ptr<Effect> EFFImporter::GetEffectV20()
 {
 	ieDword tmp;
-	Effect* fx = new Effect;
+	auto fx = std::make_unique<Effect>();
 
 	str->Seek(8, GEM_CURRENT_POS);
 	str->ReadDword(fx->Opcode);
@@ -133,11 +134,13 @@ Effect* EFFImporter::GetEffectV20()
 	str->ReadDword(fx->DiceThrown);
 	str->ReadDword(fx->DiceSides);
 	str->ReadDword(fx->SavingThrowType);
+	ieDword flags = FixSaveFlags(fx.get());
+	if (flags) fx->SavingThrowType = flags;
 	str->ReadDword(fx->SavingThrowBonus);
 	str->ReadWord(fx->IsVariable); //if this field was set to 1, this is a variable
 	str->ReadWord(fx->IsSaveForHalfDamage); //if this field was set to 1, save for half damage; part of Special dword with the preceding field
 	str->ReadDword(fx->PrimaryType);
-	str->Seek(4, GEM_CURRENT_POS); // JeremyIsAnIdiot in the original :D
+	str->ReadDword(fx->JeremyIsAnIdiot);
 	str->ReadDword(fx->MinAffectedLevel);
 	str->ReadDword(fx->MaxAffectedLevel);
 	str->ReadDword(fx->Resistance);
@@ -163,13 +166,19 @@ Effect* EFFImporter::GetEffectV20()
 	fx->InventorySlot = (ieDwordSigned) (tmp);
 	//Variable simply overwrites the resource fields (Keep them grouped)
 	//They have to be continuous
-	if (fx->IsVariable) {
+	if (fx->IsVariable || fx->Opcode == 187) { // FAKE_VARIABLE_OPCODE
 		str->ReadVariable(fx->VariableName);
 	} else {
 		str->Seek(32, GEM_CURRENT_POS);
 	}
 	str->ReadDword(fx->CasterLevel);
-	str->Seek(4, GEM_CURRENT_POS); // FirstApply
+	// preserve FirstApply for testing purposes (we have EFFECT_REINIT_ON_LOAD)
+	// Parameter5 is only used by a few effects so far, not present in our test saves
+	if (fx->Parameter5 == 0 && core->config.UseAsLibrary) {
+		str->ReadDword(fx->Parameter5);
+	} else {
+		str->Seek(4, GEM_CURRENT_POS);
+	}
 	str->ReadDword(fx->SecondaryType);
 	str->Seek(60, GEM_CURRENT_POS); // padding
 
@@ -187,36 +196,58 @@ Effect* EFFImporter::GetEffectV20()
 
 void EFFImporter::PutEffectV2(DataStream* stream, const Effect* fx)
 {
-	stream->WriteFilling(8); //signature
+	if (core->HasFeature(GFFlags::RULES_3ED)) {
+		stream->Write("EFF V2.0", 8);
+	} else {
+		stream->WriteFilling(8);
+	}
+	// iwd2 test save has actors with local var fx attached without fx->IsVariable set
+	bool isVariable = fx->IsVariable || fx->Opcode == 187; // FAKE_VARIABLE_OPCODE
 	stream->WriteDword(fx->Opcode);
 	stream->WriteDword(fx->Target);
 	stream->WriteDword(fx->Power);
 	stream->WriteDword(fx->Parameter1);
 	stream->WriteDword(fx->Parameter2);
-	stream->WriteWord(fx->TimingMode);
+	if (core->config.UseAsLibrary) {
+		// unexpire some effects
+		ieWord timingMode = fx->TimingMode;
+		if (timingMode == FX_DURATION_JUST_EXPIRED) {
+			if (core->HasFeature(GFFlags::RULES_3ED)) {
+				timingMode = FX_DURATION_INSTANT_PERMANENT;
+			} else {
+				timingMode = FX_DURATION_INSTANT_PERMANENT_AFTER_BONUSES;
+			}
+		}
+		stream->WriteWord(timingMode);
+	} else {
+		stream->WriteWord(fx->TimingMode);
+	}
 	stream->WriteWord(fx->unknown2);
 	stream->WriteDword(fx->Duration);
 	stream->WriteWord(fx->ProbabilityRangeMax);
 	stream->WriteWord(fx->ProbabilityRangeMin);
-	if (fx->IsVariable) {
+	if (isVariable) {
 		stream->WriteFilling(8);
 	} else {
 		stream->WriteResRef(fx->Resource);
 	}
 	stream->WriteDword(fx->DiceThrown);
 	stream->WriteDword(fx->DiceSides);
-	stream->WriteDword(fx->SavingThrowType);
+	ieDword flags = FixSaveFlags(fx, false);
+	if (flags == 0) flags = fx->SavingThrowType;
+	stream->WriteDword(flags);
 	stream->WriteDword(fx->SavingThrowBonus);
 	stream->WriteWord(fx->IsVariable);
 	stream->WriteFilling(2); // SaveForHalfDamage
 	stream->WriteDword(fx->PrimaryType);
-	stream->WriteFilling(12); // MinAffectedLevel, MaxAffectedLevel, Resistance
+	stream->WriteDword(fx->JeremyIsAnIdiot);
+	stream->WriteFilling(8); // MinAffectedLevel, MaxAffectedLevel
 	stream->WriteDword(fx->Resistance);
 	stream->WriteDword(fx->Parameter3);
 	stream->WriteDword(fx->Parameter4);
-	stream->WriteDword(fx->Parameter5);
+	stream->WriteDword(core->config.UseAsLibrary ? 0 : fx->Parameter5);
 	stream->WriteDword(fx->Parameter6);
-	if (fx->IsVariable) {
+	if (isVariable) {
 		stream->WriteFilling(16);
 	} else {
 		stream->WriteResRef(fx->Resource2);
@@ -236,14 +267,19 @@ void EFFImporter::PutEffectV2(DataStream* stream, const Effect* fx)
 	stream->WriteDword(fx->Projectile);
 	tmpDword1 = (ieDword) fx->InventorySlot;
 	stream->WriteDword(tmpDword1);
-	if (fx->IsVariable) {
+	if (isVariable) {
 		//resource1-4 are used as a continuous memory
-		stream->WriteVariableLC(fx->VariableName);
+		stream->WriteVariableUC(fx->VariableName);
 	} else {
 		stream->WriteFilling(32);
 	}
 	stream->WriteDword(fx->CasterLevel);
-	stream->WriteFilling(4);
+	// try preserving fx->FirstApply for save testing
+	if (core->config.UseAsLibrary) {
+		stream->WriteDword(fx->Parameter5 ? 1 : 0);
+	} else {
+		stream->WriteFilling(4);
+	}
 	stream->WriteDword(fx->SecondaryType);
 	stream->WriteFilling(60);
 }

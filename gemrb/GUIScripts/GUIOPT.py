@@ -1,20 +1,6 @@
-# GemRB - Infinity Engine Emulator
-# Copyright (C) 2012 The GemRB Project
+# SPDX-FileCopyrightText: 2012 Contributors to the GemRB project <https://gemrb.org>
 #
-# This program is free software; you can redistribute it and/or
-# modify it under the terms of the GNU General Public License
-# as published by the Free Software Foundation; either version 2
-# of the License, or (at your option) any later version.
-#
-# This program is distributed in the hope that it will be useful,
-# but WITHOUT ANY WARRANTY; without even the implied warranty of
-# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
-# GNU General Public License for more details.
-#
-# You should have received a copy of the GNU General Public License
-# along with this program; if not, write to the Free Software
-# Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.
-#
+# SPDX-License-Identifier: GPL-2.0-or-later
 
 # GUIOPT.py - scripts to control options windows mostly from the GUIOPT winpack:
 # 0 - Main options window (peacock tail)
@@ -384,7 +370,7 @@ def OpenFeedbackOptionsWindow ():
 	GUIOPTControls.OptSlider (18024, 8, 30, 13688, 'Circle Feedback', DisplayHelpMarkerFeedback)
 	GUIOPTControls.OptSlider (18025, 9, 31, 17769, 'Locator Feedback Level')
 
-	# to hit rolls (extra feedback), combat info, actions, state changes, selection text, miscellaneus
+	# to hit rolls (extra feedback), combat info, actions, state changes, selection text, miscellaneous
 	GUIOPTControls.OptCheckbox (18026, 10, 32, 17149, 'Effect Text Level', None, 1)
 	GUIOPTControls.OptCheckbox (18027, 11, 33, 17150, 'Effect Text Level', None, 2)
 	GUIOPTControls.OptCheckbox (18028, 12, 34, 17151, 'Effect Text Level', None, 4)

@@ -1,26 +1,12 @@
-/* GemRB - Infinity Engine Emulator
- * Copyright (C) 2014 The GemRB Project
- *
- * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
- * of the License, or (at your option) any later version.
-
- * This program is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
- * GNU General Public License for more details.
-
- * You should have received a copy of the GNU General Public License
- * along with this program; if not, write to the Free Software
- * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.
- */
+// SPDX-FileCopyrightText: 2014 Contributors to the GemRB project <https://gemrb.org>
+//
+// SPDX-License-Identifier: GPL-2.0-or-later
 
 #include "GemMarkup.h"
 
 #include "TextContainer.h"
 
-#include <codecvt>
+#include <cstdlib>
 
 namespace GemRB {
 
@@ -130,6 +116,10 @@ GemMarkupParser::ParseState
 	GemMarkupParser::ParseMarkupStringIntoContainer(const String& text, TextContainer& container)
 {
 	size_t tagPos = text.find_first_of('[');
+	if (tagPos != 0 && tagPos != String::npos && text[tagPos - 1] == '\\') {
+		// the first bracket is escaped, the parser needs the backslash
+		--tagPos;
+	}
 	if (tagPos != 0) {
 		// handle any text before the markup
 		container.AppendText(text.substr(0, tagPos));
@@ -139,8 +129,7 @@ GemMarkupParser::ParseState
 	// [color=%02X%02X%02X] encloses a span of text to be rendered with the given RGB values
 	// [p] encloses a span of text to be rendered as an inline block:
 	//     it will grow vertically as needed, but be confined to the remaining width of the line
-
-	// TODO: implement escaping [] ('\')
+	// \[ is a bracket that does not start a tag
 	Size frame;
 	String token;
 	String saved;
@@ -198,6 +187,10 @@ GemMarkupParser::ParseState
 				}
 				break;
 			case TEXT:
+				if (*it == '\\' && it + 1 != text.end() && *(it + 1) == '[') {
+					++it;
+					break;
+				}
 				switch (*it) {
 					case '[':
 						if (*++it == '/') {
@@ -235,12 +228,9 @@ GemMarkupParser::ParseState
 				break;
 			case INT:
 				if (*it == u']') {
-					std::wstring_convert<std::codecvt_utf16<wchar_t, 0x10ffff, std::little_endian>, wchar_t> conv;
-					std::wstring wToken = conv.from_bytes(
-						reinterpret_cast<const char*>(token.data()),
-						reinterpret_cast<const char*>(token.data() + token.size()));
-					// state icons, invalid as unicode, so we cant translate in Python
-					wchar_t chr = (wchar_t) wcstoul(wToken.c_str(), nullptr, 0);
+					// Markup integers contain ASCII; preserve native-endian UTF-16.
+					std::string digits(token.begin(), token.end());
+					char16_t chr = static_cast<char16_t>(strtoul(digits.c_str(), nullptr, 0));
 					token.clear();
 					token.push_back(chr);
 					state = TEXT;

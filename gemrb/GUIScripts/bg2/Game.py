@@ -1,20 +1,6 @@
-# GemRB - Infinity Engine Emulator
-# Copyright (C) 2003-2005 The GemRB Project
+# SPDX-FileCopyrightText: 2003 Contributors to the GemRB project <https://gemrb.org>
 #
-# This program is free software; you can redistribute it and/or
-# modify it under the terms of the GNU General Public License
-# as published by the Free Software Foundation; either version 2
-# of the License, or (at your option) any later version.
-#
-# This program is distributed in the hope that it will be useful,
-# but WITHOUT ANY WARRANTY; without even the implied warranty of
-# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
-# GNU General Public License for more details.
-#
-# You should have received a copy of the GNU General Public License
-# along with this program; if not, write to the Free Software
-# Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.
-#
+# SPDX-License-Identifier: GPL-2.0-or-later
 
 ###################################################
 
@@ -75,19 +61,14 @@ def FixProtagonist( idx):
 	# but don't let dualclassed characters get more xp than the rest
 	XP = GemRB.GetPlayerStat (idx, IE_XP)
 	XP2 = CommonTables.ClassSkills.GetValue (ClassName, "STARTXP2", GTV_INT)
-	Dual = GUICommon.IsDualClassed (idx, True)
+	Dual = GUICommon.IsDualClassedDetailed (idx)
 	if Dual[0] > 0:
 		OldLevel = GemRB.GetPlayerStat (idx, IE_LEVEL)
 		if GUICommon.IsDualSwap (idx):
 			OldLevel = GemRB.GetPlayerStat (idx, IE_LEVEL2)
 
-		OldClassIndex = Dual[1]
-		if Dual[0] == 1:
-			# was not a class before
-			KittedClass = CommonTables.KitList.GetValue (Dual[1], 7)
-			OldClassIndex = CommonTables.Classes.FindValue ("ID", KittedClass)
-		ClassName = GUICommon.GetClassRowName (OldClassIndex, "index")
-		OldXP = LUCommon.GetNextLevelExp (OldLevel, ClassName)
+		OldClassName = Dual[1]
+		OldXP = LUCommon.GetNextLevelExp (OldLevel, OldClassName)
 		XP += OldXP
 
 	# only give a few items for transitions from soa or if we're upgrading an imported character

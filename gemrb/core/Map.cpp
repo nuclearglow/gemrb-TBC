@@ -1,22 +1,6 @@
-/* GemRB - Infinity Engine Emulator
- * Copyright (C) 2003-2004 The GemRB Project
- *
- * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
- * of the License, or (at your option) any later version.
-
- * This program is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
-
- * You should have received a copy of the GNU General Public License
- * along with this program; if not, write to the Free Software
- * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.
- *
- *
- */
+// SPDX-FileCopyrightText: 2003, 2004 Contributors to the GemRB project <https://gemrb.org>
+//
+// SPDX-License-Identifier: GPL-2.0-or-later
 
 // This class represents the .ARE (game area) files in the engine
 
@@ -47,7 +31,9 @@
 
 #include "Audio/Ambient.h"
 #include "GUI/GameControl.h"
+#include "GUI/WindowManager.h"
 #include "GameScript/GSUtils.h"
+#include "Logging/Logging.h"
 #include "Scriptable/Container.h"
 #include "Scriptable/Door.h"
 #include "Scriptable/InfoPoint.h"
@@ -62,156 +48,6 @@
 #include <utility>
 
 namespace GemRB {
-
-static constexpr unsigned int MAX_CIRCLESIZE = 8;
-
-const PixelFormat TileProps::pixelFormat(0, 0, 0, 0,
-					 searchMapShift, materialMapShift,
-					 heightMapShift, lightMapShift,
-					 searchMapMask, materialMapMask,
-					 heightMapMask, lightMapMask,
-					 4, 32, 0, false, false, nullptr);
-
-TileProps::TileProps(Holder<Sprite2D> props) noexcept
-	: propImage(std::move(props))
-{
-	propPtr = static_cast<uint32_t*>(propImage->LockSprite());
-	size = propImage->Frame.size;
-
-	assert(propImage->Format().Bpp == 4);
-	assert(propImage->GetPitch() == size.w * 4);
-}
-
-const Size& TileProps::GetSize() const noexcept
-{
-	return size;
-}
-
-void TileProps::SetTileProp(const SearchmapPoint& p, Property prop, uint8_t val) noexcept
-{
-	if (size.PointInside(p)) {
-		uint32_t& c = propPtr[p.y * size.w + p.x];
-		switch (prop) {
-			case Property::SEARCH_MAP:
-				c &= ~searchMapMask;
-				c |= val << searchMapShift;
-				break;
-			case Property::MATERIAL:
-				c &= ~materialMapMask;
-				c |= val << materialMapShift;
-				break;
-			case Property::ELEVATION:
-				c &= ~heightMapMask;
-				c |= val << heightMapShift;
-				break;
-			case Property::LIGHTING:
-				c &= ~lightMapMask;
-				c |= val << lightMapShift;
-				break;
-		}
-	}
-}
-
-uint8_t TileProps::QueryTileProp(const SearchmapPoint& p, Property prop) const noexcept
-{
-	if (size.PointInside(p)) {
-		const uint32_t& c = propPtr[p.y * size.w + p.x];
-		switch (prop) {
-			case Property::SEARCH_MAP:
-				return (c & searchMapMask) >> searchMapShift;
-			case Property::MATERIAL:
-				return (c & materialMapMask) >> materialMapShift;
-			case Property::ELEVATION:
-				return (c & heightMapMask) >> heightMapShift;
-			case Property::LIGHTING:
-				return (c & lightMapMask) >> lightMapShift;
-		}
-	}
-	switch (prop) {
-		case Property::SEARCH_MAP:
-			return defaultSearchMap;
-		case Property::MATERIAL:
-			return defaultMaterial;
-		case Property::ELEVATION:
-			return defaultElevation;
-		case Property::LIGHTING:
-			return defaultLighting;
-	}
-	return -1;
-}
-
-PathMapFlags TileProps::QuerySearchMap(const SearchmapPoint& p) const noexcept
-{
-	return static_cast<PathMapFlags>(QueryTileProp(p, Property::SEARCH_MAP));
-}
-
-uint8_t TileProps::QueryMaterial(const SearchmapPoint& p) const noexcept
-{
-	return QueryTileProp(p, Property::MATERIAL);
-}
-
-int TileProps::QueryElevation(const SearchmapPoint& p) const noexcept
-{
-	// Heightmaps are greyscale images where the top of the world is white and the bottom is black.
-	// this covers the range -7 – +7
-	// since the image is grey we can use any channel for the mapping
-	int val = QueryTileProp(p, Property::ELEVATION);
-	constexpr int input_range = 255;
-	constexpr int output_range = 14;
-	return val * output_range / input_range - 7;
-}
-
-Color TileProps::QueryLighting(const SearchmapPoint& p) const noexcept
-{
-	uint8_t val = QueryTileProp(p, Property::LIGHTING);
-	return propImage->GetPalette()->GetColorAt(val);
-}
-
-void TileProps::PaintSearchMap(const SearchmapPoint& p, PathMapFlags value) const noexcept
-{
-	if (!size.PointInside(p)) {
-		return;
-	}
-
-	uint32_t& pixel = propPtr[p.y * size.w + p.x];
-	pixel = (pixel & ~searchMapMask) | (uint32_t(value) << propImage->Format().Rshift);
-}
-
-// Valid values are - PathMapFlags::UNMARKED, PathMapFlags::PC, PathMapFlags::NPC
-void TileProps::PaintSearchMap(const SearchmapPoint& p, uint16_t blocksize, const PathMapFlags value) const noexcept
-{
-	// We block a circle of radius size-1 around (px,py)
-	// TODO: recheck that this matches originals
-	// these circles are perhaps slightly different for sizes 6 and up.
-
-	// Note: this is a larger circle than the one tested in GetBlocked.
-	// This means that an actor can get closer to a wall than to another
-	// actor. This matches the behaviour of the original BG2.
-
-	auto PaintIfPassable = [this, value](const SearchmapPoint& pos) {
-		PathMapFlags mapval = QuerySearchMap(pos);
-		if (mapval != PathMapFlags::IMPASSABLE) {
-			PathMapFlags newVal = (mapval & PathMapFlags::NOTACTOR) | value;
-			uint32_t& pixel = propPtr[pos.y * size.w + pos.x];
-			pixel = (pixel & ~searchMapMask) | (uint32_t(newVal) << propImage->Format().Rshift);
-		}
-	};
-
-	blocksize = Clamp<uint16_t>(blocksize, 1, MAX_CIRCLESIZE);
-	uint16_t r = blocksize - 1;
-
-	const auto points = PlotCircle(p, r);
-	for (size_t i = 0; i < points.size(); i += 2) {
-		const BasePoint& p1 = points[i];
-		const BasePoint& p2 = points[i + 1];
-		assert(p1.y == p2.y);
-		assert(p2.x <= p1.x);
-
-		for (int x = p2.x; x <= p1.x; ++x) {
-			PaintIfPassable(SearchmapPoint(x, p1.y));
-		}
-	}
-}
 
 struct Spawns {
 	ResRefMap<SpawnGroup> vars;
@@ -245,87 +81,6 @@ private:
 				}
 				ResRef GroupName = tab->GetColumnName(i);
 				vars.emplace(GroupName, SpawnGroup(std::move(resrefs), level));
-			}
-		}
-	}
-};
-
-struct Explore {
-	int LargeFog;
-	// NOTE: iwds supported also much higher values than 30, but there is no known need for that #1460
-	static constexpr int MaxVisibility = 30;
-	int VisibilityPerimeter = 0; // calculated from MaxVisibility
-	std::array<std::vector<SearchmapPoint>, MaxVisibility> VisibilityMasks;
-
-	static const Explore& Get()
-	{
-		static Explore explore;
-		return explore;
-	}
-
-private:
-	void AddLOS(int destx, int desty, int slot)
-	{
-		for (int i = 0; i < MaxVisibility; i++) {
-			int x = (destx * i + MaxVisibility / 2) / MaxVisibility;
-			int y = (desty * i + MaxVisibility / 2) / MaxVisibility;
-			if (LargeFog) {
-				x++;
-				y++;
-			}
-			VisibilityMasks[i][slot].x = x;
-			VisibilityMasks[i][slot].y = y;
-		}
-	}
-
-	Explore() noexcept
-	{
-		LargeFog = !core->HasFeature(GFFlags::SMALL_FOG);
-
-		//circle perimeter size for MaxVisibility
-		int x = MaxVisibility;
-		int y = 0;
-		int xc = 1 - (2 * MaxVisibility);
-		int yc = 1;
-		int re = 0;
-		while (x >= y) {
-			VisibilityPerimeter += 8;
-			y++;
-			re += yc;
-			yc += 2;
-			if (((2 * re) + xc) > 0) {
-				x--;
-				re += xc;
-				xc += 2;
-			}
-		}
-
-		for (int i = 0; i < MaxVisibility; i++) {
-			VisibilityMasks[i].resize(VisibilityPerimeter);
-		}
-
-		x = MaxVisibility;
-		y = 0;
-		xc = 1 - (2 * MaxVisibility);
-		yc = 1;
-		re = 0;
-		VisibilityPerimeter = 0;
-		while (x >= y) {
-			AddLOS(x, y, VisibilityPerimeter++);
-			AddLOS(-x, y, VisibilityPerimeter++);
-			AddLOS(-x, -y, VisibilityPerimeter++);
-			AddLOS(x, -y, VisibilityPerimeter++);
-			AddLOS(y, x, VisibilityPerimeter++);
-			AddLOS(-y, x, VisibilityPerimeter++);
-			AddLOS(-y, -x, VisibilityPerimeter++);
-			AddLOS(y, -x, VisibilityPerimeter++);
-			y++;
-			re += yc;
-			yc += 2;
-			if (((2 * re) + xc) > 0) {
-				x--;
-				re += xc;
-				xc += 2;
 			}
 		}
 	}
@@ -389,8 +144,8 @@ static inline AnimationObjectType SelectObject(const Actor* actor, int q, const 
 	return AnimationObjectType::ACTOR;
 }
 
-MapNote::MapNote(String txt, ieWord c, bool readonly)
-	: text(std::move(txt)), readonly(readonly)
+MapNote::MapNote(String txt, ieWord c, bool readonly, const std::array<ieDword, 5>& garbage)
+	: text(std::move(txt)), readonly(readonly), unknowns(garbage)
 {
 	color = Clamp<ieWord>(c, 0, 8);
 	//update custom strref
@@ -471,14 +226,6 @@ Map::~Map(void)
 		delete spawn;
 	}
 
-	for (auto projectile : projectiles) {
-		delete projectile;
-	}
-
-	for (auto vvc : vvcCells) {
-		delete vvc;
-	}
-
 	for (auto particle : particles) {
 		delete particle;
 	}
@@ -487,6 +234,9 @@ Map::~Map(void)
 	for (auto ambient : ambients) {
 		delete ambient;
 	}
+
+	// for tests with more than one game type
+	InfoPoint::Reset();
 }
 
 void Map::SetTileMapProps(TileProps props)
@@ -508,6 +258,18 @@ void Map::AutoLockDoors() const
 	GetTileMap()->AutoLockDoors();
 }
 
+bool Map::PartyInFight() const
+{
+	Game* game = core->GetGame();
+	if (game->CombatCounter || core->IsTurnBased()) {
+		return true;
+	}
+	const auto& pcs = game->GetPCs();
+	return std::any_of(pcs.begin(), pcs.end(), [this](const Actor* pc) {
+		return pc->GetCurrentArea() == this && AnyEnemyNearPoint(pc->Pos, true);
+	});
+}
+
 void Map::MoveToNewArea(const ResRef& newArea, const ieVariable& entrance, unsigned int direction, int EveryOne, Actor* actor) const
 {
 	//change loader MOS image here
@@ -520,12 +282,20 @@ void Map::MoveToNewArea(const ResRef& newArea, const ieVariable& entrance, unsig
 		//copy the area name if it exists on the worldmap
 		const WMPAreaEntry* entry = core->GetWorldMap()->FindNearestEntry(newArea);
 		if (entry) {
-			game->PreviousArea = entry->AreaName;
+			game->WorldMapArea = entry->AreaName;
 		}
 
 		// perform autosave, but not in ambush and other special areas
+		game->ArrivalSaveArea.Reset();
 		if (map && !(map->AreaFlags & AF_NOSAVE)) {
-			core->GetSaveGameIterator()->CreateSaveGame(0, false);
+			if (PartyInFight()) {
+				// the game cannot save here (B379)
+				game->ArrivalSaveArea = newArea;
+			} else {
+				WindowManager* wm = core->GetWindowManager();
+				Holder<Sprite2D> preview = wm ? wm->GetScreenshotPreview() : nullptr;
+				core->GetSaveGameIterator()->CreateSaveGame(0, false, std::move(preview));
+			}
 		}
 	}
 	if (!map) {
@@ -671,7 +441,7 @@ void Map::DrawPortal(const InfoPoint* ip, int enable)
 
 	if (enable) {
 		if (gotPortal > portalTime) return;
-		ScriptedAnimation* sca = gamedata->GetScriptedAnimation(portalResRef, false);
+		auto sca = gamedata->GetScriptedAnimation(portalResRef, false);
 		if (sca) {
 			sca->SetBlend();
 			sca->PlayOnce();
@@ -679,7 +449,7 @@ void Map::DrawPortal(const InfoPoint* ip, int enable)
 			sca->SetPos(ip->Pos);
 			//this is actually ordered by time, not by height
 			sca->ZOffset = gotPortal;
-			AddVVCell(sca);
+			AddVVCell(std::move(sca));
 		}
 		return;
 	}
@@ -799,7 +569,7 @@ void Map::UpdateScripts()
 		if (!game->StateOverrideFlag && !game->StateOverrideTime) {
 			// STATE_SLEEP allows actions if they are in actsleep.ids, so don't skip it here
 			// most holders and stunners set STATE_HELPLESS (while the original checked IE_HELD)
-			// iwd2 kegs start are helpless in the data already though - consolidate at some point
+			// iwd2 kegs start helpless in the data already though - consolidate at some point
 			if ((actor->GetStat(IE_STATE_ID) & STATE_HELPLESS) && (!core->HasFeature(GFFlags::RULES_3ED) || actor->GetStat(IE_RACE) != 190)) {
 				actor->SetInternalFlag(IF_JUSTDIED, BitOp::NAND);
 				// TBC: the actions of this actor do not run, so SpellCore cannot stop its spell (B120)
@@ -835,33 +605,9 @@ void Map::UpdateScripts()
 		if (actor->GetRandomBackoff()) {
 			actor->DecreaseBackoff();
 			if (!actor->GetRandomBackoff() && actor->GetSpeed() > 0) {
+				LogDebugPathfinder("Map::UpdateScripts", "{}: backoff expired at {}, re-pathing to {}",
+						   actor->GetScriptName(), actor->Pos, actor->Destination);
 				actor->NewPath();
-			}
-		} else if (actor->InMove() && actor->GetSpeed()) {
-			// Make actors pathfind if there are others nearby
-			// in order to avoid bumping when possible
-			// do it more often out of combat, so they're less likely to get stuck
-			unsigned int radius = actor->GetAnims()->GetCircleSize();
-			if (!actor->ValidTarget(GA_CAN_BUMP)) radius = actor->CircleSize2Radius() * 4;
-			const Actor* nearActor = GetActorInRadius(actor->Pos, GA_NO_DEAD | GA_NO_UNSCHEDULED | GA_NO_SELF, radius, actor);
-			// TBC: no other actor moves in this turn, so the route stays free. Keep it: the walk must end at the place
-			// that the game shows. A new route ends nearer to the target.
-			bool keepRoute = core->IsTurnBased() && actor == core->tbcManager.currentTurnBasedActor && actor->HasGoalDistance();
-			if (nearActor && !keepRoute) {
-				actor->NewPath();
-			}
-			Point lastPos = actor->Pos;
-			DoStepForActor(actor, time);
-
-			// as a fallback, temporarily enable bumping if we're stuck
-			actor->UpdatePosCounter(lastPos == actor->Pos);
-			if (actor->Timers.lastPosTicks > 10 && core->InCutSceneMode() && !actor->ValidTarget(GA_CAN_BUMP)) {
-				static EffectRef npcBumpRef = { "NPCBump", -1 };
-				Effect* fx = EffectQueue::CreateEffect(npcBumpRef, 1, 0, FX_DURATION_INSTANT_LIMITED);
-				if (fx) {
-					fx->Duration = core->Time.round_sec;
-					core->ApplyEffect(fx, actor, actor);
-				}
 			}
 		} else {
 			DoStepForActor(actor, time);
@@ -960,14 +706,14 @@ ResRef Map::ResolveTerrainSound(const ResRef& resref, const Point& p) const
 		{
 			AutoTable tm = gamedata->LoadTable("terrain");
 			assert(tm);
-			TableMgr::index_t rc = tm->GetRowCount() - 2;
-			while (rc--) {
-				ResRef group = tm->GetRowName(rc + 2);
-				refs[group] = {};
-				int i = 0;
-				for (auto& ref : refs[group]) {
-					ref = tm->QueryField(rc + 2, i++);
-				}
+			auto idx = tm->GetRowIndex("SOUND");
+			if (idx == TableMgr::npos) return; // no data
+
+			ResRef group = tm->GetRowName(idx);
+			refs[group] = {};
+			int i = 0;
+			for (auto& ref : refs[group]) {
+				ref = tm->QueryField(idx, i++);
 			}
 		}
 	} static const terrainsounds;
@@ -994,38 +740,32 @@ void Map::DoStepForActor(Actor* actor, ieDword time) const
 	}
 }
 
-void Map::BlockSearchMapFor(const Movable* actor) const
+bool Map::UpdateTraversabilityCache()
 {
-	auto flag = actor->IsPC() ? PathMapFlags::PC : PathMapFlags::NPC;
-	tileProps.PaintSearchMap(actor->SMPos, actor->circleSize, flag);
+	return traversabilityCache.Update();
 }
 
-void Map::ClearSearchMapFor(const Movable* actor) const
+TraversabilityCache::Data_t& Map::GetTraversabilityCacheData()
 {
-	std::vector<Actor*> nearActors = GetAllActorsInRadius(actor->Pos, GA_NO_SELF | GA_NO_DEAD | GA_NO_LOS | GA_NO_UNSCHEDULED, MAX_CIRCLE_SIZE * 3, actor);
-	tileProps.PaintSearchMap(actor->SMPos, actor->circleSize, PathMapFlags::UNMARKED);
+	return traversabilityCache.GetData();
+}
 
-	// Restore the searchmap areas of any nearby actors that could
-	// have been cleared by this BlockSearchMap(..., PathMapFlags::UNMARKED).
-	// (Necessary since blocked areas of actors may overlap.)
-	for (const Actor* neighbour : nearActors) {
-		if (neighbour->BlocksSearchMap()) {
-			BlockSearchMapFor(neighbour);
-		}
-	}
+void Map::BlockSearchMapFor(const Movable* actor)
+{
+	PathFinder::BlockSearchMapFor(actor, tileProps);
+}
+
+void Map::ClearSearchMapFor(const Movable* actor)
+{
+	PathFinder::ClearSearchMapFor(actors, actor, tileProps);
 }
 
 Size Map::FogMapSize() const
 {
 	// Ratio of bg tile size and fog tile size
 	constexpr int CELL_RATIO = 2;
-	const int largefog = Explore::Get().LargeFog;
+	const int largefog = gamedata->Visibility.Get()->LargeFog;
 	return Size(TMap->XCellCount * CELL_RATIO + largefog, TMap->YCellCount * CELL_RATIO + largefog);
-}
-
-Size Map::PropsSize() const noexcept
-{
-	return tileProps.GetSize();
 }
 
 // Returns true if map at (x;y) was explored, else false.
@@ -1168,7 +908,7 @@ Projectile* Map::GetNextProjectile(const proIterator& iter) const
 	if (iter == projectiles.end()) {
 		return nullptr;
 	}
-	return *iter;
+	return iter->get();
 }
 
 bool Map::IsProjectileUnique(ieWord proType) const
@@ -1225,7 +965,7 @@ VEFObject* Map::GetNextScriptedAnimation(const scaIterator& iter) const
 	if (iter == vvcCells.end()) {
 		return nullptr;
 	}
-	return *iter;
+	return iter->get();
 }
 
 //Draw the game area (including overlays, actors, animations, weather)
@@ -1304,7 +1044,7 @@ void Map::DrawMap(const Region& viewport, FogRenderer& fogRenderer, uint32_t dFl
 	VideoDriver->SetStencilBuffer(wallStencil);
 
 	//draw all background animations first
-	aniIterator aniidx = animations.begin();
+	auto aniidx = animations.begin();
 	const AreaAnimation* masterAreaAnimation = nullptr; // save one for syncing purposes
 
 	auto DrawAreaAnimation = [&, this](AreaAnimation* a) {
@@ -1426,7 +1166,7 @@ void Map::DrawMap(const Region& viewport, FogRenderer& fogRenderer, uint32_t dFl
 				Perf::Enter("scripted");
 				endReached = sca->UpdateDrawingState(-1);
 				if (endReached) {
-					delete sca;
+					scaidx->reset();
 					scaidx = vvcCells.erase(scaidx);
 				} else {
 					VideoDriver->SetStencilBuffer(wallStencil);
@@ -1495,7 +1235,7 @@ void Map::DrawMap(const Region& viewport, FogRenderer& fogRenderer, uint32_t dFl
 		viewport,
 		GetSize(),
 		FogMapSize(),
-		Explore::Get().LargeFog
+		gamedata->Visibility.Get()->LargeFog
 	};
 	{
 		Perf::Zone zone("fog");
@@ -1823,7 +1563,7 @@ void Map::DrawDebugOverlay(const Region& vp, uint32_t dFlags) const
 					buffer[i] = ColorGray;
 				}
 			}
-			searchMapPal->CopyColors(0, buffer.cbegin(), buffer.cend());
+			searchMapPal->CopyColors(buffer);
 
 			materialMapPal = MakeHolder<Palette>();
 			buffer[0] = ColorBlack; // impassable, light blocking
@@ -1848,14 +1588,14 @@ void Map::DrawDebugOverlay(const Region& vp, uint32_t dFlags) const
 			for (uint8_t i = 0; i < 255; ++i) {
 				buffer[i] = Color(i, i, i, 128);
 			}
-			heightMapPal->CopyColors(0, buffer.cbegin(), buffer.cend());
+			heightMapPal->CopyColors(buffer);
 		}
 	} debugPalettes;
 
-	Region block(0, 0, 16, 12);
+	Region block(0, 0, SEARCHMAP_TILE_WIDTH, SEARCHMAP_TILE_HEIGHT);
 
-	int w = vp.w / 16 + 2;
-	int h = vp.h / 12 + 2;
+	int w = vp.w / SEARCHMAP_TILE_WIDTH + 2;
+	int h = vp.h / SEARCHMAP_TILE_HEIGHT + 2;
 
 	BlitFlags flags = BlitFlags::BLENDED;
 	if (dFlags & DEBUG_SHOW_LIGHTMAP) {
@@ -1864,8 +1604,8 @@ void Map::DrawDebugOverlay(const Region& vp, uint32_t dFlags) const
 
 	for (int x = 0; x < w; x++) {
 		for (int y = 0; y < h; y++) {
-			block.x = x * 16 - (vp.x % 16);
-			block.y = y * 12 - (vp.y % 12);
+			block.x = x * SEARCHMAP_TILE_WIDTH - (vp.x % SEARCHMAP_TILE_WIDTH);
+			block.y = y * SEARCHMAP_TILE_HEIGHT - (vp.y % SEARCHMAP_TILE_HEIGHT);
 
 			SearchmapPoint p = SearchmapPoint(x, y) + SearchmapPoint(vp.origin);
 
@@ -1919,13 +1659,18 @@ void Map::DrawDebugOverlay(const Region& vp, uint32_t dFlags) const
 	}
 }
 
-//adding animation in order, based on its height parameter
-void Map::AddAnimation(AreaAnimation anim)
+// adding animation in rendering order, based on its height parameter
+// the originals don't care, so we skip this optimisation in tests
+void Map::AddAnimation(const AreaAnimation& anim)
 {
+	if (core->config.UseAsLibrary) {
+		animations.push_back(anim);
+		return;
+	}
 	int Height = anim.GetHeight();
 	auto iter = animations.begin();
 	for (; (iter != animations.end()) && (iter->GetHeight() < Height); ++iter);
-	animations.insert(iter, std::move(anim));
+	animations.insert(iter, anim);
 }
 
 //reapplying all of the effects on the actors of this map
@@ -1946,7 +1691,7 @@ void Map::UpdateProjectiles()
 			++it;
 		} else {
 			(*it)->ReleaseLineCaster();
-			delete *it;
+			it->reset();
 			it = projectiles.erase(it);
 		}
 	}
@@ -2161,7 +1906,7 @@ Door* Map::GetDoorByGlobalID(ieDword objectID) const
 
 	for (const auto& door : area->TMap->GetDoors()) {
 		if (door->GetGlobalID() == objectID) {
-			return door;
+			return door.get();
 		}
 	}
 	return nullptr;
@@ -2173,7 +1918,7 @@ Container* Map::GetContainerByGlobalID(ieDword objectID) const
 
 	for (const auto& container : area->TMap->GetContainers()) {
 		if (container->GetGlobalID() == objectID) {
-			return container;
+			return container.get();
 		}
 	}
 	return nullptr;
@@ -2185,7 +1930,7 @@ InfoPoint* Map::GetInfoPointByGlobalID(ieDword objectID) const
 
 	for (const auto& ip : TMap->GetInfoPoints()) {
 		if (ip->GetGlobalID() == objectID) {
-			return ip;
+			return ip.get();
 		}
 	}
 	return nullptr;
@@ -2216,15 +1961,15 @@ Scriptable* Map::GetScriptable(const Point& p, int flags, const Movable* checker
 	if (actor) return actor;
 
 	for (const auto& door : TMap->GetDoors()) {
-		if (door->IsOver(p)) return door;
+		if (door->IsOver(p)) return door.get();
 	}
 
 	for (const auto& cont : TMap->GetContainers()) {
-		if (cont->IsOver(p)) return cont;
+		if (cont->IsOver(p)) return cont.get();
 	}
 
 	for (const auto& ip : TMap->GetInfoPoints()) {
-		if (ip->IsOver(p)) return ip;
+		if (ip->IsOver(p)) return ip.get();
 	}
 
 	return nullptr;
@@ -2241,15 +1986,15 @@ std::vector<Scriptable*> Map::GetScriptablesInRect(const Point& p, unsigned int 
 	rect.h -= radius / 2;
 
 	for (const auto& door : TMap->GetDoors()) {
-		if (door->BBox.IntersectsRegion(rect)) neighbours.emplace_back(door);
+		if (door->BBox.IntersectsRegion(rect)) neighbours.emplace_back(door.get());
 	}
 
 	for (const auto& cont : TMap->GetContainers()) {
-		if (cont->BBox.IntersectsRegion(rect)) neighbours.emplace_back(cont);
+		if (cont->BBox.IntersectsRegion(rect)) neighbours.emplace_back(cont.get());
 	}
 
 	for (const auto& ip : TMap->GetInfoPoints()) {
-		if (ip->BBox.IntersectsRegion(rect)) neighbours.emplace_back(ip);
+		if (ip->BBox.IntersectsRegion(rect)) neighbours.emplace_back(ip.get());
 	}
 	return neighbours;
 }
@@ -2257,7 +2002,8 @@ std::vector<Scriptable*> Map::GetScriptablesInRect(const Point& p, unsigned int 
 Actor* Map::GetActor(const Point& p, int flags, const Movable* checker) const
 {
 	for (auto actor : actors) {
-		if (!actor->IsOver(p))
+		// A click uses the drawn circle. The path finder uses the map tile.
+		if (checker ? !actor->IsOver(p) : !actor->IsOver(p, actor->Pos))
 			continue;
 		if (!actor->ValidTarget(flags, checker)) {
 			continue;
@@ -2306,11 +2052,11 @@ std::vector<Actor*> Map::GetAllActorsInRadius(const Point& p, int flags, unsigne
 		if (!actor->ValidTarget(flags, see)) {
 			continue;
 		}
-		if (!(flags & GA_NO_LOS)) {
-			//line of sight visibility
-			if (!IsVisibleLOS(actor->Pos, p, actor)) {
-				continue;
-			}
+		//line of sight visibility
+		const bool isLosRequired = !(flags & GA_NO_LOS);
+		const bool isOutOfSight = isLosRequired && !PathFinder::IsVisibleLOS(tileProps, actor->Pos, p);
+		if (isOutOfSight) {
+			continue;
 		}
 		neighbours.emplace_back(actor);
 	}
@@ -2349,7 +2095,7 @@ int Map::GetActorCount(bool any) const
 	return ret;
 }
 
-void Map::JumpActors(bool jump) const
+void Map::JumpActors(bool jump)
 {
 	for (auto actor : actors) {
 		if (actor->Modified[IE_DONOTJUMP] & DNJ_JUMP) {
@@ -2384,12 +2130,8 @@ void Map::PurgeArea(bool items)
 		//we're going to drop the map from memory so clear the reference
 		ac->SetMap(nullptr);
 
-		if (ac->Modified[IE_STATE_ID] & STATE_NOSAVE) {
-			// a statue is not a corpse: only Stone to Flesh or an attack ends it
-			if (ac->Modified[IE_STATE_ID] & STATE_PETRIFIED && ac->ValidTarget(GA_NO_DEAD)) {
-				continue;
-			}
-
+		// petrified actors aren't dead, eg. Branwen's script-created statue in bgt ar3800
+		if (ac->Modified[IE_STATE_ID] & (STATE_NOSAVE & ~STATE_PETRIFIED)) {
 			if (ac->Modified[IE_MC_FLAGS] & MC_KEEP_CORPSE) {
 				continue;
 			}
@@ -2443,7 +2185,8 @@ Actor* Map::GetActor(int index, bool any) const
 		return actors[index];
 	}
 	for (auto actor : actors) {
-		if (MustSave(actor) && !index--) {
+		if (!MustSave(actor)) continue;
+		if (!index--) {
 			return actor;
 		}
 	}
@@ -2467,14 +2210,14 @@ Scriptable* Map::GetScriptableByDialog(const ResRef& resref) const
 	// pst has plenty of talking infopoints, eg. in ar0508 (Lothar's cabinet)
 	for (const auto& ip : TMap->GetInfoPoints()) {
 		if (ip->GetDialog() == resref) {
-			return ip;
+			return ip.get();
 		}
 	}
 
 	// move higher if someone needs talking doors
 	for (const auto& door : TMap->GetDoors()) {
 		if (door->GetDialog() == resref) {
-			return door;
+			return door.get();
 		}
 	}
 	return nullptr;
@@ -2574,7 +2317,7 @@ bool Map::SpawnsAlive() const
 	return false;
 }
 
-void Map::PlayAreaSong(int SongType, bool restart, bool hard) const
+void Map::PlayAreaSong(AreaSong SongType, bool restart, bool hard) const
 {
 	// Some subareas don't have their own songlist. IWDs do nothing about it,
 	// while other games support continuation values:
@@ -2582,35 +2325,37 @@ void Map::PlayAreaSong(int SongType, bool restart, bool hard) const
 	// * -2 for current area's day/night song
 	// Eg. bg1 AR2607 (intro candlekeep ambush south), AR2302 (friendly arm inn 2nd floor)
 	const PluginHolder<MusicMgr>& musicMgr = core->GetMusicMgr();
-	if (SongType == 0xffff || SongList[SongType] == ieDword(-2)) {
-		// select SONG_DAY or SONG_NIGHT
+	int songTypeIdx = static_cast<int>(SongType);
+	if (SongType == AreaSong::Invalid || SongList[songTypeIdx] == ieDword(-2)) {
+		// select AreaSong::Day or AreaSong::Night
 		Trigger parameters;
 		parameters.int0Parameter = 0; // TIMEOFDAY_DAY, while dusk, dawn and night we treat as night
-		SongType = int(GameScript::TimeOfDay(nullptr, &parameters) != 1);
+		SongType = static_cast<AreaSong>(GameScript::TimeOfDay(nullptr, &parameters) != 1);
+		songTypeIdx = static_cast<int>(SongType);
 	}
 	// An area with no day song can have a battle song (B178).
 	static std::set<std::pair<ResRef, int>> silentAreas;
-	if (silentAreas.find({ scriptName, SongType }) != silentAreas.end()) {
+	if (silentAreas.find({ scriptName, songTypeIdx }) != silentAreas.end()) {
 		// already gave up on this one before, avoid reloading master area every script update
 		musicMgr->End();
 		return;
 	}
-	size_t pl = SongList[SongType];
+	size_t pl = SongList[songTypeIdx];
 
 	bool hasContinuation = core->HasFeature(GFFlags::HAS_CONTINUATION);
 	Game* game = core->GetGame();
 
 	// handle -1
 	// Test for non-zero pl in order to keep subareas quiet which disable
-	// music explicitely with pl=0.
+	// music explicitly with pl=0.
 	ieVariable poi = core->GetMusicPlaylist(pl);
 	if (IsStar(poi) && pl && !MasterArea && hasContinuation) {
 		static constexpr int bc1Idx = 19; // fallback to first BG1 battle music, should never be hit
 
 		const Map* lastMasterArea = game->GetMap(game->LastMasterArea, false);
-		pl = lastMasterArea ? lastMasterArea->SongList[SongType] : bc1Idx;
+		pl = lastMasterArea ? lastMasterArea->SongList[songTypeIdx] : bc1Idx;
 		poi = core->GetMusicPlaylist(pl);
-		if (IsStar(poi)) silentAreas.insert({ scriptName, SongType });
+		if (IsStar(poi)) silentAreas.insert({ scriptName, songTypeIdx });
 	}
 
 	if (IsStar(poi)) {
@@ -2628,7 +2373,7 @@ void Map::PlayAreaSong(int SongType, bool restart, bool hard) const
 		core->DisableMusicPlaylist(pl);
 		return;
 	}
-	if (SongType == SONG_BATTLE) {
+	if (SongType == AreaSong::Battle) {
 		game->CombatCounter = 150;
 	}
 }
@@ -2645,16 +2390,6 @@ Color Map::GetLighting(const NavmapPoint& p) const
 	return tileProps.QueryLighting(tilePos);
 }
 
-// a more thorough, but more expensive version for the cases when it matters
-PathMapFlags Map::GetBlocked(const NavmapPoint& p, int size) const
-{
-	if (size == -1) {
-		return GetBlocked(p);
-	} else {
-		return GetBlockedInRadius(p, size);
-	}
-}
-
 // The default behavior is for actors to be blocking
 // If they shouldn't be, the caller should check for PathMapFlags::PASSABLE | PathMapFlags::ACTOR
 PathMapFlags Map::GetBlocked(const NavmapPoint& p) const
@@ -2663,173 +2398,38 @@ PathMapFlags Map::GetBlocked(const NavmapPoint& p) const
 }
 
 // p is in tile coords
-PathMapFlags Map::GetBlockedTile(const SearchmapPoint& p, int size) const
-{
-	if (size == -1) {
-		return GetBlockedTile(p);
-	} else {
-		return GetBlockedInRadiusTile(p, size);
-	}
-}
-
-// p is in tile coords
 PathMapFlags Map::GetBlockedTile(const SearchmapPoint& p) const
 {
-	PathMapFlags ret = tileProps.QuerySearchMap(p);
-	if (bool(ret & PathMapFlags::TRAVEL)) {
-		ret |= PathMapFlags::PASSABLE;
-	}
-	if (bool(ret & (PathMapFlags::DOOR_IMPASSABLE | PathMapFlags::ACTOR))) {
-		ret &= ~PathMapFlags::PASSABLE;
-	}
-	if (bool(ret & PathMapFlags::DOOR_OPAQUE)) {
-		ret = PathMapFlags::SIDEWALL;
-	}
-	return ret;
+	return PathFinder::GetBlockedTile(tileProps, p);
 }
 
 // p is in map coords
 PathMapFlags Map::GetBlockedInRadius(const NavmapPoint& p, unsigned int size, bool stopOnImpassable) const
 {
-	return GetBlockedInRadiusTile(SearchmapPoint(p), size, stopOnImpassable);
-}
-
-PathMapFlags Map::GetBlockedInRadiusTile(const SearchmapPoint& tp, uint16_t size, const bool stopOnImpassable) const
-{
-	// We check a circle of radius size-2 around (px,py)
-	// TODO: recheck that this matches originals
-	// these circles are perhaps slightly different for sizes 7 and up.
-	PathMapFlags ret = PathMapFlags::IMPASSABLE;
-	size = Clamp<uint16_t>(size, 2, MAX_CIRCLESIZE);
-	uint16_t r = size - 2;
-
-	std::vector<BasePoint> points;
-	if (r == 0) { // avoid generating 16 identical points
-		points.push_back(tp);
-		points.push_back(tp);
-	} else {
-		points = PlotCircle(tp, r);
-	}
-	for (size_t i = 0; i < points.size(); i += 2) {
-		const BasePoint& p1 = points[i];
-		const BasePoint& p2 = points[i + 1];
-		assert(p1.y == p2.y);
-		assert(p2.x <= p1.x);
-
-		for (int x = p2.x; x <= p1.x; ++x) {
-			PathMapFlags flags = GetBlockedTile(SearchmapPoint(x, p1.y));
-			if (stopOnImpassable && flags == PathMapFlags::IMPASSABLE) {
-				return PathMapFlags::IMPASSABLE;
-			}
-			ret |= flags;
-		}
-	}
-
-	if (bool(ret & (PathMapFlags::DOOR_IMPASSABLE | PathMapFlags::ACTOR | PathMapFlags::SIDEWALL))) {
-		ret &= ~PathMapFlags::PASSABLE;
-	}
-	if (bool(ret & PathMapFlags::DOOR_OPAQUE)) {
-		ret = PathMapFlags::SIDEWALL;
-	}
-
-	return ret;
-}
-
-PathMapFlags Map::GetBlockedInLine(const NavmapPoint& s, const NavmapPoint& d, bool stopOnImpassable, const Actor* caller) const
-{
-	PathMapFlags ret = PathMapFlags::IMPASSABLE;
-	NavmapPoint p = s;
-	SearchmapPoint sms { s };
-	float_t factor = caller && caller->GetSpeed() ? float_t(gamedata->GetStepTime()) / float_t(caller->GetSpeed()) : 1;
-
-	const int circleSize = caller ? caller->circleSize : 0;
-	const auto getBlockedStatusFn = (stopOnImpassable && caller) ? &Map::GetChildBlockedStatusForBigSize : &Map::GetChildBlockedStatusForSmallSize;
-	while (p != d) {
-		float_t dx = d.x - p.x;
-		float_t dy = d.y - p.y;
-		NormalizeDeltas(dx, dy, factor);
-		p.x += dx;
-		p.y += dy;
-		SearchmapPoint smp { p };
-		if (sms == smp) continue;
-
-		// see note in GetBlockedInLineTile
-		const PathMapFlags blockStatus = (this->*getBlockedStatusFn)(smp, circleSize);
-		if (stopOnImpassable && blockStatus == PathMapFlags::IMPASSABLE) {
-			return PathMapFlags::IMPASSABLE;
-		}
-		ret |= blockStatus;
-	}
-	if (bool(ret & (PathMapFlags::DOOR_IMPASSABLE | PathMapFlags::ACTOR | PathMapFlags::SIDEWALL))) {
-		ret &= ~PathMapFlags::PASSABLE;
-	}
-	if (bool(ret & PathMapFlags::DOOR_OPAQUE)) {
-		ret = PathMapFlags::SIDEWALL;
-	}
-
-	return ret;
-}
-
-PathMapFlags Map::GetBlockedInLineTile(const SearchmapPoint& s, const SearchmapPoint& d, bool stopOnImpassable, const Actor* caller) const
-{
-	PathMapFlags ret = PathMapFlags::IMPASSABLE;
-	SearchmapPoint p = s;
-	float_t factor = caller && caller->GetSpeed() ? float_t(gamedata->GetStepTime()) / float_t(caller->GetSpeed()) / 16 : 1;
-
-	const int circleSize = caller ? caller->circleSize : 0;
-	const auto getBlockedStatusFn = (stopOnImpassable && caller) ? &Map::GetChildBlockedStatusForBigSize : &Map::GetChildBlockedStatusForSmallSize;
-	while (p != d) {
-		float_t dx = d.x - p.x;
-		float_t dy = d.y - p.y;
-		NormalizeDeltas(dx, dy, factor);
-		p.x += dx;
-		p.y += dy;
-		if (s == p) continue;
-
-		// do a wider check for bigger actors (for the common case it's the same)
-		// should not be used for IsVisibleLOS
-		const PathMapFlags blockStatus = (this->*getBlockedStatusFn)(p, circleSize);
-		if (stopOnImpassable && blockStatus == PathMapFlags::IMPASSABLE) {
-			return PathMapFlags::IMPASSABLE;
-		}
-		ret |= blockStatus;
-	}
-	if (bool(ret & (PathMapFlags::DOOR_IMPASSABLE | PathMapFlags::ACTOR | PathMapFlags::SIDEWALL))) {
-		ret &= ~PathMapFlags::PASSABLE;
-	}
-	if (bool(ret & PathMapFlags::DOOR_OPAQUE)) {
-		ret = PathMapFlags::SIDEWALL;
-	}
-
-	return ret;
+	return PathFinder::GetBlockedInRadiusTile(tileProps, SearchmapPoint(p), size, stopOnImpassable);
 }
 
 // PathMapFlags::SIDEWALL obstructs LOS, while PathMapFlags::IMPASSABLE doesn't
-bool Map::IsVisibleLOS(const Point& s, const Point& d, const Actor* caller) const
+bool Map::IsVisibleLOS(const Point& s, const Point& d) const
 {
-	PathMapFlags ret = GetBlockedInLine(s, d, false, caller);
-	return !bool(ret & PathMapFlags::SIDEWALL);
+	return PathFinder::IsVisibleLOS(tileProps, s, d);
 }
 
-bool Map::IsVisibleLOS(const SearchmapPoint& s, const SearchmapPoint& d, const Actor* caller) const
+bool Map::IsVisibleLOS(const SearchmapPoint& s, const SearchmapPoint& d) const
 {
-	PathMapFlags ret = GetBlockedInLineTile(s, d, false, caller);
-	return !bool(ret & PathMapFlags::SIDEWALL);
+	return PathFinder::IsVisibleLOS(tileProps, s, d);
 }
 
 // Used by the pathfinder, so PathMapFlags::IMPASSABLE obstructs walkability
 bool Map::IsWalkableTo(const Point& s, const Point& d, bool actorsAreBlocking, const Actor* caller) const
 {
-	PathMapFlags ret = GetBlockedInLine(s, d, true, caller);
-	PathMapFlags mask = PathMapFlags::PASSABLE | (actorsAreBlocking ? PathMapFlags::UNMARKED : PathMapFlags::ACTOR);
-	return bool(ret & mask);
+	return PathFinder::IsWalkableTo(tileProps, s, d, actorsAreBlocking, caller);
 }
 
 bool Map::IsWalkableTo(const SearchmapPoint& s, const SearchmapPoint& d, bool actorsAreBlocking, const Actor* caller) const
 {
-	PathMapFlags ret = GetBlockedInLineTile(s, d, true, caller);
-	PathMapFlags mask = PathMapFlags::PASSABLE | (actorsAreBlocking ? PathMapFlags::UNMARKED : PathMapFlags::ACTOR);
-	return bool(ret & mask);
+	PathMapFlags ret = PathFinder::GetBlockedInLineTile(tileProps, s, d, true, caller);
+	return PathFinder::IsLineWalkable(ret, actorsAreBlocking);
 }
 
 void Map::RedrawScreenStencil(const Region& vp, const WallPolygonGroup& walls)
@@ -2840,6 +2440,8 @@ void Map::RedrawScreenStencil(const Region& vp, const WallPolygonGroup& walls)
 	}
 
 	stencilViewport = vp;
+
+	objectStencils.clear();
 
 	// a zoomed out view is larger than the screen
 	const Size stencilSize = wallStencil ? wallStencil->Size() : Size();
@@ -2984,30 +2586,30 @@ void Map::SortQueues()
 }
 
 // adding projectile in order, based on its height parameter
-void Map::AddProjectile(Projectile* pro)
+Projectile* Map::AddProjectile(std::unique_ptr<Projectile> pro)
 {
 	int height = pro->GetHeight();
 	proIterator iter;
 	for (iter = projectiles.begin(); iter != projectiles.end(); iter++) {
 		if ((*iter)->GetHeight() >= height) break;
 	}
-	projectiles.insert(iter, pro);
+	return projectiles.insert(iter, std::move(pro))->get();
 }
 
-void Map::AddProjectile(Projectile* pro, const Point& source, ieDword actorID, bool fake)
+Projectile* Map::AddProjectile(std::unique_ptr<Projectile> pro, const Point& source, ieDword actorID, bool fake)
 {
 	pro->MoveTo(this, source);
 	pro->SetupZPos();
 	pro->SetTarget(actorID, fake);
-	AddProjectile(pro);
+	return AddProjectile(std::move(pro));
 }
 
-void Map::AddProjectile(Projectile* pro, const Point& source, const Point& dest)
+Projectile* Map::AddProjectile(std::unique_ptr<Projectile> pro, const Point& source, const Point& dest)
 {
 	pro->MoveTo(this, source);
 	pro->SetupZPos();
 	pro->SetTarget(dest);
-	AddProjectile(pro);
+	return AddProjectile(std::move(pro));
 }
 
 //returns the longest duration of the VVC cell named 'resource' (if it exists)
@@ -3016,7 +2618,7 @@ ieDword Map::HasVVCCell(const ResRef& resource, const Point& p) const
 {
 	ieDword ret = 0;
 
-	for (const VEFObject* vvc : vvcCells) {
+	for (const auto& vvc : vvcCells) {
 		if (!p.IsInvalid() && vvc->Pos != p) continue;
 
 		if (resource != vvc->ResName) continue;
@@ -3034,17 +2636,17 @@ ieDword Map::HasVVCCell(const ResRef& resource, const Point& p) const
 }
 
 //adding videocell in order, based on its height parameter
-void Map::AddVVCell(ScriptedAnimation* vvc)
+void Map::AddVVCell(std::unique_ptr<ScriptedAnimation> vvc)
 {
-	AddVVCell(new VEFObject(vvc));
+	AddVVCell(std::make_unique<VEFObject>(std::move(vvc)));
 }
 
-void Map::AddVVCell(VEFObject* vvc)
+void Map::AddVVCell(std::unique_ptr<VEFObject> vvc)
 {
 	scaIterator iter;
 
 	for (iter = vvcCells.begin(); iter != vvcCells.end() && (*iter)->Pos.y < vvc->Pos.y; iter++);
-	vvcCells.insert(iter, vvc);
+	vvcCells.insert(iter, std::move(vvc));
 }
 
 AreaAnimation* Map::GetAnimation(const ieVariable& Name)
@@ -3119,7 +2721,7 @@ void Map::RemoveActor(Actor* actor)
 bool Map::CanFree() const
 {
 	for (const auto& actor : actors) {
-		if (actor->IsPartyMember()) {
+		if (actor->IsInExtendedParty()) {
 			return false;
 		}
 
@@ -3127,7 +2729,7 @@ bool Map::CanFree() const
 			return false;
 		}
 
-		const Action* current = actor->GetCurrentAction();
+		auto current = actor->GetCurrentAction();
 		// maybe we should also catch non-interruptible actions (!actor->CurrentActionInterruptible)
 		// but it has not been needed yet
 		if (current && actionflags[current->actionID] & AF_CHASE) {
@@ -3153,7 +2755,7 @@ std::string Map::dump(bool show_actors) const
 {
 	std::string buffer = fmt::format("Debugdump of Area {}:\nScripts:", scriptName);
 
-	for (const auto script : Scripts) {
+	for (const auto& script : Scripts) {
 		ResRef poi = "<none>";
 		if (script) {
 			poi = script->GetName();
@@ -3182,190 +2784,110 @@ std::string Map::dump(bool show_actors) const
 	return buffer;
 }
 
-bool Map::AdjustPositionX(SearchmapPoint& goal, const Size& radius, int size) const
-{
-	int minx = 0;
-	if (goal.x > radius.w) {
-		minx = goal.x - radius.w;
-	}
-	int maxx = goal.x + radius.w + 1;
-
-	const Size& mapSize = PropsSize();
-
-	if (maxx > mapSize.w)
-		maxx = mapSize.w;
-
-	for (int scanx = minx; scanx < maxx; scanx++) {
-		if (goal.y >= radius.h) {
-			const SearchmapPoint p(scanx, goal.y - radius.h);
-			if (bool(GetBlockedTile(p, size) & PathMapFlags::PASSABLE)) {
-				goal.x = scanx;
-				goal.y = goal.y - radius.h;
-				return true;
-			}
-		}
-		if (goal.y + radius.h < mapSize.h) {
-			const SearchmapPoint p(scanx, goal.y + radius.h);
-			if (bool(GetBlockedTile(p, size) & PathMapFlags::PASSABLE)) {
-				goal.x = scanx;
-				goal.y = goal.y + radius.h;
-				return true;
-			}
-		}
-	}
-	return false;
-}
-
-bool Map::AdjustPositionY(SearchmapPoint& goal, const Size& radius, int size) const
-{
-	int miny = 0;
-	if (goal.y > radius.h) {
-		miny = goal.y - radius.h;
-	}
-	int maxy = goal.y + radius.h + 1;
-
-	const Size& mapSize = PropsSize();
-	if (maxy > mapSize.h)
-		maxy = mapSize.h;
-	for (int scany = miny; scany < maxy; scany++) {
-		if (goal.x >= radius.w) {
-			const SearchmapPoint p(goal.x - radius.w, scany);
-			if (bool(GetBlockedTile(p, size) & PathMapFlags::PASSABLE)) {
-				goal.x = goal.x - radius.w;
-				goal.y = scany;
-				return true;
-			}
-		}
-		if (goal.x + radius.w < mapSize.w) {
-			const SearchmapPoint p(goal.x + radius.w, scany);
-			if (bool(GetBlockedTile(p, size) & PathMapFlags::PASSABLE)) {
-				goal.x = goal.x + radius.w;
-				goal.y = scany;
-				return true;
-			}
-		}
-	}
-	return false;
-}
-
 void Map::AdjustPositionNavmap(NavmapPoint& goal, const Size& radius) const
 {
 	SearchmapPoint smptGoal { goal };
 	AdjustPosition(smptGoal, radius);
-	goal.x = smptGoal.x * 16 + 8;
-	goal.y = smptGoal.y * 12 + 6;
-}
-
-// best adjustment attempt given an initial direction to look around
-// at the same time we don't want to look too far in the same direction, since getting close
-// to the target is more important
-void Map::AdjustPositionDirected(NavmapPoint& goal, orient_t direction, int startingRadius, unsigned int minDistance) const
-{
-	const Size& mapSize = PropsSize();
-	SearchmapPoint smptGoal { goal };
-	if (smptGoal.x > mapSize.w) {
-		smptGoal.x = mapSize.w;
-	}
-	if (smptGoal.y > mapSize.h) {
-		smptGoal.y = mapSize.h;
-	}
-
-	// search at starting orientation first, then left and right of it, then repeat with higher radius
-	// a bit like a sparse cone projectile
-	// NOTE: OrientedOffset is wrong for radius > 1, ignoring the other 8 possible orientations
-	//       it's not really important, since we're usually checking circle sizes larger than 1
-	//       and there'd be overlaps for longer than it takes to find a good position
-	std::array<orient_t, 5> orients { direction, NextOrientation(direction, 2), PrevOrientation(direction, 2), NextOrientation(direction), PrevOrientation(direction) };
-	std::set<SearchmapPoint> baseOffsets; // OrientedOffset only offsets in 8 directions, so there will be duplicates
-	for (size_t idx = 0; idx < orients.size(); idx++) {
-		Point p = OrientedOffset(orients[idx], 1);
-		baseOffsets.emplace(p.x, p.y);
-	}
-
-	std::map<unsigned int, SearchmapPoint, std::greater<>> candidates;
-	NavmapPoint adjGoal = goal - NavmapPoint(8, 6);
-	int radius = startingRadius - 1;
-	while (radius < 2 * startingRadius) { // reduce this search radius if needed
-		for (auto& offset : baseOffsets) {
-			SearchmapPoint candidate = smptGoal + offset * radius;
-			if (bool(GetBlockedTile(candidate, startingRadius) & PathMapFlags::PASSABLE)) {
-				unsigned int range = SquaredDistance(candidate.ToNavmapPoint(), adjGoal);
-				candidates[range] = candidate;
-			}
-		}
-		radius++;
-	}
-
-	if (candidates.empty()) {
-		// fall back to regular search
-		AdjustPosition(smptGoal);
-	} else {
-		// pick the closest candidate, taking the needed range into account
-		// the map is reverse-sorted already
-		bool found = false;
-		unsigned int minDist2 = minDistance * minDistance;
-		for (const auto& candidate : candidates) {
-			if (candidate.first > minDist2) continue;
-			smptGoal = candidate.second;
-			found = true;
-			break;
-		}
-		if (!found) {
-			// if all are further than what we want, go as close as possible
-			smptGoal = candidates.crbegin()->second;
-		}
-	}
-
-	goal.x = smptGoal.x * 16 + 8;
-	goal.y = smptGoal.y * 12 + 6;
+	goal = smptGoal.ToNavmapCenter();
 }
 
 void Map::AdjustPosition(SearchmapPoint& goal, const Size& startingRadius, int size) const
 {
-	const Size& mapSize = PropsSize();
-	Size radius = startingRadius;
+	PathFinder::AdjustPosition(tileProps, goal, startingRadius, size);
+}
 
-	if (goal.x > mapSize.w) {
-		goal.x = mapSize.w;
-	}
-	if (goal.y > mapSize.h) {
-		goal.y = mapSize.h;
-	}
+// Find the best path of limited length that brings us the farthest from d
+void Map::RunAway(const Point& s, const Point& d, int maxPathLength, bool backAway, Actor* caller)
+{
+	if (!caller || !caller->GetSpeed()) return;
+	Point p;
+	if (!PathFinder::CalculateRunAwayPoint(tileProps, s, d, maxPathLength, caller->GetSpeed(), caller->circleSize, p)) return;
+	const int minDistance = caller->circleSize;
+	const int extraFlags = backAway ? PF_BACKAWAY : 0;
+	caller->ScheduleFindPath(FindPathRequestType::RunAway, s, p, minDistance, this, extraFlags);
+}
 
-	while (radius.w < mapSize.w || radius.h < mapSize.h) {
-		//lets make it slightly random where the actor will appear
-		if (RandomFlip()) {
-			if (AdjustPositionX(goal, radius, size)) {
-				return;
-			}
-			if (AdjustPositionY(goal, radius, size)) {
-				return;
-			}
-		} else {
-			if (AdjustPositionY(goal, radius, size)) {
-				return;
-			}
-			if (AdjustPositionX(goal, radius, size)) {
-				return;
-			}
-		}
-		if (radius.w < mapSize.w) {
-			radius.w++;
-		}
-		if (radius.h < mapSize.h) {
-			radius.h++;
-		}
+bool Map::RandomWalk(const Point& s, int size, int radius, const Actor* caller, PathNode& outStep) const
+{
+	return PathFinder::CalculateRandomWalkPoint(tileProps, s, size, radius, caller ? caller->GetSpeed() : 0, outStep);
+}
+
+static ActorPathContext GetPathContext(const Actor* caller, unsigned int size)
+{
+	ActorPathContext context;
+	context.circleSize = size;
+	if (caller) {
+		context.scriptName = caller->GetScriptName();
+		context.selfBumpable = caller->ValidTarget(GA_ONLY_BUMPABLE);
 	}
+	return context;
+}
+
+Path Map::FindPath(const Point& s, const Point& d, unsigned int size, unsigned int minDistance, int flags, const Actor* caller, const GoalRange& range)
+{
+	// TBC: the actors block the path, the route goes around them
+	if (core->IsTurnBased()) flags |= PF_ACTORS_ARE_WALLS;
+	UpdateTraversabilityCache();
+	Path path = PathFinder::FindPath(GetTraversabilityCacheData(), tileProps, s, d, GetPathContext(caller, size), minDistance, flags, range);
+	DropStepBack(path, s, caller);
+	return path;
+}
+
+// The path finder puts the centre of the source tile first if an actor touches the line to the next node.
+// In a turn, this step uses movement and can cause a free attack. Leave it out if the way to the next node is free.
+void Map::DropStepBack(Path& path, const Point& source, const Actor* caller) const
+{
+	if (!core->IsTurnBased() || !caller || path.Size() < 2) return;
+	if (SearchmapPoint(path.nodes[0].point) != SearchmapPoint(source)) return;
+
+	const Point next = path.nodes[1].point;
+	const int steps = std::max(1, static_cast<int>(Distance(source, next)) / 2);
+	for (int i = 1; i <= steps; i++) {
+		const Point p(source.x + (next.x - source.x) * i / steps, source.y + (next.y - source.y) * i / steps);
+		// the same conditions as in Movable::DoStep
+		const Actor* other = GetActor(p, GA_NO_DEAD | GA_NO_UNSCHEDULED | GA_NO_SELF, caller);
+		if (other && other->BlocksSearchMap()) return;
+		const PathMapFlags cell = tileProps.QuerySearchMap(SearchmapPoint(p));
+		if (!(cell & (PathMapFlags::PASSABLE | PathMapFlags::TRAVEL)) || bool(cell & PathMapFlags::DOOR)) return;
+	}
+	path.nodes.erase(path.nodes.begin());
+	path.nodes[0].orient = GetOrient(source, next);
+}
+
+Path Map::FindPathInRange(const Point& s, const Point& d, unsigned int size, unsigned int minDistance, int flags, const Actor* caller, const GoalRange& range)
+{
+	if (core->IsTurnBased()) flags |= PF_ACTORS_ARE_WALLS;
+	UpdateTraversabilityCache();
+	// not in turn-based mode: walk to a point that a bumpable actor blocks
+	const bool canIgnoreActors = range && !core->IsTurnBased() && caller && caller->ValidTarget(GA_CAN_BUMP);
+	Path path = PathFinder::FindPathInRange(GetTraversabilityCacheData(), tileProps, s, d, GetPathContext(caller, size), minDistance, flags, canIgnoreActors, range);
+	DropStepBack(path, s, caller);
+	return path;
+}
+
+bool Map::IsInGoalRange(const Point& p, const Point& d, const GoalRange& range, const Actor*) const
+{
+	return PathFinder::IsInGoalRange(tileProps, p, d, range);
+}
+
+Path Map::GetLinePath(const Point& start, const Point& dest, int Speed, orient_t Orientation, int flags) const
+{
+	return PathFinder::CalculateLinePath(tileProps, start, dest, Speed, Orientation, flags);
+}
+
+PathNode Map::GetLineEnd(const Point& p, int steps, orient_t orient) const
+{
+	return PathFinder::CalculateLineEnd(tileProps, p, steps, orient);
 }
 
 bool Map::IsVisible(const Point& pos) const
 {
-	return FogTileUncovered(pos, &VisibleBitmap);
+	return FogTileUncovered(pos, &VisibleBitmap) || GameControl::DebugFlags & DEBUG_SHOW_FOG_INVISIBLE;
 }
 
 bool Map::IsExplored(const Point& pos) const
 {
-	return FogTileUncovered(pos, &ExploredBitmap);
+	return FogTileUncovered(pos, &ExploredBitmap) || GameControl::DebugFlags & DEBUG_SHOW_FOG_UNEXPLORED;
 }
 
 //returns direction of area boundary, returns -1 if it isn't a boundary
@@ -3376,7 +2898,7 @@ WMPDirection Map::WhichEdge(const NavmapPoint& s) const
 		return WMPDirection::NONE;
 	}
 	// FIXME: is this backwards?
-	const Size& mapSize = PropsSize();
+	const Size& mapSize = this->tileProps.GetSize();
 	SearchmapPoint tileP { s };
 	tileP.x *= mapSize.h;
 	tileP.y *= mapSize.w;
@@ -3417,9 +2939,9 @@ void Map::SetupAmbients() const
 	ambim.SetAmbients(ambients);
 }
 
-void Map::AddMapNote(const Point& point, ieWord color, String text, bool readonly)
+void Map::AddMapNote(const Point& point, ieWord color, String text, bool readonly, const std::array<ieDword, 5>& unknowns)
 {
-	AddMapNote(point, MapNote(std::move(text), color, readonly));
+	AddMapNote(point, MapNote(std::move(text), color, readonly, unknowns));
 }
 
 void Map::AddMapNote(const Point& point, ieWord color, ieStrRef strref, bool readonly)
@@ -3664,45 +3186,48 @@ void Map::FillExplored(bool explored)
 	ExploredBitmap.fill(explored ? 0xff : 0x00);
 }
 
-void Map::ExploreTile(const FogPoint& fogP, bool fogOnly)
+bool Map::ExploreTile(const FogPoint& fogP, bool fogOnly)
 {
 	const Size fogSize = FogMapSize();
 	if (!fogSize.PointInside(fogP)) {
-		return;
+		return false;
 	}
 
 	ExploredBitmap[fogP] = true;
 	if (!fogOnly) {
 		VisibleBitmap[fogP] = true;
 	}
+
+	return true;
 }
 
-void Map::ExploreMapChunk(const SearchmapPoint& pos, int range, int los)
+bool Map::ExploreMapChunk(const SearchmapPoint& pos, int range, int los, bool updateSFXForVisibility)
 {
 	SearchmapPoint tile;
 	FogPoint fogTile;
-	const Explore& explore = Explore::Get();
+	const Explore* explore = gamedata->Visibility.Get();
 
 	if (range > Explore::MaxVisibility) {
 		range = Explore::MaxVisibility;
 	}
-	int p = explore.VisibilityPerimeter;
+	int p = explore->VisibilityPerimeter;
+	bool explored = false;
 	while (p--) {
 		int Pass = 2;
 		bool block = false;
 		bool sidewall = false;
 		bool fogOnly = false;
 		for (int i = 0; i < range; i++) {
-			tile = pos + explore.VisibilityMasks[i][p];
+			tile = pos + explore->VisibilityMasks[i][p];
 			fogTile = FogPoint(tile);
 
 			if (!los) {
-				ExploreTile(fogTile, fogOnly);
+				explored |= ExploreTile(fogTile, fogOnly);
 				continue;
 			}
 
 			if (!block) {
-				PathMapFlags type = GetBlockedTile(tile);
+				const PathMapFlags type = GetBlockedTile(tile);
 				if (bool(type & PathMapFlags::NO_SEE)) {
 					block = true;
 				} else if (bool(type & PathMapFlags::SIDEWALL)) {
@@ -3719,9 +3244,15 @@ void Map::ExploreMapChunk(const SearchmapPoint& pos, int range, int los)
 				Pass--;
 				if (!Pass) break;
 			}
-			ExploreTile(fogTile, fogOnly);
+			explored |= ExploreTile(fogTile, fogOnly);
 		}
 	}
+
+	if (explored && updateSFXForVisibility) {
+		core->GetAudioSpatialMonitor().UpdateSoundEffects();
+	}
+
+	return explored;
 }
 
 void Map::UpdateFog()
@@ -3732,21 +3263,26 @@ void Map::UpdateFog()
 		VisibleBitmap.fill(0);
 	}
 
+	bool explored = false;
 	std::set<Spawn*> potentialSpawns;
 	for (const auto actor : actors) {
 		if (!actor->Modified[IE_EXPLORE]) continue;
 
 		int state = actor->Modified[IE_STATE_ID];
-		if (state & STATE_CANTSEE) continue;
+		if (state & STATE_CANTSEE || !actor->GetAnims()) continue;
 
 		int vis2 = actor->GetVisualRange();
 		if ((state & STATE_BLIND) || (vis2 < 2)) vis2 = 2; //can see only themselves
-		ExploreMapChunk(actor->SMPos, vis2 + actor->GetAnims()->GetCircleSize(), 1);
+		explored |= ExploreMapChunk(actor->SMPos, vis2 + actor->GetAnims()->GetCircleSize(), 1, false);
 
 		Spawn* sp = GetSpawnRadius(actor->Pos, SPAWN_RANGE); //30 * 12
 		if (sp) {
 			potentialSpawns.insert(sp);
 		}
+	}
+
+	if (explored) {
+		core->GetAudioSpatialMonitor().UpdateSoundEffects();
 	}
 
 	for (Spawn* spawn : potentialSpawns) {
@@ -3805,7 +3341,7 @@ static void MergePiles(Container* donorPile, Container* pile)
 		// ensure slots are stacked fully before adding new ones
 		int skipped = count;
 		while (count) {
-			int slot = pile->inventory.FindItem(item->ItemResRef, 0, --count);
+			int slot = pile->inventory.FindItem(item->ItemResRef, IE_INV_ITEM_UNDROPPABLE, --count);
 			assert(slot != -1);
 			const CREItem* otheritem = pile->inventory.GetSlotItem(slot);
 			if (otheritem->Usages[0] == otheritem->MaxStackAmount) {
@@ -3877,14 +3413,14 @@ Container* Map::GetPile(const NavmapPoint& position)
 	ieVariable pileName;
 	pileName.Format("heap_{}.{}", smPos.x, smPos.y);
 	// pixel position is centered on search square, we convert back and forth to round off
-	Point upperLeft = smPos.ToNavmapPoint();
-	Point center = upperLeft + Point(8, 6);
+	Point center = smPos.ToNavmapCenter();
 	Container* container = TMap->GetContainer(center, IE_CONTAINER_PILE);
 	if (!container) {
 		container = AddContainer(pileName, IE_CONTAINER_PILE, nullptr);
 		container->SetPos(center);
 		//bounding box covers the search square
-		container->BBox = Region::RegionFromPoints(upperLeft, Point(center.x + 8, center.y + 6));
+		const Point upperLeft = smPos.ToNavmapOrigin();
+		container->BBox = Region::RegionFromPoints(upperLeft, upperLeft + Point(SEARCHMAP_TILE_WIDTH, SEARCHMAP_TILE_HEIGHT));
 	}
 	return container;
 }
@@ -3898,7 +3434,7 @@ void Map::AddItemToLocation(const Point& position, CREItem* item)
 Container* Map::AddContainer(const ieVariable& Name, unsigned short cType,
 			     const std::shared_ptr<Gem_Polygon>& outline)
 {
-	Container* c = new Container();
+	auto c = MakeHolder<Container>();
 	c->SetScriptName(Name);
 	c->containerType = cType;
 	c->outline = outline;
@@ -3907,7 +3443,7 @@ Container* Map::AddContainer(const ieVariable& Name, unsigned short cType,
 		c->BBox = outline->BBox;
 	}
 	TMap->AddContainer(c);
-	return c;
+	return c.get();
 }
 
 int Map::GetCursor(const Point& p) const
@@ -4139,13 +3675,13 @@ void Map::SetBackground(const ResRef& bgResRef, ieDword duration)
 
 Actor* Map::GetRandomEnemySeen(const Actor* origin) const
 {
-	GroupType type = GetGroup(origin);
+	const GroupType type = GetGroup(origin);
 	if (type == GroupType::Neutral) {
 		return nullptr; //no enemies
 	}
 
-	int flags = GA_NO_HIDDEN | GA_NO_DEAD | GA_NO_UNSCHEDULED | GA_NO_SELF;
-	std::vector<Actor*> neighbours = GetAllActorsInRadius(origin->Pos, flags, origin->GetVisualRange(), origin);
+	constexpr int flags = GA_NO_HIDDEN | GA_NO_DEAD | GA_NO_UNSCHEDULED | GA_NO_SELF;
+	const std::vector<Actor*> neighbours = GetAllActorsInRadius(origin->Pos, flags, origin->GetVisualRange(), origin);
 	Actor* victim = neighbours[RAND<size_t>(0, neighbours.size() - 1)];
 
 	if (type == GroupType::PC) {

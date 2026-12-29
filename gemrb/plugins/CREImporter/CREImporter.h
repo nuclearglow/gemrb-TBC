@@ -1,22 +1,6 @@
-/* GemRB - Infinity Engine Emulator
- * Copyright (C) 2003 The GemRB Project
- *
- * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
- * of the License, or (at your option) any later version.
- *
- * This program is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
- * GNU General Public License for more details.
- *
- * You should have received a copy of the GNU General Public License
- * along with this program; if not, write to the Free Software
- * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.
- *
- *
- */
+// SPDX-FileCopyrightText: 2003 Contributors to the GemRB project <https://gemrb.org>
+//
+// SPDX-License-Identifier: GPL-2.0-or-later
 
 #ifndef CREIMPORTER_H
 #define CREIMPORTER_H
@@ -24,6 +8,7 @@
 #include "versions.h"
 
 #include "ActorMgr.h"
+#include "Holder.h"
 #include "Spellbook.h"
 
 namespace GemRB {
@@ -51,7 +36,6 @@ private:
 	bool IsCharacter = false;
 	ieDword CREOffset = 0;
 	ieDword VariablesCount = 0;
-	ieDword OverlayOffset = 0;
 	ieDword OverlayMemorySize = 0;
 	//used in CHR header
 	int QWPCount = 0; // weapons
@@ -90,12 +74,12 @@ private:
 	void ReadInventory(Actor*, size_t);
 	void ReadSpellbook(Actor* act);
 	void ReadEffects(Actor* actor);
-	Effect* GetEffect();
+	std::unique_ptr<Effect> GetEffect();
 	void ReadScript(Actor* actor, int ScriptLevel);
 	void ReadDialog(Actor* actor);
-	CREKnownSpell* GetKnownSpell();
+	Holder<CREKnownSpell> GetKnownSpell();
 	CRESpellMemorization* GetSpellMemorization(Actor* act);
-	CREMemorizedSpell* GetMemorizedSpell();
+	Holder<CREMemorizedSpell> GetMemorizedSpell();
 	CREItem* GetItem();
 	void SetupColor(ieDword&) const;
 

@@ -1,21 +1,6 @@
-/* GemRB - Infinity Engine Emulator
- * Copyright (C) 2025 The GemRB Project
- *
- * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
- * of the License, or (at your option) any later version.
-
- * This program is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
- * GNU General Public License for more details.
-
- * You should have received a copy of the GNU General Public License
- * along with this program; if not, write to the Free Software
- * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.
- *
- */
+// SPDX-FileCopyrightText: 2025 Contributors to the GemRB project <https://gemrb.org>
+//
+// SPDX-License-Identifier: GPL-2.0-or-later
 
 #ifndef H_AUDIO_PLAYBACK
 #define H_AUDIO_PLAYBACK
@@ -32,12 +17,15 @@ static constexpr uint8_t GEM_SND_SPEECH = 4;
 
 namespace GemRB {
 
+class Map;
+
 class PlaybackHandle {
 public:
 	PlaybackHandle() = default;
 	PlaybackHandle(Holder<SoundSourceHandle> source, time_t length, int32_t height = 0);
 
 	time_t GetLengthMs() const;
+	const Holder<SoundSourceHandle>& GetSourceHandle() const;
 	bool IsPlaying() const;
 	void SetPosition(const Point& p);
 	void Stop();

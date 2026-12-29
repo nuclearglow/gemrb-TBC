@@ -1,22 +1,6 @@
-/* GemRB - Infinity Engine Emulator
- * Copyright (C) 2003 The GemRB Project
- *
- * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
- * of the License, or (at your option) any later version.
-
- * This program is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
- * GNU General Public License for more details.
-
- * You should have received a copy of the GNU General Public License
- * along with this program; if not, write to the Free Software
- * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.
- *
- *
- */
+// SPDX-FileCopyrightText: 2003 Contributors to the GemRB project <https://gemrb.org>
+//
+// SPDX-License-Identifier: GPL-2.0-or-later
 
 #include "MoviePlayer.h"
 
@@ -34,16 +18,9 @@ namespace GemRB {
 
 const TypeID MoviePlayer::ID = { "MoviePlayer" };
 
-MoviePlayer::~MoviePlayer(void)
+void MoviePlayer::SetSubtitles(std::unique_ptr<SubtitleSet> subs)
 {
-	Stop();
-	delete subtitles;
-}
-
-void MoviePlayer::SetSubtitles(SubtitleSet* subs)
-{
-	delete subtitles;
-	subtitles = subs;
+	subtitles = std::move(subs);
 }
 
 void MoviePlayer::EnableSubtitles(bool set)
@@ -120,7 +97,7 @@ void MoviePlayer::Stop()
 {
 	isPlaying = false;
 	// update in case of early skipping
-	core->GetWindowManager()->FadeColor.a = 0;
+	if (core->GetWindowManager()) core->GetWindowManager()->FadeColor.a = 0;
 }
 
 microseconds MoviePlayer::get_current_time() const

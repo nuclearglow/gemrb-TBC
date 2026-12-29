@@ -74,7 +74,7 @@ std::string TBXActor(Scriptable* who)
 {
 	if (!who) return "-";
 	Actor* actor = Scriptable::As<Actor>(who);
-	const Action* current = who->GetCurrentAction();
+	const Holder<Action> current = who->GetCurrentAction();
 	std::string target = "-";
 	if (who->objects.LastTarget && core->GetGame()) {
 		const Actor* tar = core->GetGame()->GetActorByGlobalID(who->objects.LastTarget);
@@ -379,7 +379,7 @@ bool TurnBasedCombatManager::CanMakeOpportunityAttack(const Actor* attacker, con
 	}
 	// The attack ends Sanctuary, Invisibility and Hide in Shadows. A protected party member does not
 	// attack by itself (docs/RULES.md, B290).
-	if (attacker->IsPartyMember() && attacker->IsInvisibleTo(nullptr)) {
+	if (attacker->IsInExtendedParty() && attacker->IsInvisibleTo(nullptr)) {
 		return false;
 	}
 	int count = 0;
@@ -511,18 +511,17 @@ bool TurnBasedCombatManager::ExitWaits(Actor* actor, std::vector<Actor*> travell
 void TurnBasedCombatManager::OrderOpportunityAttack(Actor* opportunist)
 {
 	const Actor* target = core->GetGame()->GetActorByGlobalID(opportunity);
-	Action* attack = target ? GenerateActionDirect("Attack([-1])", target) : nullptr;
+	Holder<Action> attack = target ? GenerateActionDirect("Attack([-1])", target) : nullptr;
 	if (!attack) {
 		return;
 	}
 	// The attack comes first. The current action continues after the opportunity attack.
-	Action* current = opportunist->GetCurrentAction();
+	Holder<Action> current = opportunist->GetCurrentAction();
 	if (current) {
 		opportunist->AddActionInFront(current);
 		opportunist->ReleaseCurrentAction();
 	}
 	opportunist->AddActionInFront(attack);
-	attack->IncRef();
 	opportunistAction = attack;
 }
 
@@ -536,9 +535,7 @@ void TurnBasedCombatManager::ReleaseOpportunityAttack()
 		opportunist->ReleaseCurrentAction();
 	} else if (opportunist && opportunist->GetNextAction() == opportunistAction) {
 		opportunist->PopNextAction();
-		opportunistAction->Release();
 	}
-	opportunistAction->Release();
 	opportunistAction = nullptr;
 }
 
@@ -717,7 +714,7 @@ void TurnBasedCombatManager::OrderSearch()
 		if (Distance(dest, enemy->Pos) < 48 || FindRoute(enemy, dest, 0).Empty()) {
 			continue;
 		}
-		Action* walk = GenerateAction("MoveToPoint([0.0])");
+		Holder<Action> walk = GenerateAction("MoveToPoint([0.0])");
 		if (!walk) return;
 		walk->pointParameter = dest;
 		OrderInTurn(enemy, walk);
@@ -725,19 +722,18 @@ void TurnBasedCombatManager::OrderSearch()
 	}
 }
 
-void TurnBasedCombatManager::OrderInTurn(Actor* enemy, Action* order)
+void TurnBasedCombatManager::OrderInTurn(Actor* enemy, Holder<Action> order)
 {
 	if (!order) return;
 	// The current action continues after the order
-	Action* current = enemy->GetCurrentAction();
+	Holder<Action> current = enemy->GetCurrentAction();
 	if (current) {
 		enemy->AddActionInFront(current);
 		enemy->ReleaseCurrentAction();
 	}
 	enemy->SetWait(0);
 	enemy->AddActionInFront(order);
-	order->IncRef();
-	searchAction = order;
+	searchAction = std::move(order);
 	searchActorID = enemy->GetGlobalID();
 	enemy->lastInit = core->GetGame()->GetGameTimeReal();
 }
@@ -752,9 +748,7 @@ void TurnBasedCombatManager::ReleaseSearch()
 		enemy->ReleaseCurrentAction();
 	} else if (enemy && enemy->GetNextAction() == searchAction) {
 		enemy->PopNextAction();
-		searchAction->Release();
 	}
-	searchAction->Release();
 	searchAction = nullptr;
 }
 
@@ -985,7 +979,7 @@ void TurnBasedCombatManager::FirstRoundStart()
 	}
 
 	core->GetGame()->SelectActor(nullptr, false, SELECT_REPLACE);
-	if (currentTurnBasedActor && (currentTurnBasedActor->IsPartyMember() || currentTurnBasedActor->ObeysPlayer())) {
+	if (currentTurnBasedActor && (currentTurnBasedActor->IsInExtendedParty() || currentTurnBasedActor->ObeysPlayer())) {
 		core->GetGame()->SelectActor(currentTurnBasedActor, true, SELECT_REPLACE);
 	}
 }
@@ -1334,7 +1328,7 @@ void TurnBasedCombatManager::NextTimeStopTurn()
 	displaymsg->DisplayString(std::move(turnLog), GUIColors::GOLD, 0);
 
 	game->SelectActor(nullptr, false, SELECT_REPLACE);
-	if (caster->IsPartyMember() || caster->ObeysPlayer()) {
+	if (caster->IsInExtendedParty() || caster->ObeysPlayer()) {
 		game->SelectActor(caster, true, SELECT_REPLACE);
 	}
 }
@@ -1429,7 +1423,7 @@ const Actor* TurnBasedCombatManager::ActorInOtherArea() const
 {
 	const Actor* actor = currentTurnBasedActor;
 	const Game* game = core->GetGame();
-	if (!game || !actor || !IsTurnBased() || actor->IsPartyMember() || IsHidden(actor)) {
+	if (!game || !actor || !IsTurnBased() || actor->IsInExtendedParty() || IsHidden(actor)) {
 		return nullptr;
 	}
 	const Map* area = actor->GetCurrentArea();
@@ -1630,8 +1624,8 @@ void TurnBasedCombatManager::StartCutscene(const Scriptable* runner)
 	for (const InitiativeSlot& slot : initiatives[0]) {
 		Actor* actor = slot.actor;
 		if (!actor || actor == runner) continue;
-		const Action* current = actor->GetCurrentAction();
-		const Action* next = actor->GetNextAction();
+		const Holder<Action> current = actor->GetCurrentAction();
+		const Holder<Action> next = actor->GetNextAction();
 		if (!current) {
 			// Real time does not permit the state of an old action
 			actor->ReleaseCurrentAction();
@@ -2725,9 +2719,9 @@ void TurnBasedCombatManager::ToggleTurnBased()
 // Routes
 // =============================================================================
 
-float TurnBasedCombatManager::StepCost(const Actor* actor, const Point& from, const Point& to)
+float TurnBasedCombatManager::StepCost(const Actor* actor, float_t dx, float_t dy)
 {
-	float dist = std::sqrt(static_cast<float>(SquaredDistance(from, to)));
+	float dist = std::hypot(dx, dy);
 	float speed = actor->GetSpeed() ? static_cast<float>(gamedata->GetStepTime()) / actor->GetSpeed() : 0.0f;
 	if (speed <= 0) return 0.0f;
 	return dist / (speed * core->Time.defaultTicksPerSec * core->Time.round_sec);
@@ -2766,16 +2760,23 @@ TurnBasedRoute TurnBasedCombatManager::MeasureRoute(const Actor* actor, const Pa
 	for (size_t i = 1; i < route.points.size(); ++i) {
 		const Point& node = route.points[i];
 		route.stopSegment = i - 1;
+		// the part of a pixel that the actor carries to its next step
+		float_t fractionX = 0;
+		float_t fractionY = 0;
 		while (pos != node) {
-			float_t dx = node.x - pos.x;
-			float_t dy = node.y - pos.y;
-			Map::NormalizeDeltas(dx, dy, factor);
+			float_t dx = node.x - (pos.x + fractionX);
+			float_t dy = node.y - (pos.y + fractionY);
+			PathFinder::ScaleDeltas(dx, dy, factor);
 			if (dx == 0 && dy == 0) {
 				route.stop = pos;
 				return route;
 			}
-			Point next(pos.x + dx, pos.y + dy);
-			float cost = StepCost(actor, pos, next);
+			const float_t exactX = pos.x + fractionX + dx;
+			const float_t exactY = pos.y + fractionY + dy;
+			const Point next(std::floor(exactX), std::floor(exactY));
+			fractionX = exactX - next.x;
+			fractionY = exactY - next.y;
+			float cost = StepCost(actor, dx, dy);
 			if (movesleft <= cost) {
 				route.stop = pos;
 				return route;

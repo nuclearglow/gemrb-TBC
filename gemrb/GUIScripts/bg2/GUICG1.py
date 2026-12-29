@@ -1,21 +1,7 @@
-# GemRB - Infinity Engine Emulator
-# Copyright (C) 2003 The GemRB Project
+# SPDX-FileCopyrightText: 2003 Contributors to the GemRB project <https://gemrb.org>
 #
-# This program is free software; you can redistribute it and/or
-# modify it under the terms of the GNU General Public License
-# as published by the Free Software Foundation; either version 2
-# of the License, or (at your option) any later version.
-#
-# This program is distributed in the hope that it will be useful,
-# but WITHOUT ANY WARRANTY; without even the implied warranty of
-# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-# GNU General Public License for more details.
-#
-# You should have received a copy of the GNU General Public License
-# along with this program; if not, write to the Free Software
-# Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
-#
-#
+# SPDX-License-Identifier: GPL-2.0-or-later
+
 #character generation, gender (GUICG1)
 import GemRB
 from ie_stats import *
@@ -26,12 +12,9 @@ import CharGenCommon
 GenderWindow = 0
 TextAreaControl = 0
 DoneButton = 0
-MyChar = 0
 
 def OnLoad():
-	global GenderWindow, TextAreaControl, DoneButton, MyChar
-	
-	MyChar = GemRB.GetVar ("Slot")
+	global GenderWindow, TextAreaControl, DoneButton
 
 	GenderWindow = GemRB.LoadWindow(1, "GUICG")
 	GenderWindow.SetFlags(WF_ALPHA_CHANNEL, OP_OR)
@@ -80,6 +63,8 @@ def BackPress():
 	if GenderWindow:
 		GenderWindow.Close ()
 	GemRB.SetNextScript("CharGen")
+	MyChar = GemRB.GetVar ("Slot")
+	GemRB.SetPlayerStat (MyChar, IE_SEX, 0)
 	GemRB.SetVar("Gender",0)  #scrapping the gender value
 	return
 
@@ -88,6 +73,7 @@ def NextPress():
 		GenderWindow.Close ()
 
 	Gender = GemRB.GetVar ("Gender")
+	MyChar = GemRB.GetVar ("Slot")
 	GemRB.SetPlayerStat (MyChar, IE_SEX, Gender)
-	GemRB.SetNextScript("GUICG12") #appearance
+	GemRB.SetNextScript("GUIPortraitCommon") #appearance
 	return

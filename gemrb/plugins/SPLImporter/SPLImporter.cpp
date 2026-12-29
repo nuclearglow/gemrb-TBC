@@ -1,22 +1,6 @@
-/* GemRB - Infinity Engine Emulator
- * Copyright (C) 2003 The GemRB Project
- *
- * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
- * of the License, or (at your option) any later version.
- *
- * This program is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
- *
- * You should have received a copy of the GNU General Public License
- * along with this program; if not, write to the Free Software
- * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.
- *
- *
- */
+// SPDX-FileCopyrightText: 2003 Contributors to the GemRB project <https://gemrb.org>
+//
+// SPDX-License-Identifier: GPL-2.0-or-later
 
 #include "SPLImporter.h"
 
@@ -32,7 +16,7 @@ using namespace GemRB;
 //cannot call this at the time of initialization because the tablemanager isn't alive yet
 static void Initializer()
 {
-	AutoTable tm = gamedata->LoadTable("cgtable");
+	AutoTable tm = gamedata->LoadTable("cgtable", false);
 	if (!tm) {
 		Log(ERROR, "SPLImporter", "Cannot find cgtable.2da.");
 		return;
@@ -84,7 +68,7 @@ SPLImporter::~SPLImporter(void)
 
 bool SPLImporter::Open(DataStream* stream)
 {
-	if (stream == NULL) {
+	if (stream == nullptr) {
 		return false;
 	}
 	delete str;
@@ -175,11 +159,10 @@ Spell* SPLImporter::GetSpell(Spell* s, bool /*silent*/)
 	str->Seek(s->FeatureBlockOffset + 48 * s->CastingFeatureOffset,
 		  GEM_STREAM_START);
 	for (int i = 0; i < s->CastingFeatureCount; i++) {
-		Effect* fx = GetFeature(s);
+		auto fx = GetFeature(s);
 		// pst's fx_tint_screen has some instances and elsewhere it was noted to never use preset targets in global effects
 		if (fx->Target == FX_TARGET_PRESET) fx->Target = FX_TARGET_SELF;
-		s->casting_features.push_back(std::move(*fx));
-		delete fx;
+		s->casting_features.push_back(*fx);
 	}
 
 	return s;
@@ -199,9 +182,9 @@ void SPLImporter::GetExtHeader(const Spell* s, SPLExtHeader* eh)
 	// and knock in non-pst, since it's also set to target actors
 	if (eh->Target == 1) {
 		int flags = gamedata->GetSpecialSpell(s->Name);
-		if (flags & SPEC_DEAD) {
+		if (flags & SpecialSpell::DeadTarget) {
 			eh->Target = 3;
-		} else if (flags & SPEC_AREA) {
+		} else if (flags & SpecialSpell::AreaTarget) {
 			eh->Target = 4;
 		}
 	}
@@ -230,17 +213,16 @@ void SPLImporter::GetExtHeader(const Spell* s, SPLExtHeader* eh)
 	eh->features.reserve(featureCount);
 	str->Seek(s->FeatureBlockOffset + 48 * eh->FeatureOffset, GEM_STREAM_START);
 	for (ieWord i = 0; i < featureCount; ++i) {
-		Effect* fx = GetFeature(s);
-		eh->features.push_back(std::move(*fx));
-		delete fx;
+		auto fx = GetFeature(s);
+		eh->features.push_back(*fx);
 	}
 }
 
-Effect* SPLImporter::GetFeature(const Spell* s)
+std::unique_ptr<Effect> SPLImporter::GetFeature(const Spell* s)
 {
 	PluginHolder<EffectMgr> eM = MakePluginHolder<EffectMgr>(IE_EFF_CLASS_ID);
 	eM->Open(str, false);
-	Effect* fx = eM->GetEffect();
+	auto fx = eM->GetEffect();
 	fx->SourceRef = s->Name;
 	fx->SourceType = 2;
 	fx->PrimaryType = s->PrimaryType;

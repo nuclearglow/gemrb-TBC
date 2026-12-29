@@ -1,22 +1,6 @@
-/* GemRB - Infinity Engine Emulator
- * Copyright (C) 2003 The GemRB Project
- *
- * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
- * of the License, or (at your option) any later version.
-
- * This program is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
-
- * You should have received a copy of the GNU General Public License
- * along with this program; if not, write to the Free Software
- * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.
- *
- *
- */
+// SPDX-FileCopyrightText: 2003 Contributors to the GemRB project <https://gemrb.org>
+//
+// SPDX-License-Identifier: GPL-2.0-or-later
 
 /**
  * @file Game.h
@@ -62,10 +46,11 @@ enum BlitFlags : uint32_t;
 #define JP_SELECT  4 //select the actor after joining
 #define JP_OVERRIDE 8 // replace actor, if any
 
-//protagonist mode
-#define PM_NO   0 //no death checks
-#define PM_YES  1 //if protagonist dies, game over
-#define PM_TEAM 2 //if team dies, game over
+enum class ProtagonistMode {
+	No, // no death checks
+	Yes, // if protagonist dies, game over
+	Team, // if team dies, game over
+};
 
 // Flags bits for SelectActor()
 // !!! Keep these synchronized with GUIDefines.py !!!
@@ -121,14 +106,6 @@ enum RestChecks {
 	Enemies = 8,
 	NoRepeats = 16 // disable Rest until healed
 };
-
-// Song types, index in ARE song section (hardcoded and in musics.ids for scripts (iwd))
-#define SONG_DAY   0
-#define SONG_NIGHT 1
-// SONG_BATTLE_WIN
-#define SONG_BATTLE 3
-// SONG_BATTLE_LOSE
-// SONG_MISC0-4
 
 enum class JournalSection : uint8_t {
 	Main,
@@ -239,9 +216,9 @@ private:
 	std::vector<Actor*> PCs;
 	std::vector<Actor*> NPCs;
 	std::vector<Map*> Maps;
-	std::vector<GAMJournalEntry*> Journals;
-	std::vector<GAMLocationEntry*> savedpositions;
-	std::vector<GAMLocationEntry*> planepositions;
+	std::vector<std::unique_ptr<GAMJournalEntry>> Journals;
+	std::vector<std::unique_ptr<GAMLocationEntry>> savedpositions;
+	std::vector<std::unique_ptr<GAMLocationEntry>> planepositions;
 	std::vector<ResRef> mastarea;
 	std::vector<std::vector<ResRef>> npclevels;
 	CRRow* crtable = nullptr;
@@ -250,6 +227,8 @@ private:
 	ResRef nightmovies[8];
 	int MapIndex = -1;
 	ResRef Familiars[9];
+	Actor* timestopper = nullptr;
+	ieDword timestopEnd = 0;
 
 public:
 	std::vector<Actor*> selected;
@@ -269,7 +248,7 @@ public:
 	/** 0 if the protagonist's death doesn't cause game over */
 	/** 1 if the protagonist's death causes game over */
 	/** 2 if no check is needed (pst) */
-	int protagonist = PM_YES;
+	ProtagonistMode protagonist = ProtagonistMode::Yes;
 	/** if party size exceeds this amount, a callback will be called */
 	size_t partysize = 6;
 	std::atomic_uint32_t GameTime { 0 };
@@ -287,9 +266,10 @@ public:
 	ieDword zoomLevel = 100; // ee-style zoom, 0 or 100: default zoom level, >100: zoomed out, <100: zoomed in
 	ResRef AnotherArea;
 	ResRef CurrentArea;
-	ResRef PreviousArea; //move here if the worldmap exit is illegal?
+	ResRef WorldMapArea;
 	ResRef LastMasterArea; // last party-visited master area
 	ResRef LoadMos;
+	ResRef ArrivalSaveArea; // the party left a fight: make the auto save when it arrives here (B379)
 	ResRef TextScreen;
 
 	// EE-only stuff that we don't really need yet
@@ -299,19 +279,17 @@ public:
 	ieDword FamiliarOwner = 0; // IWDEE: which player has the familiar? InParty - 1
 	FixedSizeString<20> RandomEncounterEntry;
 
-	Particles* weather = nullptr;
+	std::unique_ptr<Particles> weather;
 	int eventTimer = 0;
 	EventHandler eventHandler = nullptr;
+	bool keepTimedEvent = false;
 	bool hasInfra = false;
 	bool familiarBlock = false;
 	bool PartyAttack = false;
 	bool HOFMode = false;
 
 private:
-	/** reads the challenge rating table */
-	void LoadCRTable();
-	Actor* timestopper = nullptr;
-	ieDword timestopEnd = 0;
+	void SaveOnArrival();
 
 public:
 	/** Returns the PC's slot count for partyID */
@@ -395,7 +373,7 @@ public:
 	 * Returns false if the entry already exists */
 	bool AddJournalEntry(ieStrRef strRef, JournalSection section, ieByte group, ieStrRef feedback = ieStrRef::INVALID);
 	/** Adds a journal entry while loading the .gam structure */
-	void AddJournalEntry(GAMJournalEntry* entry);
+	void AddJournalEntry(std::unique_ptr<GAMJournalEntry> entry);
 	unsigned int GetJournalCount() const;
 	GAMJournalEntry* FindJournalEntry(ieStrRef strRef) const;
 	GAMJournalEntry* GetJournalEntry(unsigned int index) const;
@@ -459,15 +437,18 @@ public:
 	/** Sets party size (1-32000) */
 	void SetPartySize(int value);
 	/** Sets a guiscript function to happen after x AI cycles have elapsed */
-	void SetTimedEvent(EventHandler func, int count);
+	void SetTimedEvent(EventHandler func, int count, bool keep = false);
+	bool TimedEventKept() const;
 	/** Sets protagonist mode to 0-none,1-protagonist,2-team */
-	void SetProtagonistMode(int value);
+	void SetProtagonistMode(ProtagonistMode value);
 	void StartRainOrSnow(bool conditional, ieWord weather);
 	size_t GetLoadedMapCount() const { return Maps.size(); }
 	/** Adds or removes gold */
 	void AddGold(int add);
 	/** Adds ticks to game time */
 	void AdvanceTime(ieDword add, bool fatigue = true);
+	/** Converts item expiration delays that were still relative when the party was read */
+	void ResolveItemExpiry() const;
 	/** Runs the script engine on the global script and the area scripts
 	areas run scripts on door, infopoint, container, actors too */
 	void UpdateScripts();
@@ -528,11 +509,12 @@ public:
 	uint32_t GetAnimationTime() const { return GameTime + animationTimeOffset; }
 
 private:
+	/** reads the challenge rating table */
+	void LoadCRTable();
 	ResRef* GetDream(Map* area);
-	/** The healing of spells that are cast on a rest, but did not hit their target yet. */
-	using PendingHealing = std::map<const Actor*, int>;
-	bool RestPartyInternal(RestChecks checks, int hp, int& hours, PendingHealing& pending);
-	bool CastOnRest(PendingHealing& pending) const;
+	bool RestPartyInternal(RestChecks checks, int hp, int& hours, bool untilHealed);
+	bool CastOnRest(bool immediate) const;
+	void SilenceHealing() const;
 	void PlayerDream() const;
 	void TextDream();
 };

@@ -1,35 +1,22 @@
-/* GemRB - Infinity Engine Emulator
- * Copyright (C) 2003 The GemRB Project
- *
- * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
- * of the License, or (at your option) any later version.
-
- * This program is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
-
- * You should have received a copy of the GNU General Public License
- * along with this program; if not, write to the Free Software
- * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.
- *
- *
- */
+// SPDX-FileCopyrightText: 2003 Contributors to the GemRB project <https://gemrb.org>
+//
+// SPDX-License-Identifier: GPL-2.0-or-later
 
 #ifndef MAP_H
 #define MAP_H
 
 #include "exports.h"
+#include "versions.h"
 
 #include "AreaAnimation.h"
 #include "Bitmap.h"
 #include "FogRenderer.h"
 #include "MapReverb.h"
 #include "PathFinder.h"
+#include "PathFinderScheduler.h"
 #include "Polygon.h"
 #include "TableMgr.h"
+#include "TileProps.h"
 #include "TraversabilityCache.h"
 #include "WorldMap.h"
 
@@ -90,6 +77,22 @@ enum MapEnv : ieWord {
 	AT_PST_DAYNIGHT = 0x400
 };
 
+// Song types, index in ARE song section (hardcoded and in musics.ids for scripts (iwd))
+enum class AreaSong {
+	Day,
+	Night,
+	BattleWin,
+	Battle,
+	BattleLose,
+	Misc0,
+	Misc1,
+	Misc2,
+	Misc3,
+	Misc4,
+
+	Invalid = 0xffff
+};
+
 //creature area flags
 #define AF_CRE_NOT_LOADED 1
 #define AF_NAME_OVERRIDE  8
@@ -108,6 +111,7 @@ enum MapEnv : ieWord {
 //getline flags
 #define GL_NORMAL 0
 #define GL_PASS   1
+#define GL_REBOUND 2
 
 //sparkle types
 #define SPARKLE_PUFF      1
@@ -137,6 +141,7 @@ struct Entrance {
 	ieVariable Name;
 	Point Pos;
 	ieWord Face;
+	std::array<ieByte, 66> IgnoredGarbage {};
 };
 
 class GEM_EXPORT MapNote {
@@ -147,8 +152,9 @@ public:
 	String text;
 	Point Pos;
 	bool readonly;
+	std::array<ieDword, 5> unknowns {};
 
-	MapNote(String txt, ieWord c, bool readonly);
+	MapNote(String txt, ieWord c, bool readonly, const std::array<ieDword, 5>& garbage);
 	MapNote(ieStrRef ref, ieWord c, bool readonly);
 
 	const Color& GetColor() const;
@@ -247,59 +253,32 @@ struct TrackingData {
 };
 
 using aniIterator = std::list<AreaAnimation>::iterator;
-using scaIterator = std::list<VEFObject*>::const_iterator;
-using proIterator = std::list<Projectile*>::const_iterator;
+using scaIterator = std::list<std::unique_ptr<VEFObject>>::iterator;
+using proIterator = std::list<std::unique_ptr<Projectile>>::const_iterator;
 using spaIterator = std::list<Particles*>::const_iterator;
 static const Size ZeroSize;
 
-class GEM_EXPORT TileProps {
-	// tileProps contains the searchmap, the lightmap, the heightmap, and the material map
-	// the assigned palette is the palette for the lightmap
-	uint32_t* propPtr = nullptr;
-	Size size;
-	Holder<Sprite2D> propImage;
-
-	static constexpr uint32_t searchMapMask = 0xff000000;
-	static constexpr uint32_t materialMapMask = 0x00ff0000;
-	static constexpr uint32_t heightMapMask = 0x0000ff00;
-	static constexpr uint32_t lightMapMask = 0x000000ff;
-
-	static constexpr uint32_t searchMapShift = 24;
-	static constexpr uint32_t materialMapShift = 16;
-	static constexpr uint32_t heightMapShift = 8;
-	static constexpr uint32_t lightMapShift = 0;
-
-public:
-	static const PixelFormat pixelFormat;
-
-	static constexpr uint8_t defaultSearchMap = uint8_t(PathMapFlags::IMPASSABLE);
-	static constexpr uint8_t defaultMaterial = 0; // Black, impassable
-	static constexpr uint8_t defaultElevation = 128; // sea level
-	static constexpr uint8_t defaultLighting = 0; // color index 0? no better idea what a good default is
-
-	enum class Property : uint8_t {
-		SEARCH_MAP,
-		MATERIAL,
-		ELEVATION,
-		LIGHTING
-	};
-
-	explicit TileProps(Holder<Sprite2D> props) noexcept;
-
-	const Size& GetSize() const noexcept;
-
-	void SetTileProp(const SearchmapPoint& p, Property prop, uint8_t val) noexcept;
-	uint8_t QueryTileProp(const SearchmapPoint& p, Property prop) const noexcept;
-
-	PathMapFlags QuerySearchMap(const SearchmapPoint& p) const noexcept;
-	uint8_t QueryMaterial(const SearchmapPoint& p) const noexcept;
-	int QueryElevation(const SearchmapPoint& p) const noexcept;
-	Color QueryLighting(const SearchmapPoint& p) const noexcept;
-
-	void PaintSearchMap(const SearchmapPoint&, PathMapFlags value) const noexcept;
-	void PaintSearchMap(const SearchmapPoint& p, uint16_t blocksize, PathMapFlags value) const noexcept;
-};
-
+/**
+ * Map - Game area containing terrain, actors, objects, and providing pathfinding API
+ *
+ * RESPONSIBILITIES:
+ * - Owns terrain data (tileProps), the actor list and the traversability cache
+ * - Manages actors, containers, animations, projectiles, ambients, etc.
+ * - Provides a high-level pathfinding API that delegates to PathFinder's static methods
+ * - Maintains fog of war and exploration state
+ *
+ * PATHFINDING ARCHITECTURE - three pieces, and Map is only one of them:
+ * - Map owns the data (tileProps, actors, traversability cache) and wraps PathFinder in thin
+ *   convenience methods.
+ * - PathFinder is pure algorithm: static, stateless, no Map dependency. It works from whatever
+ *   terrain and actor data it is handed, which is what lets a worker thread run it on a snapshot.
+ * - PathFinderScheduler owns the worker threads and the request queues.
+ *
+ * Map does not talk to the scheduler; requests are issued by Movable::ScheduleFindPath(). Map's
+ * role towards it is as the data source: once a frame PathFinderScheduler::Sync() calls
+ * UpdateTraversabilityCache() and copies this map's tileprops and actor data into the snapshots
+ * the workers read, so no worker ever dereferences a Map or an Actor.
+ */
 class GEM_EXPORT Map : public Scriptable {
 public:
 	TileMap* TMap;
@@ -315,7 +294,7 @@ public:
 	ieWord Lightning = 0;
 	Bitmap ExploredBitmap;
 	Bitmap VisibleBitmap;
-	int version = 0;
+	AREVersion version = AREVersion::V1_0;
 	ResRef WEDResRef;
 	bool MasterArea;
 	//this is set by the importer (not stored in the file)
@@ -325,6 +304,7 @@ public:
 	Holder<Sprite2D> Background = nullptr;
 	ieDword BgDuration = 0;
 	ieDword LastGoCloser = 0;
+	ieDword LastSaveTime = 0; // used only to preserve the timestamp in resave tests
 
 private:
 	uint32_t debugFlags = 0;
@@ -333,8 +313,8 @@ private:
 	std::list<AreaAnimation> animations;
 	std::vector<Actor*> actors;
 	std::vector<WallPolygonGroup> wallGroups;
-	std::list<VEFObject*> vvcCells;
-	std::list<Projectile*> projectiles;
+	std::list<std::unique_ptr<VEFObject>> vvcCells;
+	std::list<std::unique_ptr<Projectile>> projectiles;
 	std::list<Particles*> particles;
 	std::vector<Entrance*> entrances;
 	std::vector<Ambient*> ambients;
@@ -386,7 +366,6 @@ private:
 public:
 	Map(TileMap* tm, TileProps tileProps, Holder<Sprite2D> sm);
 	~Map(void) override;
-	static void NormalizeDeltas(float_t& dx, float_t& dy, float_t factor = 1);
 
 	/** prints useful information on console */
 	std::string dump() const override { return dump(false); };
@@ -398,6 +377,8 @@ public:
 	void SetTileMapProps(TileProps props);
 	void AutoLockDoors() const;
 	void UpdateScripts();
+	bool UpdateTraversabilityCache();
+	TraversabilityCache::Data_t& GetTraversabilityCacheData();
 	ResRef ResolveTerrainSound(const ResRef& sound, const Point& pos) const;
 	void DoStepForActor(Actor* actor, ieDword time) const;
 	void UpdateEffects();
@@ -410,8 +391,8 @@ public:
 	void DrawMap(const Region& viewport, FogRenderer& fogRenderer, uint32_t debugFlags);
 	/** Draws the texts above all things on the map. The positions and the size are of the screen, not of the map. */
 	void DrawOverheadText() const;
-	void PlayAreaSong(int SongType, bool restart = true, bool hard = false) const;
-	void AddAnimation(AreaAnimation anim);
+	void PlayAreaSong(AreaSong SongType, bool restart = true, bool hard = false) const;
+	void AddAnimation(const AreaAnimation& anim);
 	aniIterator GetFirstAnimation() { return animations.begin(); }
 	std::list<AreaAnimation>::const_iterator GetFirstAnimation() const { return animations.begin(); }
 	AreaAnimation* GetNextAnimation(aniIterator& iter) const
@@ -452,27 +433,13 @@ public:
 	//returns true if an enemy is near P (used in resting/saving)
 	// ignorePetrified: a petrified enemy does not count
 	bool AnyEnemyNearPoint(const Point& p, bool ignorePetrified = false) const;
+	bool PartyInFight() const;
 
 	ResRef GetScriptRef() const { return GetScriptName(); }
 
 	int GetHeight(const NavmapPoint& p) const;
 	Color GetLighting(const NavmapPoint& p) const;
 
-	PathMapFlags GetBlockedInRadius(const NavmapPoint&, unsigned int size, bool stopOnImpassable = true) const;
-	PathMapFlags GetBlocked(const NavmapPoint&) const;
-	PathMapFlags GetBlocked(const NavmapPoint&, int size) const;
-	PathMapFlags GetBlockedTile(const SearchmapPoint&) const;
-
-	// helper function used when the size > 2
-	PathMapFlags GetChildBlockedStatusForBigSize(const SearchmapPoint& smptChild, const unsigned int size) const
-	{
-		return GetBlockedInRadiusTile(smptChild, size);
-	}
-	// helper function used when the size <= 2
-	PathMapFlags GetChildBlockedStatusForSmallSize(const SearchmapPoint& smptChild, const unsigned int /* size */) const
-	{
-		return GetBlockedTile(smptChild);
-	}
 	Scriptable* GetScriptableByGlobalID(ieDword objectID);
 	Door* GetDoorByGlobalID(ieDword objectID) const;
 	Container* GetContainerByGlobalID(ieDword objectID) const;
@@ -499,15 +466,16 @@ public:
 
 	int GetActorCount(bool any) const;
 	//fix actors position if required
-	void JumpActors(bool jump) const;
+	void JumpActors(bool jump);
 	//selects all selectable actors in the area
 	void SelectActors() const;
 	//if items == true, remove noncritical items from ground piles too
 	void PurgeArea(bool items);
 
-	ieDword SongList[MAX_RESCOUNT] {};
+	std::array<ieDword, MAX_RESCOUNT> SongList {};
 	RestHeaderType RestHeader {};
 	int AreaDifficulty = 0;
+	ieDword origAreaDiff = 0;
 
 	//count of all projectiles that are saved
 	size_t GetProjectileCount(proIterator& iter) const;
@@ -520,13 +488,13 @@ public:
 	//get the next saved projectile
 	const Projectile* GetNextTrap(proIterator& iter, int flags = 0) const;
 	//add a projectile to the area
-	void AddProjectile(Projectile* pro, const Point& source, ieDword actorID, bool fake);
-	void AddProjectile(Projectile* pro, const Point& source, const Point& dest);
+	Projectile* AddProjectile(std::unique_ptr<Projectile> pro, const Point& source, ieDword actorID, bool fake);
+	Projectile* AddProjectile(std::unique_ptr<Projectile> pro, const Point& source, const Point& dest);
 
 	//returns the duration of a VVC cell set in the area (point may be set to empty)
 	ieDword HasVVCCell(const ResRef& resource, const Point& p) const;
-	void AddVVCell(VEFObject* vvc);
-	void AddVVCell(ScriptedAnimation* vvc);
+	void AddVVCell(std::unique_ptr<VEFObject> vvc);
+	void AddVVCell(std::unique_ptr<ScriptedAnimation> vvc);
 	bool CanFree() const;
 	int GetCursor(const Point& p) const;
 	//adds a sparkle puff of colour to a point in the area
@@ -551,44 +519,54 @@ public:
 
 	Size GetSize() const;
 	void FillExplored(bool explored);
-	/* set one fog tile as visible. x, y are tile coordinates */
-	void ExploreTile(const FogPoint&, bool fogOnly = false);
-	/* explore map from given point in map coordinates */
-	void ExploreMapChunk(const SearchmapPoint& pos, int range, int los);
-	void BlockSearchMapFor(const Movable* actor) const;
-	void ClearSearchMapFor(const Movable* actor) const;
+	/* set one fog tile as visible. x, y are tile coordinates, true if uncovered something */
+	bool ExploreTile(const FogPoint&, bool fogOnly = false);
+	/* explore map from given point in map coordinates, true if uncovered something */
+	bool ExploreMapChunk(const SearchmapPoint& pos, int range, int los, bool updateSFXForVisibility = true);
+	void BlockSearchMapFor(const Movable* actor);
+	void ClearSearchMapFor(const Movable* actor);
 	/* update VisibleBitmap by resolving vision of all explore actors */
 	void UpdateFog();
-	//PathFinder
-	/* Finds the nearest passable point */
+
+	// PATHFINDING API:
+	// Map provides high-level pathfinding API that delegates to PathFinder static methods.
+	// These methods handle Map-specific concerns (actor management, scheduling) and pass
+	// data (tileProps, actors) to PathFinder's pure algorithms.
+
+	// PATHFINDING API - Terrain queries, utils (thin wrappers to PathFinder):
+	PathMapFlags GetBlockedInRadius(const NavmapPoint&, unsigned int size, bool stopOnImpassable = true) const;
+	PathMapFlags GetBlocked(const NavmapPoint&) const;
+	PathMapFlags GetBlockedTile(const SearchmapPoint&) const;
+	bool IsVisibleLOS(const Point& s, const Point& d) const;
+	bool IsVisibleLOS(const SearchmapPoint& s, const SearchmapPoint& d) const;
+	bool IsWalkableTo(const Point& s, const Point& d, bool actorsAreBlocking, const Actor* caller) const;
+	bool IsWalkableTo(const SearchmapPoint& s, const SearchmapPoint& d, bool actorsAreBlocking, const Actor* caller) const;
 	void AdjustPosition(SearchmapPoint& goal, const Size& startingRadius = ZeroSize, int size = -1) const;
 	void AdjustPositionNavmap(Point& goal, const Size& radius = ZeroSize) const;
-	void AdjustPositionDirected(NavmapPoint& goal, orient_t direction, int startingRadius, unsigned int minDistance) const;
-	/* Finds the path which leads the farthest from d */
-	Path RunAway(const Point& s, const Point& d, int maxPathLength, bool backAway, const Actor* caller);
-	PathNode RandomWalk(const Point& s, int size, int radius, const Actor* caller) const;
-	/* returns true if there is enemy visible */
-	bool AnyPCSeesEnemy() const;
 	/* Finds straight path from s, length l and orientation o, f=1 passes wall */
 	PathNode GetLineEnd(const Point& start, int steps, orient_t orient) const;
-	Path GetLinePath(const Point& start, int Steps, orient_t Orientation, int flags) const;
 	Path GetLinePath(const Point& start, const Point& dest, int speed, orient_t Orientation, int flags) const;
 	/* As GetLinePath, but it bounces from walls and keeps its length. origin: the feet of the caster.
 	 * bounces: the index of the first node after each bounce */
 	Path GetBouncePath(const Point& origin, const Point& start, const Point& dest, std::vector<size_t>& bounces) const;
 	/* Finds the path which leads to near d */
 	Path FindPath(const Point& s, const Point& d, unsigned int size, unsigned int minDistance = 0, int flags = PF_SIGHT, const Actor* caller = nullptr, const GoalRange& range = GoalRange());
+	/* TBC: removes a first step that goes back to the centre of the tile where the actor stands */
+	void DropStepBack(Path& path, const Point& source, const Actor* caller) const;
 	/* As FindPath. If that path ends out of the range, finds a path that ends in the range */
 	Path FindPathInRange(const Point& s, const Point& d, unsigned int size, unsigned int minDistance, int flags, const Actor* caller, const GoalRange& range);
 	bool IsInGoalRange(const Point& p, const Point& d, const GoalRange& range, const Actor* caller) const;
 
+	// PATHFINDING API - High-level pathfinding operations (may schedule async pathfinding):
+	void RunAway(const Point& s, const Point& d, int maxPathLength, bool backAway, Actor* caller);
+	/** Picks a random reachable destination within radius. Returns false and leaves outStep
+	 * untouched if the actor is too slow or is boxed in. */
+	bool RandomWalk(const Point& s, int size, int radius, const Actor* caller, PathNode& outStep) const;
+
+
+	bool AnyPCSeesEnemy() const;
 	bool IsVisible(const Point& p) const;
 	bool IsExplored(const Point& p) const;
-	bool IsVisibleLOS(const Point& s, const Point& d, const Actor* caller) const;
-	bool IsVisibleLOS(const SearchmapPoint& s, const SearchmapPoint& d, const Actor* caller) const;
-	bool IsWalkableTo(const Point& s, const Point& d, bool actorsAreBlocking, const Actor* caller) const;
-	bool IsWalkableTo(const SearchmapPoint& s, const SearchmapPoint& d, bool actorsAreBlocking, const Actor* caller) const;
-
 	/* returns edge direction of map boundary, only worldmap regions */
 	WMPDirection WhichEdge(const NavmapPoint& s) const;
 
@@ -599,7 +577,7 @@ public:
 	const MapReverbProperties& GetReverbProperties() const;
 
 	//mapnotes
-	void AddMapNote(const Point& point, ieWord color, String text, bool readonly = false);
+	void AddMapNote(const Point& point, ieWord color, String text, bool readonly, const std::array<ieDword, 5>& unknowns);
 	void AddMapNote(const Point& point, ieWord color, ieStrRef strref, bool readonly = false);
 	void AddMapNote(const Point& point, MapNote note);
 	void RemoveMapNote(const Point& point);
@@ -663,7 +641,6 @@ private:
 	void DrawHighlightables(const Region& viewport) const;
 	void DrawWallPolygons(const Region& viewport) const;
 
-	Size PropsSize() const noexcept;
 	Size FogMapSize() const;
 	bool FogTileUncovered(const Point& p, const Bitmap*) const;
 
@@ -675,17 +652,9 @@ private:
 	//actor uses travel region
 	void UseExit(Actor* pc, InfoPoint* ip);
 	//separated position adjustment, so their order could be randomised
-	bool AdjustPositionX(SearchmapPoint& goal, const Size& radius, int size = -1) const;
-	bool AdjustPositionY(SearchmapPoint& goal, const Size& radius, int size = -1) const;
 
 	void UpdateSpawns() const;
-	PathMapFlags GetBlockedInLine(const NavmapPoint& s, const NavmapPoint& d, bool stopOnImpassable, const Actor* caller = nullptr) const;
-	PathMapFlags GetBlockedInLineTile(const SearchmapPoint& s, const SearchmapPoint& d, bool stopOnImpassable, const Actor* caller = nullptr) const;
-	void AddProjectile(Projectile* pro);
-
-	// same as GetBlocked, but in TileCoords
-	PathMapFlags GetBlockedTile(const SearchmapPoint&, int size) const;
-	PathMapFlags GetBlockedInRadiusTile(const SearchmapPoint&, uint16_t size, bool stopOnImpassable = true) const;
+	Projectile* AddProjectile(std::unique_ptr<Projectile> pro);
 };
 
 }

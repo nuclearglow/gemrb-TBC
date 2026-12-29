@@ -1,21 +1,6 @@
-/* GemRB - Infinity Engine Emulator
- * Copyright (C) 2003-2005 The GemRB Project
- *
- * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
- * of the License, or (at your option) any later version.
-
- * This program is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
-
- * You should have received a copy of the GNU General Public License
- * along with this program; if not, write to the Free Software
- * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.
- *
- */
+// SPDX-FileCopyrightText: 2003 Contributors to the GemRB project <https://gemrb.org>
+//
+// SPDX-License-Identifier: GPL-2.0-or-later
 
 #include "Scriptable/Door.h"
 
@@ -169,13 +154,15 @@ void Door::SetDoorLocked(int Locked, int playsound)
 		Flags |= DOOR_LOCKED;
 		// only close it in pst, needed for Dead nations (see 4a3e1cb4ef)
 		if (core->HasFeature(GFFlags::REVERSE_DOOR)) SetDoorOpen(false, playsound, 0);
-		if (playsound && !LockSound.IsEmpty())
+		if (playsound && !LockSound.IsEmpty()) {
 			core->GetAudioPlayback().Play(LockSound, AudioPreset::Spatial, SFXChannel::Actions, toOpen[0]);
+		}
 	} else {
 		if (!(Flags & DOOR_LOCKED)) return;
 		Flags &= ~DOOR_LOCKED;
-		if (playsound && !UnLockSound.IsEmpty())
+		if (playsound && !UnLockSound.IsEmpty()) {
 			core->GetAudioPlayback().Play(UnLockSound, AudioPreset::Spatial, SFXChannel::Actions, toOpen[0]);
+		}
 	}
 }
 
@@ -224,10 +211,10 @@ bool Door::BlockedOpen(int Open, int ForceOpen) const
 
 	//getting all impeded actors flagged for jump
 	Region rgn;
-	rgn.w = 16;
-	rgn.h = 12;
+	rgn.w = SEARCHMAP_TILE_WIDTH;
+	rgn.h = SEARCHMAP_TILE_HEIGHT;
 	for (const SearchmapPoint& p : *points) {
-		rgn.origin = p.ToNavmapPoint();
+		rgn.origin = p.ToNavmapOrigin();
 		PathMapFlags tmp = area->tileProps.QuerySearchMap(p) & PathMapFlags::ACTOR;
 		if (tmp != PathMapFlags::IMPASSABLE) {
 			auto actors = area->GetActorsInRect(rgn, GA_NO_DEAD | GA_NO_UNSCHEDULED);
@@ -272,7 +259,8 @@ void Door::SetDoorOpen(int Open, int playsound, ieDword openerID, bool addTrigge
 		// in PS:T, opening a door does not unlock it
 		// iwd2 ar6051 pit traps (eg. the lava switch door) also show it's not true there
 		// except perhaps sometimes on closing?
-		if (!core->HasFeature(GFFlags::REVERSE_DOOR) && !core->HasFeature(GFFlags::RULES_3ED)) {
+		// maybe the Ticks check is enough, we shouldn't touch it on load anywhere
+		if (!core->HasFeature(GFFlags::REVERSE_DOOR) && !core->HasFeature(GFFlags::RULES_3ED) && Ticks > 0) {
 			SetDoorLocked(false, playsound);
 		}
 	} else if (addTrigger) {

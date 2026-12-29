@@ -1,20 +1,6 @@
-# GemRB - Infinity Engine Emulator
-# Copyright (C) 2003 The GemRB Project
+# SPDX-FileCopyrightText: 2003 Contributors to the GemRB project <https://gemrb.org>
 #
-# This program is free software; you can redistribute it and/or
-# modify it under the terms of the GNU General Public License
-# as published by the Free Software Foundation; either version 2
-# of the License, or (at your option) any later version.
-#
-# This program is distributed in the hope that it will be useful,
-# but WITHOUT ANY WARRANTY; without even the implied warranty of
-# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
-# GNU General Public License for more details.
-#
-# You should have received a copy of the GNU General Public License
-# along with this program; if not, write to the Free Software
-# Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.
-#
+# SPDX-License-Identifier: GPL-2.0-or-later
 
 
 # GUILOAD.py - Load window
@@ -127,6 +113,32 @@ def LoadGamePress (btn):
 	LoadScreen.StartLoadScreen()
 	GemRB.LoadGame(Games[Pos]) #loads and enters savegame
 	GemRB.EnterGame ()
+	return
+
+def GetQuickLoadSlot():
+	global Games
+
+	Games = GemRB.GetSaveGames()
+	QuickLoadSlot = None
+	idx = 0
+	for Game in Games:
+		Slotname = Game.GetSaveID ()
+		# quick save is 1 ... but not necessarily in the expansions
+		if Slotname == 1 or (Slotname > 1 and idx == 1):
+			QuickLoadSlot = Game
+			break
+		idx = idx + 1
+	return QuickLoadSlot
+
+def QuickLoadPressed():
+	QuickLoadSlot = GetQuickLoadSlot ()
+	if QuickLoadSlot != None:
+		import Container
+		Container.CloseContainerWindow ()
+
+		LoadScreen.StartLoadScreen ()
+		GemRB.LoadGame (QuickLoadSlot)
+		GemRB.EnterGame ()
 	return
 
 def DeleteGameConfirm (btn):

@@ -1,24 +1,8 @@
-/* GemRB - Infinity Engine Emulator
- * Copyright (C) 2003-2007 The GemRB Project
- *
- * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
- * of the License, or (at your option) any later version.
- *
- * This program is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.	See the
- * GNU General Public License for more details.
- *
- * You should have received a copy of the GNU General Public License
- * along with this program; if not, write to the Free Software
- * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.
- *
- *
- * TlkOverride.cpp: implementation of the saved game specific
- * (dynamic) part of the talk table (tlk)
- */
+// SPDX-FileCopyrightText: 2003 Contributors to the GemRB project <https://gemrb.org>
+//
+// SPDX-License-Identifier: GPL-2.0-or-later
+
+// TlkOverride: implementation of the saved game specific (dynamic) part of the talk table (TLK)
 
 #include "TlkOverride.h"
 
@@ -31,11 +15,6 @@
 #include <cassert>
 
 using namespace GemRB;
-
-CTlkOverride::~CTlkOverride()
-{
-	CloseResources();
-}
 
 bool CTlkOverride::Init()
 {
@@ -70,14 +49,8 @@ bool CTlkOverride::Init()
 
 void CTlkOverride::CloseResources()
 {
-	if (toh_str) {
-		delete toh_str;
-		toh_str = nullptr;
-	}
-	if (tot_str) {
-		delete tot_str;
-		tot_str = nullptr;
-	}
+	toh_str = nullptr;
+	tot_str = nullptr;
 }
 
 //gets the length of a stored string which might span more than one segment
@@ -301,7 +274,7 @@ char* CTlkOverride::ResolveAuxString(ieStrRef strref, size_t& Length)
 	if (offset != DataStream::InvalidPos) {
 		string = GetString(offset);
 	}
-	if (string != NULL) {
+	if (string != nullptr) {
 		Length = strlen(string);
 	} else {
 		Length = 0;
@@ -312,12 +285,12 @@ char* CTlkOverride::ResolveAuxString(ieStrRef strref, size_t& Length)
 	return string;
 }
 
-DataStream* CTlkOverride::GetAuxHdr(bool create)
+std::unique_ptr<DataStream> CTlkOverride::GetAuxHdr(bool create)
 {
 	char Signature[] = "TLK ";
 
 	path_t nPath = PathJoin(core->config.CachePath, "default.toh");
-	FileStream* fs = new FileStream();
+	auto fs = std::make_unique<FileStream>();
 
 	while (true) {
 		if (fs->Modify(nPath)) {
@@ -330,15 +303,15 @@ DataStream* CTlkOverride::GetAuxHdr(bool create)
 			create = false;
 			continue;
 		}
-		delete fs;
+		fs.reset();
 		return nullptr;
 	}
 }
 
-DataStream* CTlkOverride::GetAuxTlk(bool create)
+std::unique_ptr<DataStream> CTlkOverride::GetAuxTlk(bool create)
 {
 	path_t nPath = PathJoin(core->config.CachePath, "default.tot");
-	FileStream* fs = new FileStream();
+	auto fs = std::make_unique<FileStream>();
 
 	while (true) {
 		if (fs->Modify(nPath)) {
@@ -360,7 +333,7 @@ DataStream* CTlkOverride::GetAuxTlk(bool create)
 			create = false;
 			continue;
 		}
-		delete fs;
+		fs.reset();
 		return nullptr;
 	}
 }

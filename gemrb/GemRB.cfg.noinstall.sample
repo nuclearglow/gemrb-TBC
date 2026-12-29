@@ -34,6 +34,7 @@ GamePath=../gemrb/tests/minimal
 GameType=test
 
 # Encoding [default|japanese|korean|chinese] Language used by game data.
+# Setting ignored for EE games.
 # Encoding=default
 
 ###############################################################################
@@ -52,8 +53,8 @@ Width=640
 # Screen height
 Height=480
 
-# Bits per pixel [Integer:16,32]
-Bpp=32
+# Bits per pixel [Integer:16,32], defaults to 32
+#Bpp=32
 
 # Choices: best (default), linear, nearest
 #ScaleQuality = best
@@ -133,6 +134,7 @@ Bpp=32
 #GCDebug=1536
 
 # Enable debug and cheat keystrokes, see docs/en/CheatKeys.txt for full listing
+# Enabled by default
 #EnableCheatKeys=1
 
 # Developer debug mode toggle (see DebugMode enum)
@@ -188,7 +190,35 @@ Bpp=32
 #GamepadRDeadZone=5000
 
 # Vita specific options
-VitaKeepAspectRatio=1
+#VitaKeepAspectRatio=1
+
+###############################################################################
+#  Pathfinding Parameters                                                     #
+###############################################################################
+
+# Control how many pathfinding worker threads to spawn.
+# Correct values range from -1 to 65535:
+#         -1: automatic detection (the default)
+#          0: the path calculations run on the main thread
+#    1-65535: set explicitly how many workers will be spawned
+#
+# The automatic detection will spawn N-1 workers for your N hardware supported threads, but never
+# fewer than 2 and never more than 8.
+PathfinderThreadsCount=-1
+
+# Select mode in which PathFinderScheduler will execute calculations on the main thread.
+# It matters only when no worker thread has been spawned, either due to explicitly set value
+# of 'PathfinderThreadsCount', or a failure when spawning the threads.
+# Does nothing if any worker thread is spawned.
+# Available modes:
+#    "immediate": all paths will be calculated immediately when requested, with complete bypass of
+#    the scheduler internal queues. This closely resembles the legacy implementation.
+#
+#    "queued": all path requests will be driven through the scheduler's queue system, but calculated
+#    on the main thread. This will cause the path delivery to be delayed the same way as with
+#    worker threads, mimicking the multithreaded model. Useful to debug issues with the
+#    multithreaded pathfinder disregarding any thread-safety concerns.
+PathfinderMainThreadMode=immediate
 
 ###############################################################################
 #  Paths                                                                      #

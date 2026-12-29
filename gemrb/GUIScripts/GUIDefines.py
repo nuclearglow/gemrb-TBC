@@ -1,20 +1,6 @@
-# GemRB - Infinity Engine Emulator
-# Copyright (C) 2003 The GemRB Project
+# SPDX-FileCopyrightText: 2003 Contributors to the GemRB project <https://gemrb.org>
 #
-# This program is free software; you can redistribute it and/or
-# modify it under the terms of the GNU General Public License
-# as published by the Free Software Foundation; either version 2
-# of the License, or (at your option) any later version.
-#
-# This program is distributed in the hope that it will be useful,
-# but WITHOUT ANY WARRANTY; without even the implied warranty of
-# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-# GNU General Public License for more details.
-#
-# You should have received a copy of the GNU General Public License
-# along with this program; if not, write to the Free Software
-# Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.
-#
+# SPDX-License-Identifier: GPL-2.0-or-later
 
 
 # GUIDefines.py - common definitions of GUI-related constants for GUIScripts
@@ -31,7 +17,7 @@ IE_GUI_VIEW_RESIZE_ALL			= IE_GUI_VIEW_RESIZE_VERTICAL|IE_GUI_VIEW_RESIZE_HORIZO
 
 # TODO: move these to TextContainer
 IE_GUI_VIEW_RESIZE_WIDTH	= 1 << 27	# resize the view horizontally if horizontal content exceeds width
-IE_GUI_VIEW_RESIZE_HEIGHT	= 1 << 26	# resize the view vertically if vertical content exceeds width
+IE_GUI_VIEW_RESIZE_HEIGHT	= 1 << 26	# resize the view vertically if vertical content exceeds height
 
 IE_GUI_VIEW_INVISIBLE		= 1 << 30
 IE_GUI_VIEW_DISABLED		= 1 << 29
@@ -329,13 +315,15 @@ STR_LOADMOS  = 0
 STR_AREANAME = 1
 STR_TEXTSCREEN = 2
 
-#game integers
+# game constants for GemRB.GetSystemVariable
 SV_BPP = 0
 SV_WIDTH = 1
 SV_HEIGHT = 2
 SV_GAMEPATH = 3
 SV_TOUCH = 4
 SV_SAVEPATH = 5
+SV_INICONF = 6
+SV_UNHARDCODEDPATH = 7
 
 # GUIEnhancements bits
 GE_CONTAINERS = 1
@@ -344,6 +332,8 @@ GE_ALWAYS_OPEN_CONTAINER_ITEMS = 4
 GE_UNFOCUS_STOPS_SCROLLING = 8
 GE_MARK_SCROLLS = 16
 GE_PERSISTENT_IDENTIFICATION = 32
+GE_SNAP_PORTWIN = 64
+GE_DIM_SPOKEN_CHOICES = 128
 
 # Log Levels
 # !!! Keep this synchronized with Logging/Logging.h !!!
@@ -380,6 +370,7 @@ UAW_QITEMS = 13
 UAW_BG2SUMMONS = 14
 UAW_WEAPONSETS = 15
 UAW_CONFIGUREBAR = 16
+UAW_MODALFEATS = 17
 
 # item extended header location field
 ITEM_LOC_WEAPON = 1  # show on quick weapon ability selection

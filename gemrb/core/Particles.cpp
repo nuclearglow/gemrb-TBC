@@ -1,22 +1,6 @@
-/* GemRB - Infinity Engine Emulator
- * Copyright (C) 2006 The GemRB Project
- *
- * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
- * of the License, or (at your option) any later version.
-
- * This program is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
-
- * You should have received a copy of the GNU General Public License
- * along with this program; if not, write to the Free Software
- * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.
- *
- *
- */
+// SPDX-FileCopyrightText: 2006 Contributors to the GemRB project <https://gemrb.org>
+//
+// SPDX-License-Identifier: GPL-2.0-or-later
 
 #include "Particles.h"
 
@@ -95,26 +79,7 @@ void Particles::SetColorIndex(ieByte c)
 
 void Particles::SetBitmap(unsigned int FragAnimID)
 {
-	//int i;
-
 	fragments = std::make_unique<CharAnimations>(FragAnimID, 0);
-	/*
-	for (i=0;i<MAX_SPARK_PHASE;i++) {
-		delete( bitmap[i] );
-	}
-
-	AnimationFactory* af = ( AnimationFactory* )
-		gamedata->GetFactoryResource( BAM, IE_BAM_CLASS_ID );
-
-	if (af == NULL) {
-		return;
-	}
-
-	for (i=0;i<MAX_SPARK_PHASE; i++) {
-		bitmap[i] = af->GetCycle( i );
-	}
-
-*/
 }
 
 bool Particles::AddNew(const Point& point)
@@ -230,14 +195,6 @@ void Particles::Draw(Point p, double zoom)
 			case SP_TYPE_CIRCLE:
 				VideoDriver->DrawCircle(points[i].pos - p, 2, clr);
 				break;
-			case SP_TYPE_POINT:
-			default:
-				if (thickness > 1) {
-					VideoDriver->DrawRect(Region(scale(points[i].pos.x) - p.x, scale(points[i].pos.y) - p.y, thickness, thickness), clr);
-				} else {
-					VideoDriver->DrawPoint(Point(scale(points[i].pos.x), scale(points[i].pos.y)) - p, clr);
-				}
-				break;
 			// this is more like a raindrop
 			case SP_TYPE_LINE:
 				if (length && thickness > 1) {
@@ -246,6 +203,14 @@ void Particles::Draw(Point p, double zoom)
 					int y = length > 3 ? i & 1 : 0;
 					const Point top = Point(scale(points[i].pos.x), scale(points[i].pos.y)) - p;
 					VideoDriver->DrawLine(top, top + Point(y, scale(length)), clr);
+				}
+				break;
+			case SP_TYPE_POINT:
+			default:
+				if (thickness > 1) {
+					VideoDriver->DrawRect(Region(scale(points[i].pos.x) - p.x, scale(points[i].pos.y) - p.y, thickness, thickness), clr);
+				} else {
+					VideoDriver->DrawPoint(Point(scale(points[i].pos.x), scale(points[i].pos.y)) - p, clr);
 				}
 				break;
 		}
@@ -259,22 +224,22 @@ void Particles::AddParticles(int count)
 
 		switch (path) {
 			case SP_PATH_EXPL:
-				p.x = pos.w / 2 + core->Roll(1, pos.w / 2, pos.w / 4);
+				p.x = pos.w / 2 + RAND(1, pos.w / 2) + pos.w / 4;
 				p.y = pos.h / 2 + (last_insert & 7);
-				break;
-			case SP_PATH_FALL:
-			default:
-				p.x = core->Roll(1, pos.w, 0);
-				p.y = core->Roll(1, pos.h / 2, 0);
 				break;
 			case SP_PATH_RAIN:
 			case SP_PATH_FLIT:
-				p.x = core->Roll(1, pos.w, 0);
-				p.y = core->Roll(1, pos.h, 0);
+				p.x = RAND(1, pos.w);
+				p.y = RAND(1, pos.h);
 				break;
 			case SP_PATH_FOUNT:
-				p.x = core->Roll(1, pos.w / 2, pos.w / 4);
-				p.y = core->Roll(1, pos.h / 2, 0);
+				p.x = RAND(1, pos.w / 2) + pos.w / 4;
+				p.y = RAND(1, pos.h / 2);
+				break;
+			case SP_PATH_FALL:
+			default:
+				p.x = RAND(1, pos.w);
+				p.y = RAND(1, pos.h / 2);
 				break;
 		}
 		if (AddNew(p)) {
@@ -341,7 +306,7 @@ int Particles::Update()
 				if (points[i].state <= MAX_SPARK_PHASE << 4) {
 					break;
 				}
-				points[i].pos.x += core->Roll(1, 3, pos.w - 2);
+				points[i].pos.x += RAND(1, 3) + pos.w - 2;
 				points[i].pos.x %= pos.w;
 				points[i].pos.y += (i & 3) + 1;
 				break;

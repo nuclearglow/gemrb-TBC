@@ -1,22 +1,6 @@
-/* GemRB - Infinity Engine Emulator
- * Copyright (C) 2003-2005 The GemRB Project
- *
- * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
- * of the License, or (at your option) any later version.
- *
- * This program is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
- *
- * You should have received a copy of the GNU General Public License
- * along with this program; if not, write to the Free Software
- * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.
- *
- *
- */
+// SPDX-FileCopyrightText: 2003 Contributors to the GemRB project <https://gemrb.org>
+//
+// SPDX-License-Identifier: GPL-2.0-or-later
 
 #include "ie_stats.h"
 
@@ -352,7 +336,7 @@ int GameScript::InPartyAllowDead(Scriptable* Sender, const Trigger* parameters)
 int GameScript::InPartySlot(Scriptable* Sender, const Trigger* parameters)
 {
 	const Actor* actor = core->GetGame()->GetPC(parameters->int0Parameter, false);
-	return MatchActor(Sender, actor->GetGlobalID(), parameters->objectParameter);
+	return MatchActor(Sender, actor->GetGlobalID(), parameters->objectParameter.get());
 }
 
 // ignores range, but object matching like [PC] can still limit it
@@ -1100,10 +1084,10 @@ int GameScript::HasItem(Scriptable* Sender, const Trigger* parameters)
 int GameScript::ItemIsIdentified(Scriptable* Sender, const Trigger* parameters)
 {
 	// hardcode the Nothing filtering exception (needed for most iwd2 dialog uses)
-	bool nothing = parameters->objectParameter[0].objectFilters[0] == 255;
+	bool nothing = parameters->objectParameter->objectFilters[0] == 255;
 	if (nothing) {
 		// reset the filter to 19 LastTalkedToBy
-		parameters->objectParameter[0].objectFilters[0] = 19;
+		parameters->objectParameter->objectFilters[0] = 19;
 	}
 	const Scriptable* scr = GetScriptableFromObject(Sender, parameters);
 	const Actor* actor = Scriptable::As<Actor>(scr);
@@ -1237,6 +1221,7 @@ int GameScript::PartyHasItem(Scriptable* /*Sender*/, const Trigger* parameters)
 	int i = game->GetPartySize(true);
 	while (i--) {
 		const Actor* actor = game->GetPC(i, true);
+		if (!actor) continue;
 		if (HasItemCore(&actor->inventory, parameters->resref0Parameter, parameters->int0Parameter)) {
 			return 1;
 		}
@@ -1293,13 +1278,14 @@ int GameScript::HaveSpell(Scriptable* Sender, const Trigger* parameters)
 		return 0;
 	}
 
+	if (!parameters->resref0Parameter.IsEmpty()) {
+		return actor->spellbook.HaveSpell(parameters->resref0Parameter, 0);
+	}
+
 	if (parameters->int0Parameter == 0 && Sender->objects.LastMarkedSpell == 0) {
 		return false;
 	}
 
-	if (!parameters->resref0Parameter.IsEmpty()) {
-		return actor->spellbook.HaveSpell(parameters->resref0Parameter, 0);
-	}
 	int spellNum = parameters->int0Parameter;
 	if (!spellNum) spellNum = Sender->objects.LastMarkedSpell;
 	return actor->spellbook.HaveSpell(spellNum, 0);
@@ -1312,7 +1298,12 @@ int GameScript::HaveAnySpells(Scriptable* Sender, const Trigger* /*parameters*/)
 		return 0;
 	}
 
-	return actor->spellbook.HaveSpell("", 0);
+	for (int type = 0; type < actor->spellbook.GetTypes(); type++) {
+		if (actor->spellbook.GetMemorizedSpellsCount(type, true)) {
+			return 1;
+		}
+	}
+	return 0;
 }
 
 int GameScript::HaveSpellParty(Scriptable* /*Sender*/, const Trigger* parameters)
@@ -1557,11 +1548,34 @@ int GameScript::Range(Scriptable* Sender, const Trigger* parameters)
 		return 0;
 	}
 	SearchmapPoint senderPos;
-	if (Sender->Type == ST_ACTOR) {
-		Sender->objects.LastMarked = scr->GetGlobalID();
-		senderPos = Scriptable::As<Actor>(Sender)->SMPos;
-	} else {
-		senderPos = SearchmapPoint(Sender->Pos);
+	// similar to GetPositionFromScriptable, but everything is handled differently
+	// actors are using MostLikelyPosition which should be fine here as well
+	// TrapLaunch would be incorrect for infopoints, doors and containers
+	// extract to GetMoveToPositionFromScriptable if more users pop up
+	switch (Sender->Type) {
+		case ST_ACTOR:
+			Sender->objects.LastMarked = scr->GetGlobalID();
+			senderPos = Scriptable::As<Actor>(Sender)->SMPos;
+			break;
+		case ST_PROXIMITY:
+		case ST_TRAVEL:
+		case ST_TRIGGER:
+			const InfoPoint* ip;
+			ip = Scriptable::As<InfoPoint>(Sender);
+			if (ip->GetUsePoint()) {
+				senderPos = SearchmapPoint(ip->UsePoint);
+			} else {
+				senderPos = SearchmapPoint(Sender->Pos);
+			}
+			break;
+		case ST_DOOR:
+			unsigned int distance;
+			senderPos = SearchmapPoint(*Scriptable::As<Door>(Sender)->GetClosestApproach(Sender, distance));
+			break;
+		case ST_CONTAINER:
+		default:
+			senderPos = SearchmapPoint(Sender->Pos);
+			break;
 	}
 	SearchmapPoint targetPos { scr->Pos };
 	int distance = SquaredDistance(senderPos, targetPos);
@@ -1690,82 +1704,82 @@ int GameScript::TriggerTrigger(Scriptable* Sender, const Trigger* parameters)
 
 int GameScript::WalkedToTrigger(Scriptable* Sender, const Trigger* parameters)
 {
-	return Sender->MatchTriggerWithObject(trigger_walkedtotrigger, parameters->objectParameter);
+	return Sender->MatchTriggerWithObject(trigger_walkedtotrigger, parameters->objectParameter.get());
 }
 
 int GameScript::Clicked(Scriptable* Sender, const Trigger* parameters)
 {
-	return Sender->MatchTriggerWithObject(trigger_clicked, parameters->objectParameter);
+	return Sender->MatchTriggerWithObject(trigger_clicked, parameters->objectParameter.get());
 }
 
 int GameScript::Disarmed(Scriptable* Sender, const Trigger* parameters)
 {
-	return Sender->MatchTriggerWithObject(trigger_disarmed, parameters->objectParameter);
+	return Sender->MatchTriggerWithObject(trigger_disarmed, parameters->objectParameter.get());
 }
 
 //stealing from a store failed, owner triggered
 int GameScript::StealFailed(Scriptable* Sender, const Trigger* parameters)
 {
-	return Sender->MatchTriggerWithObject(trigger_stealfailed, parameters->objectParameter);
+	return Sender->MatchTriggerWithObject(trigger_stealfailed, parameters->objectParameter.get());
 }
 
 int GameScript::PickpocketFailed(Scriptable* Sender, const Trigger* parameters)
 {
-	return Sender->MatchTriggerWithObject(trigger_pickpocketfailed, parameters->objectParameter);
+	return Sender->MatchTriggerWithObject(trigger_pickpocketfailed, parameters->objectParameter.get());
 }
 
 int GameScript::PickLockFailed(Scriptable* Sender, const Trigger* parameters)
 {
-	return Sender->MatchTriggerWithObject(trigger_picklockfailed, parameters->objectParameter);
+	return Sender->MatchTriggerWithObject(trigger_picklockfailed, parameters->objectParameter.get());
 }
 
 int GameScript::OpenFailed(Scriptable* Sender, const Trigger* parameters)
 {
-	return Sender->MatchTriggerWithObject(trigger_failedtoopen, parameters->objectParameter);
+	return Sender->MatchTriggerWithObject(trigger_failedtoopen, parameters->objectParameter.get());
 }
 
 int GameScript::DisarmFailed(Scriptable* Sender, const Trigger* parameters)
 {
-	return Sender->MatchTriggerWithObject(trigger_disarmfailed, parameters->objectParameter);
+	return Sender->MatchTriggerWithObject(trigger_disarmfailed, parameters->objectParameter.get());
 }
 
 //opened for doors/containers
 int GameScript::Opened(Scriptable* Sender, const Trigger* parameters)
 {
-	return Sender->MatchTriggerWithObject(trigger_opened, parameters->objectParameter) ||
-		Sender->MatchTriggerWithObject(trigger_disarmfailed, parameters->objectParameter);
+	return Sender->MatchTriggerWithObject(trigger_opened, parameters->objectParameter.get()) ||
+		Sender->MatchTriggerWithObject(trigger_disarmfailed, parameters->objectParameter.get());
 }
 
 int GameScript::HarmlessOpened(Scriptable* Sender, const Trigger* parameters)
 {
-	return Sender->MatchTriggerWithObject(trigger_harmlessopened, parameters->objectParameter);
+	return Sender->MatchTriggerWithObject(trigger_harmlessopened, parameters->objectParameter.get());
 }
 
 //closed for doors
 int GameScript::Closed(Scriptable* Sender, const Trigger* parameters)
 {
-	return Sender->MatchTriggerWithObject(trigger_closed, parameters->objectParameter);
+	return Sender->MatchTriggerWithObject(trigger_closed, parameters->objectParameter.get());
 }
 
 int GameScript::HarmlessClosed(Scriptable* Sender, const Trigger* parameters)
 {
-	return Sender->MatchTriggerWithObject(trigger_harmlessclosed, parameters->objectParameter);
+	return Sender->MatchTriggerWithObject(trigger_harmlessclosed, parameters->objectParameter.get());
 }
 
 //unlocked for doors/containers (using lastUnlocked)
 int GameScript::Unlocked(Scriptable* Sender, const Trigger* parameters)
 {
-	return Sender->MatchTriggerWithObject(trigger_unlocked, parameters->objectParameter);
+	return Sender->MatchTriggerWithObject(trigger_unlocked, parameters->objectParameter.get());
 }
 
 int GameScript::Entered(Scriptable* Sender, const Trigger* parameters)
 {
-	return Sender->MatchTriggerWithObject(trigger_entered, parameters->objectParameter);
+	return Sender->MatchTriggerWithObject(trigger_entered, parameters->objectParameter.get());
 }
 
 int GameScript::HarmlessEntered(Scriptable* Sender, const Trigger* parameters)
 {
-	return Sender->MatchTriggerWithObject(trigger_harmlessentered, parameters->objectParameter);
+	return Sender->MatchTriggerWithObject(trigger_harmlessentered, parameters->objectParameter.get());
 }
 
 int GameScript::IsOverMe(Scriptable* Sender, const Trigger* parameters)
@@ -1869,12 +1883,12 @@ int GameScript::Die(Scriptable* Sender, const Trigger* /*parameters*/)
 
 int GameScript::Died(Scriptable* Sender, const Trigger* parameters)
 {
-	return Sender->MatchTriggerWithObject(trigger_died, parameters->objectParameter);
+	return Sender->MatchTriggerWithObject(trigger_died, parameters->objectParameter.get());
 }
 
 int GameScript::PartyMemberDied(Scriptable* Sender, const Trigger* parameters)
 {
-	return Sender->MatchTriggerWithObject(trigger_partymemberdied, parameters->objectParameter);
+	return Sender->MatchTriggerWithObject(trigger_partymemberdied, parameters->objectParameter.get());
 }
 
 int GameScript::NamelessBitTheDust(Scriptable* Sender, const Trigger* /*parameters*/)
@@ -1884,7 +1898,7 @@ int GameScript::NamelessBitTheDust(Scriptable* Sender, const Trigger* /*paramete
 
 int GameScript::Killed(Scriptable* Sender, const Trigger* parameters)
 {
-	return Sender->MatchTriggerWithObject(trigger_killed, parameters->objectParameter);
+	return Sender->MatchTriggerWithObject(trigger_killed, parameters->objectParameter.get());
 }
 
 int GameScript::Race(Scriptable* Sender, const Trigger* parameters)
@@ -2334,10 +2348,9 @@ int GameScript::IsSpellTargetValid(Scriptable* Sender, const Trigger* parameters
 //Always manages to set spell to 0, otherwise it sets if there was nothing set earlier
 int GameScript::SetMarkedSpell_Trigger(Scriptable* Sender, const Trigger* parameters)
 {
-	Action* params = new Action(true);
+	auto params = Action::MakeAction();
 	params->int0Parameter = parameters->int0Parameter;
-	GameScript::SetMarkedSpell(Sender, params);
-	delete params;
+	GameScript::SetMarkedSpell(Sender, std::move(params));
 	return 1;
 }
 
@@ -3299,7 +3312,7 @@ int GameScript::CombatCounterLT(Scriptable* /*Sender*/, const Trigger* parameter
 
 int GameScript::TrapTriggered(Scriptable* Sender, const Trigger* parameters)
 {
-	return Sender->MatchTriggerWithObject(trigger_traptriggered, parameters->objectParameter);
+	return Sender->MatchTriggerWithObject(trigger_traptriggered, parameters->objectParameter.get());
 }
 
 int GameScript::InteractingWith(Scriptable* Sender, const Trigger* parameters)
@@ -3332,7 +3345,7 @@ int GameScript::LastPersonTalkedTo(Scriptable* Sender, const Trigger* parameters
 		return 0;
 	}
 
-	if (MatchActor(Sender, scr->objects.LastTalker, parameters->objectParameter)) {
+	if (MatchActor(Sender, scr->objects.LastTalker, parameters->objectParameter.get())) {
 		return 1;
 	}
 	return 0;
@@ -3387,7 +3400,7 @@ int GameScript::IsFacingObject(Scriptable* Sender, const Trigger* parameters)
 
 int GameScript::AttackedBy(Scriptable* Sender, const Trigger* parameters)
 {
-	bool match = Sender->MatchTriggerWithObject(trigger_attackedby, parameters->objectParameter, parameters->int0Parameter);
+	bool match = Sender->MatchTriggerWithObject(trigger_attackedby, parameters->objectParameter.get(), parameters->int0Parameter);
 	const Scriptable* target = GetScriptableFromObject(Sender, parameters);
 	if (match && target && target != Sender && Sender->Type == ST_ACTOR) {
 		Sender->objects.LastMarked = target->GetGlobalID();
@@ -3402,17 +3415,17 @@ int GameScript::TookDamage(Scriptable* Sender, const Trigger* /*parameters*/)
 
 int GameScript::HitBy(Scriptable* Sender, const Trigger* parameters)
 {
-	return Sender->MatchTriggerWithObject(trigger_hitby, parameters->objectParameter, parameters->int0Parameter);
+	return Sender->MatchTriggerWithObject(trigger_hitby, parameters->objectParameter.get(), parameters->int0Parameter);
 }
 
 int GameScript::Heard(Scriptable* Sender, const Trigger* parameters)
 {
-	return Sender->MatchTriggerWithObject(trigger_heard, parameters->objectParameter, parameters->int0Parameter);
+	return Sender->MatchTriggerWithObject(trigger_heard, parameters->objectParameter.get(), parameters->int0Parameter);
 }
 
 int GameScript::Detected(Scriptable* Sender, const Trigger* parameters)
 {
-	return Sender->MatchTriggerWithObject(trigger_detected, parameters->objectParameter, parameters->int0Parameter);
+	return Sender->MatchTriggerWithObject(trigger_detected, parameters->objectParameter.get(), parameters->int0Parameter);
 }
 
 int GameScript::LastMarkedObject_Trigger(Scriptable* Sender, const Trigger* parameters)
@@ -3422,7 +3435,7 @@ int GameScript::LastMarkedObject_Trigger(Scriptable* Sender, const Trigger* para
 		return 0;
 	}
 
-	if (MatchActor(Sender, actor->objects.LastMarked, parameters->objectParameter)) {
+	if (MatchActor(Sender, actor->objects.LastMarked, parameters->objectParameter.get())) {
 		//don't mark this object for clear
 		//Sender->AddTrigger(&actor->LastSeen);
 		return 1;
@@ -3491,7 +3504,7 @@ int GameScript::HelpEX(Scriptable* Sender, const Trigger* parameters)
 
 int GameScript::Help_Trigger(Scriptable* Sender, const Trigger* parameters)
 {
-	bool match = Sender->MatchTriggerWithObject(trigger_help, parameters->objectParameter);
+	bool match = Sender->MatchTriggerWithObject(trigger_help, parameters->objectParameter.get());
 	const Scriptable* target = GetScriptableFromObject(Sender, parameters);
 	if (match && target && Sender->Type == ST_ACTOR) {
 		Sender->objects.LastMarked = target->GetGlobalID();
@@ -3502,17 +3515,17 @@ int GameScript::Help_Trigger(Scriptable* Sender, const Trigger* parameters)
 // a few values are named in order.ids
 int GameScript::ReceivedOrder(Scriptable* Sender, const Trigger* parameters)
 {
-	return Sender->MatchTriggerWithObject(trigger_receivedorder, parameters->objectParameter, parameters->int0Parameter);
+	return Sender->MatchTriggerWithObject(trigger_receivedorder, parameters->objectParameter.get(), parameters->int0Parameter);
 }
 
 int GameScript::Joins(Scriptable* Sender, const Trigger* parameters)
 {
-	return Sender->MatchTriggerWithObject(trigger_joins, parameters->objectParameter);
+	return Sender->MatchTriggerWithObject(trigger_joins, parameters->objectParameter.get());
 }
 
 int GameScript::Leaves(Scriptable* Sender, const Trigger* parameters)
 {
-	return Sender->MatchTriggerWithObject(trigger_leaves, parameters->objectParameter);
+	return Sender->MatchTriggerWithObject(trigger_leaves, parameters->objectParameter.get());
 }
 
 int GameScript::FallenPaladin(Scriptable* Sender, const Trigger* /*parameters*/)
@@ -3607,7 +3620,7 @@ int GameScript::Vacant(Scriptable* Sender, const Trigger* /*parameters*/)
 	while (i--) {
 		const Actor* actor = map->GetActor(i, true);
 		bool usedExit = actor->GetInternalFlag() & IF_USEEXIT;
-		if (!usedExit && actor->IsPartyMember()) {
+		if (!usedExit && actor->IsInExtendedParty()) {
 			return 0;
 		}
 	}
@@ -4127,7 +4140,7 @@ int GameScript::Unusable(Scriptable* Sender, const Trigger* parameters)
 	} else {
 		ret = 1;
 	}
-	gamedata->FreeItem(item, parameters->resref0Parameter, true);
+	gamedata->FreeItem(item, parameters->resref0Parameter, false);
 	return ret;
 }
 
@@ -4208,22 +4221,22 @@ int GameScript::SystemVariable_Trigger(Scriptable* Sender, const Trigger* parame
 
 int GameScript::SpellCast(Scriptable* Sender, const Trigger* parameters)
 {
-	return Sender->MatchTriggerWithObject(trigger_spellcast, parameters->objectParameter, parameters->int0Parameter);
+	return Sender->MatchTriggerWithObject(trigger_spellcast, parameters->objectParameter.get(), parameters->int0Parameter);
 }
 
 int GameScript::SpellCastPriest(Scriptable* Sender, const Trigger* parameters)
 {
-	return Sender->MatchTriggerWithObject(trigger_spellcastpriest, parameters->objectParameter, parameters->int0Parameter);
+	return Sender->MatchTriggerWithObject(trigger_spellcastpriest, parameters->objectParameter.get(), parameters->int0Parameter);
 }
 
 int GameScript::SpellCastInnate(Scriptable* Sender, const Trigger* parameters)
 {
-	return Sender->MatchTriggerWithObject(trigger_spellcastinnate, parameters->objectParameter, parameters->int0Parameter);
+	return Sender->MatchTriggerWithObject(trigger_spellcastinnate, parameters->objectParameter.get(), parameters->int0Parameter);
 }
 
 int GameScript::SpellCastOnMe(Scriptable* Sender, const Trigger* parameters)
 {
-	return Sender->MatchTriggerWithObject(trigger_spellcastonme, parameters->objectParameter, parameters->int0Parameter);
+	return Sender->MatchTriggerWithObject(trigger_spellcastonme, parameters->objectParameter.get(), parameters->int0Parameter);
 }
 
 // gemrb extension
@@ -4259,7 +4272,7 @@ int GameScript::CalendarDayLT(Scriptable* /*Sender*/, const Trigger* parameters)
 //NT Returns true only if the active CRE was turned by the specified priest or paladin.
 int GameScript::TurnedBy(Scriptable* Sender, const Trigger* parameters)
 {
-	return Sender->MatchTriggerWithObject(trigger_turnedby, parameters->objectParameter);
+	return Sender->MatchTriggerWithObject(trigger_turnedby, parameters->objectParameter.get());
 }
 
 // gemrb extension

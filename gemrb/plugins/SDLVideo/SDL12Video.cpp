@@ -1,22 +1,6 @@
-/* GemRB - Infinity Engine Emulator
- * Copyright (C) 2003-2012 The GemRB Project
- *
- * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
- * of the License, or (at your option) any later version.
- *
- * This program is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
- * GNU General Public License for more details.
- *
- * You should have received a copy of the GNU General Public License
- * along with this program; if not, write to the Free Software
- * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.
- *
- *
- */
+// SPDX-FileCopyrightText: 2003 Contributors to the GemRB project <https://gemrb.org>
+//
+// SPDX-License-Identifier: GPL-2.0-or-later
 
 #include "SDL12Video.h"
 
@@ -38,6 +22,9 @@ SDL12VideoDriver::SDL12VideoDriver() noexcept
 
 SDL12VideoDriver::~SDL12VideoDriver() noexcept
 {
+	scratchBuffer = nullptr;
+	DestroyBuffers();
+
 	if (gameController != nullptr) {
 		SDL_JoystickClose(gameController);
 	}
@@ -119,7 +106,7 @@ VideoBuffer* SDL12VideoDriver::NewVideoBuffer(const Region& r, BufferFormat fmt)
 	}
 }
 
-IAlphaIterator* SDL12VideoDriver::StencilIterator(BlitFlags flags, const Region& maskclip) const
+IAlphaIterator* SDL12VideoDriver::StencilIterator(BlitFlags flags, Region maskclip) const
 {
 	struct SurfaceAlphaIterator : RGBAChannelIterator {
 		SDLPixelIteratorWrapper wrap;
@@ -361,6 +348,12 @@ void SDL12VideoDriver::BlitWithPipeline(SDLPixelIterator& src, SDLPixelIterator&
 		BlendFn = ShaderAdditive;
 	} else if (flags & BlitFlags::MOD) {
 		BlendFn = ShaderTint;
+	} else if (flags & BlitFlags::ONE_MINUS_DST) {
+		BlendFn = ShaderOneMinusDst;
+	} else if (flags & BlitFlags::DST) {
+		BlendFn = ShaderDst;
+	} else if (flags & BlitFlags::SRC) {
+		BlendFn = ShaderSrc;
 	}
 
 	if (flags & (BlitFlags::COLOR_MOD | BlitFlags::ALPHA_MOD)) {
@@ -415,10 +408,23 @@ void SDL12VideoDriver::BlitVideoBuffer(const VideoBufferPtr& buf, const Point& p
 void SDL12VideoDriver::BlitVideoBufferFully(const VideoBufferPtr& buf, BlitFlags flags, Color tint)
 {
 	auto surface = static_cast<SDLSurfaceVideoBuffer&>(*buf).Surface();
-	bool nativeBlit = (flags & ~(BlitFlags::HALFTRANS | BlitFlags::ALPHA_MOD | BlitFlags::BLENDED)) == 0 && ((surface->flags & SDL_SRCCOLORKEY) != 0 || (flags & BlitFlags::BLENDED) == 0);
 
 	auto sRect = buf->Rect();
 	auto dRect = drawingBuffer->Rect();
+
+	// EE-style zoom - stretch the region explicitly
+	if (sRect.size != dRect.size) {
+		SDL_Surface* dst = CurrentRenderBuffer();
+		SDL_Rect srcRegion = { 0, 0, static_cast<Uint16>(surface->w), static_cast<Uint16>(surface->h) };
+		SDL_Rect dstRegion = { 0, 0, static_cast<Uint16>(dRect.w), static_cast<Uint16>(dRect.h) };
+		if (SDL_SoftStretch(surface, &srcRegion, dst, &dstRegion) != 0) {
+			Log(ERROR, "SDL 1.2", "{}", SDL_GetError());
+		}
+		return;
+	}
+
+	bool nativeBlit = (flags & ~(BlitFlags::HALFTRANS | BlitFlags::ALPHA_MOD | BlitFlags::BLENDED)) == 0 && ((surface->flags & SDL_SRCCOLORKEY) != 0 || (flags & BlitFlags::BLENDED) == 0);
+
 	SDL_Rect sRegion = { 0, 0, static_cast<uint16_t>(sRect.w), static_cast<uint16_t>(sRect.h) };
 	SDL_Rect dRegion = { 0, 0, static_cast<uint16_t>(dRect.w), static_cast<uint16_t>(dRect.h) };
 

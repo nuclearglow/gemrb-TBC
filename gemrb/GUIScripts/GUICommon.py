@@ -1,21 +1,7 @@
-# GemRB - Infinity Engine Emulator
-# Copyright (C) 2003 The GemRB Project
+# SPDX-FileCopyrightText: 2003 Contributors to the GemRB project <https://gemrb.org>
 #
-# This program is free software; you can redistribute it and/or
-# modify it under the terms of the GNU General Public License
-# as published by the Free Software Foundation; either version 2
-# of the License, or (at your option) any later version.
-#
-# This program is distributed in the hope that it will be useful,
-# but WITHOUT ANY WARRANTY; without even the implied warranty of
-# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-# GNU General Public License for more details.
-#
-# You should have received a copy of the GNU General Public License
-# along with this program; if not, write to the Free Software
-# Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.
-#
-#
+# SPDX-License-Identifier: GPL-2.0-or-later
+
 # GUICommon.py - common functions for GUIScripts of all game types
 
 import GemRB
@@ -136,6 +122,12 @@ def SetGamedaysAndHourToken ():
 	GemRB.SetToken ('GAMEDAY', str (days))
 	GemRB.SetToken ('GAMEDAYS', str (days))
 	GemRB.SetToken ('HOUR', str (hours))
+	# ee extras
+	GemRB.SetToken ('DAY', str (days))
+	mins = (currentTime // 60) % 60
+	GemRB.SetToken ('MINUTE', str (mins))
+	GemRB.SetToken ('DURATION', SetFullDateTokens (days, hours, True))
+	GemRB.SetToken ('DURATIONNOAND', SetFullDateTokens (days, hours, False))
 
 def Gain(infostr, ability):
 	GemRB.SetToken ('SPECIALABILITYNAME', GemRB.GetString(int(ability) ) )
@@ -149,7 +141,7 @@ def ResolveClassAbilities (pc, ClassName):
 			GemRB.GetPlayerStat (pc, IE_LEVEL3)]
 	KitIndex = GetKitIndex (pc)
 	if IsMulti[0]>1:
-		#get the class abilites for each class
+		# get the class abilities for each class
 		for i in range (IsMulti[0]):
 			TmpClassName = GetClassRowName (IsMulti[i+1], "class")
 			ABTable = CommonTables.ClassSkills.GetValue (TmpClassName, "ABILITIES")
@@ -254,49 +246,19 @@ def RemoveClassAbility (pc, ab):
 	elif ab[:3] != "FA_" and ab[:3] != "FS_":
 		GemRB.Log (LOG_ERROR, "RemoveClassAbilities", "Unknown class ability (type): " + ab)
 
-# PST uses a button, IWD2 two types, the rest are the same with two labels
-def SetEncumbranceLabels (Window, ControlID, Control2ID, pc):
-	"""Displays the encumbrance as a ratio of current to maximum."""
-
-	# encumbrance
-	encumbrance = GemRB.GetPlayerStat (pc, IE_ENCUMBRANCE)
-	max_encumb = GemRB.GetMaxEncumbrance (pc)
-
-	Control = Window.GetControl (ControlID)
-	if GameCheck.IsPST():
-		# FIXME: there should be a space before LB symbol (':') - but there is no frame for it and our doesn't cut it
-		Control.SetText (str (encumbrance) + ":\n\n" + str (max_encumb) + ":")
-	elif GameCheck.IsIWD2() and not Control2ID:
-		Control.SetText (str (encumbrance) + "/" + str(max_encumb) + GemRB.GetString(39537))
+def GetRaceRowName (actor, race = -1):
+	if race != -1:
+		raceIndex = CommonTables.Races.FindValue ("ID", race)
+	elif GameCheck.IsIWD2 ():
+		import IDLUCommon
+		raceIndex = IDLUCommon.GetRace (actor)
 	else:
-		Control.SetText (str (encumbrance) + ":")
-		if not Control2ID: # shouldn't happen
-			print("Missing second control parameter to SetEncumbranceLabels!")
-			return
-		Control2 = Window.GetControl (Control2ID)
-		Control2.SetText (str (max_encumb) + ":")
-
-	ratio = encumbrance / max_encumb
-	if GameCheck.IsIWD2 () or GameCheck.IsPST ():
-		if ratio > 1.0:
-			Control.SetColor ({'r' : 255, 'g' : 0, 'b' : 0})
-		elif ratio > 0.8:
-			Control.SetColor ({'r' : 255, 'g' : 255, 'b' : 0})
-		else:
-			Control.SetColor ({'r' : 255, 'g' : 255, 'b' : 255})
-
-		if Control2ID:
-			Control2.SetColor ({'r' : 255, 'g' : 0, 'b' : 0})
-
-	else:
-		if ratio > 1.0:
-			Control.SetFont ("NUMBER3");
-		elif ratio > 0.8:
-			Control.SetFont ("NUMBER2");
-		else:
-			Control.SetFont ("NUMBER");
-
-	return
+		race = GemRB.GetPlayerStat (actor, IE_RACE, 1)
+		raceIndex = CommonTables.Races.FindValue ("ID", race)
+	if raceIndex is None:
+		return None
+	raceName = CommonTables.Races.GetRowName (raceIndex)
+	return raceName
 
 def GetActorClassTitle (actor):
 	"""Returns the string representation of the actors class."""
@@ -309,24 +271,24 @@ def GetActorClassTitle (actor):
 	ClassName = GetClassRowName (actor)
 	KitIndex = GetKitIndex (actor)
 	Multi = HasMultiClassBits (actor)
-	Dual = IsDualClassed (actor, 1)
+	Dual = IsDualClassedDetailed (actor)
 	MCFlags = GemRB.GetPlayerStat (actor, IE_MC_FLAGS)
 
 	if Multi and Dual[0] == 0: # true multi class
-		ClassTitle = CommonTables.Classes.GetValue (ClassName, "CAP_REF", GTV_REF)
+		ClassTitle = CommonTables.ClassText.GetValue (ClassName, "MIXED", GTV_REF)
 		return ClassTitle
 
 	if Dual[0]: # dual class
 		# first (previous) kit or class of the dual class
 		if Dual[0] == 1:
-			ClassTitle = CommonTables.KitList.GetValue (Dual[1], 2, GTV_REF)
+			ClassTitle = CommonTables.KitList.GetValue (Dual[5], "MIXED", GTV_REF)
 		else:
-			ClassTitle = CommonTables.Classes.GetValue (GetClassRowName(Dual[1], "index"), "CAP_REF", GTV_REF)
+			ClassTitle = CommonTables.ClassText.GetValue (Dual[1], "MIXED", GTV_REF)
 		ClassTitle += " / "
 		if Dual[0] == 3:
-			ClassTitle += CommonTables.KitList.GetValue (Dual[2], 2, GTV_REF)
+			ClassTitle += CommonTables.KitList.GetValue (Dual[5], "MIXED", GTV_REF)
 		else:
-			ClassTitle += CommonTables.Classes.GetValue (GetClassRowName(Dual[2], "index"), "CAP_REF", GTV_REF)
+			ClassTitle += CommonTables.ClassText.GetValue (Dual[2], "MIXED", GTV_REF)
 	elif MCFlags & (MC_FALLEN_PALADIN | MC_FALLEN_RANGER): # fallen
 		ClassTitle = 10369
 		if MCFlags & MC_FALLEN_PALADIN:
@@ -335,7 +297,7 @@ def GetActorClassTitle (actor):
 	elif KitIndex: # ordinary kit
 		ClassTitle = CommonTables.KitList.GetValue (KitIndex, 2, GTV_REF)
 	else: # ordinary class
-		ClassTitle = CommonTables.Classes.GetValue (ClassName, "CAP_REF", GTV_REF)
+		ClassTitle = CommonTables.ClassText.GetValue (ClassName, "MIXED", GTV_REF)
 
 	return ClassTitle
 
@@ -354,18 +316,32 @@ def GetKitIndex (actor):
 	# carefully looking for kit by the usability flag
 	# since the barbarian kit id clashes with the no-kit value
 	if KitIndex == 0 and Kit != 0x4000:
-		KitIndex = CommonTables.KitList.FindValue (6, Kit)
+		KitIndex = CommonTables.KitList.FindValue ("UNUSABLE", Kit)
 		if KitIndex is None:
 			KitIndex = 0
 
 	return KitIndex
 
+# returns the plaintext kit name, which is in the first column
+# returns the class name for unkitted actors
+def GetKitRowName (pc, extraCheck = True, idx = -1):
+	if idx == -1:
+		KitIndex = GetKitIndex (pc)
+	else:
+		KitIndex = idx
+
+	if KitIndex and extraCheck:
+		KitRow = CommonTables.KitList.GetRowName (KitIndex)
+		KitName = CommonTables.KitList.GetValue (KitRow, "ROWNAME", GTV_STR)
+	else:
+		KitName = GetClassRowName (pc)
+	return KitName
+
 # fetches the rowname of the passed actor's (base) class from classes.2da
 # NOTE: only the "index" method is iwd2-ready, since you can have multiple classes and kits
 def GetClassRowName(value, which=-1):
 	if which == "index":
-		ClassIndex = value
-		# if barbarians cause problems, repeat the lookup again here
+		return CommonTables.Classes.GetRowName (value)
 	else:
 		if which == -1:
 			Class = GemRB.GetPlayerStat (value, IE_CLASS)
@@ -373,10 +349,10 @@ def GetClassRowName(value, which=-1):
 			Class = value
 		else:
 			raise RuntimeError("Bad type parameter for GetClassRowName: " + str(which))
-		ClassIndex = CommonTables.Classes.FindValue ("ID", Class)
+		ClassIndex = CommonTables.ClassText.FindValue ("CLASSID", Class)
 	if ClassIndex is None:
 		return ""
-	ClassRowName = CommonTables.Classes.GetRowName (ClassIndex)
+	ClassRowName = CommonTables.ClassText.GetRowName (ClassIndex)
 	return ClassRowName
 
 # checks the classes.2da table if the class is multiclass/dualclass capable (bits define the class combination)
@@ -389,55 +365,69 @@ def HasMultiClassBits(actor):
 
 	return int(MultiBits)
 
-def IsDualClassed(actor, verbose):
+def IsDualClassed (actor):
+	return IsDualClassedDetailed (actor, False)[0] > 0
+
+def IsDualClassedDetailed (actor, verbose = True):
 	"""Returns an array containing the dual class information.
 
 	Return[0] is 0 if not dualclassed, 1 if the old class is a kit, 3 if the new class is a kit, 2 otherwise.
-	Return[1] contains either the kit or class index of the old class.
-	Return[2] contains the class index of the new class.
+	Return[1] contains the class name of the old class.
+	Return[2] contains the class name of the new class.
+	Return[3] contains the kit name of the kit in 1 or 2 or an empty string
+	Return[4] contains None, a placeholder for the potential second kit
+	Return[5] contains the kitlist.2da row name of the first kit
 	If verbose is false, only Return[0] contains useable data."""
 
 	Multi = HasMultiClassBits (actor)
 	if Multi == 0: # also catches iwd2
-		return (0, -1, -1)
+		return (0, -1, -1, -1, -1, -1)
 
 	DualedFrom = GemRB.GetPlayerStat (actor, IE_MC_FLAGS) & MC_WAS_ANY_CLASS
 	if DualedFrom == 0:
-		return (0, -1, -1)
+		return (0, -1, -1, -1, -1, -1)
 
 	if not verbose:
-		return (1, -1, -1)
+		return (1, -1, -1, -1, -1, -1)
 
 	KitIndex = GetKitIndex (actor)
 	if KitIndex:
-		KittedClass = CommonTables.KitList.GetValue (KitIndex, 7)
-		KittedClassIndex = CommonTables.Classes.FindValue ("ID", KittedClass)
+		KitName = GetKitRowName (actor, True, KitIndex)
+		KittedClass = CommonTables.KitList.GetValue (str(KitIndex), "CLASS", GTV_STR)
+		KittedClassIndex = CommonTables.ClassText.FindValue ("CLASSID", KittedClass)
+		KittedClassName = CommonTables.ClassText.GetRowName (KittedClassIndex)
 	else:
-		KittedClassIndex = 0
+		KittedClassName = ""
+		KitName = ""
 
 	# first (previous) class of the dual class
 	FirstClassIndex = CommonTables.Classes.FindValue ("MC_WAS_ID", DualedFrom)
+	FirstClassName = CommonTables.Classes.GetRowName (FirstClassIndex)
 
 	# use the first class of the multiclass bunch that isn't the same as the first class
-	for i in range (1,16):
+	for i in range (1, Multi.bit_length () + 1):
 		Mask = 1 << (i - 1)
-		if Multi & Mask:
-			ClassIndex = CommonTables.Classes.FindValue ("ID", i)
-			if ClassIndex == FirstClassIndex:
-				continue
-			SecondClassIndex = ClassIndex
-			break
+		if Multi & Mask == 0:
+			continue
+
+		ClassIndex = CommonTables.ClassText.FindValue ("CLASSID", i)
+		ClassName = CommonTables.ClassText.GetRowName (ClassIndex)
+		if ClassName == FirstClassName:
+			continue
+		SecondClassName = CommonTables.ClassText.GetRowName (ClassIndex)
+		break
 	else:
 		GemRB.Log (LOG_WARNING, "IsDualClassed", "Invalid dualclass combination, treating as a single class!")
-		print(DualedFrom, Multi, KitIndex, FirstClassIndex)
-		return (0, -1, -1)
+		print(DualedFrom, Multi, KitIndex, FirstClassIndex, KittedClassName, FirstClassName, KitName)
+		return (0, -1, -1, -1, -1, -1)
 
-	if KittedClassIndex == FirstClassIndex and KitIndex:
-		return (1, KitIndex, SecondClassIndex)
-	elif KittedClassIndex == SecondClassIndex and KitIndex:
-		return (3, FirstClassIndex, KitIndex)
+	if KittedClassName == FirstClassName and KitIndex:
+		status = 1
+	elif KittedClassName == SecondClassName and KitIndex:
+		status = 3
 	else:
-		return (2, FirstClassIndex, SecondClassIndex)
+		status = 2
+	return (status, FirstClassName, SecondClassName, KitName, None, str(KitIndex))
 
 def IsDualSwap (actor, override=None):
 	"""Returns true if the dualed classes are reverse of expectation.
@@ -448,10 +438,12 @@ def IsDualSwap (actor, override=None):
 	respectively; however, if one duals from a fighter to a mage in the above
 	example, the levels would actually be in reverse of expectation."""
 
-	Dual = IsDualClassed (actor, 1)
+	Dual = IsDualClassedDetailed (actor)
 	if override:
-		CI1 = CommonTables.Classes.FindValue ("ID", override["old"])
-		CI2 = CommonTables.Classes.FindValue ("ID", override["new"])
+		CI1 = CommonTables.ClassText.FindValue ("CLASSID", override["old"])
+		CI1 = CommonTables.ClassText.GetRowName (CI1)
+		CI2 = CommonTables.ClassText.FindValue ("CLASSID", override["new"])
+		CI2 = CommonTables.ClassText.GetRowName (CI2)
 		Dual = (2, CI1, CI2) # TODO: support IsDualClassed mode 3 once a gui for it is added
 
 	# not dual classed
@@ -465,14 +457,10 @@ def IsDualSwap (actor, override=None):
 		Class = GetClassRowName(override["mc"], "class").split("_")
 
 	# get our old class name
-	if Dual[0] > 1:
-		BaseClass = GetClassRowName(Dual[1], "index")
-	else:
-		BaseClass = CommonTables.KitList.GetValue (Dual[1], 7, GTV_STR)
-		if BaseClass == "*":
-			# mod boilerplate
-			return 0
-		BaseClass = GetClassRowName(int(BaseClass), "class")
+	BaseClass = Dual[1]
+	if BaseClass == "*":
+		# mod boilerplate
+		return 0
 
 	# if our old class is the first class, we need to swap
 	if Class[0] == BaseClass:
@@ -493,10 +481,10 @@ def IsMultiClassed (actor, verbose):
 
 	# get our base class
 	IsMulti = HasMultiClassBits (actor)
-	IsDual = IsDualClassed (actor, 0)
+	IsDual = IsDualClassed (actor)
 
 	# dual-class char's look like multi-class chars
-	if (IsMulti == 0) or (IsDual[0] > 0):
+	if IsMulti == 0 or IsDual:
 		return (0,-1,-1,-1)
 	elif verbose == 0:
 		return (IsMulti,-1,-1,-1)
@@ -556,26 +544,21 @@ def NamelessOneClass (actor):
 
 def CanDualClass(actor):
 	# race restriction (human)
-	RaceName = CommonTables.Races.FindValue ("ID", GemRB.GetPlayerStat (actor, IE_RACE, 1))
-	if RaceName == None:
+	RaceName = GetRaceRowName (actor)
+	if RaceName is None:
 		return 0
-	RaceName = CommonTables.Races.GetRowName (RaceName)
-	RaceDual = CommonTables.Races.GetValue (RaceName, "CANDUAL", GTV_STR)
+	RaceDual = CommonTables.RaceData.GetValue (RaceName, "CANDUAL", GTV_STR)
 	if RaceDual != "1":
 		return 0
 
 	# already dualclassed
-	Dual = IsDualClassed (actor,0)
-	if Dual[0] > 0:
+	if IsDualClassed (actor):
 		return 0
 
 	DualClassTable = GemRB.LoadTable ("dualclas")
 	ClassName = GetClassRowName(actor)
 	KitIndex = GetKitIndex (actor)
-	if KitIndex == 0:
-		ClassTitle = ClassName
-	else:
-		ClassTitle = CommonTables.KitList.GetValue (KitIndex, 0, GTV_STR)
+	ClassTitle = GetKitRowName (actor, True, KitIndex)
 	Row = DualClassTable.GetRowIndex (ClassTitle)
 	if Row == None and KitIndex > 0:
 		# retry with the baseclass in case the kit/school is missing (eg. wildmages)
@@ -659,24 +642,29 @@ def CanDualClass(actor):
 	return 1
 
 def IsWarrior (actor):
+	className = GetClassRowName (actor)
 	if GameCheck.IsPST ():
 		# no column there
-		className = GetClassRowName (actor)
 		return "FIGHTER" in className
 
-	IsWarrior = CommonTables.ClassSkills.GetValue (GetClassRowName(actor), "NO_PROF", GTV_INT)
-	# warriors get only a -2 penalty for wielding weapons they are not proficient with
-	# FIXME: make the check more robust, someone may change the value!
-	IsWarrior = (IsWarrior == -2)
+	# better than checking clswpbon GETS_PROF_APR / ZERO_SKILL_THAC0
+	# since those values could get changed, but new class additions are rare
+	# brand new types of warriors would probably require engine changes
+	def HasWarriorName (className):
+		candidates = ["FIGHTER", "PALADIN", "RANGER", "MONK", "BARBARIAN"]
+		for name in candidates:
+			if name in className:
+				return True
+		return False
 
-	Dual = IsDualClassed (actor, 0)
-	if Dual[0] > 0:
+	IsWarrior = HasWarriorName (className)
+
+	if IsDualClassed (actor):
 		DualedFrom = GemRB.GetPlayerStat (actor, IE_MC_FLAGS) & MC_WAS_ANY_CLASS
 		FirstClassIndex = CommonTables.Classes.FindValue ("MC_WAS_ID", DualedFrom)
 		FirstClassName = CommonTables.Classes.GetRowName (FirstClassIndex)
-		OldIsWarrior = CommonTables.ClassSkills.GetValue (FirstClassName, "NO_PROF", GTV_INT)
 		# there are no warrior to warrior dualclasses, so if the previous class was one, the current one certainly isn't
-		if OldIsWarrior == -2:
+		if HasWarriorName (FirstClassName):
 			return 0
 		# but there are also non-warrior to non-warrior dualclasses, so just use the new class check
 
@@ -685,10 +673,11 @@ def IsWarrior (actor):
 # set MAGESCHOOL to mage school (kit) index
 def UpdateMageSchool(pc):
 	GemRB.SetVar ("MAGESCHOOL", 0)
-	Kit = GetKitIndex (pc)
-	if Kit and CommonTables.KitList.GetValue (Kit, 7) == 1:
-		MageTable = GemRB.LoadTable ("magesch")
-		GemRB.SetVar ("MAGESCHOOL", MageTable.GetRowIndex (CommonTables.KitList.GetValue (Kit, 0, GTV_STR)))
+	KitIndex = GetKitIndex (pc)
+	KitName = GetKitRowName (pc, True, KitIndex)
+	if KitIndex and GemRB.GetPlayerStat (pc, IE_CLASS) == 1:
+		MageTable = GemRB.LoadTable ("magesch", False, True)
+		GemRB.SetVar ("MAGESCHOOL", MageTable.GetRowIndex (KitName))
 
 def SetCurrentDateTokens (stat, plural=False):
 	# NOTE: currentTime is in seconds, joinTime is in seconds * 15
@@ -708,12 +697,18 @@ def SetCurrentDateTokens (stat, plural=False):
 	if plural:
 		return
 
-	# construct <GAMEDAYS> days ~and~ ~<HOUR> hours~
+	return SetFullDateTokens (days, hours, True)
+
+# construct ~<GAMEDAYS> days~ (~ and ~) ~<HOUR> hours~
+def SetFullDateTokens (days, hours, anded):
 	if days == 1:
 		time = GemRB.GetString (10698)
 	else:
 		time = GemRB.GetString (10697)
-	time += " " + GemRB.GetString (10699) + " "
+	time += " "
+
+	if anded: time += GemRB.GetString (10699) + " "
+
 	if days == 0:
 		# only display hours
 		time = ""
@@ -781,18 +776,18 @@ def DisplayAC (pc, window, labelID):
 	Label.SetTooltip (17183)
 
 def GetACStyleBonus (pc):
-	stars = GemRB.GetPlayerStat(pc, IE_PROFICIENCYSINGLEWEAPON) & 0x7
-	if not stars:
-		return 0
-
-	WStyleTable = GemRB.LoadTable ("wssingle", 1)
+	WStyleTable = GemRB.LoadTable ("stylbonu", True, True)
 	if not WStyleTable:
 		return 0
-	# are we actually single-wielding?
+	wStyles = { IE_PROFICIENCY2WEAPON:"TWOWEAPON", IE_PROFICIENCY2HANDED:"TWOHANDED", IE_PROFICIENCYSINGLEWEAPON:"SINGLEWEAPON", IE_PROFICIENCYSWORDANDSHIELD:"SWORDANDSHIELD" }
 	cdet = GemRB.GetCombatDetails (pc, 0)
-	if cdet["Style"] % 1000 != IE_PROFICIENCYSINGLEWEAPON:
+	if not cdet:
 		return 0
-	return WStyleTable.GetValue (str(stars), "AC", GTV_INT)
+	stat = cdet["Style"] % 1000
+	stars = cdet["Style"] // 1000
+	if stat == 0:
+		return 0
+	return WStyleTable.GetValue ("%s-%s" % (wStyles[stat], stars), "AC", GTV_INT)
 
 def AddDefaultVoiceSet (VoiceList, Voices):
 	if GameCheck.IsBG1 () or GameCheck.IsBG2OrEE ():

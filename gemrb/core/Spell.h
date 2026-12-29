@@ -1,22 +1,6 @@
-/* GemRB - Infinity Engine Emulator
- * Copyright (C) 2003 The GemRB Project
- *
- * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
- * of the License, or (at your option) any later version.
- *
- * This program is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
- *
- * You should have received a copy of the GNU General Public License
- * along with this program; if not, write to the Free Software
- * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.
- *
- *
- */
+// SPDX-FileCopyrightText: 2003 Contributors to the GemRB project <https://gemrb.org>
+//
+// SPDX-License-Identifier: GPL-2.0-or-later
 
 /**
  * @file Spell.h
@@ -63,11 +47,6 @@ class Projectile;
 
 // this is not the same as the book types (which is 3 or 11)
 #define NUM_SPELL_TYPES 6
-
-#define SPEC_IDENTIFY 1 //spells that don't appear in the casting bar
-#define SPEC_SILENCE  2 //spells that can be cast when silenced
-#define SPEC_DEAD     4 //spells that can target dead actors despite their target type is 1 (pst hack)
-#define SPEC_AREA     32 // spells that can target the area despite their target type being 1
 
 /**
  * @class SPLExtHeader
@@ -172,7 +151,7 @@ public:
 	// add appropriate casting glow effect
 	void AddCastingGlow(EffectQueue* fxqueue, ieDword duration, int gender) const;
 	//returns a projectile created from an extended header
-	Projectile* GetProjectile(Scriptable* self, int headerindex, int level, const Point& pos);
+	std::unique_ptr<Projectile> GetProjectile(Scriptable* self, int headerindex, int level, const Point& pos);
 	unsigned int GetCastingDistance(Scriptable* Sender) const;
 	bool ContainsDamageOpcode() const;
 	bool ContainsTamingOpcode() const;

@@ -1,20 +1,6 @@
-/* GemRB - Infinity Engine Emulator
- * Copyright (C) 2015 The GemRB Project
- *
- * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
- * of the License, or (at your option) any later version.
-
- * This program is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
- * GNU General Public License for more details.
-
- * You should have received a copy of the GNU General Public License
- * along with this program; if not, write to the Free Software
- * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.
- */
+// SPDX-FileCopyrightText: 2015 Contributors to the GemRB project <https://gemrb.org>
+//
+// SPDX-License-Identifier: GPL-2.0-or-later
 
 #include "WindowManager.h"
 
@@ -138,7 +124,7 @@ Window* WindowManager::CreateWindow(ScriptingId WindowID, const Region& frame)
 
 void WindowManager::DestroyClosedWindows()
 {
-	WindowList::iterator it = closedWindows.begin();
+	auto it = closedWindows.begin();
 	while (it != closedWindows.end()) {
 		Window* win = *it;
 		// IMPORTANT: ensure the window (a control subview) isn't executing a callback before deleting it
@@ -238,8 +224,8 @@ bool WindowManager::OrderRelativeTo(Window* win, Window* win2, bool front)
 	Window* oldFront = windows.front();
 	// if we only have one window, or the 2 windows are the same it is an automatic success
 	if (windows.size() > 1 && win != win2) {
-		WindowList::iterator it = WIN_IT(win);
-		WindowList::iterator it2 = WIN_IT(win2);
+		auto it = WIN_IT(win);
+		auto it2 = WIN_IT(win2);
 		if (it == windows.end() || it2 == windows.end()) return false;
 
 		windows.erase(it);
@@ -297,7 +283,7 @@ void WindowManager::CloseWindow(Window* win)
 		return;
 	}
 
-	WindowList::iterator it = WIN_IT(win);
+	auto it = WIN_IT(win);
 	if (it == windows.end()) return;
 
 	if (win == ModalWindow()) {
@@ -632,12 +618,24 @@ void WindowManager::DrawTooltip(Point pos) const
 		return;
 	}
 
-	if (trackingWin) // if the mouse is held down we don't want tooltips
+	if (trackingWin) { // if the mouse is held down we don't want tooltips
 		TooltipTime = GetMilliseconds();
+	}
 
-	if (tooltip.time != TooltipTime + ToolTipDelay) {
-		tooltip.time = TooltipTime + ToolTipDelay;
-		tooltip.reset = true;
+	const String& currentText = tooltip.tt.GetText();
+	// only use the delay the first time, otherwise drawing can flicker
+	int delay = currentText.empty() ? ToolTipDelay : 0;
+	if (tooltip.time != TooltipTime + delay) {
+		tooltip.time = TooltipTime + delay;
+		if (hoverWin) {
+			const String& text = hoverWin->TooltipText();
+			// avoid a cacophony when long-pressing tab
+			if (text != currentText) {
+				tooltip.reset = true;
+			}
+		} else {
+			tooltip.reset = true;
+		}
 	}
 
 	if (hoverWin && TooltipTime && GetMilliseconds() >= tooltip.time) {
@@ -654,6 +652,10 @@ void WindowManager::DrawTooltip(Point pos) const
 			}
 			tooltip.reset = false;
 		}
+		if (tooltip.tt.GetText().empty()) {
+			// nothing to draw
+			return;
+		}
 
 		// clamp pos so that the TT is all visible (TT draws centered at pos)
 		int halfW = tooltip.tt.TextSize().w / 2 + 16;
@@ -662,7 +664,7 @@ void WindowManager::DrawTooltip(Point pos) const
 		pos.y = Clamp<int>(pos.y, halfH, screen.h - halfH);
 
 		tooltip.tt.Draw(pos);
-	} else {
+	} else if (tooltip.reset && !currentText.empty()) {
 		tooltip.tt.SetText(u"");
 	}
 }
@@ -735,8 +737,7 @@ void WindowManager::DrawWindows() const
 	Window* modalWin = ModalWindow();
 	const Region& frontWinFrame = frontWin->Frame();
 	// we have to draw windows from the bottom up so the front window is drawn last
-	WindowList::const_reverse_iterator rit = windows.rbegin();
-	for (; rit != windows.rend(); ++rit) {
+	for (auto rit = windows.crbegin(); rit != windows.crend(); ++rit) {
 		Window* win = *rit;
 
 		if (!win->IsVisible())
@@ -808,7 +809,7 @@ void WindowManager::DrawWindows() const
 }
 
 //copies a screenshot into a sprite
-Holder<Sprite2D> WindowManager::GetScreenshot(Window* win)
+Holder<Sprite2D> WindowManager::GetScreenshot(Window* win, unsigned int scaleDownRatio)
 {
 	Holder<Sprite2D> screenshot;
 	if (win) { // we don't really care if we are managing the window
@@ -824,7 +825,18 @@ Holder<Sprite2D> WindowManager::GetScreenshot(Window* win)
 		SetCursorFeedback(mouseState);
 	}
 
+	if (scaleDownRatio) {
+		screenshot = VideoDriver->SpriteScaleDown(screenshot, scaleDownRatio);
+	}
 	return screenshot;
+}
+
+// shorthand for generating gamewindow screenshots for saves
+Holder<Sprite2D> WindowManager::GetScreenshotPreview()
+{
+	// 5x reduce the image — file size, since buttons scale to fit on their own
+	assert(gameWin);
+	return GetScreenshot(gameWin, 5);
 }
 
 Holder<Sprite2D> WindowManager::WinFrameEdge(int edge) const

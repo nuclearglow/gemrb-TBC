@@ -1,22 +1,6 @@
-/* GemRB - Infinity Engine Emulator
- * Copyright (C) 2003 The GemRB Project
- *
- * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
- * of the License, or (at your option) any later version.
- *
- * This program is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
- * GNU General Public License for more details.
- *
- * You should have received a copy of the GNU General Public License
- * along with this program; if not, write to the Free Software
- * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.
- *
- *
- */
+// SPDX-FileCopyrightText: 2003 Contributors to the GemRB project <https://gemrb.org>
+//
+// SPDX-License-Identifier: GPL-2.0-or-later
 
 #ifndef TEXTAREA_H
 #define TEXTAREA_H
@@ -34,7 +18,22 @@
 
 namespace GemRB {
 
-using SelectOption = std::pair<int, String>;
+struct SelectOption {
+	int value = 0;
+	String text;
+	// multiplies the colors the option's text is drawn in, whichever they are
+	Color tint = ColorWhite;
+
+	SelectOption() noexcept = default;
+	SelectOption(int value, String text, const Color& tint = ColorWhite) noexcept
+		: value(value), text(std::move(text)), tint(tint) {}
+
+	bool operator==(const SelectOption& rhs) const noexcept
+	{
+		return value == rhs.value && text == rhs.text && tint == rhs.tint;
+	}
+};
+
 using OptionId_t = EventMgr::TapMonitorId;
 using Option_t = size_t;
 
@@ -120,6 +119,7 @@ private:
 
 		size_t NumOpts() const { return size; };
 		void MakeSelection(Option_t idx);
+		void SetOptionTint(Option_t idx, const Color& tint);
 		TextContainer* Selection() const { return selectedSpan; }
 		Option_t SelectionIdx() const { return selected; }
 		OptionContext Context() const { return OptionContext(id, selected); }

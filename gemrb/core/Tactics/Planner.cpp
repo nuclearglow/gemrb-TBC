@@ -70,9 +70,9 @@ namespace {
 		return core->GetGame()->GetGameTimeReal();
 	}
 
-	void Order(Actor* actor, Action* action)
+	void Order(Actor* actor, Holder<Action> action)
 	{
-		actor->AddAction(action);
+		actor->AddAction(std::move(action));
 	}
 
 	// Put the action of a step into the queue. False: the step is not possible.
@@ -84,7 +84,7 @@ namespace {
 		if (step.target && !target) return false;
 		if (TBXEnabled()) TBXLog(fmt::format("PLAN-STEP kind={} {}", static_cast<int>(step.kind), TBXActor(actor)));
 
-		Action* action = nullptr;
+		Holder<Action> action;
 		switch (step.kind) {
 			case StepKind::Attack:
 				if (!target->ValidTarget(GA_NO_DEAD | GA_NO_HIDDEN, actor)) return false;
@@ -115,7 +115,7 @@ namespace {
 			action->int1Parameter = step.header;
 			action->int2Parameter = UI_SILENT;
 		}
-		Order(actor, action);
+		Order(actor, std::move(action));
 		return true;
 	}
 
@@ -252,7 +252,7 @@ namespace {
 	{
 		const InitiativeSlot* slot = core->tbcManager.GetCurrentTurnBasedSlot();
 		const Map* area = actor->GetCurrentArea();
-		if (!area || !slot || !core->tbcManager.HasMainAction()) return false;
+		if (!area || !slot || !core->tbcManager.HasMainAction() || actor->attackcount <= 0) return false;
 		// Take only a target that the weapon can reach in this turn
 		const bool walk = slot->movesleft > 0.05f;
 		Context context = MakeContext(actor);
@@ -492,7 +492,11 @@ void Watch(Actor* actor)
 			return;
 		}
 		if (step.kind == StepKind::Attack && tbc.HasMainAction()) {
-			SayAction(actor, actor->Pos == plan.startPos ? u"cannot reach anyone." : u"moves, but cannot reach anyone.");
+			if (actor->attackcount <= 0) {
+				SayAction(actor, u"has no attack in this round.");
+			} else {
+				SayAction(actor, actor->Pos == plan.startPos ? u"cannot reach anyone." : u"moves, but cannot reach anyone.");
+			}
 		}
 	}
 	Finish(actor, "done");

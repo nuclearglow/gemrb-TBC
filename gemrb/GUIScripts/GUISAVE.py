@@ -1,20 +1,6 @@
-# GemRB - Infinity Engine Emulator
-# Copyright (C) 2003 The GemRB Project
+# SPDX-FileCopyrightText: 2003 Contributors to the GemRB project <https://gemrb.org>
 #
-# This program is free software; you can redistribute it and/or
-# modify it under the terms of the GNU General Public License
-# as published by the Free Software Foundation; either version 2
-# of the License, or (at your option) any later version.
-#
-# This program is distributed in the hope that it will be useful,
-# but WITHOUT ANY WARRANTY; without even the implied warranty of
-# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
-# GNU General Public License for more details.
-#
-# You should have received a copy of the GNU General Public License
-# along with this program; if not, write to the Free Software
-# Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.
-#
+# SPDX-License-Identifier: GPL-2.0-or-later
 
 
 # GUISAVE.py - Save game screen from GUISAVE winpack
@@ -33,6 +19,7 @@ SaveWindow = None
 ConfirmWindow = None
 SaveButton = 0
 Games = ()
+CurrentPreview = None
 ScrollBar = 0
 # this lookup table is used only by bg2
 str_chapter = (48007, 48006, 16205, 16206, 16207, 16208, 16209, 71020, 71021, 71022)
@@ -42,8 +29,14 @@ sav_version = 0
 strs = { 'cancel' : 13727, 'save' : 15588, 'delete' : 13957, 'empty' : 15304, 'overwrite' : 15306, 'yousure' : 15305 }
 
 def OpenSaveWindow ():
-	global SaveWindow, Games, ScrollBar
+	global SaveWindow, Games, ScrollBar, CurrentPreview
 	global num_rows, ctrl_offset, sav_version, strs
+
+	# temporarily reenable the game window, so the screenshot does not get tinted darker
+	GameWin = GemRB.GetView("GAMEWIN")
+	GameWin.SetDisabled (False)
+	CurrentPreview = GemRB.GetGamePreview ()
+	GameWin.SetDisabled (True)
 
 	if GameCheck.IsIWD2 ():
 		num_rows = 5
@@ -99,6 +92,16 @@ def OpenSaveWindow ():
 	Window.Focus ()
 	return
 
+def GetSaveTime (Pos):
+	GameDate = Games[Pos].GetGameDate ()
+	if GameCheck.IsBG2OrEE ():
+		Chapter = GemRB.GetGameVar ("CHAPTER") & 0x7fffffff
+		GameDate = GemRB.GetString (str_chapter[Chapter-1]) + " " + GameDate
+	elif GameCheck.IsBG1 ():
+		ChapterTitle = GemRB.GetString (16202 + int(GemRB.GetToken ("CHAPTER0")))
+		GameDate = ChapterTitle + ". " + GameDate
+	return GameDate
+
 def ScrollBarPress ():
 	Window = SaveWindow
 
@@ -116,7 +119,7 @@ def ScrollBarPress ():
 
 		if ActPos < len(Games):
 			Slotname = Games[ActPos].GetName ()
-			Slottime = Games[ActPos].GetGameDate ()
+			Slottime = GetSaveTime (ActPos)
 			Button2.SetState (IE_GUI_BUTTON_ENABLED)
 		elif ActPos == len(Games):
 			Slotname = strs['empty']
@@ -148,13 +151,16 @@ def ScrollBarPress ():
 	return
 
 def QuickSavePressed ():
+	if not GemRB.CanSave():
+		return
+
 	Slot = 1
 	GUICommon.SetSaveDir ()
 
 	if GameCheck.IsTOB():
 		Slot = 4
 
-	GemRB.SaveGame(Slot)
+	GemRB.SaveGame (Slot, -1, GemRB.GetGamePreview ())
 	return
 
 def CloseConfirmWindow():
@@ -188,10 +194,10 @@ def ConfirmedSaveGame (Pos):
 	CloseSaveWindow ()
 	GUICommonWindows.CloseTopWindow ()
 
+	game = None
 	if Pos < len(Games):
-		Result = GemRB.SaveGame (Games[Pos], Slotname, sav_version)
-	else:
-		Result = GemRB.SaveGame (None, Slotname, sav_version)
+		game = Games[Pos]
+	Result = GemRB.SaveGame (game, Slotname, sav_version, CurrentPreview)
 
 	# The engine shows a message if it did not save. Then the game must stay open.
 	if Result == 0 and GemRB.GetVar ("QuitAfterSave"):
@@ -210,11 +216,7 @@ def OpenConfirmWindow (btn):
 		Slotname = Games[Pos].GetName()
 		save_strref = strs['overwrite']
 
-		if GameCheck.IsBG2OrEE ():
-			Chapter = GemRB.GetGameVar ("CHAPTER") & 0x7fffffff
-			GameDate = GemRB.GetString (str_chapter[Chapter-1]) + " " + Games[Pos].GetGameDate()
-		else:
-			GameDate = Games[Pos].GetGameDate ()
+		GameDate = GetSaveTime (Pos)
 
 		if AreaPreview:
 			AreaPreview.SetPicture (Games[Pos].GetPreview())
@@ -223,7 +225,7 @@ def OpenConfirmWindow (btn):
 		GameDate = ""
 		save_strref = strs['save']
 		if AreaPreview:
-			AreaPreview.SetPicture (None)
+			AreaPreview.SetPicture (CurrentPreview)
 
 	NameField = ConfirmWindow.GetControl (ctrl_offset[7])
 	NameField.SetText (Slotname)

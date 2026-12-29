@@ -1,38 +1,35 @@
-/* GemRB - Infinity Engine Emulator
- * Copyright (C) 2025 The GemRB Project
- *
- * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
- * of the License, or (at your option) any later version.
-
- * This program is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
-
- * You should have received a copy of the GNU General Public License
- * along with this program; if not, write to the Free Software
- * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.
- *
- *
- */
+// SPDX-FileCopyrightText: 2025 Contributors to the GemRB project <https://gemrb.org>
+//
+// SPDX-License-Identifier: GPL-2.0-or-later
 
 #ifndef TRAVERSABILITY_CACHE_H
 #define TRAVERSABILITY_CACHE_H
 
-#include "Scriptable/Actor.h"
+
+#include "exports.h"
+
+#include "Region.h"
+
+#include <array>
+#include <cassert>
+#include <cstdint>
+#include <cstring>
+#include <type_traits>
+#include <unordered_map>
+#include <unordered_set>
+#include <vector>
 
 
 namespace GemRB {
 
+class Actor;
 
 /**
- * This class manages the cached data of actors on a navmap, to be used for speed up the FindPath implementation.
+ * This class manages the cached data of actors on a searchmap, to be used for speed up the FindPath implementation.
  */
-class TraversabilityCache {
+class GEM_EXPORT TraversabilityCache {
 public:
-	// There can be more than one actor occupying a navmap cell, the cache must be able
+	// There can be more than one actor occupying a searchmap cell, the cache must be able
 	// to represent more than one traversability value per cell at a time.
 	//
 	// We will use a token strategy:
@@ -59,40 +56,40 @@ public:
 	static constexpr TraversabilityCellState TraversabilityCellValueActorNonTraversable = 15;
 
 	/**
-	 * Struct representing Region, but with reduced data size.
-	 * We don't use the regular GemRG::Region class because of its footprint:
-	 * currently it weights 48 bytes, while we can work totally fine with 6 bytes.
-	 * In TraversabilityCache, we don't pay as much attention to memory size, but
-	 * this reduces CPU data cache pressure by a factor of 8 per single loaded region.
+	 * The searchmap tiles an actor of a given size covers, centred on its position. Shared by the
+	 * cache when it stamps or unstamps an actor and by FindPath when it decides whether a cell is
+	 * the mover's own, so the two cannot drift apart.
 	 */
-	struct FitRegion {
-		uint16_t x;
-		uint16_t y;
-		uint8_t w;
-		uint8_t h;
+	struct ActorFootprint {
+		int firstX = 0;
+		int lastX = -1;
+		int firstY = 0;
+		int lastY = -1;
+		Point centre;
+		int ellipseR = 0;
 
-		FitRegion(const Point& InOrigin, const Size& InSize)
-			: x(InOrigin.x), y(InOrigin.y), w(InSize.w), h(InSize.h)
+		bool covers(const SearchmapPoint& tile) const noexcept
 		{
+			// unsigned wrap makes each two-sided bounds test branchless
+			if (static_cast<unsigned>(tile.x - firstX) > static_cast<unsigned>(lastX - firstX)) return false;
+			if (static_cast<unsigned>(tile.y - firstY) > static_cast<unsigned>(lastY - firstY)) return false;
+			if (ellipseR < 1) return true;
+			return tile.ToNavmapCenter().IsWithinEllipse(ellipseR, centre);
 		}
 	};
 
-	/**
-	 * Struct holding data describing traversability of a navmap point: its state and potential actor data.
-	 */
-	struct TraversabilityCellData {
-		Actor* occupyingActor = nullptr;
-		TraversabilityCellState state = TraversabilityCellValueEmpty;
-	};
+	// One cell per searchmap tile, holding the token sum of the actors covering it.
+	using Data_t = std::vector<TraversabilityCellState>;
 
 	explicit TraversabilityCache(class Map* inMap)
 		: map { inMap }
 	{
 	}
 
-	TraversabilityCellData GetCellData(const std::size_t inIndex) const
+	/** The cache's backing store, copied by PathFinderScheduler::Sync() into its per-map entry. */
+	Data_t& GetData()
 	{
-		return traversabilityData[inIndex];
+		return traversabilityData;
 	}
 
 	bool HasUpdatedTraversabilityThisFrame() const
@@ -110,22 +107,36 @@ public:
 		return traversabilityData.size();
 	}
 
-	void Update();
+	/**
+	 * Rebuilds the cache from the map's current actors.
+	 *
+	 * Does the work at most once per frame: the first call after MarkNewFrame() rebuilds, every
+	 * later one in the same frame returns immediately.
+	 *
+	 * @return true only from the frame's first call, and only when an actor was added, removed or
+	 *         moved. Every later call in the same frame returns false whether or not the cache
+	 *         changed.
+	 */
+	bool Update();
+
+	TraversabilityCache(const TraversabilityCache& other) = delete;
+	TraversabilityCache(TraversabilityCache&& other) = delete;
+	TraversabilityCache& operator=(const TraversabilityCache& other) = delete;
+	TraversabilityCache& operator=(TraversabilityCache&& other) = delete;
+	TraversabilityCache() = delete;
 
 private:
 	/**
-	 * Struct for storing cached state of actors on the map: position, occupied region on the navmap,
-	 * bumpable and alive states and their size category.
+	 * Cached state of one tracked actor: position, bumpable/alive flags and size.
 	 */
 	struct CachedActorsState {
 		constexpr static uint8_t FLAG_BUMPABLE = 1;
 		constexpr static uint8_t FLAG_ALIVE = 2;
 
-		std::vector<FitRegion> region;
 		std::vector<Actor*> actor;
 		std::vector<Point> pos;
 		std::vector<uint8_t> flags;
-		std::vector<Actor::BlockingSizeCategory> sizeCategory;
+		std::vector<uint8_t> sizeCategory;
 
 		explicit CachedActorsState(size_t reserve);
 
@@ -137,15 +148,13 @@ private:
 
 		size_t AddCachedActorState(Actor* inActor);
 
-		void ClearOldPosition(size_t i, std::vector<TraversabilityCellData>& inOutTraversabilityData, int inWidth) const;
+		void ClearOldPosition(size_t i, Data_t& inOutTraversabilityData, int inWidth) const;
 
-		void MarkNewPosition(size_t i, std::vector<TraversabilityCellData>& inOutTraversabilityData, int inWidth, bool inShouldUpdateSelf = false);
+		void MarkNewPosition(size_t i, Data_t& inOutTraversabilityData, int inWidth, bool inShouldUpdateSelf = false);
 
 		void UpdateNewState(size_t i);
 
 		void emplace_back(CachedActorsState&& another);
-
-		static FitRegion CalculateRegion(const Actor* inActor);
 
 		// flags manipulation should be inlined
 		void SetIsBumpable(const size_t i, const bool isBumpable)
@@ -171,23 +180,28 @@ private:
 		TraversabilityCellState GetCellStateFromFlags(size_t i) const;
 	};
 
-	Map* map;
-	std::vector<TraversabilityCellData> traversabilityData;
+	Map* map = nullptr;
+	Data_t traversabilityData;
 	CachedActorsState cachedActorsState { 0 };
 	bool hasBeenUpdatedThisFrame { false };
 
 	void ValidateTraversabilityCacheSize();
+};
 
-	// BlockingShapeCache could have been a map of (actor's size category)->(blocking shape),
-	// but it's deliberately not a map; actors' size categories usually range from 0-3 (large creatures, e.g. dragons, having it at 7),
-	// direct vector access via idx will be faster on slow HW than going through std::unordered_map buckets
-	static std::vector<std::vector<bool>> BlockingShapeCache;
+/** The footprint of an actor of this circle size standing at this position. */
+GEM_EXPORT TraversabilityCache::ActorFootprint ComputeActorFootprint(const Point& pos, int circleSize, int mapWidth, int mapHeight);
 
-	static const std::vector<bool>& GetBlockingShape(const Actor* actor, Actor::BlockingSizeCategory blockingSizeCategory);
+/**
+ *  One immutable snapshot of a map's traversability data, shared by reference between workers.
+ */
+struct TraversabilityDataSnapshot {
+	TraversabilityCache::Data_t data;
+	/** Which version of the source data this was taken from; see PathFinderScheduler. */
+	uint64_t version = 0;
 
-	static uint16_t GetBlockingShapeRegionW(Actor::BlockingSizeCategory blockingSizeCategory);
-
-	static uint16_t GetBlockingShapeRegionH(Actor::BlockingSizeCategory blockingSizeCategory);
+	TraversabilityDataSnapshot() = default;
+	TraversabilityDataSnapshot(const TraversabilityDataSnapshot&) = delete;
+	TraversabilityDataSnapshot& operator=(const TraversabilityDataSnapshot&) = delete;
 };
 }
 

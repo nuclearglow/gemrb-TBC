@@ -1,26 +1,13 @@
-# GemRB - Infinity Engine Emulator
-# Copyright (C) 2003-2004 The GemRB Project
+# SPDX-FileCopyrightText: 2003 Contributors to the GemRB project <https://gemrb.org>
 #
-# This program is free software; you can redistribute it and/or
-# modify it under the terms of the GNU General Public License
-# as published by the Free Software Foundation; either version 2
-# of the License, or (at your option) any later version.
-#
-# This program is distributed in the hope that it will be useful,
-# but WITHOUT ANY WARRANTY; without even the implied warranty of
-# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
-# GNU General Public License for more details.
-#
-# You should have received a copy of the GNU General Public License
-# along with this program; if not, write to the Free Software
-# Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.
-#
+# SPDX-License-Identifier: GPL-2.0-or-later
 
 import GemRB
 import GameCheck
 import GUICommon
 import GUICommonWindows
 import LUCommon
+import MenuWindow
 
 from GameCheck import MAX_PARTY_SIZE
 from GUIDefines import *
@@ -53,6 +40,10 @@ def SetupDamageInfo (Button):
 	if hp < 1 or (state & STATE_DEAD):
 		c = {'r' : 64, 'g' : 64, 'b' : 64, 'a' : 255}
 		Button.SetOverlay (0, c, c)
+	else:
+		# disable the overlay, needed for resurrected pcs
+		trans = {'r' : 0, 'g' : 0, 'b' : 0, 'a' : 0}
+		Button.SetOverlay (1, trans, trans)
 
 	if ratio == 1.0:
 		band = 0
@@ -106,7 +97,7 @@ def SetupDamageInfo (Button):
 # in the rest, it will enable extra button generation for higher resolutions
 # Mode determines arrangement direction, horizontal being for party reform and potentially save/load
 def GetPortraitButtons (Window, ExtraSlots=0, Mode="vertical"):
-	list = []
+	portraitList = []
 
 	oldSlotCount = 6 + ExtraSlots
 
@@ -114,25 +105,25 @@ def GetPortraitButtons (Window, ExtraSlots=0, Mode="vertical"):
 		btn = Window.GetControl(i)
 		btn.SetKey("MEMBER_%d" % (i + 1), chr(ord('1') + i), 0, True)
 		btn.SetVarAssoc("portrait", i + 1)
-		list.append(btn)
+		portraitList.append(btn)
 
 	# nothing left to do
 	PartySize = GemRB.GetPartySize ()
 	if PartySize <= oldSlotCount:
-		return list
+		return portraitList
 
 	if GameCheck.IsIWD2():
 		# set Mode = "horizontal" once we can create enough space
 		GemRB.Log(LOG_ERROR, "GetPortraitButtons", "Parties larger than 6 are currently not supported in IWD2! Using 6 ...")
-		return list
+		return portraitList
 
 	# GUIWORLD doesn't have a separate portraits window, so we need to skip
 	# all this magic when reforming an overflowing party
 	if PartySize > MAX_PARTY_SIZE:
-		return list
+		return portraitList
 
 	# generate new buttons by copying from existing ones
-	firstButton = list[0]
+	firstButton = portraitList[0]
 	firstRect = firstButton.GetFrame ()
 	buttonHeight = firstRect["h"]
 	buttonWidth = firstRect["w"]
@@ -143,7 +134,6 @@ def GetPortraitButtons (Window, ExtraSlots=0, Mode="vertical"):
 	windowWidth = windowRect["w"]
 	limit = limitStep = 0
 	scale = 0
-	portraitGap = 0
 	if Mode ==  "horizontal":
 		xOffset += 3*buttonWidth  # width of other controls in party reform; we'll draw on the other side (at least in guiw8, guiw10 has no need for this)
 		maxWidth = windowWidth - xOffset
@@ -155,26 +145,23 @@ def GetPortraitButtons (Window, ExtraSlots=0, Mode="vertical"):
 		maxHeight = windowHeight - buttonHeight * PartySize - buttonHeight // 2
 		if windowHeight != ScreenHeight:
 			maxHeight += buttonHeight // 2
-		limit = maxHeight
+		# maxHeight already excludes the buttons created below
+		limit = maxHeight + buttonHeight * (PartySize - len(portraitList))
 		# for framed views, limited to 6, we downscale the buttons to fit, clipping their portraits
 		if maxHeight < buttonHeight:
-			unused = -40 if GameCheck.IsBG1() else 20 # remaining unused space below the portraits
 			scale = 1
-			portraitGap = buttonHeight
-			buttonHeight = (windowHeight + unused) // PartySize
-			if portraitGap == buttonHeight:
-				scale = 0 # ensure idempotence, eg. when this gets called on click
-			portraitGap = portraitGap - buttonHeight - 2 # 2 for a quasi border
+			unused = -40 # space for the controls below the portraits
+			buttonHeight = min(buttonHeight, (windowHeight + unused) // PartySize - 2) # 2 for a quasi border
 			limit = windowHeight - buttonHeight * 6 + unused
 		limitStep = buttonHeight
 
-	for i in range(len(list), PartySize):
+	for i in range(len(portraitList), PartySize):
 		if limitStep > limit:
 			raise SystemExit("Not enough window space for so many party members (portraits), bailing out! %d vs width/height of %d/%d" %(limit, buttonWidth, buttonHeight))
 		nextID = 1000 + i
 		control = Window.GetControl (nextID)
 		if control:
-			list.append(control)
+			portraitList.append(control)
 			continue
 		if Mode ==  "horizontal":
 			button = Window.CreateButton (nextID, xOffset+i*buttonWidth, yOffset, buttonWidth, buttonHeight)
@@ -185,22 +172,17 @@ def GetPortraitButtons (Window, ExtraSlots=0, Mode="vertical"):
 		SetupPortraitButton (button, i + 1)
 		button.SetSprites ("GUIRSPOR", 0, 0, 1, 0, 0)
 
-		list.append(button)
+		portraitList.append(button)
 		limit -= limitStep
 
-	# move the buttons back up, to combine the freed space
+	# resize and reposition all the buttons, to combine the freed space
 	if scale:
-		for i in range(PartySize - 1):
-			button = list[i]
+		for i, button in enumerate(portraitList):
 			button.SetSize (buttonWidth, buttonHeight)
-			if i == 0:
-				continue # don't move the first portrait
-			rect = button.GetFrame ()
-			x = rect["x"]
-			y = rect["y"]
-			button.SetPos (x, y-portraitGap*i)
+			button.SetPos (xOffset, yOffset + i * (buttonHeight + 2))
+			SetupButtonBorders (button)
 
-	return list
+	return portraitList
 
 # the distance of the status icons from the lower left corner of the portrait button
 def GetStatesAnchor ():
@@ -250,10 +232,12 @@ def SetupPortraitButton (Button, pcID, needControls = 0):
 	Button.SetAction (lambda btn: GemRB.GameControlLocateActor(btn.Value), IE_ACT_MOUSE_ENTER);
 	Button.SetAction (lambda: GemRB.GameControlLocateActor(-1), IE_ACT_MOUSE_LEAVE)
 
-	AddStatusFlagLabel (Button, pcID)
 	SetupButtonBorders (Button)
-	if GameCheck.IsIWD1 () or GameCheck.IsIWD2 ():
-		AddHPLabel (Button, pcID)
+	# extra portraits (7+) get set up twice when the window opens
+	if not Button.Window.GetControl (199 + pcID):
+		AddStatusFlagLabel (Button, pcID)
+		if GameCheck.IsIWD1 () or GameCheck.IsIWD2 ():
+			AddHPLabel (Button, pcID)
 
 	# if you're using bigger parties, you probably don't care about the
 	# pairwise hotkeys and would prefer the individual ones — so override
@@ -314,7 +298,7 @@ def OpenPortraitWindow (needcontrols=0, pos=WINDOW_RIGHT|WINDOW_VCENTER):
 			if GameCheck.IsIWD():
 				# Rest (iwd)
 				Button.SetTooltip (11942)
-				Button.OnPress (GUICommonWindows.RestPress)
+				Button.OnPress (MenuWindow.RestPress)
 			else:
 				Button.OnPress (MinimizePortraits)
 		else:
@@ -324,7 +308,7 @@ def OpenPortraitWindow (needcontrols=0, pos=WINDOW_RIGHT|WINDOW_VCENTER):
 				Button = Window.CreateButton (8, 6, pos, 55, 37)
 				Button.SetSprites ("GUIRSBUT", 0,0,1,0,0)
 				Button.SetTooltip (11942)
-				Button.OnPress (GUICommonWindows.RestPress)
+				Button.OnPress (MenuWindow.RestPress)
 
 				pos = pos - 37
 				Window.CreateButton (6, 6, pos, 27, 36)
@@ -334,8 +318,8 @@ def OpenPortraitWindow (needcontrols=0, pos=WINDOW_RIGHT|WINDOW_VCENTER):
 		#fixing a gui bug, and while we are at it, hacking it to be easier
 		# 49 is the pressed frame of the button that is on: it is no frame for a disabled button
 		Button.SetSprites ("GUIBTACT", 0, 46, 47, 48, 46)
-		GUICommonWindows.InitOptionButton(Window, 'Toggle_AI', GUICommonWindows.AIPress)
-		GUICommonWindows.AIPress(0) #this initialises the state and tooltip
+		MenuWindow.InitOptionButton (Window, 'Toggle_AI', MenuWindow.AIPress)
+		MenuWindow.AIPress (0) # this initialises the state and tooltip
 
 		#Select All
 		if GameCheck.HasHOW():
@@ -350,7 +334,7 @@ def OpenPortraitWindow (needcontrols=0, pos=WINDOW_RIGHT|WINDOW_VCENTER):
 		Button = Window.GetControl (6)
 		if Button:
 			Button.SetTooltip (11942)
-			Button.OnPress (GUICommonWindows.RestPress)
+			Button.OnPress (MenuWindow.RestPress)
 
 	PortraitButtons = GetPortraitButtons (Window)
 	for Button in PortraitButtons:
@@ -450,8 +434,60 @@ def UpdatePortraitWindow ():
 		else:
 			EnablePortrait(Button)
 
+	# hide the extra portraits (7+) of members that left
+	for i in range(max(6, GemRB.GetPartySize()), MAX_PARTY_SIZE):
+		Button = Window.GetControl (1000 + i)
+		if Button:
+			Button.SetVisible(False)
+
 	# a turn-based fight disables the button of the party AI
 	if not GameCheck.IsIWD2 () or GemRB.GetView ("OPTWIN"):
-		GUICommonWindows.AIPress (0)
+		MenuWindow.AIPress (0)
 
 	return
+
+def SnapPortraitWindow (snap):
+	"""Moves the window close to the "top window"."""
+
+	global OriginalH
+
+	Window = GemRB.GetView ("PORTWIN")
+	if not Window:
+		return
+
+	screenW = GemRB.GetSystemVariable (SV_WIDTH)
+	screenH = GemRB.GetSystemVariable (SV_HEIGHT)
+
+	# snap or unsnap, so the portraits are closer to original positions
+	portWinFrame = Window.GetFrame ()
+	if snap:
+		# make adjacent, vertically center if needed; resize first if there's space?
+		topWin = GemRB.GetView ("WIN_TOP")
+		if not topWin:
+			return
+
+		topWinFrame = topWin.GetFrame ()
+		newX = topWinFrame["x"] + topWinFrame["w"]
+		newY = portWinFrame["y"]
+		newH = portWinFrame["h"]
+		OriginalH = portWinFrame["h"]
+
+		# is there empty space on the portrait window? Just ignore the potential bottom buttons
+		portButton = Window.GetControl (0)
+		pbFrame = portButton.GetFrame ()
+		space = portWinFrame["h"] - 10 - (pbFrame["h"] + 5) * max(6, GemRB.GetPartySize ())
+		if space > portWinFrame["y"] - topWinFrame["y"]:
+			# don't push the last portraits of bigger parties off the screen
+			newY = min(topWinFrame["y"], screenH - (portWinFrame["h"] - space))
+		# to resize instead:
+		# FIXME: shrinking the height cuts the window from the top, not the bottom
+		# 	newH = portWinFrame["h"] - space
+		# 	newY = (screenH - newH) // 2
+		Window.SetFrame ({ 'x': newX, 'y': newY, 'h': newH, 'w': portWinFrame["w"] })
+	else:
+		# restore to right border
+		try:
+			Window.SetFrame ({ 'x': 0, 'y': 0, 'h': OriginalH, 'w': portWinFrame["w"] })
+			Window.SetPos (screenW - portWinFrame["w"], (screenH - OriginalH) // 2)
+		except NameError:
+			pass # somehow we unsnapped without first snapping

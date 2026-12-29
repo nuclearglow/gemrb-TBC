@@ -1,22 +1,6 @@
-/* GemRB - Infinity Engine Emulator
- * Copyright (C) 2003 The GemRB Project
- *
- * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
- * of the License, or (at your option) any later version.
-
- * This program is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
- * GNU General Public License for more details.
-
- * You should have received a copy of the GNU General Public License
- * along with this program; if not, write to the Free Software
- * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.
- *
- *
- */
+// SPDX-FileCopyrightText: 2003 Contributors to the GemRB project <https://gemrb.org>
+//
+// SPDX-License-Identifier: GPL-2.0-or-later
 
 /**
  * @file opcode_params.h
@@ -56,7 +40,7 @@ namespace GemRB {
 #define RPD_PEST      14
 #define RPD_DOLOR     15
 
-//appply spell on condition
+// apply spell on condition
 #define COND_GOTHIT        0
 #define COND_NEAR          1
 #define COND_HP_HALF       2
@@ -222,6 +206,83 @@ namespace GemRB {
 #define SS_PRONE    249 // prevented the engine from moving a creature with STATE_SLEEPING to the backlist
 #define SS_DISEASED 250
 
+// Portrait/state icons
+enum class PI : uint8_t {
+	RIGID = 2,
+	CONFUSED = 3,
+	BERSERK = 4,
+	DRUNK = 5,
+	POISONED = 6,
+	DISEASED = 7,
+	BLIND = 8,
+	PROTFROMEVIL = 9, // iwd
+	HELD = 13,
+	SLEEP = 14,
+	BLESS = 17,
+	FREEACTION = 19, // iwd
+	BARKSKIN = 20, // iwd
+	BANE = 35, // iwd
+	PANIC = 36,
+	HASTED = 38,
+	FATIGUE = 39,
+	SLOWED = 41,
+	NAUSEA = 43, // iwd
+	HOPELESS = 44,
+	STUN_IWD = 44, // iwd1, + iwd2
+	STONESKIN_IWD = 46,
+	LEVELDRAIN = 53,
+	FEEBLEMIND = 54,
+	STUN = 55, // bg1, + bg2
+	TENSER = 55, // iwd
+	AID = 57,
+	HOLY = 59,
+	BOUNCE = 65,
+	BOUNCE2 = 67,
+	RIGHTEOUS = 67, // iwd
+	PETRIFIED = 71,
+	CONTINGENCY = 75,
+	BLOODRAGE = 76, // iwd2
+	ELEMENTS = 76, // iwd
+	PROJIMAGE = 77,
+	MAZE = 78,
+	PRISON = 79,
+	STONESKIN = 80,
+	DEAFNESS = 83, // iwd2
+	FAITHARMOR = 84, // iwd
+	BLEEDING = 85, // iwd
+	HOLYPOWER = 86, // iwd
+	DEATHWARD = 87, // iwd
+	UNCONSCIOUS = 88, // iwd
+	IRONSKIN = 89, // iwd
+	ENFEEBLEMENT = 90, // iwd
+	SEQUENCER = 92,
+	ELEMPROT = 93, // iwd
+	MINORGLOBE = 96, // iwd
+	MAJORGLOBE = 97, // iwd
+	SHROUD = 98, // iwd
+	ANTIMAGIC = 99, // iwd
+	RESILIENT = 100, // iwd
+	MINDFLAYER = 101, // iwd
+	CLOAKOFFEAR = 102, // iwd
+	ENTROPY = 103, // iwd
+	INSECT = 104, // iwd
+	STORMSHELL = 105, // iwd
+	// PI_LOWERRESIST 106, // is different in iwd2, and bg2, but handled by data
+	BLUR = 109,
+	IMPROVEDHASTE = 110,
+	SPELLTRAP = 117,
+	AEGIS = 119, // iwd
+	EXECUTIONER = 120, // iwd
+	FIRESHIELD = 121, // iwd
+	ICESHIELD = 122, // iwd
+	TORTOISE = 125, // iwd
+	BLINK = 130, // iwd
+	DAYBLINDNESS = 137, // iwd
+	HEROIC = 138, // iwd
+	EMPTYBODY = 145, // iwd
+	CSHIELD = 162,
+	CSHIELD2 = 163,
+};
 }
 
 #endif //IE_OPCODE_PARAMS_H

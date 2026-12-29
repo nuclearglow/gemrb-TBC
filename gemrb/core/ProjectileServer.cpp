@@ -1,22 +1,6 @@
-/* GemRB - Infinity Engine Emulator
- * Copyright (C) 2006 The GemRB Project
- *
- * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
- * of the License, or (at your option) any later version.
-
- * This program is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
- * GNU General Public License for more details.
-
- * You should have received a copy of the GNU General Public License
- * along with this program; if not, write to the Free Software
- * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.
- *
- *
- */
+// SPDX-FileCopyrightText: 2006 Contributors to the GemRB project <https://gemrb.org>
+//
+// SPDX-License-Identifier: GPL-2.0-or-later
 
 #include "ProjectileServer.h"
 
@@ -91,9 +75,9 @@ ProjectileServer::ProjectileServer() noexcept
 	}
 }
 
-Projectile* ProjectileServer::CreateDefaultProjectile(size_t idx)
+std::unique_ptr<Projectile> ProjectileServer::CreateDefaultProjectile(size_t idx)
 {
-	Projectile* pro = new Projectile();
+	auto pro = std::make_unique<Projectile>();
 
 	//take care, this projectile is not freed up by the server
 	if (idx == (unsigned int) ~0) {
@@ -107,10 +91,10 @@ Projectile* ProjectileServer::CreateDefaultProjectile(size_t idx)
 }
 
 //this function can return only projectiles listed in projectl.ids
-Projectile* ProjectileServer::GetProjectileByName(const ResRef& resname)
+std::unique_ptr<Projectile> ProjectileServer::GetProjectileByName(const ResRef& resname)
 {
 	if (!core->IsAvailable(IE_PRO_CLASS_ID)) {
-		return NULL;
+		return nullptr;
 	}
 	size_t idx = GetHighestProjectileNumber();
 	while (idx--) {
@@ -118,13 +102,13 @@ Projectile* ProjectileServer::GetProjectileByName(const ResRef& resname)
 			return GetProjectile(idx);
 		}
 	}
-	return NULL;
+	return nullptr;
 }
 
-Projectile* ProjectileServer::GetProjectileByIndex(size_t idx)
+std::unique_ptr<Projectile> ProjectileServer::GetProjectileByIndex(size_t idx)
 {
 	if (!core->IsAvailable(IE_PRO_CLASS_ID)) {
-		return NULL;
+		return nullptr;
 	}
 	if (idx >= GetHighestProjectileNumber()) {
 		return GetProjectile(0);
@@ -133,14 +117,14 @@ Projectile* ProjectileServer::GetProjectileByIndex(size_t idx)
 	return GetProjectile(idx);
 }
 
-Projectile* ProjectileServer::ReturnCopy(size_t idx)
+std::unique_ptr<Projectile> ProjectileServer::ReturnCopy(size_t idx)
 {
-	Projectile* pro = new Projectile(*projectiles[idx].projectile);
+	auto pro = std::make_unique<Projectile>(*projectiles[idx].projectile);
 	pro->SetIdentifiers(projectiles[idx].resname, idx);
 	return pro;
 }
 
-Projectile* ProjectileServer::GetProjectile(size_t idx)
+std::unique_ptr<Projectile> ProjectileServer::GetProjectile(size_t idx)
 {
 	if (projectiles[idx].projectile) {
 		return ReturnCopy(idx);
@@ -154,7 +138,7 @@ Projectile* ProjectileServer::GetProjectile(size_t idx)
 	if (!sm->Open(str)) {
 		return CreateDefaultProjectile(idx);
 	}
-	Projectile* pro = new Projectile();
+	auto pro = std::make_unique<Projectile>();
 	pro->SetIdentifiers(projectiles[idx].resname, idx);
 
 	sm->GetProjectile(pro);

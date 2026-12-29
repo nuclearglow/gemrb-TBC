@@ -1,22 +1,6 @@
-/* GemRB - Infinity Engine Emulator
- * Copyright (C) 2003 The GemRB Project
- *
- * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
- * of the License, or (at your option) any later version.
-
- * This program is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
-
- * You should have received a copy of the GNU General Public License
- * along with this program; if not, write to the Free Software
- * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.
- *
- *
- */
+// SPDX-FileCopyrightText: 2003 Contributors to the GemRB project <https://gemrb.org>
+//
+// SPDX-License-Identifier: GPL-2.0-or-later
 
 #ifndef CHARANIMATIONS_H
 #define CHARANIMATIONS_H
@@ -24,6 +8,7 @@
 #include "exports.h"
 
 #include "Animation.h"
+#include "EnumIndex.h"
 #include "Orientation.h"
 #include "Palette.h"
 
@@ -114,18 +99,22 @@ namespace GemRB {
 
 //special flags
 #define AV_NO_BODY_HEAT    1
+#define AV_TRANSLUCENT     2
 #define AV_BUFFET_IMMUNITY 0x1000
+#define AV_NO_HELMET       0x2000
 
-enum PaletteType : uint8_t {
-	PAL_MAIN,
-	PAL_MAIN_2,
-	PAL_MAIN_3,
-	PAL_MAIN_4,
-	PAL_MAIN_5,
-	PAL_WEAPON,
-	PAL_OFFHAND,
-	PAL_HELMET,
-	PAL_MAX
+enum class PaletteType : uint8_t {
+	MAIN,
+	MAIN_2,
+	MAIN_3,
+	MAIN_4,
+	MAIN_5,
+	WEAPON,
+	OFFHAND,
+	HELMET,
+	MAX,
+
+	count = MAX
 };
 
 struct AvatarStruct {
@@ -163,29 +152,31 @@ using AnimRef = FixedSizeString<2>;
 class GEM_EXPORT CharAnimations {
 public:
 	// using shared_ptr<Animation> because several orientations can share the same animation
-	using SharedAnim = std::shared_ptr<Animation>;
-	using PartAnim = std::vector<SharedAnim>;
+	using PartAnim = std::vector<Holder<Animation>>;
 	using OrientAnim = std::array<PartAnim, MAX_ORIENT>;
 	using StanceAnim = std::array<OrientAnim, MAX_ANIMS>;
 
 	const ieDword* Colors = nullptr; // these are the custom color indices
-	RGBModifier ColorMods[PAL_MAX * 8]; // color modification effects
+	RGBModifier ColorMods[UnderType(PaletteType::MAX) * 8]; // color modification effects
+	uint8_t lastColorMods[4] = {}; // the material of the effect that wins, if there is only one colour to change; for the body, weapon, offhand and helmet
 	tick_t lastModUpdate = 0;
 	RGBModifier GlobalColorMod; // global color modification effect
 
-	bool change[PAL_MAX];
-	Holder<Palette> PartPalettes[PAL_MAX];
-	Holder<Palette> ModPartPalettes[PAL_MAX];
+	EnumArray<PaletteType, bool> change;
+	EnumArray<PaletteType, Holder<Palette>> PartPalettes;
+	EnumArray<PaletteType, Holder<Palette>> ModPartPalettes;
 	Holder<Palette> shadowPalette;
 	size_t AvatarsRowNum;
 	unsigned char ArmorType = 0, WeaponType = 0, RangedType = 0;
 	ResRef ResRefBase;
-	ResRef PaletteResRef[5] = {};
+	EnumArray<PaletteType, ResRef> PaletteResRef;
 	unsigned char previousStanceID = 0;
 	unsigned char nextStanceID = 0;
 	unsigned char stanceID = 0;
 	bool autoSwitchOnEnd = false;
-	bool lockPalette = false;
+	bool lockPalette = false; // the body has the colors below, no matter what the stats say
+	bool lockEquipment = false; // and so has the equipment
+	const ieDword* lockedColors = nullptr;
 
 	CharAnimations(unsigned int AnimID, ieDword ArmourLevel);
 	CharAnimations(const CharAnimations&) = delete;
@@ -196,12 +187,13 @@ public:
 	void SetRangedType(int Ranged);
 	void SetWeaponType(unsigned char WeaponType);
 	void SetHelmetRef(AnimRef ref);
-	void SetWeaponRef(AnimRef ref);
+	void SetWeaponRef(AnimRef ref, bool leftHanded = false);
+	bool IsWeaponLeftHanded() const { return leftHandedWeapon; }
 	void SetOffhandRef(AnimRef ref);
 	void SetColors(const ieDword* Colors);
 	void CheckColorMod();
 	void SetupColors(PaletteType type);
-	void LockPalette(const ieDword* Colors);
+	void LockPalette(const ieDword* gradients, bool equipment);
 
 	// returns an array of animations of size GetTotalPartCount()
 	const PartAnim* GetAnimation(unsigned char Stance, orient_t Orient);
@@ -282,7 +274,8 @@ private:
 	void GetEquipmentResRef(AnimRef equipRef, bool offhand,
 				ResRef& dest, unsigned char& Cycle, const EquipResRefData& equip) const;
 	unsigned char MaybeOverrideStance(unsigned char stance) const;
-	void MaybeUpdateMainPalette(const Animation&);
+	void MaybeUpdatePalette(PaletteType type, const Animation& anim);
+	bool HasOwnWeapons() const;
 
 	using AvatarTable_t = std::vector<AvatarStruct>;
 	struct AvatarTableLoader final {
@@ -306,11 +299,12 @@ private:
 
 	AnimRef HelmetRef;
 	AnimRef WeaponRef;
+	bool leftHandedWeapon = false;
 	AnimRef OffhandRef;
 };
 
 GEM_EXPORT Palette SetupPaperdollColours(const ieDword* Colors, unsigned int type) noexcept;
-GEM_EXPORT Palette SetupRGBModification(const Holder<Palette>& src, const RGBModifier* mods, unsigned int type) noexcept;
+GEM_EXPORT Palette SetupRGBModification(const Holder<Palette>& src, const RGBModifier* mods, PaletteType type) noexcept;
 GEM_EXPORT Palette SetupGlobalRGBModification(const Holder<Palette>& src, const RGBModifier& mod) noexcept;
 
 GEM_EXPORT Holder<Sprite2D> GetPaperdollImage(const ResRef& resref, const ieDword* colors, Holder<Sprite2D>& picture2, unsigned int type);

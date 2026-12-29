@@ -1,22 +1,6 @@
-/* GemRB - Infinity Engine Emulator
- * Copyright (C) 2003 The GemRB Project
- *
- * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
- * of the License, or (at your option) any later version.
-
- * This program is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
- * GNU General Public License for more details.
-
- * You should have received a copy of the GNU General Public License
- * along with this program; if not, write to the Free Software
- * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.
- *
- *
- */
+// SPDX-FileCopyrightText: 2003 Contributors to the GemRB project <https://gemrb.org>
+//
+// SPDX-License-Identifier: GPL-2.0-or-later
 
 /**
  * @file VFS.h
@@ -33,6 +17,7 @@
 
 #include "fmt/format.h"
 
+#include <ctime>
 #include <string>
 
 #ifdef WIN32
@@ -65,6 +50,10 @@ GEM_EXPORT path_t BundlePath(BundleDirectory dir = BUNDLE);
 const char PathDelimiter = '\\';
 const char16_t PathDelimiterW = u'\\';
 const char PathListSeparator = ';';
+#elif defined(AMIGA)
+const char PathDelimiter = '/';
+const char16_t PathDelimiterW = u'/';
+const char PathListSeparator = ';';
 #else
 const char PathDelimiter = '/';
 const char16_t PathDelimiterW = u'/';
@@ -72,7 +61,7 @@ const char PathListSeparator = ':';
 #endif
 const char SPathDelimiter[] = { PathDelimiter, '\0' };
 
-/** Handle ~ -> $HOME mapping and do initial case-sensitity check */
+/** Handle ~ -> $HOME mapping and do initial case-sensitivity check */
 GEM_EXPORT path_t& ResolveFilePath(path_t& FilePath);
 
 GEM_EXPORT bool DirExists(const path_t& path);
@@ -116,10 +105,16 @@ path_t PathJoin(Args const&... args)
 template<bool FixCase = true, typename DIR_T, typename BASE_T, typename EXT_T>
 path_t PathJoinExt(const DIR_T& dir, const BASE_T& base, const EXT_T& ext)
 {
-	path_t path = fmt::to_string(dir) + SPathDelimiter + fmt::to_string(base);
-	if (ext[0] != '\0') {
-		path = path + "." + ext;
+	const path_t dirString = fmt::to_string(dir);
+	path_t filename = fmt::to_string(base);
+	const path_t extension = fmt::to_string(ext);
+	if (!extension.empty()) {
+		filename = filename + "." + extension;
 	}
+
+	path_t path;
+	PathAppend(path, dirString);
+	PathAppend(path, filename);
 
 	if (FixCase) {
 		ResolveCase(path);

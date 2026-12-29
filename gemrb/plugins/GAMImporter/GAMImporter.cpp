@@ -1,22 +1,6 @@
-/* GemRB - Infinity Engine Emulator
- * Copyright (C) 2003 The GemRB Project
- *
- * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
- * of the License, or (at your option) any later version.
- *
- * This program is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
- *
- * You should have received a copy of the GNU General Public License
- * along with this program; if not, write to the Free Software
- * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.
- *
- *
- */
+// SPDX-FileCopyrightText: 2003 Contributors to the GemRB project <https://gemrb.org>
+//
+// SPDX-License-Identifier: GPL-2.0-or-later
 
 #include "GAMImporter.h"
 
@@ -38,10 +22,10 @@
 
 namespace GemRB {
 
-bool GAMImporter::Import(DataStream* str)
+bool GAMImporter::Import(DataStream* stream)
 {
 	char Signature[8];
-	str->Read(Signature, 8);
+	stream->Read(Signature, 8);
 	if (strncmp(Signature, "GAMEV0.0", 8) == 0) {
 		version = GAMVersion::GemRB;
 		PCSize = 0x160;
@@ -83,14 +67,14 @@ bool GAMImporter::Import(DataStream* str)
 	return true;
 }
 
-Game* GAMImporter::LoadGame(Game* newGame, GAMVersion override)
+std::unique_ptr<Game> GAMImporter::LoadGame(std::unique_ptr<Game> newGame, GAMVersion forceVersion)
 {
 	// saving in original version requires the original version
 	// otherwise it is set to 0 at construction time
 	if (core->config.SaveAsOriginal) {
 		// HACK: default icewind2.gam is 2.0! handled by script
-		if (override != GAMVersion::GemRB) {
-			newGame->version = override;
+		if (forceVersion != GAMVersion::GemRB) {
+			newGame->version = forceVersion;
 		} else {
 			newGame->version = version;
 		}
@@ -114,15 +98,14 @@ Game* GAMImporter::LoadGame(Game* newGame, GAMVersion override)
 	str->ReadWord(newGame->WeatherBits);
 	str->ReadDword(PCOffset);
 	str->ReadDword(PCCount);
-	//these fields are not really used by any engine, and never saved
-	//str->ReadDword(UnknownOffset);
-	//str->ReadDword(UnknownCount);
+	// these fields are not really used by any engine, and never saved
+	// two dwords: supposedly offset to party inventory and count
 	str->Seek(8, GEM_CURRENT_POS);
 	str->ReadDword(NPCOffset);
 	str->ReadDword(NPCCount);
 	str->ReadDword(GlobalOffset);
 	str->ReadDword(GlobalCount);
-	str->ReadResRef(newGame->LastMasterArea); // this is the 'master area', different for subareas
+	str->ReadResRef(newGame->WorldMapArea); // WMP icon area
 	str->ReadDword(newGame->CurrentLink); //in ToB this is named 'currentLink'
 	str->ReadDword(JournalCount);
 	str->ReadDword(JournalOffset);
@@ -143,8 +126,8 @@ Game* GAMImporter::LoadGame(Game* newGame, GAMVersion override)
 	} else {
 		MazeOffset = 0;
 		str->ReadDword(newGame->Reputation);
-		str->ReadResRef(newGame->CurrentArea);
-		newGame->AnotherArea = newGame->CurrentArea;
+		str->ReadResRef(newGame->LastMasterArea);
+		newGame->AnotherArea = newGame->LastMasterArea;
 		str->ReadDword(newGame->ControlStatus);
 		str->ReadDword(newGame->Expansion);
 		str->ReadDword(FamiliarsOffset);
@@ -197,6 +180,8 @@ Game* GAMImporter::LoadGame(Game* newGame, GAMVersion override)
 			newGame->CurrentArea = actor->AreaName;
 			newGame->AnotherArea = newGame->CurrentArea;
 		}
+		// pst will reset CurrentArea after QF_ENTERGAME / GameControl::ChangeMap
+		// the whole NPCAreaViewed spiel would be redundant (if IESDP conflict is wrong), since it forces party travel
 
 		if (newGame->version == GAMVersion::PST && actor->GetStat(IE_SPECIFIC) == 2) {
 			Scriptable::VOODOO_VISUAL_RANGE = (14 + actor->GetStat(IE_LEVELFIGHTER)) * 2;
@@ -210,15 +195,15 @@ Game* GAMImporter::LoadGame(Game* newGame, GAMVersion override)
 		newGame->AddNPC(actor);
 	}
 
-	//apparently BG1/IWD2 relies on this, if chapter is unset, it is
-	//set to -1, hopefully it won't break anything
-	//PST has no chapter variable by default, and would crash on one
-	if (!core->HasFeature(GFFlags::NO_NEW_VARIABLES)) {
-		newGame->locals["CHAPTER"] = -1;
-	}
+	// the actors above were read while this Game wasn't installed yet, so their items
+	// couldn't have their expiration delays converted to absolute time
+	newGame->ResolveItemExpiry();
 
-	// load initial values from var.var
-	core->LoadInitialValues("GLOBAL", newGame->locals);
+	// load initial values from var.var, but only for new games,
+	// since we need to maintain the order
+	if (GlobalCount == 0) {
+		core->LoadInitialValues("GLOBAL", newGame->locals);
+	}
 
 	//Loading Global Variables
 	ieVariable Name;
@@ -233,7 +218,9 @@ Game* GAMImporter::LoadGame(Game* newGame, GAMVersion override)
 	}
 	if (core->HasFeature(GFFlags::HAS_KAPUTZ)) {
 		// load initial values from var.var
-		core->LoadInitialValues("KAPUTZ", newGame->kaputz);
+		if (KillVarsCount == 0) {
+			core->LoadInitialValues("KAPUTZ", newGame->kaputz);
+		}
 		str->Seek(KillVarsOffset, GEM_STREAM_START);
 		for (unsigned int i = 0; i < KillVarsCount; i++) {
 			ieDword Value;
@@ -245,11 +232,18 @@ Game* GAMImporter::LoadGame(Game* newGame, GAMVersion override)
 		}
 	}
 
+	//apparently BG1/IWD2 relies on this, if chapter is unset, it is
+	//set to -1, hopefully it won't break anything
+	//PST has no chapter variable by default, and would crash on one
+	if (!core->HasFeature(GFFlags::NO_NEW_VARIABLES)) {
+		newGame->locals.CreateIfNew("CHAPTER", -1);
+	}
+
 	//Loading Journal entries
 	str->Seek(JournalOffset, GEM_STREAM_START);
 	for (unsigned int i = 0; i < JournalCount; i++) {
-		GAMJournalEntry* je = GetJournalEntry();
-		newGame->AddJournalEntry(je);
+		auto je = GetJournalEntry();
+		newGame->AddJournalEntry(std::move(je));
 	}
 
 	if (version == GAMVersion::PST) {
@@ -392,7 +386,7 @@ Actor* GAMImporter::GetActor(const std::shared_ptr<ActorMgr>& aM, bool is_in_par
 			//quick innates
 			//we spare some memory and time by storing them in the same place
 			//this may be slightly buggy because IWD2 doesn't clear the
-			//fields, but QuickSpellClass is set correctly
+			//fields, but QuickSpellBookType is set correctly
 			ResRef tmp;
 			for (unsigned int i = 0; i < MAX_QSLOTS; i++) {
 				str->ReadResRef(tmp);
@@ -402,7 +396,7 @@ Actor* GAMImporter::GetActor(const std::shared_ptr<ActorMgr>& aM, bool is_in_par
 					ps.QuickSpellBookType[i] = 0xff;
 				}
 			}
-			//recently discovered fields (bard songs)
+			// quick/bard songs
 			for (unsigned int i = 0; i < MAX_QSLOTS; i++) {
 				str->ReadResRef(tmp);
 				if (!tmp.IsEmpty() && ps.QuickSpells[i].IsEmpty()) {
@@ -500,6 +494,8 @@ Actor* GAMImporter::GetActor(const std::shared_ptr<ActorMgr>& aM, bool is_in_par
 	actor->AreaName = pcInfo.Area;
 	actor->SetOrientation(ClampToOrientation(pcInfo.Orientation), false);
 	actor->TalkCount = pcInfo.TalkCount;
+	actor->ignoredFields.viewPos = pcInfo.ViewPos;
+	actor->ignoredFields.CREResRef = pcInfo.CREResRef;
 	actor->Modal.State = pcInfo.ModalState;
 	actor->SetModalSpell(actor->Modal.State, {});
 
@@ -566,9 +562,9 @@ void GAMImporter::GetPCStats(PCStatsStruct& ps, bool extended)
 	}
 }
 
-GAMJournalEntry* GAMImporter::GetJournalEntry()
+std::unique_ptr<GAMJournalEntry> GAMImporter::GetJournalEntry()
 {
-	GAMJournalEntry* j = new GAMJournalEntry();
+	auto j = std::make_unique<GAMJournalEntry>();
 
 	str->ReadStrRef(j->Text);
 	str->ReadDword(j->GameTime);
@@ -645,15 +641,15 @@ int GAMImporter::GetStoredFileSize(const Game* game)
 
 	GlobalCount = static_cast<ieDword>(game->locals.size());
 	headersize += GlobalCount * 84;
-	JournalOffset = headersize;
-
-	JournalCount = game->GetJournalCount();
-	headersize += JournalCount * 12;
 
 	KillVarsOffset = headersize;
 	if (KillVarsCount) {
 		headersize += KillVarsCount * 84;
 	}
+
+	JournalOffset = headersize;
+	JournalCount = game->GetJournalCount();
+	headersize += JournalCount * 12;
 
 	if (game->version == GAMVersion::BG) {
 		FamiliarsOffset = 0;
@@ -667,19 +663,27 @@ int GAMImporter::GetStoredFileSize(const Game* game)
 		}
 	}
 
+	FamiliarsOffset2 = headersize;
 	if (game->version == GAMVersion::IWD2) {
 		SavedLocOffset = game->HOFMode;
 		SavedLocCount = 0;
 		// there is an unknown dword at the end of iwd2 savegames (see PutSavedLocations)
 		headersize += 4;
-	} else {
+	} else if (game->version == GAMVersion::BG2 || game->version == GAMVersion::TOB || game->version == GAMVersion::IWD) {
 		SavedLocOffset = headersize;
 		SavedLocCount = game->GetSavedLocationCount();
+	} else {
+		FamiliarsOffset2 = 0;
+		SavedLocCount = 0;
 	}
 	headersize += SavedLocCount * 12;
 
-	PPLocOffset = headersize;
 	PPLocCount = game->GetPlaneLocationCount();
+	if (PPLocCount && (game->version == GAMVersion::BG2 || game->version == GAMVersion::TOB)) {
+		PPLocOffset = headersize;
+	} else {
+		PPLocOffset = 0;
+	}
 
 	return headersize + PPLocCount * 12;
 }
@@ -735,9 +739,10 @@ int GAMImporter::PutPlaneLocations(DataStream* stream, Game* game) const
 //only in PST
 int GAMImporter::PutKillVars(DataStream* stream, const Game* game) const
 {
-	for (const auto& entry : game->kaputz) {
+	for (const auto& key : game->kaputz.keys()) {
 		//global variables are locals for game, that's why the local/global confusion
-		stream->WriteVariableUC(ieVariable(entry.first));
+		auto entry = *game->kaputz.find(key);
+		stream->WriteVariableUC(entry.first);
 		stream->WriteFilling(8);
 		stream->WriteDword(entry.second);
 		//40 bytes of empty crap
@@ -750,9 +755,9 @@ int GAMImporter::PutVariables(DataStream* stream, const Game* game) const
 {
 	ieVariable tmpname;
 
-	for (const auto& entry : game->locals) {
+	for (const auto& key : game->locals.keys()) {
 		//global variables are locals for game, that's why the local/global confusion
-
+		auto entry = *game->locals.find(key);
 		tmpname = MakeVariable(entry.first);
 		/* This is one anomaly that must have a space injected (PST crashes otherwise). */
 		if (tmpname == "dictionary_githzerai_hjacknir") {
@@ -772,8 +777,6 @@ int GAMImporter::PutVariables(DataStream* stream, const Game* game) const
 int GAMImporter::PutHeader(DataStream* stream, const Game* game) const
 {
 	ResRef signature = "GAMEV0.0";
-	ieDword tmpDword;
-
 	signature[5] += static_cast<int>(game->version) / 10;
 	if (game->version == GAMVersion::PST || game->version == GAMVersion::BG) { //pst/bg1 saved version
 		signature[7] += 1;
@@ -782,8 +785,8 @@ int GAMImporter::PutHeader(DataStream* stream, const Game* game) const
 	}
 	stream->WriteResRef(signature);
 
-	tmpDword = game->GetGameTimeReal() / core->Time.defaultTicksPerSec;
-	stream->WriteDword(tmpDword);
+	ieDword gameSeconds = game->GetGameTimeReal() / core->Time.defaultTicksPerSec;
+	stream->WriteDword(gameSeconds);
 	//pst has a single preset of formations
 	if (game->version == GAMVersion::PST) {
 		stream->WriteWord(game->Formations[0]);
@@ -795,33 +798,17 @@ int GAMImporter::PutHeader(DataStream* stream, const Game* game) const
 		}
 	}
 	stream->WriteDword(game->PartyGold);
-	ieWord NPCAreaViewed = -1;
-	for (const auto& actor : game->selected) {
-		if (actor->InParty) {
-			NPCAreaViewed = actor->InParty - 1;
-			break;
-		}
-	}
-	stream->WriteWord(NPCAreaViewed);
+	stream->WriteWord(game->NPCAreaViewed);
 	stream->WriteWord(game->WeatherBits);
 	stream->WriteDword(PCOffset);
 	stream->WriteDword(PCCount);
-	//these fields are zeroed in any original savegame
-	tmpDword = 0;
-	stream->WriteDword(tmpDword);
-	stream->WriteDword(tmpDword);
+	// these two fields are zeroed in any original savegame
+	stream->WriteFilling(8);
 	stream->WriteDword(NPCOffset);
 	stream->WriteDword(NPCCount);
 	stream->WriteDword(GlobalOffset);
 	stream->WriteDword(GlobalCount);
-	ResRef masterArea = game->CurrentArea;
-	if (!game->MasterArea(game->CurrentArea)) {
-		masterArea = game->LastMasterArea; // not necessarily correct
-		if (masterArea.IsEmpty() || !game->MasterArea(masterArea)) {
-			masterArea = game->CurrentArea;
-		}
-	}
-	stream->WriteResRefUC(masterArea);
+	stream->WriteResRefUC(game->WorldMapArea);
 	stream->WriteDword(game->CurrentLink);
 	stream->WriteDword(JournalCount);
 	stream->WriteDword(JournalOffset);
@@ -834,31 +821,42 @@ int GAMImporter::PutHeader(DataStream* stream, const Game* game) const
 		case GAMVersion::TOB:
 		case GAMVersion::IWD2:
 			stream->WriteDword(game->Reputation);
-			stream->WriteResRefUC(masterArea); // current area, but usually overridden via NPCAreaViewed
+			stream->WriteResRefUC(game->LastMasterArea);
 			stream->WriteDword(game->ControlStatus);
 			stream->WriteDword(game->Expansion);
 			stream->WriteDword(FamiliarsOffset);
-			stream->WriteDword(SavedLocOffset);
+			if (SavedLocCount || game->version == GAMVersion::BG2 || game->version == GAMVersion::TOB) {
+				stream->WriteDword(SavedLocOffset);
+			} else {
+				stream->WriteDword(0);
+			}
 			stream->WriteDword(SavedLocCount);
 			break;
 		case GAMVersion::PST:
 			stream->WriteDword(MazeOffset);
 			stream->WriteDword(game->Reputation);
-			stream->WriteResRefLC(game->CurrentArea);
+			stream->WriteResRefUC(game->CurrentArea);
 			stream->WriteDword(KillVarsOffset);
 			stream->WriteDword(KillVarsCount);
 			stream->WriteDword(FamiliarsOffset);
-			stream->WriteResRefLC(game->CurrentArea); //again
+			stream->WriteResRefUC(game->CurrentArea); // again
 			break;
 	}
-	stream->WriteDword(game->RealTime); //this isn't correct, this field is the realtime
+	stream->WriteDword(game->RealTime);
 	stream->WriteDword(PPLocOffset);
 	stream->WriteDword(PPLocCount);
 
-	auto gc = core->GetGameControl();
-	// only the enhanced editions keep the zoom in the save
-	stream->WriteDword(core->HasFeature(GFFlags::HAS_EE_EFFECTS) ? gc->GetScalePercent() : 100);
-	stream->WriteFilling(48); //unknown
+	if (core->HasFeature(GFFlags::HAS_EE_EFFECTS)) {
+		auto gc = core->GetGameControl();
+		stream->WriteDword(gc->GetScalePercent());
+		stream->WriteResRef(game->RandomEncounterArea);
+		stream->WriteResRef(game->CurrentWorldMap);
+		stream->WriteResRef(game->CurrentCampaign);
+		stream->WriteDword(game->FamiliarOwner);
+		stream->WriteString(game->RandomEncounterEntry, game->RandomEncounterEntry.Size);
+	} else {
+		stream->WriteFilling(52); // unused
+	}
 
 	//save failed, but it is not our fault, returning now before the asserts kill us
 	if (stream->GetPos() == 0) {
@@ -879,16 +877,17 @@ int GAMImporter::PutActor(DataStream* stream, const Actor* ac, ieDword CRESize, 
 
 	stream->WriteDword(CREOffset);
 	stream->WriteDword(CRESize);
-	//creature resref is always unused in saved games
-	//BG1 doesn't even like the * in there, zero fill
-	//seems to be accepted by all
-	stream->WriteFilling(8);
+	stream->WriteResRef(ac->ignoredFields.CREResRef);
 	stream->WriteDword(ac->GetOrientation());
 	stream->WriteResRefUC(ac->AreaName);
 	stream->WritePoint(ac->Pos);
-	//no viewport, we cheat
-	stream->WriteWord(ac->Pos.x - core->config.Width / 2);
-	stream->WriteWord(ac->Pos.y - core->config.Height / 2);
+	if (core->config.UseAsLibrary) {
+		stream->WritePoint(ac->ignoredFields.viewPos);
+	} else {
+		// better for higher resolutions, I guess?
+		stream->WriteWord(ac->Pos.x - core->config.Width / 2);
+		stream->WriteWord(ac->Pos.y - core->config.Height / 2);
+	}
 	stream->WriteEnum(ac->Modal.State);
 	stream->WriteWord(ac->PCStats->Happiness);
 	//interact counters
@@ -990,6 +989,9 @@ int GAMImporter::PutActor(DataStream* stream, const Actor* ac, ieDword CRESize, 
 	if (ac->LongStrRef == ieStrRef::INVALID) {
 		std::string tmpstr = TLKStringFromString(ac->GetLongName());
 		stream->WriteVariable(ieVariable(tmpstr));
+	} else if (newVersion != GAMVersion::IWD && newVersion != GAMVersion::IWD2) {
+		// at least bg1, if not more, only saved it for the protagonist
+		stream->WriteFilling(32);
 	} else {
 		std::string tmpstr = core->GetMBString(ac->LongStrRef, STRING_FLAGS::STRREFOFF);
 		stream->WriteVariable(ieVariable(tmpstr));
@@ -1020,7 +1022,7 @@ int GAMImporter::PutActor(DataStream* stream, const Actor* ac, ieDword CRESize, 
 	if (core->HasFeature(GFFlags::SOUNDFOLDERS)) {
 		std::string soundFolder = TLKStringFromString(ac->PCStats->SoundFolder);
 		soundFolder.resize(ieVariable::Size);
-		stream->WriteStringLC(std::move(soundFolder), ieVariable::Size);
+		stream->WriteStringUC(std::move(soundFolder), ieVariable::Size);
 	}
 	if (newVersion == GAMVersion::IWD2 || newVersion == GAMVersion::GemRB) {
 		//I don't know how many fields are actually used in IWD2 saved game
@@ -1184,7 +1186,7 @@ int GAMImporter::PutFamiliars(DataStream* stream, const Game* game) const
 	for (unsigned int i = 0; i < 9; i++) {
 		stream->WriteResRef(game->GetFamiliar(i));
 	}
-	stream->WriteDword(SavedLocOffset);
+	stream->WriteDword(FamiliarsOffset2);
 	if (len) {
 		stream->Write(game->beasts.data(), len);
 	}
@@ -1228,17 +1230,18 @@ int GAMImporter::PutGame(DataStream* stream, Game* game) const
 		return ret;
 	}
 
-	ret = PutJournals(stream, game);
-	if (ret) {
-		return ret;
-	}
-
 	if (core->HasFeature(GFFlags::HAS_KAPUTZ)) {
 		ret = PutKillVars(stream, game);
 		if (ret) {
 			return ret;
 		}
 	}
+
+	ret = PutJournals(stream, game);
+	if (ret) {
+		return ret;
+	}
+
 	if (FamiliarsOffset) {
 		ret = PutFamiliars(stream, game);
 		if (ret) {

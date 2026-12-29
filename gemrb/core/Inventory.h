@@ -1,22 +1,6 @@
-/* GemRB - Infinity Engine Emulator
- * Copyright (C) 2003 The GemRB Project
- *
- * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
- * of the License, or (at your option) any later version.
-
- * This program is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
-
- * You should have received a copy of the GNU General Public License
- * along with this program; if not, write to the Free Software
- * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.
- *
- *
- */
+// SPDX-FileCopyrightText: 2003 Contributors to the GemRB project <https://gemrb.org>
+//
+// SPDX-License-Identifier: GPL-2.0-or-later
 
 /**
  * @file Inventory.h
@@ -118,6 +102,7 @@ enum ieCREItemFlagBits : uint32_t {
 	IE_INV_ITEM_NO_DISPEL = 0x1000000, // matching IE_ITEM_NO_DISPEL for convenience
 	IE_INV_ITEM_NOT_OFFHAND = 0x2000000,
 	IE_INV_ITEM_ADAMANTINE = 0x4000000,
+	IE_INV_ITEM_MAGICBIT = 0x8000000, // iwd: the magic bit was set in the file, so it needs to be saved again
 };
 
 #define IE_INV_DEPLETABLE (IE_INV_ITEM_MAGICAL | IE_INV_ITEM_DESTRUCTIBLE)
@@ -186,6 +171,13 @@ public:
 		Flags = item->Flags;
 		Weight = item->Weight;
 		MaxStackAmount = item->MaxStackAmount;
+	};
+	// turns a still relative expiration delay in days into an absolute hour;
+	// the forced 255 also marks the value as already converted
+	void ResolveExpiry(ieDword hour)
+	{
+		if (Expired == 0 || Expired > 255) return;
+		Expired = hour + Expired * 24 + 255;
 	};
 };
 
@@ -368,6 +360,7 @@ public:
 	void CacheAllWeaponInfo() const;
 	void EnforceUsability();
 	void CheckExpiry(ieDword hour); // check if any item is past its expiration date
+	void ResolveItemExpiry(ieDword hour) const; // convert delays that were still relative when the item was read
 
 private:
 	void CalculateWeight(void);

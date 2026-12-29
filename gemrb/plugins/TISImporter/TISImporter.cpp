@@ -1,22 +1,6 @@
-/* GemRB - Infinity Engine Emulator
- * Copyright (C) 2003 The GemRB Project
- *
- * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
- * of the License, or (at your option) any later version.
- *
- * This program is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
- * GNU General Public License for more details.
- *
- * You should have received a copy of the GNU General Public License
- * along with this program; if not, write to the Free Software
- * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.
- *
- *
- */
+// SPDX-FileCopyrightText: 2003 Contributors to the GemRB project <https://gemrb.org>
+//
+// SPDX-License-Identifier: GPL-2.0-or-later
 
 #include "TISImporter.h"
 
@@ -131,7 +115,7 @@ void TISImporter::Blit(const TISPVRBlock& dataBlock, uint8_t* frameData)
 		// we cheat and just derive the middle from the tis name as well
 		ResRef suffix(&str->filename[2], 5);
 		if (suffix[4] == '.') suffix.erase(4, 1);
-		auto resRef = fmt::format("{}{:.4}{:02d}", str->filename[0], suffix, dataBlock.pvrzPage);
+		auto resRef = fmt::format("{}{:.5}{:02d}", str->filename[0], suffix, dataBlock.pvrzPage);
 
 		lastPVRZ = gamedata->GetResourceHolder<ImageMgr>(resRef, true);
 		lastPVRZPage = dataBlock.pvrzPage;
@@ -202,7 +186,7 @@ Holder<Sprite2D> TISImporter::GetTilePaletted(int index)
 		}
 	}
 
-	pal->CopyColors(0, buffer.cbegin(), buffer.cend());
+	pal->CopyColors(buffer);
 
 	fmt.ColorKey = ck;
 	fmt.HasColorKey = pal->GetColorAt(ck) == ColorGreen;

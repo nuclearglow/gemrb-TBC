@@ -1,22 +1,6 @@
-/* GemRB - Infinity Engine Emulator
- * Copyright (C) 2012 The GemRB Project
- *
- * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
- * of the License, or (at your option) any later version.
- *
- * This program is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
- *
- * You should have received a copy of the GNU General Public License
- * along with this program; if not, write to the Free Software
- * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.
- *
- *
- */
+// SPDX-FileCopyrightText: 2012 Contributors to the GemRB project <https://gemrb.org>
+//
+// SPDX-License-Identifier: GPL-2.0-or-later
 
 #ifndef SDL20VideoDRIVER_H
 #define SDL20VideoDRIVER_H
@@ -312,11 +296,19 @@ private:
 
 	SDL_GameController* gameController = nullptr;
 	DPadSoftKeyboard dPadSoftKeyboard;
+	Region textInputRegion;
 
 	GLSLProgram* blitRGBAShader = nullptr;
 	float brightness = 1.0;
 	float contrast = 1.0;
 	Size customFullscreenSize;
+#ifdef _WIN32
+	Size windowedSize;
+#endif
+#if SDL_VERSION_ATLEAST(2, 0, 18)
+	Uint32 mouseWarpDeadline = 0;
+	Point mouseWarpPos = Point(-1, -1);
+#endif
 
 public:
 	SDL20VideoDriver() noexcept;
@@ -333,6 +325,7 @@ public:
 	void RequestScreenshot(const std::string& file) override { screenshotFile = file; }
 	void CaptureMouse(bool enabled) override;
 
+	void SetTextInputRegion(const Region& screenRgn) override;
 	void StartTextInput() override;
 	void StopTextInput() override;
 	bool InTextInput() override;

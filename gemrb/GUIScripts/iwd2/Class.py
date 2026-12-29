@@ -1,21 +1,7 @@
-# GemRB - Infinity Engine Emulator
-# Copyright (C) 2003 The GemRB Project
+# SPDX-FileCopyrightText: 2003 Contributors to the GemRB project <https://gemrb.org>
 #
-# This program is free software; you can redistribute it and/or
-# modify it under the terms of the GNU General Public License
-# as published by the Free Software Foundation; either version 2
-# of the License, or (at your option) any later version.
-#
-# This program is distributed in the hope that it will be useful,
-# but WITHOUT ANY WARRANTY; without even the implied warranty of
-# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-# GNU General Public License for more details.
-#
-# You should have received a copy of the GNU General Public License
-# along with this program; if not, write to the Free Software
-# Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
-#
-#
+# SPDX-License-Identifier: GPL-2.0-or-later
+
 #character generation, class (GUICG2)
 import GemRB
 import GUICommon
@@ -36,8 +22,8 @@ def AdjustTextArea():
 	global HasSubClass, ClassID
 
 	ClassName = GUICommon.GetClassRowName (GemRB.GetVar ("Class")-1, "index")
-	TextAreaControl.SetText (CommonTables.Classes.GetValue (ClassName, "DESC_REF"))
-	ClassID = CommonTables.Classes.GetValue(ClassName, "ID")
+	TextAreaControl.SetText (CommonTables.ClassText.GetValue (ClassName, "DESCSTR"))
+	ClassID = CommonTables.ClassText.GetValue (ClassName, "CLASSID")
 	#determining if this class has any subclasses
 	HasSubClass = 0
 	for i in range(1, ClassCount):
@@ -72,8 +58,7 @@ def OnLoad():
 	SetupClassList ()
 
 def SetupClassList():
-	rid = CommonTables.Races.FindValue(3, GemRB.GetVar('BaseRace'))
-	RaceName = CommonTables.Races.GetRowName(rid)
+	RaceName = GUICommon.GetRaceRowName (GemRB.GetVar ("Slot"), GemRB.GetVar ("BaseRace"))
 
 	#radiobutton groups must be set up before doing anything else to them
 	j = 0
@@ -88,16 +73,17 @@ def SetupClassList():
 		Button.SetState(IE_GUI_BUTTON_DISABLED)
 
 	j = 0
+	ClassRaceTable = GemRB.LoadTable ("clsrcreq")
 	for i in range(1,ClassCount):
 		ClassName = CommonTables.Classes.GetRowName(i-1)
 		#determining if this is a kit or class
 		Allowed = CommonTables.Classes.GetValue(ClassName, "CLASS")
 		if Allowed > 0:
 			continue
-		Allowed = CommonTables.Classes.GetValue(ClassName, RaceName)
+		Allowed = ClassRaceTable.GetValue (ClassName, RaceName, GTV_INT)
 		Button = ClassWindow.GetControl(j+2)
 		j = j+1
-		t = CommonTables.Classes.GetValue(ClassName, "NAME_REF")
+		t = CommonTables.ClassText.GetValue (ClassName, "LOWER")
 		Button.SetText(t )
 
 		if Allowed==0:
@@ -153,7 +139,7 @@ def ClassPress():
 			continue
 		Button = ClassWindow.GetControl(j+2)
 		j = j+1
-		t = CommonTables.Classes.GetValue(ClassName, "NAME_REF")
+		t = CommonTables.ClassText.GetValue (ClassName, "LOWER")
 		Button.SetText(t )
 		Button.SetState(IE_GUI_BUTTON_ENABLED)
 		Button.OnPress (ClassPress2)
@@ -164,7 +150,7 @@ def ClassPress():
 
 def ClassPress2():
 	ClassName = GUICommon.GetClassRowName (GemRB.GetVar ("Class")-1, "index")
-	TextAreaControl.SetText (CommonTables.Classes.GetValue (ClassName, "DESC_REF"))
+	TextAreaControl.SetText (CommonTables.ClassText.GetValue (ClassName, "DESCSTR"))
 	DoneButton.SetState(IE_GUI_BUTTON_ENABLED)
 	return
 

@@ -1,21 +1,6 @@
-/* GemRB - Infinity Engine Emulator
- * Copyright (C) 2003-2005 The GemRB Project
- *
- * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
- * of the License, or (at your option) any later version.
-
- * This program is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
-
- * You should have received a copy of the GNU General Public License
- * along with this program; if not, write to the Free Software
- * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.
- *
- */
+// SPDX-FileCopyrightText: 2003 Contributors to the GemRB project <https://gemrb.org>
+//
+// SPDX-License-Identifier: GPL-2.0-or-later
 
 #include "Scriptable/InfoPoint.h"
 
@@ -54,6 +39,11 @@ InfoPoint::InfoPoint(void)
 	}
 }
 
+void InfoPoint::Reset()
+{
+	inited = false;
+}
+
 void InfoPoint::SetEnter(const ResRef& resref)
 {
 	if (gamedata->Exists(resref, IE_WAV_CLASS_ID)) {
@@ -72,7 +62,7 @@ ieDword InfoPoint::GetUsePoint() const
 int InfoPoint::CheckTravel(const Actor* actor) const
 {
 	if (Flags & TRAP_DEACTIVATED) return CT_CANTMOVE;
-	bool pm = actor->IsPartyMember();
+	bool pm = actor->IsInExtendedParty();
 
 	//this flag does not exist in IWD2, we cannot use it if the infopoint flag took it over
 	if (TRAP_USEPOINT != _TRAVEL_NONPC) {
@@ -208,7 +198,7 @@ check:
 	}
 
 	// recheck ar1404 mirror trap Shadow1 still works if you modify TRAP_NPC logic
-	if ((Flags & TRAP_NPC) ^ actor->IsPartyMember()) {
+	if ((Flags & TRAP_NPC) ^ actor->IsInExtendedParty()) {
 		//no need to avoid a travel trigger
 
 		//skill?

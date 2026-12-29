@@ -1,22 +1,6 @@
-/* GemRB - Infinity Engine Emulator
- * Copyright (C) 2003 The GemRB Project
- *
- * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
- * of the License, or (at your option) any later version.
-
- * This program is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
- * GNU General Public License for more details.
-
- * You should have received a copy of the GNU General Public License
- * along with this program; if not, write to the Free Software
- * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.
- *
- *
- */
+// SPDX-FileCopyrightText: 2003 Contributors to the GemRB project <https://gemrb.org>
+//
+// SPDX-License-Identifier: GPL-2.0-or-later
 
 /**
  * @file Font.h
@@ -62,15 +46,16 @@ enum FontStyle {
 #define IE_FONT_NO_CALC 0x80
 
 struct Glyph {
-	const Size size;
-	const Point pos;
+	const Size size; // dimensions of the rendered pixels (the ink), not of the advance
+	const Point pos; // offset from the pen position; x is the left side bearing
+	const int advance; // how far the pen moves after this glyph; >= size.w for most TTF glyphs
 
 	const ieWord pitch;
 	const ieByte* pixels;
 	const uint8_t bytesPerPx;
 
-	Glyph(const Size& size, Point pos, const ieByte* pixels, ieWord pitch, uint8_t bpp)
-		: size(size), pos(pos), pitch(pitch), pixels(pixels), bytesPerPx(bpp) {};
+	Glyph(const Size& size, Point pos, int advance, const ieByte* pixels, ieWord pitch, uint8_t bpp)
+		: size(size), pos(pos), advance(advance), pitch(pitch), pixels(pixels), bytesPerPx(bpp) {};
 };
 
 /**
@@ -98,6 +83,9 @@ public:
 	struct PrintColors {
 		Color fg;
 		Color bg;
+		PrintColors() = default;
+		PrintColors(const Color& fg, const Color& bg)
+			: fg(fg), bg(bg) {};
 	};
 
 	struct StringSizeMetrics {
@@ -149,17 +137,17 @@ private:
 	};
 
 	using GlyphIndex = std::vector<GlyphIndexEntry>;
-	// TODO: Unfortunately, we have no smart pointer suitable for an STL container...
-	// if we ever transition to C++11 we can use one here
-	using GlyphAtlas = std::deque<GlyphAtlasPage*>;
+	using GlyphAtlas = std::deque<Holder<GlyphAtlasPage>>;
 
-	GlyphAtlasPage* CurrentAtlasPage = nullptr;
+	Holder<GlyphAtlasPage> CurrentAtlasPage;
 	GlyphIndex AtlasIndex;
 	GlyphAtlas Atlas;
 
 protected:
 	Holder<Palette> palette;
 	bool background = false;
+	// Lazy font importers must distinguish an uncached glyph from a fallback
+	const Glyph* FindGlyph(ieWord chr) const;
 
 public:
 	const int LineHeight = 0;
@@ -179,11 +167,13 @@ private:
 public:
 	Font(Holder<Palette> pal, ieWord lineheight, ieWord baseline, bool bg);
 	Font(const Font&) = delete;
-	virtual ~Font();
 	Font& operator=(const Font&) = delete;
+	virtual ~Font() = default;
 
-	const Glyph& CreateGlyphForCharSprite(ieWord chr, const Holder<Sprite2D>&);
-	// BAM fonts use alisases a lot so this saves quite a bit of space
+	// advance < 0 means "use the sprite width", which is all a BAM font has to go on;
+	// TTF fonts pass the real horizontal advance and left side bearing from the face
+	const Glyph& CreateGlyphForCharSprite(ieWord chr, const Holder<Sprite2D>&, int advance = -1, int bearingX = 0);
+	// BAM fonts use aliases a lot so this saves quite a bit of space
 	// Aliases are 2 glyphs that share identical frames such as 'ā' and 'a'
 	void CreateAliasForChar(ieWord chr, ieWord alias);
 

@@ -1,20 +1,6 @@
-/* GemRB - Infinity Engine Emulator
- * Copyright (C) 2011 The GemRB Project
- *
- * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
- * of the License, or (at your option) any later version.
- *
- * This program is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
- * GNU General Public License for more details.
- *
- * You should have received a copy of the GNU General Public License
- * along with this program; if not, write to the Free Software
- * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.
- */
+// SPDX-FileCopyrightText: 2011 Contributors to the GemRB project <https://gemrb.org>
+//
+// SPDX-License-Identifier: GPL-2.0-or-later
 
 #include "Logging/Logging.h"
 
@@ -35,15 +21,17 @@ namespace GemRB {
 using LogMessage = Logger::LogMessage;
 
 static std::atomic<LogLevel> CWLL;
+static std::atomic<LogLevel> LL;
 static std::deque<Logger::WriterPtr> writers;
 static std::unique_ptr<Logger> logger;
 
-void ToggleLogging(bool enable)
+void ToggleLogging(bool enable, bool clear)
 {
 	if (enable && logger == nullptr) {
 		logger = std::make_unique<Logger>(writers);
 	} else if (!enable) {
 		logger = nullptr;
+		if (clear) writers.clear();
 	}
 }
 
@@ -80,10 +68,16 @@ void SetConsoleWindowLogLevel(LogLevel level)
 	CWLL = level;
 }
 
+void SetMainLogLevel(LogLevel level)
+{
+	assert(level <= DEBUG);
+	LL = level;
+}
+
 void LogMsg(LogMessage&& msg)
 {
 	ConsoleWinLogMsg(msg);
-	if (logger) {
+	if (logger && msg.level >= LL) {
 		logger->LogMsg(std::move(msg));
 	}
 }

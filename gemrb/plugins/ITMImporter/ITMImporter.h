@@ -1,22 +1,6 @@
-/* GemRB - Infinity Engine Emulator
- * Copyright (C) 2003 The GemRB Project
- *
- * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
- * of the License, or (at your option) any later version.
- *
- * This program is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
- * GNU General Public License for more details.
- *
- * You should have received a copy of the GNU General Public License
- * along with this program; if not, write to the Free Software
- * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.
- *
- *
- */
+// SPDX-FileCopyrightText: 2003 Contributors to the GemRB project <https://gemrb.org>
+//
+// SPDX-License-Identifier: GPL-2.0-or-later
 
 #ifndef ITMIMPORTER_H
 #define ITMIMPORTER_H
@@ -26,13 +10,16 @@
 
 namespace GemRB {
 
-#define ITM_VER_BG   10
-#define ITM_VER_PST  11
-#define ITM_VER_IWD2 20
+enum class ITMVersion {
+	INVALID = 0,
+	BG = 10,
+	PST = 11,
+	IWD2 = 20,
+};
 
 class ITMImporter : public ItemMgr {
 private:
-	int version = 0;
+	ITMVersion version {};
 
 public:
 	Item* GetItem(Item* s) override;
@@ -40,7 +27,7 @@ public:
 private:
 	bool Import(DataStream* stream) override;
 	void GetExtHeader(const Item* s, ITMExtHeader* eh);
-	Effect* GetFeature(const Item* s);
+	std::unique_ptr<Effect> GetFeature(const Item* s);
 };
 
 

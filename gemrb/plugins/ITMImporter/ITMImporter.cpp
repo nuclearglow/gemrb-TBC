@@ -1,22 +1,6 @@
-/* GemRB - Infinity Engine Emulator
- * Copyright (C) 2003 The GemRB Project
- *
- * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
- * of the License, or (at your option) any later version.
- *
- * This program is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
- * GNU General Public License for more details.
- *
- * You should have received a copy of the GNU General Public License
- * along with this program; if not, write to the Free Software
- * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.
- *
- *
- */
+// SPDX-FileCopyrightText: 2003 Contributors to the GemRB project <https://gemrb.org>
+//
+// SPDX-License-Identifier: GPL-2.0-or-later
 
 #include "ITMImporter.h"
 
@@ -34,6 +18,12 @@ using namespace GemRB;
 
 static std::vector<int> profs;
 std::map<wchar_t, ieByte> zzmap;
+
+static void Cleanup()
+{
+	profs.clear();
+	zzmap.clear();
+}
 
 //cannot call this at the time of initialization because the tablemanager isn't alive yet
 static void Initializer()
@@ -87,11 +77,11 @@ bool ITMImporter::Import(DataStream* str)
 	char Signature[8];
 	str->Read(Signature, 8);
 	if (strncmp(Signature, "ITM V1  ", 8) == 0) {
-		version = 10;
+		version = ITMVersion::BG;
 	} else if (strncmp(Signature, "ITM V1.1", 8) == 0) {
-		version = 11;
+		version = ITMVersion::PST;
 	} else if (strncmp(Signature, "ITM V2.0", 8) == 0) {
-		version = 20;
+		version = ITMVersion::IWD2;
 	} else {
 		Log(WARNING, "ITMImporter", "This file is not a valid ITM file! Actual signature: {}", Signature);
 		return false;
@@ -129,11 +119,11 @@ static void AddZZFeatures(Item* s)
 
 	// append the new equipping effects (tohit+damage)
 	for (auto& zzRef : zzRefs) {
-		Effect* fx = EffectQueue::CreateEffect(zzRef, IDSval, IDSfile, FX_DURATION_INSTANT_WHILE_EQUIPPED);
+		auto fx = EffectQueue::CreateEffect(zzRef, IDSval, IDSfile, FX_DURATION_INSTANT_WHILE_EQUIPPED);
 		fx->Parameter3 = static_cast<ieDword>(bonus);
 		fx->SourceRef = s->Name;
 		fx->SourceType = 1;
-		s->equipping_features.push_back(fx);
+		s->equipping_features.push_back(std::move(fx));
 	}
 }
 
@@ -142,7 +132,7 @@ Item* ITMImporter::GetItem(Item* s)
 	ieByte k1, k2, k3, k4;
 
 	if (!s) {
-		return NULL;
+		return nullptr;
 	}
 	str->ReadStrRef(s->ItemName);
 	str->ReadStrRef(s->ItemNameIdentified);
@@ -201,10 +191,10 @@ Item* ITMImporter::GetItem(Item* s)
 	memset(s->unknown, 0, 26);
 
 	//skipping header data for iwd2
-	if (version == ITM_VER_IWD2) {
+	if (version == ITMVersion::IWD2) {
 		str->Read(s->unknown, 16);
 	}
-	if (version == ITM_VER_PST) {
+	if (version == ITMVersion::PST) {
 		//pst data
 		str->ReadResRef(s->Dialog);
 		str->ReadStrRef(s->DialogName);
@@ -231,11 +221,11 @@ Item* ITMImporter::GetItem(Item* s)
 		s->ItemExcl = 0;
 	}
 
-	s->ext_headers = std::vector<ITMExtHeader>(headerCount);
+	s->extHeaders = std::vector<ITMExtHeader>(headerCount);
 
 	for (ieWord i = 0; i < headerCount; i++) {
 		str->Seek(s->ExtHeaderOffset + i * 56, GEM_STREAM_START);
-		ITMExtHeader* eh = &s->ext_headers[i];
+		ITMExtHeader* eh = &s->extHeaders[i];
 		GetExtHeader(s, eh);
 		// set the tooltip
 		if (tooltipTable) {
@@ -247,7 +237,7 @@ Item* ITMImporter::GetItem(Item* s)
 	// handle iwd1/iwd2 weapon "peculiarity"
 	bool zzWeapon = false;
 	int extraFeatureCount = 0;
-	if (s->Name.BeginsWith("ZZ") && version != 11) {
+	if (s->Name.BeginsWith("ZZ") && version != ITMVersion::PST) {
 		zzWeapon = true;
 		// reserve space in the effect array
 		extraFeatureCount = 2;
@@ -258,8 +248,16 @@ Item* ITMImporter::GetItem(Item* s)
 
 	str->Seek(s->FeatureBlockOffset + 48 * s->EquippingFeatureOffset,
 		  GEM_STREAM_START);
+	static EffectRef colorRef = { "Color:SetPalette", -1 };
+	const ieDword colorOpcode = EffectQueue::ResolveEffect(colorRef);
 	for (unsigned int i = 0; i < s->EquippingFeatureCount; i++) {
-		s->equipping_features.push_back(GetFeature(s));
+		auto fx = GetFeature(s);
+		// some items (eg. blun04, bow05) set a few of their colours for 0 seconds,
+		// but the originals show them for as long as the item is equipped
+		if (fx->Opcode == colorOpcode && fx->TimingMode == FX_DURATION_INSTANT_LIMITED && !fx->Duration) {
+			fx->TimingMode = FX_DURATION_INSTANT_WHILE_EQUIPPED;
+		}
+		s->equipping_features.push_back(std::move(fx));
 	}
 
 	// add remaining features
@@ -356,11 +354,11 @@ void ITMImporter::GetExtHeader(const Item* s, ITMExtHeader* eh)
 	}
 }
 
-Effect* ITMImporter::GetFeature(const Item* s)
+std::unique_ptr<Effect> ITMImporter::GetFeature(const Item* s)
 {
 	PluginHolder<EffectMgr> eM = MakePluginHolder<EffectMgr>(IE_EFF_CLASS_ID);
 	eM->Open(str, false);
-	Effect* fx = eM->GetEffect();
+	auto fx = eM->GetEffect();
 	fx->SourceRef = s->Name;
 	fx->SourceType = 1;
 	return fx;
@@ -370,4 +368,5 @@ Effect* ITMImporter::GetFeature(const Item* s)
 
 GEMRB_PLUGIN(0xD913A54, "ITM File Importer")
 PLUGIN_CLASS(IE_ITM_CLASS_ID, ImporterPlugin<ITMImporter>)
+PLUGIN_CLEANUP(Cleanup)
 END_PLUGIN()

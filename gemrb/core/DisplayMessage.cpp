@@ -1,22 +1,6 @@
-/* GemRB - Infinity Engine Emulator
-* Copyright (C) 2003-2005 The GemRB Project
-*
-* This program is free software; you can redistribute it and/or
-* modify it under the terms of the GNU General Public License
-* as published by the Free Software Foundation; either version 2
-* of the License, or (at your option) any later version.
-
-* This program is distributed in the hope that it will be useful,
-* but WITHOUT ANY WARRANTY; without even the implied warranty of
-* MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
-* GNU General Public License for more details.
-
-* You should have received a copy of the GNU General Public License
-* along with this program; if not, write to the Free Software
-* Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.
-*
-*
-*/
+// SPDX-FileCopyrightText: 2003 Contributors to the GemRB project <https://gemrb.org>
+//
+// SPDX-License-Identifier: GPL-2.0-or-later
 
 #include "DisplayMessage.h"
 
@@ -35,7 +19,7 @@
 
 namespace GemRB {
 
-GEM_EXPORT DisplayMessage* displaymsg = nullptr;
+GEM_EXPORT std::unique_ptr<DisplayMessage> displaymsg;
 
 static const auto DisplayFormatName = u"[color={:08X}]{} - [/color][p][color={:08X}]{}[/color][/p]";
 static const auto DisplayFormatAction = u"[color={:08X}]{} - [/color][p][color={:08X}]{} {}[/color][/p]";
@@ -151,6 +135,7 @@ bool DisplayMessage::HasStringReference(HCStrings idx)
 DisplayMessage::DisplayMessage()
 {
 	LoadStringRefs();
+	GUIColorNames = GetAllColors();
 }
 
 void DisplayMessage::DisplayMarkupString(String Text) const
@@ -165,7 +150,7 @@ void DisplayMessage::DisplayString(const String& text) const
 	DisplayMarkupString(fmt::format(DisplayFormatSimple, text));
 }
 
-Color DisplayMessage::GetSpeakerColor(String& name, const Scriptable*& speaker) const
+Color DisplayMessage::GetSpeakerColor(String& name, const Scriptable* speaker) const
 {
 	if (!speaker) {
 		name = u"";
@@ -221,25 +206,35 @@ void DisplayMessage::DisplayString(ieStrRef stridx, const Color& color, STRING_F
 	DisplayString(core->GetString(stridx, flags), color, nullptr);
 }
 
+// display in the inline console if available, otherwise the message window or
+// as overhead text if neither is available
 void DisplayMessage::DisplayString(String text, const Color& color, Scriptable* target) const
 {
-	TextArea* ta = core->GetMessageTextArea();
+	Label* l = core->GetMessageLabel();
+	if (l && l->IsVisible()) {
+		l->SetColors(color, ColorBlack);
+		// Also keep the message in the log: the label goes away with its window (B36, B177)
+		if (core->GetMessageTextArea(0)) {
+			DisplayMarkupString(fmt::format(DisplayFormat, color.Packed(), text));
+		}
+		l->SetText(std::move(text));
+		return;
+	}
+
+	// ees use a textarea in the inventory instead of a label
+	TextArea* ta = core->GetMessageTextArea(1);
+	if (ta && ta->IsVisible()) {
+		ta->SetText(fmt::format(DisplayFormat, color.Packed(), text));
+		return;
+	}
+
+	ta = core->GetMessageTextArea(0);
 	if (ta) {
 		DisplayMarkupString(fmt::format(DisplayFormat, color.Packed(), text));
+		return;
 	}
 
-	Label* l = core->GetMessageLabel();
-	if (l) {
-		l->SetColors(color, ColorBlack);
-		l->SetText(std::move(text));
-	} else if (core->HasFeature(GFFlags::HAS_EE_EFFECTS)) {
-		// ees have a text area instead
-		ta = core->GetMessageTextArea(1);
-		if (ta) ta->SetText(fmt::format(DisplayFormat, color.Packed(), text));
-	}
-
-	if (target && l == nullptr && ta == nullptr) {
-		// overhead text only if we dont have somewhere else for the message
+	if (target) {
 		target->overHead.SetText(std::move(text));
 	}
 }

@@ -1,22 +1,6 @@
-/* GemRB - Infinity Engine Emulator
- * Copyright (C) 2003-2005 The GemRB Project
- *
- * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
- * of the License, or (at your option) any later version.
- *
- * This program is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
- *
- * You should have received a copy of the GNU General Public License
- * along with this program; if not, write to the Free Software
- * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.
- *
- *
- */
+// SPDX-FileCopyrightText: 2003 Contributors to the GemRB project <https://gemrb.org>
+//
+// SPDX-License-Identifier: GPL-2.0-or-later
 
 #include "GameScript/Matching.h"
 
@@ -135,7 +119,7 @@ static inline bool DoObjectChecks(const Map* map, const Scriptable* Sender, Acto
 	}
 
 	// line of sight check
-	if (!map->IsVisibleLOS(Sender->SMPos, target->SMPos, source)) return false;
+	if (!map->IsVisibleLOS(Sender->SMPos, target->SMPos)) return false;
 
 	// protection against creature
 	if (target->fxqueue.HasEffect(fx_protection_creature_ref)) {
@@ -230,14 +214,14 @@ static Targets* EvaluateObject(const Map* map, const Scriptable* Sender, const O
 	return tgts;
 }
 
-Targets* GetAllObjects(const Map* map, Scriptable* Sender, const Action* parameters, int gaFlags)
+Targets* GetAllObjects(const Map* map, Scriptable* Sender, const Holder<Action> parameters, int gaFlags)
 {
-	return GetAllObjects(map, Sender, parameters->objects[1], gaFlags, parameters->flags & ACF_MISSING_OBJECT);
+	return GetAllObjects(map, Sender, parameters->objects[1].get(), gaFlags, parameters->flags & ACF_MISSING_OBJECT);
 }
 
 Targets* GetAllObjects(const Map* map, Scriptable* Sender, const Trigger* parameters, int gaFlags)
 {
-	return GetAllObjects(map, Sender, parameters->objectParameter, gaFlags, parameters->flags & TF_MISSING_OBJECT);
+	return GetAllObjects(map, Sender, parameters->objectParameter.get(), gaFlags, parameters->flags & TF_MISSING_OBJECT);
 }
 
 Targets* GetAllObjects(const Map* map, Scriptable* Sender, const Object* oC, int ga_flags, bool anyone)
@@ -318,9 +302,9 @@ Scriptable* GetActorObject(const TileMap* TMap, const ieVariable& name)
 }
 
 // blocking actions need to store some kinds of objects between ticks
-Scriptable* GetStoredActorFromObject(Scriptable* Sender, const Action* parameters, int gaFlags)
+Scriptable* GetStoredActorFromObject(Scriptable* Sender, const Holder<Action> parameters, int gaFlags)
 {
-	return GetStoredActorFromObject(Sender, parameters->objects[1], gaFlags, parameters->flags & ACF_MISSING_OBJECT);
+	return GetStoredActorFromObject(Sender, parameters->objects[1].get(), gaFlags, parameters->flags & ACF_MISSING_OBJECT);
 }
 
 Scriptable* GetStoredActorFromObject(Scriptable* Sender, const Object* oC, int ga_flags, bool anyone)
@@ -348,17 +332,17 @@ Scriptable* GetStoredActorFromObject(Scriptable* Sender, const Object* oC, int g
 
 Scriptable* GetScriptableFromObject(Scriptable* Sender, const Trigger* parameters, int gaFlags)
 {
-	return GetScriptableFromObject(Sender, parameters->objectParameter, gaFlags, parameters->flags & TF_MISSING_OBJECT);
+	return GetScriptableFromObject(Sender, parameters->objectParameter.get(), gaFlags, parameters->flags & TF_MISSING_OBJECT);
 }
 
-Scriptable* GetScriptableFromObject(Scriptable* Sender, const Action* parameters, int gaFlags)
+Scriptable* GetScriptableFromObject(Scriptable* Sender, const Holder<Action> parameters, int gaFlags)
 {
-	return GetScriptableFromObject(Sender, parameters->objects[1], gaFlags, parameters->flags & ACF_MISSING_OBJECT);
+	return GetScriptableFromObject(Sender, parameters->objects[1].get(), gaFlags, parameters->flags & ACF_MISSING_OBJECT);
 }
 
-Scriptable* GetScriptableFromObject2(Scriptable* Sender, const Action* parameters, int gaFlags)
+Scriptable* GetScriptableFromObject2(Scriptable* Sender, const Holder<Action> parameters, int gaFlags)
 {
-	return GetScriptableFromObject(Sender, parameters->objects[2], gaFlags, parameters->flags & ACF_MISSING_OBJECT);
+	return GetScriptableFromObject(Sender, parameters->objects[2].get(), gaFlags, parameters->flags & ACF_MISSING_OBJECT);
 }
 
 Scriptable* GetScriptableFromObject(Scriptable* Sender, const Object* oC, int gaFlags, bool anyone)
@@ -479,7 +463,7 @@ bool MatchActor(const Scriptable* Sender, ieDword actorID, const Object* oC)
 
 int GetObjectCount(Scriptable* Sender, const Trigger* parameters)
 {
-	const Object* oC = parameters->objectParameter;
+	const Object* oC = parameters->objectParameter.get();
 	return GetObjectCount(Sender, oC, parameters->flags & TF_MISSING_OBJECT);
 }
 
@@ -509,7 +493,7 @@ int GetObjectCount(Scriptable* Sender, const Object* oC, bool anyone)
 //actor having at high level
 int GetObjectLevelCount(Scriptable* Sender, const Trigger* parameters)
 {
-	const Object* oC = parameters->objectParameter;
+	const Object* oC = parameters->objectParameter.get();
 	bool anyone = parameters->flags & TF_MISSING_OBJECT;
 	if (!oC && !anyone) {
 		return 0;
@@ -565,7 +549,7 @@ Targets* XthNearestDoor(Targets* parameters, unsigned int count)
 	}
 	for (const auto& door : map->TMap->GetDoors()) {
 		unsigned int dist = Distance(origin->Pos, door->Pos);
-		parameters->AddTarget(door, dist, 0);
+		parameters->AddTarget(door.get(), dist, 0);
 	}
 
 	//now get the xth door

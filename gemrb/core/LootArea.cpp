@@ -89,7 +89,7 @@ static bool InView(const Map* map, const Point& p, const Point& centre, int feet
 {
 	if (!InLootCircle(p, centre, feet) || !map->IsExplored(p)) return false; // the map shows piles in the fog
 	// a circle around a point in a wall has no line of sight
-	return bool(map->GetBlocked(centre) & PathMapFlags::SIDEWALL) || map->IsVisibleLOS(centre, p, nullptr);
+	return bool(map->GetBlocked(centre) & PathMapFlags::SIDEWALL) || map->IsVisibleLOS(centre, p);
 }
 
 static int WayOnGround(const Point& p, const Point& centre)
@@ -103,7 +103,8 @@ std::vector<LootRow> CollectLoot(const Map* map, const Point& centre, int feet)
 	std::vector<LootRow> rows;
 	const std::vector<Actor*> dead = GetDead(map);
 
-	for (Container* pile : map->TMap->GetContainers()) {
+	for (const auto& container : map->TMap->GetContainers()) {
+		Container* pile = container.get();
 		if (pile->containerType != IE_CONTAINER_PILE) continue;
 		if (!pile->inventory.GetSlotCount() || pile->Flags & CONT_DISABLED) continue;
 		if (!InView(map, pile->Pos, centre, feet)) continue;
@@ -122,7 +123,8 @@ Container* GetGroundPile(Map* map, const Point& centre, int feet)
 {
 	const std::vector<Actor*> dead = GetDead(map);
 	Container* best = nullptr;
-	for (Container* pile : map->TMap->GetContainers()) {
+	for (const auto& container : map->TMap->GetContainers()) {
+		Container* pile = container.get();
 		if (pile->containerType != IE_CONTAINER_PILE || pile->Flags & CONT_DISABLED) continue;
 		if (best && WayOnGround(best->Pos, centre) <= WayOnGround(pile->Pos, centre)) continue;
 		if (!InView(map, pile->Pos, centre, feet) || MakeRow(pile, dead).side != LootRow::Side::Items) continue;
@@ -131,7 +133,7 @@ Container* GetGroundPile(Map* map, const Point& centre, int feet)
 	if (best) return best;
 
 	// a pile covers one square of the search map
-	const auto middle = [](const Point& p) { return SearchmapPoint(p).ToNavmapPoint() + Point(8, 6); };
+	const auto middle = [](const Point& p) { return SearchmapPoint(p).ToNavmapCenter(); };
 	std::vector<Point> places;
 	for (int y = -feet; y <= feet; ++y) {
 		for (int x = -feet; x <= feet; ++x) {

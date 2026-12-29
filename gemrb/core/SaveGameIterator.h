@@ -1,22 +1,6 @@
-/* GemRB - Infinity Engine Emulator
- * Copyright (C) 2003 The GemRB Project
- *
- * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
- * of the License, or (at your option) any later version.
-
- * This program is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
- * GNU General Public License for more details.
-
- * You should have received a copy of the GNU General Public License
- * along with this program; if not, write to the Free Software
- * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.
- *
- *
- */
+// SPDX-FileCopyrightText: 2003 Contributors to the GemRB project <https://gemrb.org>
+//
+// SPDX-License-Identifier: GPL-2.0-or-later
 
 #ifndef SAVEGAMEITERATOR_H
 #define SAVEGAMEITERATOR_H
@@ -41,10 +25,13 @@ public:
 	~SaveGameIterator() noexcept = default;
 	const charlist& GetSaveGames();
 	void DeleteSaveGame(const Holder<SaveGame>&) const;
-	int CreateSaveGame(Holder<SaveGame> save, const String& slotname, bool force = false) const;
-	int CreateSaveGame(Holder<SaveGame>, StringView slotname, bool force = false) const;
-	int CreateSaveGame(int index, bool mqs = false);
+	int CreateSaveGame(Holder<SaveGame> save, const String& slotname, Holder<Sprite2D> preview, bool force = false) const;
+	int CreateSaveGame(Holder<SaveGame>, StringView slotname, Holder<Sprite2D> preview, bool force = false) const;
+	// afterFight: the party left a fight, and the combat counter still runs
+	int CreateSaveGame(int index, bool mqs, Holder<Sprite2D> preview, bool afterFight = false);
 	Holder<SaveGame> GetSaveGame(const String& slotname);
+
+	static int CanSave(bool afterFight = false);
 
 private:
 	bool RescanSaveGames();

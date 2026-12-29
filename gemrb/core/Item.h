@@ -1,22 +1,6 @@
-/* GemRB - Infinity Engine Emulator
- * Copyright (C) 2003 The GemRB Project
- *
- * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
- * of the License, or (at your option) any later version.
- *
- * This program is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
- *
- * You should have received a copy of the GNU General Public License
- * along with this program; if not, write to the Free Software
- * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.
- *
- *
- */
+// SPDX-FileCopyrightText: 2003 Contributors to the GemRB project <https://gemrb.org>
+//
+// SPDX-License-Identifier: GPL-2.0-or-later
 
 /**
  * @file Item.h
@@ -130,7 +114,6 @@ class GEM_EXPORT ITMExtHeader {
 public:
 	ITMExtHeader() noexcept = default;
 	ITMExtHeader(const ITMExtHeader&) = delete;
-	~ITMExtHeader();
 	ITMExtHeader& operator=(const ITMExtHeader&) = delete;
 	ieByte AttackType = 0;
 	ieByte IDReq = 0; // in pst also holds the equivalent of spl friendly bit, but with only 2 senseless users
@@ -162,7 +145,7 @@ public:
 	std::array<ieWord, 3> MeleeAnimation;
 	//this value is set in projectiles and launchers too
 	int ProjectileQualifier = 0; // this is a derived value determined on load time
-	std::vector<Effect*> features;
+	std::vector<std::unique_ptr<Effect>> features;
 };
 
 /**
@@ -174,11 +157,10 @@ class GEM_EXPORT Item {
 public:
 	Item() noexcept = default;
 	Item(const Item&) = delete;
-	~Item();
 	Item& operator=(const Item&) = delete;
 
-	std::vector<ITMExtHeader> ext_headers;
-	std::vector<Effect*> equipping_features;
+	std::vector<ITMExtHeader> extHeaders;
+	std::vector<std::unique_ptr<Effect>> equipping_features;
 	ResRef Name; //the resref of the item itself!
 
 	ieStrRef ItemName = ieStrRef::INVALID;
@@ -248,10 +230,10 @@ public:
 	EffectQueue GetEffectBlock(Scriptable* self, const Point& pos, int header, ieDwordSigned invslot, ieDword pro) const;
 	//returns a projectile created from an extended header
 	//if miss is non-zero, then no effects will be loaded
-	Projectile* GetProjectile(Scriptable* self, int header, const Point& target, ieDwordSigned invslot, int miss) const;
+	std::unique_ptr<Projectile> GetProjectile(Scriptable* self, int header, const Point& target, ieDwordSigned invslot, int miss) const;
 	//Builds an equipping glow effect from gradient colour
 	//this stuff is not item specific, could be moved elsewhere
-	Effect* BuildGlowEffect(int gradient) const;
+	std::unique_ptr<Effect> BuildGlowEffect(int gradient) const;
 	//returns the average damage of the weapon (doesn't check for special effects)
 	int GetDamagePotential(bool ranged, const ITMExtHeader*& header) const;
 	//returns the weapon header
@@ -259,7 +241,7 @@ public:
 	int GetWeaponHeaderNumber(bool ranged) const;
 	int GetEquipmentHeaderNumber(int cnt) const;
 	const ITMExtHeader* GetExtHeader(int which) const;
-	size_t GetExtHeaderCount() const { return ext_headers.size(); };
+	size_t GetExtHeaderCount() const { return extHeaders.size(); };
 	unsigned int GetCastingDistance(int header) const;
 	// returns  a vector with details about any extended headers containing fx_damage with a 100% probability
 	std::vector<DMGOpcodeInfo> GetDamageOpcodesDetails(const ITMExtHeader* header) const;

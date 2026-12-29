@@ -1,20 +1,6 @@
-# GemRB - Infinity Engine Emulator
-# Copyright (C) 2010 The GemRB Project
+# SPDX-FileCopyrightText: 2010 Contributors to the GemRB project <https://gemrb.org>
 #
-# This program is free software; you can redistribute it and/or
-# modify it under the terms of the GNU General Public License
-# as published by the Free Software Foundation; either version 2
-# of the License, or (at your option) any later version.
-#
-# This program is distributed in the hope that it will be useful,
-# but WITHOUT ANY WARRANTY; without even the implied warranty of
-# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
-# GNU General Public License for more details.
-#
-# You should have received a copy of the GNU General Public License
-# along with this program; if not, write to the Free Software
-# Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.
-#
+# SPDX-License-Identifier: GPL-2.0-or-later
 
 import re
 
@@ -306,14 +292,14 @@ def GetIWD2RestrictedRaces(mask):
 
 	for i in range(n):
 		rowName = CommonTables.Races.GetRowName(i)
-		raceMask = CommonTables.Races.GetValue(rowName, "USABILITY")
-		nameRef = CommonTables.Races.GetValue(rowName, "NAME_REF")
+		raceMask = CommonTables.RaceData.GetValue(rowName, "USABILITY")
+		nameRef = CommonTables.Races.GetValue (rowName, "NAME", GTV_REF)
 
 		if raceMask == 0x7FFFFFFF: # GetValue gives as signed value
 			raceMask = 0x80000000
 
 		if mask & raceMask:
-			text += GemRB.GetString(nameRef) + "\n  "
+			text += nameRef + "\n  "
 
 	return text
 
@@ -344,7 +330,7 @@ def GetIWD2RestrictedClassesAndKits(classesMask, kitsMask):
 		rowName = CommonTables.Classes.GetRowName(i)
 		parentClass = CommonTables.Classes.GetValue(rowName, "CLASS")
 		mask = CommonTables.Classes.GetValue(rowName, "USABILITY")
-		nameRef = CommonTables.Classes.GetValue(rowName, "NAME_REF")
+		nameRef = CommonTables.ClassText.GetValue (rowName, "LOWER")
 		kitMask = ClassKitUsability.get(i + 1, 0)
 
 		if parentClass != 0:
@@ -357,7 +343,7 @@ def GetIWD2RestrictedClassesAndKits(classesMask, kitsMask):
 					kitName = CommonTables.Classes.GetRowName(j)
 					parentClass = CommonTables.Classes.GetValue(kitName, "CLASS")
 					mask = CommonTables.Classes.GetValue(kitName, "USABILITY")
-					nameRef = CommonTables.Classes.GetValue(kitName, "NAME_REF")
+					nameRef = CommonTables.ClassText.GetValue (kitName, "LOWER")
 
 					if parentClass != i + 1:
 						continue
@@ -1168,4 +1154,47 @@ def UpdateInventorySlot (pc, Button, Slot, Type, Equipped=False):
 		Button.SetFlags (IE_GUI_BUTTON_HORIZONTAL, OP_NAND)
 		# this check does not catch scrolls that are not learnable (e.g. priest scrolls)
 		Button.SetItemIcon (Slot['ItemResRef'], 1 if GameCheck.IsAnyEE () and scroll else 0)
+	return
+
+# PST uses a button, IWD2 two types, the rest are the same with two labels
+def SetEncumbranceLabels (Window, ControlID, Control2ID, pc):
+	"""Displays the encumbrance as a ratio of current to maximum."""
+
+	# encumbrance
+	encumbrance = GemRB.GetPlayerStat (pc, IE_ENCUMBRANCE)
+	maxEncumb = GemRB.GetMaxEncumbrance (pc)
+
+	Control = Window.GetControl (ControlID)
+	if GameCheck.IsPST():
+		# FIXME: there should be a space before LB symbol (':') - but there is no frame for it and our doesn't cut it
+		Control.SetText (str (encumbrance) + ":\n\n" + str (maxEncumb) + ":")
+	elif GameCheck.IsIWD2 () and not Control2ID:
+		Control.SetText (str (encumbrance) + "/" + str(maxEncumb) + GemRB.GetString (39537))
+	else:
+		Control.SetText (str (encumbrance) + ":")
+		if not Control2ID: # shouldn't happen
+			print("Missing second control parameter to SetEncumbranceLabels!")
+			return
+		Control2 = Window.GetControl (Control2ID)
+		Control2.SetText (str (maxEncumb) + ":")
+
+	ratio = encumbrance / maxEncumb
+	if GameCheck.IsIWD2 () or GameCheck.IsPST ():
+		if ratio > 1.0:
+			Control.SetColor ({'r' : 255, 'g' : 0, 'b' : 0})
+		elif ratio > 0.8:
+			Control.SetColor ({'r' : 255, 'g' : 255, 'b' : 0})
+		else:
+			Control.SetColor ({'r' : 255, 'g' : 255, 'b' : 255})
+
+		if Control2ID:
+			Control2.SetColor ({'r' : 255, 'g' : 0, 'b' : 0})
+	else:
+		if ratio > 1.0:
+			Control.SetFont ("NUMBER3");
+		elif ratio > 0.8:
+			Control.SetFont ("NUMBER2");
+		else:
+			Control.SetFont ("NUMBER");
+
 	return

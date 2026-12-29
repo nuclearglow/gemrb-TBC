@@ -1,22 +1,6 @@
-/* GemRB - Infinity Engine Emulator
- * Copyright (C) 2003 The GemRB Project
- *
- * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
- * of the License, or (at your option) any later version.
-
- * This program is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
-
- * You should have received a copy of the GNU General Public License
- * along with this program; if not, write to the Free Software
- * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.
- *
- *
- */
+// SPDX-FileCopyrightText: 2003 Contributors to the GemRB project <https://gemrb.org>
+//
+// SPDX-License-Identifier: GPL-2.0-or-later
 
 //This class represents the inventory of stores (.sto), area containers (.are)
 //or actors (.cre).
@@ -51,7 +35,6 @@ static int LAST_MELEE = -1;
 static int SLOT_RANGED = -1;
 static int LAST_RANGED = -1;
 static int SLOT_QUICK = -1;
-static int LAST_QUICK = -1;
 static int SLOT_INV = -1;
 static int LAST_INV = -1;
 static int SLOT_LEFT = -1;
@@ -98,7 +81,6 @@ void Inventory::Init()
 	SLOT_RANGED = -1;
 	LAST_RANGED = -1;
 	SLOT_QUICK = -1;
-	LAST_QUICK = -1;
 	SLOT_LEFT = -1;
 	SLOT_ARMOR = -1;
 	IWD2 = core->HasFeature(GFFlags::HAS_WEAPON_SETS);
@@ -226,7 +208,14 @@ void Inventory::AddSlotEffects(ieDword index)
 
 	ieWord gradient = itm->GetWieldedGradient();
 	if (gradient != 0xffff) {
-		Owner->SetBase(IE_COLORS, gradient);
+		// pst: only the colour slot of the weapon, not eg. the hair or the clothes
+		constexpr ieByte weaponLocation = 0x80;
+		for (int i = 0; i < 6; ++i) {
+			if (Owner->ignoredFields.pstColorBytes[3 + i] == weaponLocation) {
+				Owner->SetBase(IE_COLORS + i, gradient);
+				break;
+			}
+		}
 	}
 
 	//get the equipping effects
@@ -1046,6 +1035,7 @@ bool Inventory::EquipItem(ieDword slot)
 				slot = GetWeaponSlot(weaponslot);
 			}
 			if (ieWordSigned(equip) == Equipped && newHeader == EquippedHeader) {
+				if (!Owner->weaponInfo[0].extHeader) CacheAllWeaponInfo();
 				gamedata->FreeItem(itm, item->ItemResRef, false);
 				return false;
 			}
@@ -1069,12 +1059,18 @@ bool Inventory::EquipItem(ieDword slot)
 				return false;
 			}
 
-			weaponslot -= SLOT_MELEE;
-			SetEquippedSlot((ieWordSigned) (slot - SLOT_MELEE), newHeader);
-			effect = 0; // SetEquippedSlot will already call AddSlotEffects
-			// it is unsure if we can have multiple equipping headers for bows/arrow
-			// it is unclear which item's header index should go there
-			Owner->SetupQuickSlot(ACT_WEAPON1 + weaponslot, slot, 0);
+			if (IWD2) {
+				// iwd2 didn't switch weapons on ammo equip
+				// only do the flags and core fx portion of SetEquippedSlot (other half at the end of function)
+				CREItem* item2 = GetSlotItem(slot);
+				item2->Flags |= IE_INV_ITEM_EQUIPPED;
+			} else {
+				SetEquippedSlot(static_cast<ieWordSigned>(slot - SLOT_MELEE), newHeader);
+				effect = 0; // SetEquippedSlot will already call AddSlotEffects
+				// it is unsure if we can have multiple equipping headers for bows/arrow
+				// it is unclear which item's header index should go there
+				Owner->SetupQuickSlot(ACT_WEAPON1 + weaponslot - SLOT_MELEE, slot, 0);
+			}
 			break;
 		case SLOT_EFFECT_HEAD:
 			if (itm->AnimationType == Owner->HelmetRef) {
@@ -1087,13 +1083,17 @@ bool Inventory::EquipItem(ieDword slot)
 		case SLOT_EFFECT_ITEM:
 			//adjusting armour level if needed
 			if (armorLevel >= IE_ANI_NO_ARMOR && armorLevel <= IE_ANI_HEAVY_ARMOR) {
-				if (Owner->GetBase(IE_ARMOR_TYPE) == ieDword(armorLevel)) {
+				// mages only change their look with robes, everybody else only with armour
+				const bool robe = itm->AnimationType[1] == 'W';
+				const bool mage = (Owner->GetBase(IE_ANIMATION_ID) & 0xF00) == 0x200;
+				if (robe != mage || Owner->GetBase(IE_ARMOR_TYPE) == ieDword(armorLevel)) {
 					ret = false;
 					goto final;
 				}
 				Owner->SetBase(IE_ARMOR_TYPE, armorLevel);
 				Owner->ClearCurrentStanceAnims();
-			} else {
+			} else if (itm->AnimationType[0] != ' ' && itm->AnimationType[0] != 0) {
+				// rings, boots and other worn items without an animation leave the shield alone
 				if (!UpdateShieldAnimation(itm)) {
 					ret = false;
 					goto final;
@@ -1145,10 +1145,10 @@ int Inventory::FindRangedProjectile(unsigned int type) const
 
 		const Item* itm = GetItemPointer(i, Slot);
 		if (!itm) continue;
-		const ITMExtHeader* ext_header = itm->GetExtHeader(0);
+		const ITMExtHeader* extHeader = itm->GetExtHeader(0);
 		unsigned int weapontype = 0;
-		if (ext_header) {
-			weapontype = ext_header->ProjectileQualifier;
+		if (extHeader) {
+			weapontype = extHeader->ProjectileQualifier;
 		}
 		gamedata->FreeItem(itm, Slot->ItemResRef, false);
 		if (weapontype & type) {
@@ -1174,10 +1174,10 @@ int Inventory::FindSlotRangedWeapon(ieDword slot) const
 	if (!itm) return SLOT_FIST;
 
 	//always look for a ranged header when looking for a projectile/projector
-	const ITMExtHeader* ext_header = itm->GetWeaponHeader(true);
+	const ITMExtHeader* extHeader = itm->GetWeaponHeader(true);
 	unsigned int type = 0;
-	if (ext_header) {
-		type = ext_header->ProjectileQualifier;
+	if (extHeader) {
+		type = extHeader->ProjectileQualifier;
 	}
 	gamedata->FreeItem(itm, Slot->ItemResRef, false);
 	return FindTypedRangedWeapon(type);
@@ -1196,10 +1196,10 @@ int Inventory::FindTypedRangedWeapon(unsigned int type) const
 		const Item* itm = GetItemPointer(i, Slot);
 		if (!itm) continue;
 		//always look for a ranged header when looking for a projectile/projector
-		const ITMExtHeader* ext_header = itm->GetWeaponHeader(true);
+		const ITMExtHeader* extHeader = itm->GetWeaponHeader(true);
 		int weapontype = 0;
-		if (ext_header && (ext_header->AttackType == ITEM_AT_BOW || (ext_header->AttackType == ITEM_AT_PROJECTILE && !ext_header->Charges))) {
-			weapontype = ext_header->ProjectileQualifier;
+		if (extHeader && (extHeader->AttackType == ITEM_AT_BOW || (extHeader->AttackType == ITEM_AT_PROJECTILE && !extHeader->Charges))) {
+			weapontype = extHeader->ProjectileQualifier;
 		}
 		gamedata->FreeItem(itm, Slot->ItemResRef, false);
 		if (weapontype & type) {
@@ -1244,7 +1244,6 @@ void Inventory::SetQuickSlot(int arg)
 	if (SLOT_QUICK == -1) {
 		SLOT_QUICK = arg;
 	}
-	LAST_QUICK = arg;
 }
 
 void Inventory::SetInventorySlot(int arg)
@@ -1409,6 +1408,12 @@ bool Inventory::SetEquippedSlot(ieWordSigned slotcode, ieWord header, bool noFX)
 	if (effects) {
 		CREItem* item = GetSlotItem(newslot);
 		item->Flags |= IE_INV_ITEM_EQUIPPED;
+		// things that can't be wielded do nothing in a weapon slot, eg. the "ring" of iwd's ghosts
+		if (effects == SLOT_EFFECT_MELEE) {
+			const Item* itm = gamedata->GetItem(item->ItemResRef, true);
+			noFX = noFX || !itm || itm->extHeaders.empty();
+			gamedata->FreeItem(itm, item->ItemResRef, false);
+		}
 		if (!noFX) {
 			AddSlotEffects(newslot);
 
@@ -1769,7 +1774,7 @@ void Inventory::BreakItemSlot(ieDword slot)
 	} else {
 		newItem = itm->ReplacementItem;
 	}
-	gamedata->FreeItem(itm, Slot->ItemResRef, true);
+	gamedata->FreeItem(itm, Slot->ItemResRef, false);
 	//this depends on setslotitemres using setslotitem
 	SetSlotItemRes(newItem, slot, 0, 0, 0);
 	ieDword slotEffects = core->QuerySlotEffects(slot);
@@ -1777,11 +1782,7 @@ void Inventory::BreakItemSlot(ieDword slot)
 	if (slotEffects == SLOT_EFFECT_MELEE) {
 		replaced = EquipBestWeapon(EQUIP_MELEE);
 	} else if (slotEffects == SLOT_EFFECT_MISSILE) {
-		replaced = EquipBestWeapon(EQUIP_RANGED);
-		// a launcher without ammunition gives the fists
-		if (Equipped == IW_NO_EQUIPPED) {
-			replaced = EquipBestWeapon(EQUIP_MELEE);
-		}
+		replaced = EquipBestWeapon(EQUIP_RANGED | EQUIP_MELEE);
 	}
 	if (!replaced) CacheAllWeaponInfo();
 }
@@ -1842,6 +1843,7 @@ bool Inventory::EquipBestWeapon(int flags)
 	ieDword bestSlot = SLOT_FIST;
 	const ITMExtHeader* header;
 	CREItem* Slot;
+	bool checkAll = (flags & (EQUIP_MELEE | EQUIP_RANGED)) == (EQUIP_MELEE | EQUIP_RANGED);
 
 	//cannot change equipment when holding magic weapons
 	if (Equipped == SLOT_MAGIC - SLOT_MELEE && !(flags & EQUIP_FORCE)) {
@@ -1850,7 +1852,7 @@ bool Inventory::EquipBestWeapon(int flags)
 
 	if (flags & EQUIP_RANGED) {
 		CanEquipRanged(damage, bestSlot);
-		if (int(bestSlot) == SLOT_FIST && !(flags & EQUIP_MELEE)) return false;
+		if (int(bestSlot) == SLOT_FIST && !checkAll) return false;
 	}
 
 	if (flags & EQUIP_MELEE) {
@@ -1899,14 +1901,14 @@ bool Inventory::GetEquipmentInfo(std::vector<ItemExtHeader>& headerList, int sta
 		if (!itm) {
 			continue;
 		}
-		for (size_t ehc = 0; ehc < itm->ext_headers.size(); ++ehc) {
-			const ITMExtHeader* ext_header = &itm->ext_headers[ehc];
-			if (ext_header->Location != ITEM_LOC_EQUIPMENT) {
+		for (size_t ehc = 0; ehc < itm->extHeaders.size(); ++ehc) {
+			const ITMExtHeader* extHeader = &itm->extHeaders[ehc];
+			if (extHeader->Location != ITEM_LOC_EQUIPMENT) {
 				continue;
 			}
 			//skipping if we cannot use the item
 			int idreq1 = (slot->Flags & IE_INV_ITEM_IDENTIFIED);
-			IDNeeded idreq2 = static_cast<IDNeeded>(ext_header->IDReq);
+			IDNeeded idreq2 = static_cast<IDNeeded>(extHeader->IDReq);
 			if (idreq2 == IDNeeded::Never && idreq1) continue;
 			if (idreq2 == IDNeeded::Yes && !idreq1) continue;
 
@@ -1921,11 +1923,11 @@ bool Inventory::GetEquipmentInfo(std::vector<ItemExtHeader>& headerList, int sta
 				return true;
 			}
 			count--;
-			headerList[pos].CopyITMExtHeader(*ext_header);
+			headerList[pos].CopyITMExtHeader(*extHeader);
 			headerList[pos].itemName = slot->ItemResRef;
 			headerList[pos].slot = idx;
 			headerList[pos].headerindex = ehc;
-			if (!ext_header->Charges) {
+			if (!extHeader->Charges) {
 				headerList[pos].Charges = 0xffff;
 				pos++;
 				continue;
@@ -2036,7 +2038,9 @@ void Inventory::UpdateWeaponAnimation()
 	if (header) meleeAnimation = header->MeleeAnimation;
 	if (itm)
 		gamedata->FreeItem(itm, Slot->ItemResRef, false);
-	Owner->SetUsedWeapon(AnimationType, meleeAnimation, WeaponType);
+	// bows are held in the left hand
+	bool leftHanded = Slot->Flags & IE_INV_ITEM_BOW;
+	Owner->SetUsedWeapon(AnimationType, meleeAnimation, WeaponType, leftHanded);
 }
 
 //this function will also check disabled slots (if that feature will be imped)
@@ -2055,6 +2059,14 @@ bool Inventory::IsSlotBlocked(int slot) const
 
 inline HCStrings Inventory::CanUseShieldSlot(int slot, bool ranged) const
 {
+	if (IWD2) {
+		// make sure the main hand does not contain a 2h weapon
+		const CREItem* mainItem = GetSlotItem(slot - 1);
+		if (mainItem && mainItem->Flags & IE_INV_ITEM_TWOHANDED) {
+			return HCStrings::TwohandedUsed;
+		}
+	}
+
 	const CREItem* item = GetSlotItem(slot);
 	if (!item) return HCStrings::count;
 
@@ -2086,7 +2098,7 @@ HCStrings Inventory::WhyCantEquip(int slot, int twohanded, bool ranged) const
 	}
 
 	//can't equip in shield slot if a weapon slot is twohanded or ranged
-	for (int i = SLOT_MELEE; i <= LAST_MELEE; i++) {
+	for (int i = SLOT_MELEE; i <= LAST_MELEE; i = i + 2) {
 		//see GetShieldSlot
 		int otherslot;
 		if (IWD2) {
@@ -2096,7 +2108,7 @@ HCStrings Inventory::WhyCantEquip(int slot, int twohanded, bool ranged) const
 		}
 		if (slot != otherslot) continue;
 
-		HCStrings shieldSlotUsable = CanUseShieldSlot(i, ranged);
+		HCStrings shieldSlotUsable = CanUseShieldSlot(otherslot, ranged);
 		if (shieldSlotUsable != HCStrings::count) {
 			return shieldSlotUsable;
 		}
@@ -2104,7 +2116,7 @@ HCStrings Inventory::WhyCantEquip(int slot, int twohanded, bool ranged) const
 
 	if (twohanded) {
 		if (IWD2) {
-			if (slot >= SLOT_MELEE && slot <= LAST_MELEE && (slot - SLOT_MELEE) & 1) {
+			if (slot >= SLOT_MELEE && slot <= LAST_MELEE + 1 && (slot - SLOT_MELEE) & 1) {
 				return HCStrings::NotInOffhand;
 			}
 		} else if (slot == SLOT_LEFT) {
@@ -2264,6 +2276,13 @@ void Inventory::EnforceUsability()
 			String msg = core->GetString(HCStrings::UnusableDroppedGround);
 			Owner->overHead.SetText(std::move(msg), true, true, ColorWhite);
 		}
+	}
+}
+
+void Inventory::ResolveItemExpiry(const ieDword hour) const
+{
+	for (CREItem* itm : Slots) {
+		if (itm) itm->ResolveExpiry(hour);
 	}
 }
 

@@ -1,30 +1,12 @@
-# GemRB - Infinity Engine Emulator
-# Copyright (C) 2026 The GemRB Project
+# SPDX-FileCopyrightText: 2026 Contributors to the GemRB project <https://gemrb.org>
 #
-# This program is free software; you can redistribute it and/or
-# modify it under the terms of the GNU General Public License
-# as published by the Free Software Foundation; either version 2
-# of the License, or (at your option) any later version.
-#
-# This program is distributed in the hope that it will be useful,
-# but WITHOUT ANY WARRANTY; without even the implied warranty of
-# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-# GNU General Public License for more details.
-#
-# You should have received a copy of the GNU General Public License
-# along with this program; if not, write to the Free Software
-# Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
-#
-#
+# SPDX-License-Identifier: GPL-2.0-or-later
 
 import GemRB
 
 import CommonTables
 import GameCheck
 import GUICommon
-
-if GameCheck.IsIWD2 ():
-	import IDLUCommon
 
 from GUIDefines import *
 from ie_restype import *
@@ -38,6 +20,8 @@ def ColorStatsFromPortrait (PortraitName):
 	if GameCheck.IsIWD1 ():
 		PortraitTable = GemRB.LoadTable ("PORTCOLR")
 		PortraitName = PortraitTable.GetRowName (PortraitName)
+	elif GameCheck.IsAnyEE ():
+		return ColorStatsFromEETables ()
 	else:
 		PortraitTable = GemRB.LoadTable ("pictures")
 
@@ -55,6 +39,27 @@ def ColorStatsFromPortrait (PortraitName):
 		IE_LEATHER_COLOR : GetColorForStat (0x1B),
 		IE_ARMOR_COLOR : GetColorForStat (0x16),
 		IE_HAIR_COLOR : PortraitTable.GetValue (PortraitName, "HAIR", GTV_INT)
+	}
+
+def ColorStatsFromEETables ():
+	RaceColorTable = GemRB.LoadTable ("racecolr")
+	ClassColorTable = GemRB.LoadTable ("clascolr")
+	pc = GemRB.GetVar ("Slot")
+	RaceName = GUICommon.GetRaceRowName (pc)
+	# why be consistent?
+	if RaceName == "HALF_ORC":
+		RaceName = "HALFORC"
+	# class or kit name
+	ClassName = GUICommon.GetKitRowName (pc)
+
+	return {
+		IE_METAL_COLOR : ClassColorTable.GetValue ("METAL", ClassName, GTV_INT),
+		IE_MINOR_COLOR : ClassColorTable.GetValue ("MINOR_CLOTH", ClassName, GTV_INT),
+		IE_MAJOR_COLOR : ClassColorTable.GetValue ("MAIN_CLOTH", ClassName, GTV_INT),
+		IE_SKIN_COLOR : RaceColorTable.GetValue ("SKIN", RaceName, GTV_INT),
+		IE_LEATHER_COLOR : ClassColorTable.GetValue ("LEATHER", ClassName, GTV_INT),
+		IE_ARMOR_COLOR : ClassColorTable.GetValue ("ARMOR", ClassName, GTV_INT),
+		IE_HAIR_COLOR : RaceColorTable.GetValue ("HAIR", RaceName, GTV_INT)
 	}
 
 def ColorStatsFromPC (pc):
@@ -82,8 +87,7 @@ def GetActorPaperDollIWD2 (pc):
 	PDollTable = GemRB.LoadTable ("avatars")
 	table = GemRB.LoadTable ("avprefr")
 
-	Race = IDLUCommon.GetRace (pc)
-	RaceName = CommonTables.Races.GetRowName (Race)
+	RaceName = GUICommon.GetRaceRowName (pc)
 	RaceID = CommonTables.Races.GetValue (RaceName, "ID", GTV_INT)
 	# look up base race if needed
 	if RaceID > 1000:
@@ -112,28 +116,28 @@ def GetActorPaperDollIWD2 (pc):
 
 def GetActorPaperDoll0 (pc):
 	# calculate the paperdoll animation id from the race, class and gender
-	anim_id = GemRB.GetPlayerStat (pc, IE_ANIMATION_ID)
-	if anim_id == 0x2000: # still in chargen
-		anim_id = 0x6000
+	AnimID = GemRB.GetPlayerStat (pc, IE_ANIMATION_ID)
+	if AnimID == 0x2000 or (GameCheck.IsIWD() and AnimID == 0x5101): # still in chargen
+		AnimID = 0x6000
 		table = GemRB.LoadTable ("avprefr")
 		Race = GemRB.GetPlayerStat (pc, IE_RACE)
-		anim_id = anim_id + table.GetValue (Race, 0)
+		AnimID = AnimID + table.GetValue (Race, 0)
 		table = GemRB.LoadTable ("avprefc")
 		ClassName = GUICommon.GetClassRowName (pc)
-		anim_id = anim_id + table.GetValue (ClassName, "CLASS")
+		AnimID = AnimID + table.GetValue (ClassName, "PREFIX", GTV_INT)
 		table = GemRB.LoadTable ("avprefg")
 		Gender = GemRB.GetPlayerStat (pc, IE_SEX)
-		anim_id = anim_id + table.GetValue (Gender, 0)
+		AnimID = AnimID + table.GetValue (Gender, 0)
 
 	level = GemRB.GetPlayerStat (pc, IE_ARMOR_TYPE) or 0
 	which = "LEVEL%d" % (level + 1)
-	anim_id = hex(anim_id)
-	doll = CommonTables.Pdolls.GetValue (anim_id, which)
+	AnimID = hex(AnimID)
+	doll = CommonTables.Pdolls.GetValue (AnimID, which)
 	if doll == "*":
 		# guess a name
 		doll = GemRB.GetAvatarsValue (pc, level) + "INV"
 		if not GemRB.HasResource (doll, RES_BAM):
-			print("GetActorPaperDoll: Missing paper doll for animation {} and {}".format(anim_id, which))
+			print("GetActorPaperDoll: Missing paper doll for animation {} and {}".format(AnimID, which))
 	return doll
 
 def OpenPaperDollWindow(pc, pack, stats):
@@ -248,16 +252,16 @@ def GetMyColor (row, i, offset, table):
 	if row < 2:
 		return table.GetValue (i, 0)
 	else:
-		return ColorTable.GetValue (row - 2, i)
+		return ColorTable.GetValue (row, i)
 
 def OpenColorPicker (row, pc, PickedColor, pack = "GUICG"):
 	if pack == "GUICG":
 		winID = 14
-		btnIDs = range(0, 33 if GameCheck.IsIWD2 () else 34)
+		btnIDs = range(0, 34)
 		offset = 0
 	elif pack == "GUIINV":
 		winID = 3
-		btnIDs = range(0, 33 if GameCheck.IsIWD2 () else 34)
+		btnIDs = range(0, 34)
 		offset = 0
 	else:
 		# only GUIREC remains valid so treat everything else as GUIREC
@@ -279,10 +283,12 @@ def OpenColorPicker (row, pc, PickedColor, pack = "GUICG"):
 
 	table = ColorTable
 	if GameCheck.IsIWD2 ():
-		Race = IDLUCommon.GetRace (pc)
-		RaceName = CommonTables.Races.GetRowName (Race)
-		HairTable = GemRB.LoadTable (CommonTables.Races.GetValue (RaceName, "HAIR"))
-		SkinTable = GemRB.LoadTable (CommonTables.Races.GetValue (RaceName, "SKIN"))
+		SRTable = GemRB.LoadTable ("srlist", False, True)
+		RaceName = GUICommon.GetRaceRowName (pc)
+		RaceIdx = SRTable.FindValue ("ROWNAME", RaceName)
+		RaceRow = SRTable.GetRowName (RaceIdx)
+		HairTable = GemRB.LoadTable (SRTable.GetValue (RaceRow, "HAIRCLRFILE"), False, True)
+		SkinTable = GemRB.LoadTable (SRTable.GetValue (RaceRow, "SKINCLRFILE"), False, True)
 		if row == 0:
 			btnIDs = range(HairTable.GetRowCount ())
 			table = HairTable
@@ -313,23 +319,7 @@ def OpenColorPicker (row, pc, PickedColor, pack = "GUICG"):
 		import CharGenCommon
 		CharGenCommon.PositionCharGenWin (ColorPicker, -2)
 
-	def RandomSelect():
-		color = "*"
-		while color == "*":
-			roll = GemRB.Roll (1, btnIDs[-1], 0)
-			if row < 2:
-				color = t.GetValue (roll, 0)
-			else:
-				color = ColorTable.GetValue (row - 2, roll)
-
-		GemRB.SetVar ("PickedColor", color)
-		ColorPicker.Close ()
-
 	if GameCheck.IsIWD2 ():
-		Button = ColorPicker.GetControl (33)
-		Button.OnPress (RandomSelect)
-		Button.SetText ("RND")
-
 		CancelButton = ColorPicker.GetControl (35)
 		CancelButton.SetText (13727)
 		CancelButton.OnPress (ColorPicker.Close)
@@ -346,14 +336,30 @@ def SelectPickerColor (stat):
 # overlay more images for weapons, shields and helmets
 # body armor already dictates the base paperdoll
 def SetupEquipment (pc, button, size, stats):
+	animID = GemRB.GetPlayerStat (pc, IE_ANIMATION_ID)
+
 	# Weapon
 	slotItem = GemRB.GetSlotItem (pc, GemRB.GetEquippedQuickSlot (pc))
 	if slotItem:
 		item = GemRB.GetItem (slotItem["ItemResRef"])
 		if item['AnimationType'] != '':
-			button.SetPLT ("WP" + size + item['AnimationType'] + "INV", stats, 1)
+			# human women have weapon files of their own in some games
+			weaponName = "WPN" + item['AnimationType'] + "INV"
+			if (animID & 0xF0FF) != 0x6010 or not GemRB.HasResource (weaponName, RES_BAM, 1):
+				weaponName = "WP" + size + item['AnimationType'] + "INV"
+			button.SetPLT (weaponName, stats, 1)
 
-	# Shield
+	# Helmet
+	slotItem = GemRB.GetSlotItem (pc, 1)
+	if slotItem:
+		# halflings use gnome helmet files
+		# only weapons exist with H, so this is fine for everyone
+		helmetSize = "S" if size == "H" else size
+		item = GemRB.GetItem (slotItem["ItemResRef"])
+		if item['AnimationType'] != '':
+			button.SetPLT ("WP" + helmetSize + item['AnimationType'] + "INV", stats, 3)
+
+	# Shield, partly covers the helmet of small people
 	slotItem = GemRB.GetSlotItem (pc, 3)
 	if slotItem:
 		itemname = slotItem["ItemResRef"]
@@ -365,14 +371,3 @@ def SetupEquipment (pc, button, size, stats):
 			else:
 				# shield
 				button.SetPLT ("WP" + size + item['AnimationType'] + "INV", stats, 2)
-
-	# Helmet
-	slotItem = GemRB.GetSlotItem (pc, 1)
-	if slotItem:
-		# halflings use gnome helmet files
-		# only weapons exist with H, so this is fine for everyone
-		if size == "H":
-			size = "S"
-		item = GemRB.GetItem (slotItem["ItemResRef"])
-		if item['AnimationType'] != '':
-			button.SetPLT ("WP" + size + item['AnimationType'] + "INV", stats, 3)

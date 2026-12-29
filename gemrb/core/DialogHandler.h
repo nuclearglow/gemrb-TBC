@@ -1,22 +1,6 @@
-/* GemRB - Infinity Engine Emulator
- * Copyright (C) 2003 The GemRB Project
- *
- * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
- * of the License, or (at your option) any later version.
-
- * This program is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
- * GNU General Public License for more details.
-
- * You should have received a copy of the GNU General Public License
- * along with this program; if not, write to the Free Software
- * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.
- *
- *
- */
+// SPDX-FileCopyrightText: 2003 Contributors to the GemRB project <https://gemrb.org>
+//
+// SPDX-License-Identifier: GPL-2.0-or-later
 
 #ifndef DIALOGHANDLER_H
 #define DIALOGHANDLER_H
@@ -25,8 +9,11 @@
 
 #include "Game.h"
 #include "Holder.h"
+#include "Resource.h"
 
 #include "Scriptable/Scriptable.h"
+
+#include <unordered_set>
 
 namespace GemRB {
 
@@ -58,6 +45,7 @@ private:
 	void UpdateJournalForTransition(const Holder<DialogTransition> tr) const;
 	void DialogChooseInitial(Scriptable* target, Actor* tgta) const;
 	int DialogChooseTransition(unsigned int choose, Scriptable*& target, Actor*& tgta, Actor* speaker);
+	const std::unordered_set<ieStrRef>* SpokenChoices() const;
 
 	Holder<DialogState> ds = nullptr;
 	Holder<Dialog> dlg = nullptr;
@@ -70,6 +58,8 @@ private:
 	Region prevViewport;
 
 	std::array<JournalSection, 4> sectionMap {};
+	// replies picked since the game was loaded, per dialog file
+	ResRefMap<std::unordered_set<ieStrRef>> spokenChoices;
 };
 
 }

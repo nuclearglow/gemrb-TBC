@@ -1,20 +1,6 @@
-# GemRB - Infinity Engine Emulator
-# Copyright (C) 2003-2004 The GemRB Project
+# SPDX-FileCopyrightText: 2003 Contributors to the GemRB project <https://gemrb.org>
 #
-# This program is free software; you can redistribute it and/or
-# modify it under the terms of the GNU General Public License
-# as published by the Free Software Foundation; either version 2
-# of the License, or (at your option) any later version.
-#
-# This program is distributed in the hope that it will be useful,
-# but WITHOUT ANY WARRANTY; without even the implied warranty of
-# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-# GNU General Public License for more details.
-#
-# You should have received a copy of the GNU General Public License
-# along with this program; if not, write to the Free Software
-# Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.
-#
+# SPDX-License-Identifier: GPL-2.0-or-later
 
 
 # GUISPL.py - scripts to control spells windows from GUISPL winpack
@@ -82,6 +68,7 @@ def NewSpellBookWindow(Window):
 	Window.AddAlias("WIN_SPL")
 	InitSpellBookWindow(Window)
 	GemRB.SetVar ("SpellBookSpellLevel", 0)
+	UpdateSpellBookWindow (Window)
 
 def GetActiveSpellBooks(pc):
 	return [i for i in range(8) if GemRB.GetMemorizableSpellsCount(pc, i, 0) > 0]
@@ -120,13 +107,8 @@ def SpellBookCycle (btn):
 	UpdateSpellBookWindow (btn.Window)
 	return
 
-def UpdateSpellBookWindow (Window):
-	pc = GemRB.GameGetSelectedPCSingle ()
-	ActiveSpellBooks = GetActiveSpellBooks(pc)
-	NumBooks = len(ActiveSpellBooks)
-
-	# update spellbook buttons
-	ActiveSpellBooks = GetActiveSpellBooks (pc)
+# update spellbook buttons
+def UpdateSpellBooksRow (Window, ActiveSpellBooks):
 	for i in range(3, -1, -1):
 		Button = Window.GetControl (88 + i)
 		if len(ActiveSpellBooks) > i:
@@ -143,8 +125,20 @@ def UpdateSpellBookWindow (Window):
 		Button = Window.GetControl (88 + (GemRB.GetVar ("SelectedBook") or 0))
 		Button.SetState (IE_GUI_BUTTON_SELECTED) # will reset "SelectedBook"
 
+def UpdateSpellBookWindow (Window):
+	pc = GemRB.GameGetSelectedPCSingle ()
+	ActiveSpellBooks = GetActiveSpellBooks(pc)
+	NumBooks = len(ActiveSpellBooks)
+
+	ActiveSpellBooks = GetActiveSpellBooks (pc)
+	UpdateSpellBooksRow (Window, ActiveSpellBooks)
+
 	BookIndex = GemRB.GetVar ("SelectedBook")
 	if BookIndex is not None:
+		if BookIndex >= NumBooks:
+			BookIndex = 0
+			GemRB.SetVar ("SelectedBook", None)
+			UpdateSpellBooksRow (Window, ActiveSpellBooks)
 		Button = Window.GetControl (92)
 		Button.SetDisabled(BookIndex <= 0)
 		Button.SetValue(BookIndex - 1)
@@ -227,7 +221,6 @@ def UpdateSpellBookWindow (Window):
 	# sorcerer-style books are different, since max_mem_cnt holds the total level capacity, not the slot count
 	# and they display just the current and total number of memorizations per level
 	max_mem_cnt = GemRB.GetMemorizableSpellsCount (pc, BookType, level)
-	mem_cnt = GetMemorizedSpellsCount (memorized) # count of unique memorized spells
 	true_mem_cnt = GemRB.GetMemorizedSpellsCount (pc, BookType, level, True)
 	Label = Window.GetControl (0x10000004)
 	if sorcerer_style:

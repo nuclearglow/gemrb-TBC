@@ -1,22 +1,6 @@
-/* GemRB - Infinity Engine Emulator
- * Copyright (C) 2003 The GemRB Project
- *
- * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
- * of the License, or (at your option) any later version.
-
- * This program is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
- * GNU General Public License for more details.
-
- * You should have received a copy of the GNU General Public License
- * along with this program; if not, write to the Free Software
- * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.
- *
- *
- */
+// SPDX-FileCopyrightText: 2003 Contributors to the GemRB project <https://gemrb.org>
+//
+// SPDX-License-Identifier: GPL-2.0-or-later
 
 #ifndef DIALOG_H
 #define DIALOG_H
@@ -54,7 +38,7 @@ struct DialogTransition {
 	ieStrRef textStrRef;
 	ieStrRef journalStrRef;
 	Holder<Condition> condition;
-	std::vector<Action*> actions;
+	std::vector<Holder<Action>> actions;
 	ResRef Dialog;
 	ieDword stateIndex;
 };
@@ -68,16 +52,6 @@ struct DialogState {
 };
 
 class GEM_EXPORT Dialog {
-public:
-	Dialog() noexcept = default;
-	Dialog(const Dialog&) = delete;
-	Dialog(Dialog&&) noexcept = default;
-	~Dialog();
-	Dialog& operator=(const Dialog&) = delete;
-
-private:
-	void FreeDialogState(Holder<DialogState> ds) const;
-
 public:
 	Holder<DialogState> GetState(unsigned int index) const;
 	int FindFirstState(Scriptable* target) const;

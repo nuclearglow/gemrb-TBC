@@ -1,22 +1,6 @@
-/* GemRB - Infinity Engine Emulator
- * Copyright (C) 2011 The GemRB Project
- *
- * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
- * of the License, or (at your option) any later version.
- *
- * This program is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
- *
- * You should have received a copy of the GNU General Public License
- * along with this program; if not, write to the Free Software
- * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.
- *
- *
- */
+// SPDX-FileCopyrightText: 2011 Contributors to the GemRB project <https://gemrb.org>
+//
+// SPDX-License-Identifier: GPL-2.0-or-later
 
 #import <QuartzCore/QuartzCore.h>
 #import <SDL.h>
@@ -129,7 +113,7 @@ extern int SDL_SendKeyboardKey(Uint8 state, SDL_Scancode scancode);
 @end
 
 #pragma mark end button subclasses
-// need a custom accessory view for the keybaord (for ctrl key modifier)
+// need a custom accessory view for the keyboard (for ctrl key modifier)
 @interface SDL_UIKIT_KBoardAccessoryView : UIView
 {}
 - (void)willMoveToWindow:(UIWindow *)newWindow;
@@ -148,18 +132,18 @@ extern int SDL_SendKeyboardKey(Uint8 state, SDL_Scancode scancode);
 
 - (void)willMoveToWindow:(UIWindow *)newWindow
 {
-	// newWindow is the window with the soft keybord
+	// newWindow is the window with the soft keyboard
 	[super willMoveToWindow:newWindow];
 	newWindow.alpha = 0.60;
 }
 
 @end
 
-@interface UITextField (KeyboardAccesory)
+@interface UITextField (KeyboardAccessory)
 -(UIView *)inputAccessoryView;// override UIKit and force our own
 @end
 
-@implementation UITextField (KeyboardAccesory)
+@implementation UITextField (KeyboardAccessory)
 - (UIView *)inputAccessoryView
 {
 	static SDL_UIKIT_KBoardAccessoryView* accessoryView = nil;

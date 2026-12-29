@@ -1,20 +1,6 @@
-# GemRB - Infinity Engine Emulator
-# Copyright (C) 2003-2004 The GemRB Project
+# SPDX-FileCopyrightText: 2003 Contributors to the GemRB project <https://gemrb.org>
 #
-# This program is free software; you can redistribute it and/or
-# modify it under the terms of the GNU General Public License
-# as published by the Free Software Foundation; either version 2
-# of the License, or (at your option) any later version.
-#
-# This program is distributed in the hope that it will be useful,
-# but WITHOUT ANY WARRANTY; without even the implied warranty of
-# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
-# GNU General Public License for more details.
-#
-# You should have received a copy of the GNU General Public License
-# along with this program; if not, write to the Free Software
-# Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.
-#
+# SPDX-License-Identifier: GPL-2.0-or-later
 
 
 # GUIMG.py - scripts to control mage spells windows from the GUIMG winpack
@@ -210,21 +196,31 @@ def UpdateMageWindow (MageWindow):
 			label.SetText (GemRB.GetString(61256) + " " + str(true_mem_cnt // known_cnt) + "/" + str(max_mem_cnt))
 		else:
 			label.SetText ("")
-	
+
+	# bg2 sorted the spells
+	knownSpells = []
+	for i in range (known_cnt):
+		ks = GemRB.GetKnownSpell (pc, spelltype, level, i)
+		knownSpells.append ((ks, i))
+	if GameCheck.IsBG2OrEE () or GameCheck.IsBGEE ():
+		knownSpells.sort (key = lambda tpl: GemRB.GetString (GemRB.GetSpell (tpl[0]["SpellResRef"])["SpellName"]))
+
 	btncount = GUICommon.GetGUISpellButtonCount()
 	i = 0
 	for i in range (known_cnt):
 		Button = MageWindow.GetControl (27 + i)
 		
-		ks = GemRB.GetKnownSpell (pc, spelltype, level, i)
+		ks = knownSpells[i][0]
+		Button.SetValue(knownSpells[i][1])
 		Button.SetSpellIcon (ks['SpellResRef'], 0)
 		Button.OnPress (OnMageMemorizeSpell)
 		spell = GemRB.GetSpell (ks['SpellResRef'])
-		spell['CurrentIndex'] = i # save it for later
+		spell['CurrentIndex'] = knownSpells[i][1] # save it for later
 		Button.OnRightPress (BindControlCallbackParams(OpenMageSpellInfoWindow, spell, Button.VarName))
 		Button.SetTooltip (spell['SpellName'])
 
-	if known_cnt == 0: i = -1
+	if known_cnt == 0:
+		i = -1
 	for i in range (i + 1, btncount):
 		Button = MageWindow.GetControl (27 + i)
 		
@@ -331,9 +327,8 @@ def OnMageMemorizeSpell (btn):
 	index = btn.Value
 	if GemRB.MemorizeSpell (pc, spelltype, level, index):
 		GemRB.PlaySound ("GAM_24")
-		Button = MageWindow.GetControl(index + 27)
-		Button.SetAnimation (FlashResRef, 0, A_ANI_PLAYONCE | A_ANI_BLEND)
-		Button.OnAnimEnd(Complete)
+		btn.SetAnimation (FlashResRef, 0, A_ANI_PLAYONCE | A_ANI_BLEND)
+		btn.OnAnimEnd(Complete)
 
 	return
 
@@ -820,7 +815,7 @@ def OpenContingenciesWindow():
 				spellBtn3.SetBAM (cont["Spell3Icon"][:-1] + "b", 0, 0)
 
 			# warning: can take out too many
-			handBtn.OnPress (lambda: GemRB.DispelEffect (pc, "CastSpellOnCondition", cont["Param2"]))
+			handBtn.OnPress (lambda ctg = cont: GemRB.DispelEffect (pc, "CastSpellOnCondition", ctg["Param2"]))
 		elif cidx < len(contingencies) + len(sequencers):
 			rowID1.SetText (str(cidx + 1))
 			cont = sequencers[cidx - len(contingencies)]
@@ -834,7 +829,7 @@ def OpenContingenciesWindow():
 				spellBtn3.SetBAM (cont["Spell3Icon"][:-1] + "b", 0, 0)
 
 			# warning: can take out too many
-			handBtn.OnPress (lambda: GemRB.DispelEffect (pc, "CastSpellOnCondition", cont["Param2"]))
+			handBtn.OnPress (lambda ctg = cont: GemRB.DispelEffect (pc, "CastSpellOnCondition", ctg["Param2"]))
 		else:
 			rowID1.SetText (None)
 			rowID2.SetText (None)

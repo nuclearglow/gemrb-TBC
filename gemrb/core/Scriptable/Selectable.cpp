@@ -1,21 +1,6 @@
-/* GemRB - Infinity Engine Emulator
- * Copyright (C) 2024 The GemRB Project
- *
- * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
- * of the License, or (at your option) any later version.
- * 
- * This program is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
- * 
- * You should have received a copy of the GNU General Public License
- * along with this program; if not, write to the Free Software
- * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.
- *
- */
+// SPDX-FileCopyrightText: 2024 Contributors to the GemRB project <https://gemrb.org>
+//
+// SPDX-License-Identifier: GPL-2.0-or-later
 
 #include "Selectable.h"
 
@@ -75,18 +60,23 @@ void Selectable::DrawCircle(const Point& p) const
 }
 
 // Check if P is over our ground circle
+// we can be anywhere in our searchmap footprint, so check from the center
 bool Selectable::IsOver(const Point& P) const
 {
-	return IsOver(P, Pos);
+	return IsOver(P, SMPos.ToNavmapCenter());
 }
 
 bool Selectable::IsOver(const Point& P, const Point& CenterPos) const
 {
-	int csize = circleSize;
+	return IsOverCircle(P, CenterPos, circleSize);
+}
+
+bool Selectable::IsOverCircle(const Point& P, const Point& CenterPos, int csize)
+{
 	if (csize < 2) {
 		Point d = P - CenterPos;
-		if (d.x < -16 || d.x > 16) return false;
-		if (d.y < -12 || d.y > 12) return false;
+		if (d.x < -SEARCHMAP_TILE_WIDTH / 2 || d.x >= SEARCHMAP_TILE_WIDTH / 2) return false;
+		if (d.y < -SEARCHMAP_TILE_HEIGHT / 2 || d.y >= SEARCHMAP_TILE_HEIGHT / 2) return false;
 		return true;
 	}
 	// TODO: make sure to match the actual blocking shape; use GetEllipseSize/GetEllipseOffset instead?

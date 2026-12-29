@@ -1,7 +1,15 @@
+# SPDX-FileCopyrightText: 2008 Contributors to the GemRB project <https://gemrb.org>
+#
+# SPDX-License-Identifier: GPL-2.0-or-later
+
 SET(CMAKE_CXX_VISIBILITY_PRESET "hidden")
 # FreeBSD clang still has symbol visibility issues with the GUIScript plugin
-IF(CMAKE_SYSTEM_NAME STREQUAL "FreeBSD" AND CMAKE_CXX_COMPILER_ID MATCHES "Clang")
-	SET(CMAKE_CXX_VISIBILITY_PRESET "default")
+# similarly on mac, OpenBSD, probably other BSDs
+IF(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+	STRING(FIND "${CMAKE_SYSTEM_NAME}" "BSD" ABSD)
+	IF(CMAKE_SYSTEM_NAME STREQUAL "Darwin" OR NOT ABSD EQUAL -1)
+		SET(CMAKE_CXX_VISIBILITY_PRESET "default")
+	ENDIF()
 ENDIF()
 SET(CMAKE_VISIBILITY_INLINES_HIDDEN TRUE)
 
@@ -82,11 +90,17 @@ IF(APPLE) #application bundle generation
 		SET(SDL_BASENAME "libSDL2.dylib")
 		SET(SDL_LIB "${SDL2_LIBDIR}/${SDL_BASENAME}")
 		get_filename_component(SDL_FULL_PATH "${SDL_LIB}" REALPATH)
+		get_filename_component(SDL_REAL_NAME "${SDL_FULL_PATH}" NAME)
+		SET(SDL_BUNDLED "${BUNDLE_FRAMEWORK_PATH}/${SDL_REAL_NAME}")
 
 		FILE(COPY ${SDL_FULL_PATH} DESTINATION ${BUNDLE_FRAMEWORK_PATH} FOLLOW_SYMLINK_CHAIN FILE_PERMISSIONS OWNER_READ OWNER_WRITE)
 		
-		# change the "install name" of the copied SDL
-		ADD_CUSTOM_COMMAND(TARGET gemrb PRE_BUILD COMMAND ${CMAKE_INSTALL_NAME_TOOL} -id "@loader_path/../Frameworks/${SDL_BASENAME}" "${SDL_FULL_PATH}")
+		# change the "install name" of the copied SDL, not of the installed one, and link against the copy
+		# the change invalidates the copy's signature, which arm64 requires, so sign it again
+		EXECUTE_PROCESS(COMMAND codesign --remove-signature "${SDL_BUNDLED}" COMMAND_ERROR_IS_FATAL ANY)
+		EXECUTE_PROCESS(COMMAND ${CMAKE_INSTALL_NAME_TOOL} -id "@loader_path/../Frameworks/${SDL_REAL_NAME}" "${SDL_BUNDLED}" COMMAND_ERROR_IS_FATAL ANY)
+		EXECUTE_PROCESS(COMMAND codesign --force --sign - "${SDL_BUNDLED}" COMMAND_ERROR_IS_FATAL ANY)
+		SET_INTERNAL(SDL_LIBRARY "${SDL_BUNDLED}")
 		IF(USE_SDLMIXER)
 			FILE(COPY "${SDL_MIXER_LIBRARIES}" DESTINATION ${BUNDLE_FRAMEWORK_PATH} FOLLOW_SYMLINK_CHAIN FILE_PERMISSIONS OWNER_READ OWNER_WRITE)
 		ENDIF()
@@ -111,6 +125,8 @@ ELSE(APPLE)
 		ADD_EXECUTABLE(gemrb ${PLATFORM_DIR}/vita/GemRB.cpp ${PLATFORM_DIR}/vita/VitaLogger.cpp)
 	ELSEIF(ANDROID)
 		ADD_EXECUTABLE(gemrb ${PLATFORM_DIR}/android/GemRB.cpp ${PLATFORM_DIR}/android/AndroidLogger.cpp)
+	ELSEIF(AmigaOS)
+		ADD_EXECUTABLE(gemrb GemRB.cpp ${PLATFORM_DIR}/amiga/AmigaHelpers.cpp)
 	ELSE(WIN32)
 		ADD_EXECUTABLE(gemrb GemRB.cpp )
 	ENDIF()
@@ -192,15 +208,24 @@ ENDIF(VITA)
 # Tests
 IF (BUILD_TESTING)
   ADD_EXECUTABLE(Test_gemrb_core
+    tests/core/GameScript/Test_ParseText.cpp
+    tests/core/Test_BucketPriorityQueue.cpp
+    tests/core/Test_CharAnimations.cpp
     tests/core/Test_EventMgr.cpp
+    tests/core/Test_Game.cpp
+    tests/core/Test_GlobalTimer.cpp
     tests/core/Test_KeyActions.cpp
     tests/core/Test_Map.cpp
+    tests/core/Test_Movement.cpp
     tests/core/Test_MurmurHash.cpp
     tests/core/Test_ConeShape.cpp
     tests/core/Test_LootArea.cpp
     tests/core/Test_ZoomView.cpp
     tests/core/Test_Orient.cpp
     tests/core/Test_Palette.cpp
+    tests/core/Test_PathFinder.cpp
+    tests/core/Test_SaveGame.cpp
+    tests/core/Test_WorldMap.cpp
     tests/core/Streams/Test_DataStream.cpp
     tests/core/Strings/Test_CString.cpp
     tests/core/Strings/Test_String.cpp

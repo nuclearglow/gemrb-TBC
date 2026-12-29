@@ -1,20 +1,6 @@
-/* GemRB - Infinity Engine Emulator
- * Copyright (C) 2014 The GemRB Project
- *
- * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
- * of the License, or (at your option) any later version.
-
- * This program is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
- * GNU General Public License for more details.
-
- * You should have received a copy of the GNU General Public License
- * along with this program; if not, write to the Free Software
- * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.
- */
+// SPDX-FileCopyrightText: 2014 Contributors to the GemRB project <https://gemrb.org>
+//
+// SPDX-License-Identifier: GPL-2.0-or-later
 
 #include "TextContainer.h"
 
@@ -42,24 +28,18 @@ TextSpan::TextSpan(String string, const Holder<Font> fnt, const Size* frame)
 }
 
 TextSpan::TextSpan(String string, const Holder<Font> fnt, Font::PrintColors cols, const Size* frame)
-	: Content(frame ? *frame : Size()), text(std::move(string)), font(fnt), colors(new Font::PrintColors(cols))
+	: Content(frame ? *frame : Size()), text(std::move(string)), font(fnt), colors(std::make_unique<Font::PrintColors>(cols))
 {
 }
 
-TextSpan::~TextSpan()
+static Color TintColor(const Color& color, const Color& tint)
 {
-	delete colors;
-}
-
-void TextSpan::ClearColors()
-{
-	delete colors;
+	return Color(color.r * tint.r / 255, color.g * tint.g / 255, color.b * tint.b / 255, color.a * tint.a / 255);
 }
 
 void TextSpan::SetColors(const Color& fg, const Color& bg)
 {
-	ClearColors();
-	colors = new Font::PrintColors { fg, bg };
+	colors = std::make_unique<Font::PrintColors>(fg, bg);
 }
 
 inline Holder<const Font> TextSpan::LayoutFont() const
@@ -121,7 +101,7 @@ LayoutRegions TextSpan::LayoutForPointInRegion(Point layoutPoint, const Region& 
 		Region lineSegment;
 
 #define LINE_REMAINDER (lineRgn.w - lineSegment.x)
-		const Region* excluded = NULL;
+		const Region* excluded = nullptr;
 		size_t numPrinted = 0;
 		char emptyPrints = 0;
 		bool newline = true;
@@ -256,10 +236,10 @@ void TextSpan::DrawContentsInRegions(const LayoutRegions& rgns, const Point& off
 		drawRect.x += offset.x;
 		drawRect.y += offset.y;
 		auto printFont = LayoutFont();
-		const Font::PrintColors* pc = colors;
+		const Font::PrintColors* pc = colors.get();
 		const TextContainer* container = static_cast<const TextContainer*>(parent);
 		if (!pc && container) {
-			pc = container->TextColors();
+			pc = container->TextColors().get();
 		}
 		assert(printFont);
 		// FIXME: this shouldnt happen, but it does (BG2 belt03 unidentified).
@@ -271,7 +251,10 @@ void TextSpan::DrawContentsInRegions(const LayoutRegions& rgns, const Point& off
 		}
 		// FIXME: layout assumes left alignment, so alignment is mostly broken
 		// we only use it for TextEdit tho which is single line and therefore works as long as the text ends in a newline
-		if (pc) {
+		if (pc && container && container->Tint() != ColorWhite) {
+			Font::PrintColors tinted { TintColor(pc->fg, container->Tint()), pc->bg };
+			charsPrinted += printFont->Print(drawRect, text.substr(charsPrinted), Alignment, tinted);
+		} else if (pc) {
 			charsPrinted += printFont->Print(drawRect, text.substr(charsPrinted), Alignment, *pc);
 		} else {
 			charsPrinted += printFont->Print(drawRect, text.substr(charsPrinted), Alignment);
@@ -281,12 +264,6 @@ void TextSpan::DrawContentsInRegions(const LayoutRegions& rgns, const Point& off
 			VideoDriver->DrawRect(drawRect, ColorWhite, false);
 		}
 	}
-}
-
-ImageSpan::ImageSpan(const Holder<Sprite2D>& im)
-	: Content(im->Frame.size)
-{
-	image = im;
 }
 
 void ImageSpan::DrawContentsInRegions(const LayoutRegions& rgns, const Point& offset) const
@@ -306,9 +283,8 @@ ContentContainer::ContentContainer(const Region& frame)
 
 ContentContainer::~ContentContainer()
 {
-	ContentList::iterator it = contents.begin();
-	for (; it != contents.end(); ++it) {
-		delete *it;
+	for (auto& it : contents) {
+		delete it;
 	}
 }
 
@@ -385,7 +361,7 @@ void ContentContainer::DrawContents(const Layout& contentLayout, Point point)
 void ContentContainer::AppendContent(Content* content)
 {
 	if (contents.empty())
-		InsertContentAfter(content, NULL);
+		InsertContentAfter(content, nullptr);
 	else
 		InsertContentAfter(content, *(--contents.end()));
 }
@@ -397,8 +373,7 @@ void ContentContainer::InsertContentAfter(Content* newContent, const Content* ex
 		contents.push_front(newContent);
 		LayoutContentsFrom(contents.begin());
 	} else {
-		ContentList::iterator it;
-		it = std::find(contents.begin(), contents.end(), existing);
+		auto it = std::find(contents.begin(), contents.end(), existing);
 		contents.insert(++it, newContent);
 		LayoutContentsFrom(--it);
 	}
@@ -434,12 +409,11 @@ Content* ContentContainer::RemoveContent(const Content* span)
 
 Content* ContentContainer::RemoveContent(const Content* span, bool doLayout)
 {
-	ContentList::iterator it;
-	it = std::find(contents.begin(), contents.end(), span);
+	auto it = std::find(contents.begin(), contents.end(), span);
 	if (it != contents.end()) {
 		Content* content = *it;
 		it = contents.erase(it);
-		content->parent = NULL;
+		content->parent = nullptr;
 		layout.erase(std::find(layout.begin(), layout.end(), content));
 
 		layoutPoint.reset(); // reset cached layoutPoint
@@ -450,14 +424,14 @@ Content* ContentContainer::RemoveContent(const Content* span, bool doLayout)
 		ContentRemoved(content);
 		return content;
 	}
-	return NULL;
+	return nullptr;
 }
 
 ContentContainer::ContentList::iterator
 	ContentContainer::EraseContent(ContentList::iterator it)
 {
 	Content* content = *it;
-	content->parent = NULL;
+	content->parent = nullptr;
 	layout.erase(std::find(layout.begin(), layout.end(), content));
 	layoutPoint.reset(); // reset cached layoutPoint
 	ContentRemoved(content);
@@ -483,7 +457,7 @@ Content* ContentContainer::ContentAtPoint(const Point& p) const
 		// we could return std::find(contents.begin(), contents.end(), *it) instead, but whats the point?
 		return (Content*) (contentLayout->content);
 	}
-	return NULL;
+	return nullptr;
 }
 
 const ContentContainer::Layout* ContentContainer::LayoutAtPoint(const Point& p) const
@@ -511,7 +485,7 @@ const ContentContainer::Layout* ContentContainer::LayoutAtPoint(const Point& p) 
 			count = step;
 		}
 	}
-	return NULL;
+	return nullptr;
 }
 
 Region ContentContainer::BoundingBoxForContent(const Content* c) const
@@ -553,7 +527,7 @@ const Region* ContentContainer::ContentRegionForRect(const Region& r) const
 			}
 		}
 	}
-	return NULL;
+	return nullptr;
 }
 
 void ContentContainer::LayoutContentsFrom(const Content* c)
@@ -567,8 +541,8 @@ void ContentContainer::LayoutContentsFrom(ContentList::const_iterator it)
 		return; // must bail or things will get screwed up!
 	}
 
-	const Content* exContent = NULL;
-	const Region* excluded = NULL;
+	const Content* exContent = nullptr;
+	const Region* excluded = nullptr;
 
 	if (it != contents.begin()) {
 		// relaying content some place in the middle of the container
@@ -579,10 +553,10 @@ void ContentContainer::LayoutContentsFrom(ContentList::const_iterator it)
 	// clear the existing layout, but only for "it" and onward
 	ContentList::const_iterator clearit = it;
 	for (; clearit != contents.end(); ++clearit) {
-		ContentLayout::iterator i = std::find(layout.begin(), layout.end(), *clearit);
+		auto i = std::find(layout.begin(), layout.end(), *clearit);
 		if (i != layout.end()) {
 			layoutPoint.reset(); // reset cached layoutPoint
-			// since 'layout' is sorted alongsize 'contents' we should be able clear everything following 'i' and bail
+			// since 'layout' is sorted alongside 'contents' we should be able clear everything following 'i' and bail
 			layout.erase(i, layout.end());
 			break;
 		}
@@ -681,14 +655,9 @@ TextContainer::TextContainer(const Region& frame, Holder<Font> fnt)
 {
 }
 
-TextContainer::~TextContainer()
-{
-	delete colors;
-}
-
 void TextContainer::AppendText(String text)
 {
-	AppendText(std::move(text), nullptr, colors);
+	AppendText(std::move(text), nullptr, colors.get());
 }
 
 void TextContainer::AppendText(String text, const Holder<Font> fnt, const Font::PrintColors* cols)
@@ -713,16 +682,16 @@ void TextContainer::ContentRemoved(const Content* content)
 	textLen -= ts->Text().length();
 }
 
-void TextContainer::ClearColors()
+void TextContainer::SetColors(const Color& fg, const Color& bg)
 {
-	delete colors;
+	colors = std::make_unique<Font::PrintColors>(fg, bg);
 	MarkDirty();
 }
 
-void TextContainer::SetColors(const Color& fg, const Color& bg)
+void TextContainer::SetTint(const Color& t)
 {
-	ClearColors();
-	colors = new Font::PrintColors { fg, bg };
+	tint = t;
+	MarkDirty();
 }
 
 String TextContainer::Text() const
@@ -756,7 +725,7 @@ void TextContainer::DrawSelf(const Region& drawFrame, const Region& clip)
 	printPos = 0;
 	ContentContainer::DrawSelf(drawFrame, clip);
 
-	if (layout.empty() && Editable()) {
+	if (layout.empty() && Editable() && focused) {
 		Holder<Sprite2D> cursor = core->GetCursorSprite();
 		Point p(drawFrame.x + margin.left, drawFrame.y + margin.top + cursor->Frame.y);
 		VideoDriver->BlitSprite(cursor, p);
@@ -785,7 +754,7 @@ void TextContainer::DrawContents(const Layout& layout, Point dp)
 	const String& text = ts->Text();
 	size_t textLength = ts->Text().length();
 
-	if (Editable() && printPos <= cursorPos && printPos + textLength >= cursorPos) {
+	if (Editable() && printPos <= cursorPos && printPos + textLength >= cursorPos && focused) {
 		auto printFont = ts->LayoutFont();
 
 		auto it = FindCursorRegion(layout);
@@ -861,12 +830,17 @@ void TextContainer::MoveCursorToPoint(const Point& p)
 
 void TextContainer::DidFocus()
 {
-	VideoDriver->StartTextInput();
+	if (Editable()) {
+		VideoDriver->SetTextInputRegion(ConvertRegionToScreen(Region(Point(), Dimensions())));
+		VideoDriver->StartTextInput();
+	}
+	focused = true;
 }
 
 void TextContainer::DidUnFocus()
 {
 	VideoDriver->StopTextInput();
+	focused = false;
 }
 
 bool TextContainer::OnMouseDown(const MouseEvent& me, unsigned short /*Mod*/)
@@ -896,6 +870,7 @@ bool TextContainer::OnKeyPress(const KeyboardEvent& key, unsigned short /*Mod*/)
 	if (Editable() == false)
 		return false;
 
+	VideoDriver->SetTextInputRegion(ConvertRegionToScreen(Region(Point(), Dimensions())));
 	VideoDriver->StartTextInput();
 
 	switch (key.keycode) {
@@ -971,7 +946,11 @@ bool TextContainer::OnKeyPress(const KeyboardEvent& key, unsigned short /*Mod*/)
 
 void TextContainer::OnTextInput(const TextEvent& te)
 {
+	if (Editable() == false)
+		return;
+
 	InsertText(te.text);
+	VideoDriver->SetTextInputRegion(ConvertRegionToScreen(Region(Point(), Dimensions())));
 	VideoDriver->StartTextInput();
 }
 
@@ -1006,7 +985,7 @@ void TextContainer::AdvanceCursor(int delta)
 TextContainer::ContentIndex TextContainer::FindContentForChar(size_t idx)
 {
 	size_t charCount = 0;
-	ContentList::iterator it = contents.begin();
+	auto it = contents.begin();
 	while (it != contents.end()) {
 		const TextSpan* ts = static_cast<const TextSpan*>(*it);
 		size_t textLength = ts->Text().length();

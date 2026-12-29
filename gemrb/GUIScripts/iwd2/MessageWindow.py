@@ -1,24 +1,10 @@
-# GemRB - Infinity Engine Emulator
-# Copyright (C) 2003-2005 The GemRB Project
+# SPDX-FileCopyrightText: 2003 Contributors to the GemRB project <https://gemrb.org>
 #
-# This program is free software; you can redistribute it and/or
-# modify it under the terms of the GNU General Public License
-# as published by the Free Software Foundation; either version 2
-# of the License, or (at your option) any later version.
-#
-# This program is distributed in the hope that it will be useful,
-# but WITHOUT ANY WARRANTY; without even the implied warranty of
-# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
-# GNU General Public License for more details.
-#
-# You should have received a copy of the GNU General Public License
-# along with this program; if not, write to the Free Software
-# Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.
-#
+# SPDX-License-Identifier: GPL-2.0-or-later
 
 import GemRB
 import GUICommon
-import GUICommonWindows
+import MenuWindow
 import GUIClasses
 import PortraitWindow
 from GameCheck import MAX_PARTY_SIZE
@@ -35,7 +21,7 @@ def OnLoad():
 	OptionsWindow.AddAlias("OPTWIN")
 	OptionsWindow.AddAlias("HIDE_CUT", 2)
 	OptionsWindow.AddAlias("NOT_DLG", 1)
-	GUICommonWindows.SetupMenuWindowControls (OptionsWindow, 1, None)
+	MenuWindow.SetupMenuWindowControls (OptionsWindow, True)
 
 	# this also has the small MTA window
 	OptionsWindow.AddAlias("MSGWIN")
@@ -86,6 +72,7 @@ def UpdateControlStatus():
 	InDialog = GSFlags&GS_DIALOG
 	GSFlags = GSFlags-Expand
 
+	smallMW = GemRB.GetView("MSGWIN")
 	largeMW = GemRB.GetView("MSGWINLG")
 
 	#a dialogue is running, setting messagewindow size to maximum
@@ -96,12 +83,26 @@ def UpdateControlStatus():
 	else:
 		largeMW.SetVisible(False)
 
+	inventoryWindow = GemRB.GetView ("WIN_INV")
+	if inventoryWindow and inventoryWindow.IsVisible () and not GemRB.GetView ("MsgSys", 1):
+		# create an overlay TA for MsgSys1 to hide the main one (MsgSys0)
+		msgTA = GemRB.GetView ("MsgSys", 0)
+		msgTAFrame = msgTA.GetFrame ()
+		msgTAFrame["x"] += 3
+		msgTAFrame["y"] += 3
+		overlayTA = smallMW.CreateTextArea (0x0fff0000, *msgTAFrame.values(), "NORMAL")
+		overlayTA.SetColor (ColorWhitish, TA_COLOR_NORMAL)
+		overlayTA.SetBackground ("msgta")
+		overlayTA.AddAlias ("MsgSys", 1)
+		overlayTA.SetText (None)
+		msgTA.SetVisible (False)
+		return
+
 	if MTASize == Expand:
 		return
 
 	MTASize = Expand
 
-	smallMW = GemRB.GetView("MSGWIN")
 	smallMTA = GemRB.GetView("MTA_SM", 0)
 	smallFrame = smallMTA.GetFrame()
 
@@ -119,10 +120,10 @@ def UpdateControlStatus():
 	newSmallMTA = smallMW.AddSubview(largeMTA, None, smallID)
 	newSmallMTA.SetFrame(smallFrame)
 	newSmallMTA.AddAlias("MTA_SM", 0, True)
-	
+
 	if InDialog:
 		#gets PC currently talking
-		pc = GemRB.GameGetSelectedPCSingle (1)
+		pc = GemRB.GameGetFirstSelectedPC ()
 		if pc:
 			Portrait = GemRB.GetPlayerPortrait(pc, 1)["Sprite"]
 		else:

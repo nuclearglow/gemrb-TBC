@@ -1,20 +1,6 @@
-# GemRB - Infinity Engine Emulator
-# Copyright (C) 2003-2004 The GemRB Project
+# SPDX-FileCopyrightText: 2003, 2004 Contributors to the GemRB project <https://gemrb.org>
 #
-# This program is free software; you can redistribute it and/or
-# modify it under the terms of the GNU General Public License
-# as published by the Free Software Foundation; either version 2
-# of the License, or (at your option) any later version.
-#
-# This program is distributed in the hope that it will be useful,
-# but WITHOUT ANY WARRANTY; without even the implied warranty of
-# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
-# GNU General Public License for more details.
-#
-# You should have received a copy of the GNU General Public License
-# along with this program; if not, write to the Free Software
-# Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.
-#
+# SPDX-License-Identifier: GPL-2.0-or-later
 
 import GemRB
 from GUIDefines import *
@@ -123,12 +109,8 @@ def DualClassWindow ():
 	DCLabel.SetText (GemRB.GetPlayerName (pc, 0))
 
 	# class name
-	Kit = GUICommon.GetKitIndex (pc)
 	OldClassName = GUICommon.GetClassRowName (pc)
-	if Kit:
-		OldKitName = CommonTables.KitList.GetValue (Kit, 0, GTV_STR)
-	else:
-		OldKitName = OldClassName
+	OldKitName = GUICommon.GetKitRowName (pc)
 	DCLabel = DCMainWindow.GetControl (0x10000009)
 	DCLabel.SetText (GUICommon.GetActorClassTitle (pc))
 
@@ -217,7 +199,7 @@ def DCMainDonePress ():
 	MultClassId = (1 << (NewClassId-1)) | (1 << (OldClassId-1))
 	MultClassId = CommonTables.Classes.FindValue ("MULTI", MultClassId)
 	MultClassId = CommonTables.Classes.GetRowName (MultClassId)
-	MultClassId = CommonTables.Classes.GetValue (MultClassId, "ID")
+	MultClassId = CommonTables.ClassText.GetValue (MultClassId, "CLASSID")
 
 	# fake update our levels (no PCF), so the PCF can be ran later on correct values
 	# core only looks at the level difference when determining dc class order
@@ -254,6 +236,8 @@ def DCMainDonePress ():
 
 	# dump any equipped items that are now unusable
 	DumpUnusableItems (pc)
+
+	GUIREC.UpdateActorDescription (GemRB.GetView ("WIN_TOP"))
 
 	# close our window
 	if DCMainWindow:
@@ -321,7 +305,7 @@ def DCMainClassPress ():
 	# string refs for the given classes
 	DCClassStrings = []
 	for classname in DCClasses:
-		DCClassStrings.append(CommonTables.Classes.GetValue (classname, "NAME_REF", GTV_INT))
+		DCClassStrings.append (CommonTables.ClassText.GetValue (classname, "LOWER", GTV_INT))
 
 	# setup the class buttons
 	for i in range (6):
@@ -387,7 +371,7 @@ def DCClassSelect ():
 	# all the possible strrefs for the different classes
 	DCClassStrings = []
 	for classname in DCClasses:
-		DCClassStrings.append (CommonTables.Classes.GetValue (classname, "DESC_REF", GTV_INT))
+		DCClassStrings.append (CommonTables.ClassText.GetValue (classname, "DESCSTR", GTV_INT))
 
 	# update the text are with the new string
 	DCClassTextArea = DCClassWindow.GetControl (9)
@@ -411,7 +395,7 @@ def DCClassDonePress ():
 
 	# save the class
 	ClassName = DCClasses[DCClass]
-	NewClassId = CommonTables.Classes.GetValue (ClassName, "ID", GTV_INT)
+	NewClassId = CommonTables.ClassText.GetValue (ClassName, "CLASSID", GTV_INT)
 
 	# set our step to 2 so that the back button knows where we are
 	DCMainStep = 2
@@ -480,7 +464,7 @@ def DCOpenProfsWindow ():
 
 	# load up our window and set some basic variables
 	DCProfsWindow = GemRB.LoadWindow (15, "GUIREC")
-	NewClassId = CommonTables.Classes.GetValue (ClassName, "ID", GTV_INT)
+	NewClassId = CommonTables.ClassText.GetValue (ClassName, "CLASSID", GTV_INT)
 	if GameCheck.IsBG2OrEE ():
 		LUProfsSelection.SetupProfsWindow (pc, \
 			LUProfsSelection.LUPROFS_TYPE_DUALCLASS, DCProfsWindow, DCProfsRedraw, classid=NewClassId)

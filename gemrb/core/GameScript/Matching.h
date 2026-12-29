@@ -1,27 +1,13 @@
-/* GemRB - Infinity Engine Emulator
- * Copyright (C) 2003 The GemRB Project
- *
- * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
- * of the License, or (at your option) any later version.
-
- * This program is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
- * GNU General Public License for more details.
-
- * You should have received a copy of the GNU General Public License
- * along with this program; if not, write to the Free Software
- * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.
- *
- *
- */
+// SPDX-FileCopyrightText: 2003 Contributors to the GemRB project <https://gemrb.org>
+//
+// SPDX-License-Identifier: GPL-2.0-or-later
 #ifndef MATCHING_H
 #define MATCHING_H
 
 #include "exports.h"
 #include "ie_types.h"
+
+#include "Holder.h"
 
 namespace GemRB {
 
@@ -42,13 +28,13 @@ enum class GroupType {
 
 GEM_EXPORT Targets* GetAllObjects(const Map* map, Scriptable* Sender, const Object* oC, int ga_flags, bool anyone = false);
 GEM_EXPORT Targets* GetAllObjects(const Map* map, Scriptable* Sender, const Trigger* parameters, int gaFlags);
-GEM_EXPORT Targets* GetAllObjects(const Map* map, Scriptable* Sender, const Action* parameters, int gaFlags);
+GEM_EXPORT Targets* GetAllObjects(const Map* map, Scriptable* Sender, const Holder<Action> parameters, int gaFlags);
 Targets* GetAllActors(Scriptable* Sender, int ga_flags);
 Scriptable* GetScriptableFromObject(Scriptable* Sender, const Trigger* parameters, int gaFlags = 0);
-Scriptable* GetScriptableFromObject(Scriptable* Sender, const Action* parameters, int gaFlags = 0);
-Scriptable* GetScriptableFromObject2(Scriptable* Sender, const Action* parameters, int gaFlags = 0);
+Scriptable* GetScriptableFromObject(Scriptable* Sender, const Holder<Action> parameters, int gaFlags = 0);
+Scriptable* GetScriptableFromObject2(Scriptable* Sender, const Holder<Action> parameters, int gaFlags = 0);
 Scriptable* GetScriptableFromObject(Scriptable* Sender, const Object* oC, int gaFlags = 0, bool anyone = false);
-Scriptable* GetStoredActorFromObject(Scriptable* Sender, const Action* parameters, int gaFlags = 0);
+Scriptable* GetStoredActorFromObject(Scriptable* Sender, const Holder<Action> parameters, int gaFlags = 0);
 Scriptable* GetStoredActorFromObject(Scriptable* Sender, const Object* oC, int ga_flags = 0, bool anyone = false);
 Scriptable* GetActorObject(const TileMap* TMap, const ieVariable& name);
 

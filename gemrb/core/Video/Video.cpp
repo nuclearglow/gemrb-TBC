@@ -1,22 +1,6 @@
-/* GemRB - Infinity Engine Emulator
- * Copyright (C) 2003 The GemRB Project
- *
- * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
- * of the License, or (at your option) any later version.
- *
- * This program is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
- * GNU General Public License for more details.
- *
- * You should have received a copy of the GNU General Public License
- * along with this program; if not, write to the Free Software
- * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.
- *
- *
- */
+// SPDX-FileCopyrightText: 2003 Contributors to the GemRB project <https://gemrb.org>
+//
+// SPDX-License-Identifier: GPL-2.0-or-later
 
 #include "Video.h"
 
@@ -100,7 +84,7 @@ VideoBufferPtr Video::CreateBuffer(const Region& r, BufferFormat fmt)
 void Video::DestroyBuffer(VideoBuffer* buffer)
 {
 	// FIXME: this is poorly implemented
-	VideoBuffers::iterator it = std::find(drawingBuffers.begin(), drawingBuffers.end(), buffer);
+	auto it = std::find(drawingBuffers.begin(), drawingBuffers.end(), buffer);
 	if (it != drawingBuffers.end()) {
 		drawingBuffers.erase(it);
 	}
@@ -259,6 +243,7 @@ Holder<Sprite2D> Video::SpriteScaleDown(const Holder<Sprite2D>& sprite, unsigned
 Color Video::SpriteGetPixelSum(const Holder<Sprite2D>& sprite, unsigned short xbase, unsigned short ybase, unsigned int ratio) const
 {
 	// TODO: turn this into one of our software "shaders"
+	assert(ratio > 0);
 	Color sum;
 	unsigned int count = ratio * ratio;
 	unsigned int r = 0, g = 0, b = 0, a = 0;

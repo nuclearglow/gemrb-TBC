@@ -1,22 +1,6 @@
-/* GemRB - Infinity Engine Emulator
- * Copyright (C) 2003 The GemRB Project
- *
- * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
- * of the License, or (at your option) any later version.
- *
- * This program is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
- *
- * You should have received a copy of the GNU General Public License
- * along with this program; if not, write to the Free Software
- * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.
- *
- *
- */
+// SPDX-FileCopyrightText: 2003 Contributors to the GemRB project <https://gemrb.org>
+//
+// SPDX-License-Identifier: GPL-2.0-or-later
 
 #include "STOImporter.h"
 
@@ -45,14 +29,14 @@ bool STOImporter::Open(DataStream* stream)
 	char Signature[8];
 	str->Read(Signature, 8);
 	if (strncmp(Signature, "STORV1.0", 8) == 0) {
-		version = 10;
+		version = STOVersion::V1_0;
 	} else if (strncmp(Signature, "STORV1.1", 8) == 0) {
-		version = 11;
+		version = STOVersion::V1_1;
 	} else if (strncmp(Signature, "STORV9.0", 8) == 0) {
-		version = 90;
+		version = STOVersion::V9_0;
 	} else if (strncmp(Signature, "STORV0.0", 8) == 0) {
 		//GemRB's internal version with all known fields supported
-		version = 0;
+		version = STOVersion::V0_0;
 	} else {
 		Log(WARNING, "STOImporter", "This file is not a valid STO file! Actual signature: {}", Signature);
 		return false;
@@ -101,7 +85,7 @@ Store* STOImporter::GetStore(Store* s)
 	str->ReadDword(s->CuresCount);
 	str->Read(s->unknown2, 36);
 
-	if (version == 90) { //iwd stores
+	if (version == STOVersion::V9_0) { // iwd stores
 		ieDword tmp;
 
 		str->ReadDword(tmp);
@@ -168,15 +152,14 @@ Store* STOImporter::GetStore(Store* s)
 
 void STOImporter::GetItem(STOItem* it, const Store* s)
 {
-	CREItem* tmpCREItem = new CREItem();
-	core->ReadItem(str, tmpCREItem);
+	auto tmpCREItem = std::make_unique<CREItem>();
+	core->ReadItem(str, tmpCREItem.get());
 
 	//fix item properties if necessary
-	s->IdentifyItem(tmpCREItem);
-	s->RechargeItem(tmpCREItem);
+	s->IdentifyItem(tmpCREItem.get());
+	s->RechargeItem(tmpCREItem.get());
+	it->CopyCREItem(tmpCREItem.get());
 
-	it->CopyCREItem(tmpCREItem);
-	delete tmpCREItem;
 	str->ReadDword(it->AmountInStock);
 	//if there was no item on stock, how this could be 0
 	//we hack-fix this here so it won't cause trouble
@@ -190,7 +173,7 @@ void STOImporter::GetItem(STOItem* it, const Store* s)
 	ieDwordSigned tmp;
 
 	switch (version) {
-		case 11: //pst
+		case STOVersion::V1_1: // pst
 			if (it->InfiniteSupply) {
 				it->InfiniteSupply = -1;
 			}
@@ -200,7 +183,7 @@ void STOImporter::GetItem(STOItem* it, const Store* s)
 			}
 			str->Read(it->unknown2, 56);
 			break;
-		case 0: //gemrb version stores trigger ref in infinitesupply
+		case STOVersion::V0_0: // gemrb version stores trigger ref in infinitesupply
 			memset(it->unknown2, 0, 56);
 			break;
 		default:
@@ -239,12 +222,12 @@ void STOImporter::CalculateStoredFileSize(Store* s) const
 
 	//header
 	switch (s->version) {
-		case 90:
+		case STOVersion::V9_0:
 			//capacity on a dword and 80 bytes of crap
 			headersize = 156 + 84;
 			//itemsize = 28;
 			break;
-		case 11:
+		case STOVersion::V1_1:
 			headersize = 156;
 			//trigger ref on a dword and 56 bytes of crap
 			//itemsize = 28 + 60;
@@ -283,8 +266,9 @@ void STOImporter::PutHeader(DataStream* stream, const Store* s)
 	ResRef signature = "STORV0.0";
 
 	version = s->version;
-	signature[5] += version / 10;
-	signature[7] += version % 10;
+	int verNum = static_cast<int>(version);
+	signature[5] += verNum / 10;
+	signature[7] += verNum % 10;
 	stream->WriteResRef(signature);
 	stream->WriteDword(static_cast<ieDword>(s->Type));
 	stream->WriteStrRef(s->StoreName);
@@ -295,8 +279,8 @@ void STOImporter::PutHeader(DataStream* stream, const Store* s)
 	stream->WriteWord(s->StealFailureChance);
 
 	switch (version) {
-		case 10:
-		case 0: // bg2, gemrb
+		case STOVersion::V0_0:
+		case STOVersion::V1_0: // bg2, gemrb
 			stream->WriteWord(s->Capacity);
 			break;
 		default:
@@ -323,7 +307,7 @@ void STOImporter::PutHeader(DataStream* stream, const Store* s)
 	stream->WriteDword(s->CuresOffset);
 	stream->WriteDword(s->CuresCount);
 	stream->Write(s->unknown3, 36); //use these as padding
-	if (version == 90) {
+	if (version == STOVersion::V9_0) {
 		ieDword tmpDword = s->Capacity;
 		stream->WriteDword(tmpDword);
 		stream->Write(s->unknown3, 80); //writing out original fillers
@@ -340,7 +324,7 @@ void STOImporter::PutItems(DataStream* stream, const Store* store) const
 		}
 		stream->WriteDword(it->Flags);
 		stream->WriteDword(it->AmountInStock);
-		if (version == 11) {
+		if (version == STOVersion::V1_1) {
 			stream->WriteScalar<ieDwordSigned>(it->InfiniteSupply);
 			stream->WriteScalar<ieDwordSigned>(it->InfiniteSupply);
 			stream->Write(it->unknown2, 56);

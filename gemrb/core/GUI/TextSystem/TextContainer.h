@@ -1,20 +1,6 @@
-/* GemRB - Infinity Engine Emulator
- * Copyright (C) 2014 The GemRB Project
- *
- * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
- * of the License, or (at your option) any later version.
-
- * This program is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
- * GNU General Public License for more details.
-
- * You should have received a copy of the GNU General Public License
- * along with this program; if not, write to the Free Software
- * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.
- */
+// SPDX-FileCopyrightText: 2014 Contributors to the GemRB project <https://gemrb.org>
+//
+// SPDX-License-Identifier: GPL-2.0-or-later
 
 #ifndef TEXTCONTAINER_H
 #define TEXTCONTAINER_H
@@ -75,7 +61,7 @@ class TextSpan final : public Content {
 private:
 	String text;
 	const Holder<Font> font;
-	Font::PrintColors* colors = nullptr;
+	std::unique_ptr<Font::PrintColors> colors;
 
 	struct TextLayoutRegion : LayoutRegion {
 		size_t beginCharIdx;
@@ -91,10 +77,8 @@ public:
 	TextSpan(String string, const Holder<Font> font, const Size* = nullptr);
 	TextSpan(String string, const Holder<Font> font, Font::PrintColors cols, const Size* = nullptr);
 	TextSpan(const TextSpan&) = delete;
-	~TextSpan() final;
 	TextSpan& operator=(const TextSpan&) = delete;
 
-	void ClearColors();
 	void SetColors(const Color& fg, const Color& bg);
 
 	const String& Text() const { return text; };
@@ -116,7 +100,8 @@ private:
 	Holder<Sprite2D> image;
 
 public:
-	explicit ImageSpan(const Holder<Sprite2D>& image);
+	explicit ImageSpan(const Holder<Sprite2D>& image)
+		: Content(image->Frame.size), image(image) {};
 
 protected:
 	void DrawContentsInRegions(const LayoutRegions&, const Point&) const override;
@@ -247,12 +232,15 @@ private:
 	using TextLayout = TextSpan::TextLayoutRegion;
 	// default font/palette for adding plain text
 	Holder<Font> font;
-	Font::PrintColors* colors = nullptr;
+	std::unique_ptr<Font::PrintColors> colors;
+	// multiplies the colors of all its text, including spans with their own colors
+	Color tint = ColorWhite;
 	unsigned char alignment = IE_FONT_ALIGN_LEFT;
 
 	size_t textLen = 0;
 	size_t cursorPos = 0;
 	size_t printPos = 0;
+	bool focused = false;
 	Point cursorPoint;
 
 private:
@@ -275,7 +263,6 @@ private:
 public:
 	TextContainer(const Region& frame, Holder<Font> font);
 	TextContainer(const TextContainer&) = delete;
-	~TextContainer() override;
 	TextContainer& operator=(const TextContainer&) = delete;
 
 	// relative to cursor pos
@@ -290,9 +277,10 @@ public:
 	void DidFocus() override;
 	void DidUnFocus() override;
 
-	void ClearColors();
 	void SetColors(const Color& fg, const Color& bg);
-	const Font::PrintColors* TextColors() const { return colors; }
+	const std::unique_ptr<Font::PrintColors>& TextColors() const { return colors; }
+	void SetTint(const Color& t);
+	const Color& Tint() const { return tint; }
 	void SetFont(Holder<Font> fnt) { font = std::move(fnt); }
 	Holder<const Font> TextFont() const { return font; }
 	void SetAlignment(unsigned char align) { alignment = align; }

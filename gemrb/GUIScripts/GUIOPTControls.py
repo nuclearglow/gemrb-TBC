@@ -1,20 +1,6 @@
-# GemRB - Infinity Engine Emulator
-# Copyright (C) 2012 The GemRB Project
+# SPDX-FileCopyrightText: 2012 Contributors to the GemRB project <https://gemrb.org>
 #
-# This program is free software; you can redistribute it and/or
-# modify it under the terms of the GNU General Public License
-# as published by the Free Software Foundation; either version 2
-# of the License, or (at your option) any later version.
-#
-# This program is distributed in the hope that it will be useful,
-# but WITHOUT ANY WARRANTY; without even the implied warranty of
-# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
-# GNU General Public License for more details.
-#
-# You should have received a copy of the GNU General Public License
-# along with this program; if not, write to the Free Software
-# Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.
-#
+# SPDX-License-Identifier: GPL-2.0-or-later
 
 # GUIOPTControls.py - control functions for the GUIOPT winpack:
 
@@ -80,7 +66,7 @@ def OptRadio (action, button_id, nameID, variable, value, nameStrRef = None, foc
 	return button
 
 # NOTE: make sure handler users also set the strref in them!
-def OptCheckbox (ctlhelp, button_id, nameID, nameStrRef, variable, handler = None, value = 1):
+def OptCheckbox (ctlhelp, button_id, nameID, nameStrRef, variable, handler = None, value = 1, forceBuddyText = False):
 	"""Standard checkbox for option windows"""
 
 	window = GetWindow ()
@@ -89,10 +75,14 @@ def OptCheckbox (ctlhelp, button_id, nameID, nameStrRef, variable, handler = Non
 	if variable:
 		button.SetVarAssoc (variable, value)
 
-	if GameCheck.IsIWD2():
+	if GameCheck.IsBG2OrEE (): # checked only in bg2 and bg2ee
+		button.SetSprites ("ROUNDBUT", 0, 0, 1, 2, 3)
+	elif GameCheck.IsIWD2 ():
 		button.SetSprites("GBTNOPT4", 0, 0, 1, 2, 3)
 	elif GameCheck.IsIWD1() or GameCheck.IsBG1():
 		button.SetSprites ("GMPPARBC", 3, 1, 2, 3, 5)
+	elif GameCheck.IsPST ():
+		button.SetSprites ("GPERBUT4", 0, 0, 1, 2, 3)
 
 	def callback():
 		GemRB.GetView ("OPTHELP").SetText (ctlhelp)
@@ -104,7 +94,7 @@ def OptCheckbox (ctlhelp, button_id, nameID, nameStrRef, variable, handler = Non
 	else:
 		button.OnPress (callback)
 
-	OptBuddyLabel (nameID, nameStrRef, ctlhelp, GemRB.GetView ("OPTHELP").Value)
+	OptBuddyLabel (nameID, nameStrRef, ctlhelp, GemRB.GetView ("OPTHELP").Value, forceBuddyText)
 
 	return button
 
@@ -150,7 +140,9 @@ def OptHelpText (text_id, text_strref):
 	text.SetValue (text_strref)
 	return text
 
-def OptBuddyLabel (nameID, strRef = None, focusedText = None, defaultText = None):
+def OptBuddyLabel (nameID, strRef = None, focusedText = None, defaultText = None, forceText = False):
+	if nameID == None:
+		return
 	window = GetWindow ()
 	button = window.GetControl (nameID)
 
@@ -162,8 +154,12 @@ def OptBuddyLabel (nameID, strRef = None, focusedText = None, defaultText = None
 
 	button.SetFlags (IE_GUI_BUTTON_NO_IMAGE, OP_SET)
 	button.SetState (IE_GUI_BUTTON_LOCKED)
-	if strRef and GameCheck.IsPST ():
+	if strRef and (GameCheck.IsPST () or forceText):
 		button.SetText (strRef)
+		if GameCheck.IsPST ():
+			button.SetFlags (IE_GUI_BUTTON_ALIGN_LEFT, OP_OR)
+		else:
+			button.SetFlags (IE_GUI_BUTTON_ALIGN_RIGHT, OP_OR)
 	help_ta = GemRB.GetView ("OPTHELP")
 	if help_ta and HasMouseOver ():
 		button.OnMouseEnter (lambda: help_ta.SetText (focusedText))

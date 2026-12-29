@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2008 Contributors to the GemRB project <https://gemrb.org>
+#
+# SPDX-License-Identifier: GPL-2.0-or-later
+
 FILE(GLOB gemrb_core_LIB_SRCS
 	Animation.cpp
 	AnimationFactory.cpp
@@ -9,6 +13,7 @@ FILE(GLOB gemrb_core_LIB_SRCS
 	Audio/AudioSettings.cpp
 	Audio/MusicLoop.cpp
 	Audio/Playback.cpp
+	Audio/SpatialMonitor.cpp
 	Calendar.cpp
 	CharAnimations.cpp
 	Core.cpp
@@ -48,6 +53,7 @@ FILE(GLOB gemrb_core_LIB_SRCS
 	PalettedImageMgr.cpp
 	Particles.cpp
 	PathFinder.cpp
+	PathFinderScheduler.cpp
 	PluginMgr.cpp
 	Polygon.cpp
 	Projectile.cpp
@@ -69,6 +75,7 @@ FILE(GLOB gemrb_core_LIB_SRCS
 	Store.cpp
 	TileMap.cpp
 	TileOverlay.cpp
+	TileProps.cpp
 	TraversabilityCache.cpp
 	Tactics/Awareness.cpp
 	Tactics/Group.cpp

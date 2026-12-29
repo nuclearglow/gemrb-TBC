@@ -1,22 +1,6 @@
-/* GemRB - Infinity Engine Emulator
- * Copyright (C) 2003 The GemRB Project
- *
- * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
- * of the License, or (at your option) any later version.
-
- * This program is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
-
- * You should have received a copy of the GNU General Public License
- * along with this program; if not, write to the Free Software
- * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.
- *
- *
- */
+// SPDX-FileCopyrightText: 2003 Contributors to the GemRB project <https://gemrb.org>
+//
+// SPDX-License-Identifier: GPL-2.0-or-later
 
 #include "damages.h"
 #include "ie_feats.h" //cannot avoid declaring these
@@ -37,58 +21,6 @@
 #include "Scriptable/Actor.h"
 
 using namespace GemRB;
-
-#define PI_PROTFROMEVIL 9
-#define PI_FREEACTION   19
-#define PI_BARKSKIN     20
-#define PI_BANE         35
-#define PI_PANIC        36
-#define PI_NAUSEA       43
-#define PI_HOPELESSNESS 44
-#define PI_STONESKIN    46
-#define PI_TENSER       55
-#define PI_RIGHTEOUS    67
-#define PI_ELEMENTS     76
-#define PI_FAITHARMOR   84
-#define PI_BLEEDING     85
-#define PI_HOLYPOWER    86
-#define PI_DEATHWARD    87
-#define PI_UNCONSCIOUS  88
-#define PI_IRONSKIN     89
-#define PI_ENFEEBLEMENT 90
-#define PI_ELEMPROT     93
-#define PI_MINORGLOBE   96
-#define PI_MAJORGLOBE   97
-#define PI_SHROUD       98
-#define PI_ANTIMAGIC    99
-#define PI_RESILIENT    100
-#define PI_MINDFLAYER   101
-#define PI_CLOAKOFFEAR  102
-#define PI_ENTROPY      103
-#define PI_INSECT       104
-#define PI_STORMSHELL   105
-//#define PI_LOWERRESIST  106 //this is different in iwd2 and bg2
-
-#define PI_AEGIS       119
-#define PI_EXECUTIONER 120
-#define PI_FIRESHIELD  121
-#define PI_ICESHIELD   122
-
-#define PI_TORTOISE 125
-
-#define PI_BLINK 130
-
-#define PI_DAYBLINDNESS 137
-#define PI_HEROIC       138
-
-#define PI_EMPTYBODY 145
-
-//These settings are saved in the V2.2 chr struct in IWD2
-#define ES_EXPERTISE   3
-#define ES_POWERATTACK 4
-#define ES_ARTERIAL    5
-#define ES_HAMSTRING   6
-#define ES_RAPIDSHOT   7
 
 static int fx_ac_vs_damage_type_modifier_iwd2(Scriptable* Owner, Actor* target, Effect* fx); //0
 static int fx_draw_upon_holy_might(Scriptable* Owner, Actor* target, Effect* fx); //84 (iwd2)
@@ -396,14 +328,14 @@ static void ApplyDamageNearby(Scriptable* Owner, const Actor* target, const Effe
 		if (target == victim) continue;
 
 		if (PersonalDistance(target, victim) < 20) {
-			Effect* newfx = EffectQueue::CreateEffect(fx_damage_opcode_ref, fx->Parameter1, damagetype << 16, FX_DURATION_INSTANT_PERMANENT);
+			auto newfx = EffectQueue::CreateEffect(fx_damage_opcode_ref, fx->Parameter1, damagetype << 16, FX_DURATION_INSTANT_PERMANENT);
 			newfx->Target = FX_TARGET_PRESET;
 			newfx->Power = fx->Power;
 			newfx->DiceThrown = fx->DiceThrown;
 			newfx->DiceSides = fx->DiceSides;
 			newfx->Resource = fx->Resource;
 			newfx->SourceRef = fx->SourceRef;
-			core->ApplyEffect(newfx, victim, Owner);
+			core->ApplyEffect(std::move(newfx), victim, Owner);
 		}
 	}
 }
@@ -492,6 +424,14 @@ static int fx_draw_upon_holy_might(Scriptable* /*Owner*/, Actor* target, Effect*
 	return FX_APPLIED;
 }
 
+// both skins of iwd2 colour everything, including weapon, shield and helmet
+static void SetSkinGradient(Actor* target)
+{
+	static const ieDword stone[7] = { 14, 14, 14, 14, 14, 14, 14 };
+	target->SetGradient(stone[0]);
+	target->SetLockedPalette(stone, true);
+}
+
 //0xda IronSkins (iwd2)
 //This is about damage reduction, not full stoneskin like in bg2
 //this effect has no level check in original, but I think, it is a bug
@@ -506,7 +446,8 @@ static int fx_ironskins(Scriptable* /*Owner*/, Actor* target, Effect* fx)
 			STAT_SET(IE_STONESKINS, fx->Parameter1);
 		}
 		target->SetSpellState(SS_IRONSKIN);
-		target->AddPortraitIcon(PI_IRONSKIN);
+		SetSkinGradient(target);
+		target->AddPortraitIcon(PI::IRONSKIN);
 		return FX_APPLIED;
 	}
 
@@ -521,8 +462,8 @@ static int fx_ironskins(Scriptable* /*Owner*/, Actor* target, Effect* fx)
 	}
 
 	if (target->SetSpellState(SS_STONESKIN)) return FX_NOT_APPLIED;
-	target->SetGradient(14);
-	target->AddPortraitIcon(PI_STONESKIN);
+	SetSkinGradient(target);
+	target->AddPortraitIcon(PI::STONESKIN_IWD);
 	return FX_APPLIED;
 }
 
@@ -577,7 +518,7 @@ static int fx_chill_touch_panic(Scriptable* /*Owner*/, Actor* target, Effect* fx
 		STATE_SET(state);
 	}
 	if (core->HasFeature(GFFlags::ENHANCED_EFFECTS)) {
-		target->AddPortraitIcon(PI_PANIC);
+		target->AddPortraitIcon(PI::PANIC);
 	}
 	return FX_PERMANENT;
 }
@@ -611,8 +552,8 @@ static int fx_iwd_monster_summoning(Scriptable* Owner, Actor* target, Effect* fx
 	core->GetResRefFrom2DA(iwd_monster_2da[fx->Parameter2], monster, hit, areahit);
 
 	//the monster should appear near the effect position
-	Effect* newfx = EffectQueue::CreateUnsummonEffect(fx);
-	core->SummonCreature(monster, areahit, Owner, target, fx->Pos, EAM_SOURCEALLY, fx->Parameter1, newfx);
+	auto newfx = EffectQueue::CreateUnsummonEffect(fx);
+	core->SummonCreature(monster, areahit, Owner, target, fx->Pos, EAM_SOURCEALLY, fx->Parameter1, std::move(newfx));
 
 	return FX_NOT_APPLIED;
 }
@@ -676,8 +617,8 @@ static int fx_animate_dead(Scriptable* Owner, Actor* target, Effect* fx)
 	core->GetResRefFrom2DA(animate_dead_2da[fx->Parameter2], monster, hit, areahit);
 
 	//the monster should appear near the effect position
-	Effect* newfx = EffectQueue::CreateUnsummonEffect(fx);
-	core->SummonCreature(monster, areahit, Owner, target, fx->Pos, EAM_SOURCEALLY, fx->Parameter1, newfx);
+	auto newfx = EffectQueue::CreateUnsummonEffect(fx);
+	core->SummonCreature(monster, areahit, Owner, target, fx->Pos, EAM_SOURCEALLY, fx->Parameter1, std::move(newfx));
 	return FX_NOT_APPLIED;
 }
 //f4 Prayer
@@ -733,8 +674,8 @@ static int fx_summon_monster2(Scriptable* Owner, Actor* target, Effect* fx)
 	core->GetResRefFrom2DA(summon_monster_2da[fx->Parameter2], monster, hit, areahit);
 
 	//the monster should appear near the effect position
-	Effect* newfx = EffectQueue::CreateUnsummonEffect(fx);
-	core->SummonCreature(monster, areahit, Owner, target, fx->Pos, EAM_SOURCEALLY, fx->Parameter1, newfx);
+	auto newfx = EffectQueue::CreateUnsummonEffect(fx);
+	core->SummonCreature(monster, areahit, Owner, target, fx->Pos, EAM_SOURCEALLY, fx->Parameter1, std::move(newfx));
 	return FX_NOT_APPLIED;
 }
 
@@ -811,8 +752,8 @@ static int fx_summon_shadow_monster(Scriptable* Owner, Actor* target, Effect* fx
 	core->GetResRefFrom2DA(summon_shadow_monster_2da[fx->Parameter2], monster, hit, areahit);
 
 	//the monster should appear near the effect position
-	Effect* newfx = EffectQueue::CreateUnsummonEffect(fx);
-	core->SummonCreature(monster, areahit, Owner, target, fx->Pos, EAM_SOURCEALLY, fx->Parameter1, newfx);
+	auto newfx = EffectQueue::CreateUnsummonEffect(fx);
+	core->SummonCreature(monster, areahit, Owner, target, fx->Pos, EAM_SOURCEALLY, fx->Parameter1, std::move(newfx));
 	return FX_NOT_APPLIED;
 }
 //0xf9 Recitation
@@ -942,8 +883,8 @@ static int fx_salamander_aura(Scriptable* Owner, Actor* target, Effect* fx)
 
 	ieDword damage, mystat;
 	switch (fx->Parameter2) {
-		case 0:
 		default:
+		case 0:
 			damage = DAMAGE_FIRE;
 			mystat = IE_RESISTFIRE;
 			break;
@@ -970,13 +911,13 @@ static int fx_salamander_aura(Scriptable* Owner, Actor* target, Effect* fx)
 		if (victim->GetSafeStat(mystat) >= 100) continue;
 
 		//apply the damage opcode
-		Effect* newfx = EffectQueue::CreateEffect(fx_damage_opcode_ref, fx->Parameter1, damage << 16, FX_DURATION_INSTANT_PERMANENT);
+		auto newfx = EffectQueue::CreateEffect(fx_damage_opcode_ref, fx->Parameter1, damage << 16, FX_DURATION_INSTANT_PERMANENT);
 		newfx->Target = FX_TARGET_PRESET;
 		newfx->Power = fx->Power;
 		newfx->DiceThrown = fx->DiceThrown;
 		newfx->DiceSides = fx->DiceSides;
 		newfx->Resource = fx->Resource;
-		core->ApplyEffect(newfx, victim, Owner);
+		core->ApplyEffect(std::move(newfx), victim, Owner);
 	}
 
 	return FX_APPLIED;
@@ -1021,20 +962,20 @@ static int fx_umberhulk_gaze(Scriptable* Owner, Actor* target, Effect* fx)
 		}
 
 		// build effects to apply
-		Effect* newfx1 = EffectQueue::CreateEffectCopy(fx, fx_confusion_ref, 0, 0);
+		auto newfx1 = EffectQueue::CreateEffectCopy(fx, fx_confusion_ref, 0, 0);
 		newfx1->TimingMode = FX_DURATION_INSTANT_LIMITED;
 		newfx1->Duration = fx->Parameter1;
 
-		Effect* newfx2 = EffectQueue::CreateEffectCopy(fx, fx_resist_spell2_ref, 0, 0);
+		auto newfx2 = EffectQueue::CreateEffectCopy(fx, fx_resist_spell2_ref, 0, 0);
 		newfx2->TimingMode = FX_DURATION_INSTANT_LIMITED;
 		newfx2->Duration = fx->Parameter1;
 		newfx2->Resource = fx->SourceRef;
 
 		//apply a confusion opcode on target (0x80)
-		core->ApplyEffect(newfx1, victim, Owner);
+		core->ApplyEffect(std::move(newfx1), victim, Owner);
 
 		//apply a resource resistance against this spell to block flood
-		core->ApplyEffect(newfx2, victim, Owner);
+		core->ApplyEffect(std::move(newfx2), victim, Owner);
 	}
 
 	return FX_APPLIED;
@@ -1079,20 +1020,20 @@ static int fx_zombielord_aura(Scriptable* Owner, Actor* target, Effect* fx)
 		}
 
 		// build effects to apply
-		Effect* newfx1 = EffectQueue::CreateEffectCopy(fx, fx_fear_ref, 0, 0);
+		auto newfx1 = EffectQueue::CreateEffectCopy(fx, fx_fear_ref, 0, 0);
 		newfx1->TimingMode = FX_DURATION_INSTANT_LIMITED;
 		newfx1->Duration = fx->Parameter1;
 
-		Effect* newfx2 = EffectQueue::CreateEffectCopy(fx, fx_resist_spell2_ref, 0, 0);
+		auto newfx2 = EffectQueue::CreateEffectCopy(fx, fx_resist_spell2_ref, 0, 0);
 		newfx2->TimingMode = FX_DURATION_INSTANT_LIMITED;
 		newfx2->Duration = fx->Parameter1;
 		newfx2->Resource = fx->SourceRef;
 
 		//apply a panic opcode on target (0x18)
-		core->ApplyEffect(newfx1, victim, Owner);
+		core->ApplyEffect(std::move(newfx1), victim, Owner);
 
 		//apply a resource resistance against this spell to block flood
-		core->ApplyEffect(newfx2, victim, Owner);
+		core->ApplyEffect(std::move(newfx2), victim, Owner);
 	}
 
 	return FX_APPLIED;
@@ -1130,8 +1071,8 @@ static int fx_summon_creature2(Scriptable* Owner, Actor* target, Effect* fx)
 		} else if (fx->Target == FX_TARGET_PRESET) {
 			pos = fx->Pos;
 		}
-		Effect* newfx = EffectQueue::CreateUnsummonEffect(fx);
-		core->SummonCreature(fx->Resource, fx->Resource2, Owner, target, pos, eamod, 0, newfx);
+		auto newfx = EffectQueue::CreateUnsummonEffect(fx);
+		core->SummonCreature(fx->Resource, fx->Resource2, Owner, target, pos, eamod, 0, std::move(newfx));
 	}
 	return FX_NOT_APPLIED;
 }
@@ -1140,6 +1081,7 @@ static int fx_summon_creature2(Scriptable* Owner, Actor* target, Effect* fx)
 static int fx_avatar_removal(Scriptable* /*Owner*/, Actor* target, Effect* /*fx*/)
 {
 	BASE_SET(IE_AVATARREMOVAL, 1);
+	if (core->config.UseAsLibrary) return FX_APPLIED; // just to avoid expiry in resave tests
 	return FX_NOT_APPLIED;
 }
 
@@ -1301,9 +1243,9 @@ static int fx_cloak_of_fear(Scriptable* Owner, Actor* target, Effect* fx)
 		if (target == victim) continue;
 		if (PersonalDistance(target, victim) < 20) {
 			// how style (probably better would be to provide effcof.spl)
-			Effect* newfx = EffectQueue::CreateEffect(fx_umberhulk_gaze_ref, 0, 8, FX_DURATION_INSTANT_PERMANENT);
+			auto newfx = EffectQueue::CreateEffect(fx_umberhulk_gaze_ref, 0, 8, FX_DURATION_INSTANT_PERMANENT);
 			newfx->Power = fx->Power;
-			core->ApplyEffect(newfx, target, Owner);
+			core->ApplyEffect(std::move(newfx), target, Owner);
 		}
 	}
 
@@ -1450,23 +1392,23 @@ static int fx_soul_eater(Scriptable* Owner, Actor* target, Effect* fx)
 
 		core->GetResRefFrom2DA(ResRef("souleatr"), monster, hit, areahit);
 		//the monster should appear near the effect position
-		Effect* newfx = EffectQueue::CreateUnsummonEffect(fx);
-		core->SummonCreature(monster, areahit, Owner, target, fx->Pos, EAM_SOURCEALLY, fx->Parameter1, newfx);
+		auto newfx = EffectQueue::CreateUnsummonEffect(fx);
+		core->SummonCreature(monster, areahit, Owner, target, fx->Pos, EAM_SOURCEALLY, fx->Parameter1, std::move(newfx));
 
 		// for each kill the caster receives a +1 bonus to Str, Dex and Con for 1 turn
 		Actor* actor = Scriptable::As<Actor>(Owner);
 		if (actor) {
 			newfx = EffectQueue::CreateEffect(fx_str_ref, 1, MOD_ADDITIVE, FX_DURATION_INSTANT_LIMITED);
 			newfx->Duration = core->Time.turn_sec;
-			core->ApplyEffect(newfx, actor, Owner);
+			core->ApplyEffect(std::move(newfx), actor, Owner);
 
 			newfx = EffectQueue::CreateEffect(fx_dex_ref, 1, MOD_ADDITIVE, FX_DURATION_INSTANT_LIMITED);
 			newfx->Duration = core->Time.turn_sec;
-			core->ApplyEffect(newfx, actor, Owner);
+			core->ApplyEffect(std::move(newfx), actor, Owner);
 
 			newfx = EffectQueue::CreateEffect(fx_con_ref, 1, MOD_ADDITIVE, FX_DURATION_INSTANT_LIMITED);
 			newfx->Duration = core->Time.turn_sec;
-			core->ApplyEffect(newfx, actor, Owner);
+			core->ApplyEffect(std::move(newfx), actor, Owner);
 		}
 	}
 	return FX_NOT_APPLIED;
@@ -1491,11 +1433,7 @@ static int fx_shroud_of_flame(Scriptable* /*Owner*/, Actor* target, Effect* fx)
 
 	EXTSTATE_SET(EXTSTATE_SHROUD);
 	//directly modifying the color of the target
-	if (fx->Parameter2 == 1) {
-		target->SetColorMod(0xff, RGBModifier::ADD, -1, Color(0, 0, 0x96, 0));
-	} else {
-		target->SetColorMod(0xff, RGBModifier::ADD, -1, Color(0x96, 0, 0, 0));
-	}
+	target->SetColorMod(0xff, RGBModifier::ADD, -1, Color(0x96, 0, 0, 0));
 
 	//timing
 	if ((fx->Parameter4 == time) || (time % core->Time.round_size)) {
@@ -1613,7 +1551,7 @@ static int fx_animal_rage(Scriptable* /*Owner*/, Actor* target, Effect* fx)
 	if (!target->objects.LastTarget) {
 		//depends on whom it considers enemy
 		Trigger enemy;
-		enemy.objectParameter = new Object;
+		enemy.objectParameter = MakeHolder<Object>();
 		if (STAT_GET(IE_EA) < EA_EVILCUTOFF) {
 			enemy.objectParameter->objectFields[0] = EA_ENEMY;
 		} else {
@@ -1844,17 +1782,17 @@ static int fx_mace_of_disruption(Scriptable* Owner, Actor* target, Effect* fx)
 		return FX_NOT_APPLIED;
 	}
 
-	Effect* newfx = EffectQueue::CreateEffect(fx_iwd_visual_spell_hit_ref, 0,
-						  8, FX_DURATION_INSTANT_PERMANENT);
+	auto newfx = EffectQueue::CreateEffect(fx_iwd_visual_spell_hit_ref, 0,
+					       8, FX_DURATION_INSTANT_PERMANENT);
 	newfx->Target = FX_TARGET_PRESET;
 	newfx->Power = fx->Power;
-	core->ApplyEffect(newfx, target, Owner);
+	core->ApplyEffect(std::move(newfx), target, Owner);
 
 	newfx = EffectQueue::CreateEffect(fx_death_ref, 0,
 					  8, FX_DURATION_INSTANT_PERMANENT);
 	newfx->Target = FX_TARGET_PRESET;
 	newfx->Power = fx->Power;
-	core->ApplyEffect(newfx, target, Owner);
+	core->ApplyEffect(std::move(newfx), target, Owner);
 
 	return FX_NOT_APPLIED;
 }
@@ -1897,7 +1835,7 @@ static int fx_rod_of_smithing(Scriptable* Owner, Actor* target, Effect* fx)
 		}
 	}
 	if (damage) {
-		Effect* newfx;
+		std::unique_ptr<Effect> newfx;
 		if (damage < 0) {
 			//create death effect (chunked death)
 			newfx = EffectQueue::CreateEffect(fx_death_ref, 0, 8, FX_DURATION_INSTANT_PERMANENT);
@@ -1906,7 +1844,7 @@ static int fx_rod_of_smithing(Scriptable* Owner, Actor* target, Effect* fx)
 			newfx = EffectQueue::CreateEffect(fx_damage_opcode_ref, (ieDword) damage,
 							  0, FX_DURATION_INSTANT_PERMANENT);
 		}
-		core->ApplyEffect(newfx, target, Owner);
+		core->ApplyEffect(std::move(newfx), target, Owner);
 	}
 
 	return FX_NOT_APPLIED;
@@ -2087,7 +2025,7 @@ static int fx_hopelessness(Scriptable* /*Owner*/, Actor* target, Effect* /*fx*/)
 	}
 
 	if (target->SetSpellState(SS_HOPELESSNESS)) return FX_NOT_APPLIED;
-	target->AddPortraitIcon(PI_HOPELESSNESS);
+	target->AddPortraitIcon(PI::HOPELESS);
 	STATE_SET(STATE_HELPLESS);
 	return FX_APPLIED;
 }
@@ -2098,7 +2036,7 @@ static int fx_protection_from_evil(Scriptable* /*Owner*/, Actor* target, Effect*
 	// print("fx_protection_from_evil(%2d)", fx->Opcode);
 	//
 	if (target->SetSpellState(SS_PROTFROMEVIL)) return FX_APPLIED;
-	target->AddPortraitIcon(PI_PROTFROMEVIL);
+	target->AddPortraitIcon(PI::PROTFROMEVIL);
 	//+2 to all saving throws and AC
 	HandleSaveBoni(target, 2, fx->TimingMode);
 	target->AC.SetDeflectionBonus(2, 0);
@@ -2129,7 +2067,7 @@ static int fx_armor_of_faith(Scriptable* /*Owner*/, Actor* target, Effect* fx)
 	STAT_ADD(IE_RESISTMAGICCOLD, fx->Parameter1);
 	STAT_ADD(IE_RESISTMAGICFIRE, fx->Parameter1);
 	if (core->HasFeature(GFFlags::ENHANCED_EFFECTS)) {
-		target->AddPortraitIcon(PI_FAITHARMOR);
+		target->AddPortraitIcon(PI::FAITHARMOR);
 	}
 	return FX_APPLIED;
 }
@@ -2142,16 +2080,16 @@ static int fx_nausea(Scriptable* Owner, Actor* target, Effect* fx)
 	//FIXME: i'm not sure if this part is there
 	//create the sleep effect only once?
 	if (!fx->Parameter3 && Owner) {
-		Effect* newfx = EffectQueue::CreateEffect(fx_unconscious_state_ref,
-							  fx->Parameter1, 1, fx->TimingMode);
+		auto newfx = EffectQueue::CreateEffect(fx_unconscious_state_ref,
+						       fx->Parameter1, 1, fx->TimingMode);
 		newfx->Power = fx->Power;
-		core->ApplyEffect(newfx, target, Owner);
+		core->ApplyEffect(std::move(newfx), target, Owner);
 
 		fx->Parameter3 = 1;
 	}
 	//end of unsure part
 	if (target->SetSpellState(SS_NAUSEA)) return FX_APPLIED;
-	target->AddPortraitIcon(PI_NAUSEA);
+	target->AddPortraitIcon(PI::NAUSEA);
 	STATE_SET(STATE_HELPLESS | STATE_SLEEP);
 	return FX_APPLIED;
 }
@@ -2162,7 +2100,7 @@ static int fx_enfeeblement(Scriptable* /*Owner*/, Actor* target, Effect* /*fx*/)
 {
 	// print("fx_enfeeblement(%2d)", fx->Opcode);
 	if (target->SetSpellState(SS_ENFEEBLED)) return FX_APPLIED;
-	target->AddPortraitIcon(PI_ENFEEBLEMENT);
+	target->AddPortraitIcon(PI::ENFEEBLEMENT);
 	STAT_ADD(IE_STR, -15);
 	return FX_APPLIED;
 }
@@ -2173,22 +2111,22 @@ static int fx_fireshield(Scriptable* /*Owner*/, Actor* target, Effect* fx)
 	// print("fx_fireshield(%2d) Type: %d", fx->Opcode, fx->Parameter2);
 	if (fx->Parameter2) {
 		if (target->SetSpellState(SS_ICESHIELD)) return FX_APPLIED;
-		target->AddPortraitIcon(PI_ICESHIELD);
+		target->AddPortraitIcon(PI::ICESHIELD);
 		target->SetOverlay(OV_ICESHIELD1);
 	} else {
 		if (target->SetSpellState(SS_FIRESHIELD)) return FX_APPLIED;
-		target->AddPortraitIcon(PI_FIRESHIELD);
+		target->AddPortraitIcon(PI::FIRESHIELD);
 		target->SetOverlay(OV_FIRESHIELD1);
 	}
 	// create a general CastSpellOnCondition effect (bg2) for the payload
 	// much nicer than iwd's ApplyDamageNearby
 	if (fx->FirstApply) {
-		Effect* fx2 = EffectQueue::CreateEffect(fx_cast_spell_on_condition_ref, 1, COND_GOTHIT, FX_DURATION_ABSOLUTE);
+		auto fx2 = EffectQueue::CreateEffect(fx_cast_spell_on_condition_ref, 1, COND_GOTHIT, FX_DURATION_ABSOLUTE);
 		assert(fx2);
 		fx2->Duration = fx->Duration;
 		fx2->Source = fx->Source;
 		fx2->Resource = fx->Resource;
-		core->ApplyEffect(fx2, target, target);
+		core->ApplyEffect(std::move(fx2), target, target);
 	}
 	return FX_APPLIED;
 }
@@ -2198,7 +2136,7 @@ static int fx_death_ward(Scriptable* /*Owner*/, Actor* target, Effect* /*fx*/)
 {
 	// print("fx_death_ward(%2d)", fx->Opcode);
 	if (target->SetSpellState(SS_DEATHWARD)) return FX_APPLIED;
-	target->AddPortraitIcon(PI_DEATHWARD); // is it ok?
+	target->AddPortraitIcon(PI::DEATHWARD); // is it ok?
 
 	return FX_APPLIED;
 }
@@ -2210,7 +2148,7 @@ static int fx_holy_power(Scriptable* /*Owner*/, Actor* target, Effect* /*fx*/)
 	if (target->SetSpellState(SS_HOLYPOWER)) return FX_APPLIED;
 
 	if (core->HasFeature(GFFlags::ENHANCED_EFFECTS)) {
-		target->AddPortraitIcon(PI_HOLYPOWER);
+		target->AddPortraitIcon(PI::HOLYPOWER);
 		target->SetColorMod(0xff, RGBModifier::ADD, 20, Color(0x80, 0x80, 0x80, 0));
 	}
 	STAT_ADD(IE_DAMAGEBONUS, 4);
@@ -2229,7 +2167,7 @@ static int fx_righteous_wrath(Scriptable* /*Owner*/, Actor* target, Effect* fx)
 		//
 	}
 	if (core->HasFeature(GFFlags::ENHANCED_EFFECTS)) {
-		target->AddPortraitIcon(PI_RIGHTEOUS);
+		target->AddPortraitIcon(PI::RIGHTEOUS);
 		target->SetColorMod(0xff, RGBModifier::ADD, 30, Color(0xd7, 0xb6, 0, 0));
 	}
 	return FX_APPLIED;
@@ -2238,16 +2176,16 @@ static int fx_righteous_wrath(Scriptable* /*Owner*/, Actor* target, Effect* fx)
 //410 SummonAllyIWD2
 static int fx_summon_ally(Scriptable* Owner, Actor* target, Effect* fx)
 {
-	Effect* newfx = EffectQueue::CreateUnsummonEffect(fx);
-	core->SummonCreature(fx->Resource, fx->Resource2, Owner, target, fx->Pos, EAM_ALLY, 0, newfx);
+	auto newfx = EffectQueue::CreateUnsummonEffect(fx);
+	core->SummonCreature(fx->Resource, fx->Resource2, Owner, target, fx->Pos, EAM_ALLY, 0, std::move(newfx));
 	return FX_NOT_APPLIED;
 }
 
 //411 SummonEnemyIWD2
 static int fx_summon_enemy(Scriptable* Owner, Actor* target, Effect* fx)
 {
-	Effect* newfx = EffectQueue::CreateUnsummonEffect(fx);
-	core->SummonCreature(fx->Resource, fx->Resource2, Owner, target, fx->Pos, EAM_ENEMY, 0, newfx);
+	auto newfx = EffectQueue::CreateUnsummonEffect(fx);
+	core->SummonCreature(fx->Resource, fx->Resource2, Owner, target, fx->Pos, EAM_ENEMY, 0, std::move(newfx));
 	return FX_NOT_APPLIED;
 }
 
@@ -2331,7 +2269,9 @@ static int fx_visual_effect_iwd2(Scriptable* /*Owner*/, Actor* target, Effect* f
 			case OV_GLATH1:
 				target->SetOverlay(OV_GLATH2);
 				break;
-			case OV_BOUNCE: // TODO: blur
+			case OV_BOUNCE: // blur in iwd2, eg. the cloak of displacement
+				STATE_SET(STATE_BLUR);
+				return FX_APPLIED;
 			case OV_BOUNCE2: // TODO: invisibility
 				// why tf is this an overlay in iwd2?
 				return FX_NOT_APPLIED;
@@ -2416,7 +2356,7 @@ static int fx_resilient_sphere(Scriptable* /*Owner*/, Actor* target, Effect* /*f
 	target->SetSpellState(SS_HELD | SS_RESILIENT);
 	STATE_SET(STATE_HELPLESS);
 	if (core->HasFeature(GFFlags::ENHANCED_EFFECTS)) {
-		target->AddPortraitIcon(PI_RESILIENT);
+		target->AddPortraitIcon(PI::RESILIENT);
 		target->SetOverlay(OV_RESILIENT);
 	}
 	return FX_APPLIED;
@@ -2441,7 +2381,7 @@ static int fx_barkskin(Scriptable* /*Owner*/, Actor* target, Effect* fx)
 	target->AC.HandleFxBonus(bonus, fx->TimingMode == FX_DURATION_INSTANT_PERMANENT);
 
 	if (core->HasFeature(GFFlags::ENHANCED_EFFECTS)) {
-		target->AddPortraitIcon(PI_BARKSKIN);
+		target->AddPortraitIcon(PI::BARKSKIN);
 		target->SetGradient(2);
 	}
 	return FX_APPLIED;
@@ -2480,7 +2420,7 @@ static int fx_bleeding_wounds(Scriptable* Owner, Actor* target, Effect* fx)
 	}
 
 	target->Damage(damage, DAMAGE_POISON, Owner, MOD_ADDITIVE, fx->IsVariable, fx->SavingThrowType);
-	target->AddPortraitIcon(PI_BLEEDING);
+	target->AddPortraitIcon(PI::BLEEDING);
 	return FX_APPLIED;
 }
 
@@ -2525,15 +2465,16 @@ static int fx_area_effect(Scriptable* Owner, Actor* target, Effect* fx)
 
 	fx->Parameter4 = game->GetGameTime() + fx->Parameter3;
 
-	Spell* spell = gamedata->GetSpell(fx->Resource);
-	if (!spell) {
+	const Spell* spellBase = gamedata->GetSpell(fx->Resource);
+	if (!spellBase) {
 		return FX_NOT_APPLIED;
 	}
+	Spell spell(*spellBase);
 
-	EffectQueue fxqueue = spell->GetEffectBlock(Owner, fx->Pos, 0, fx->CasterLevel);
+	EffectQueue fxqueue = spell.GetEffectBlock(Owner, fx->Pos, 0, fx->CasterLevel);
 	fxqueue.SetOwner(Owner);
 	//bit 2 original target is excluded or not excluded
-	fxqueue.AffectAllInRange(map, fx->Pos, 0, 0, fx->Parameter1, fx->Parameter2 & AE_TARGETEXCL ? target : nullptr);
+	fxqueue.AffectAllInRange(map, fx->Pos, 0, 0, fx->Parameter1 / 16, fx->Parameter2 & AE_TARGETEXCL ? target : nullptr);
 
 	//bit 1 repeat or only once
 	if (fx->Parameter2 & AE_REPEAT) {
@@ -2556,7 +2497,7 @@ static int fx_free_action_iwd2(Scriptable* /*Owner*/, Actor* target, Effect* /*f
 	// 0x28 State:Slowed            ok
 	// 0xb0 MovementRateModifier2   ok
 	if (core->HasFeature(GFFlags::ENHANCED_EFFECTS)) {
-		target->AddPortraitIcon(PI_FREEACTION);
+		target->AddPortraitIcon(PI::FREEACTION);
 		target->SetColorMod(0xff, RGBModifier::ADD, 30, Color(0x80, 0x60, 0x60, 0));
 	}
 	return FX_APPLIED;
@@ -2573,7 +2514,7 @@ static int fx_unconsciousness(Scriptable* /*Owner*/, Actor* target, Effect* fx)
 	}
 	//
 	if (core->HasFeature(GFFlags::ENHANCED_EFFECTS)) {
-		target->AddPortraitIcon(PI_UNCONSCIOUS);
+		target->AddPortraitIcon(PI::UNCONSCIOUS);
 	}
 	return FX_APPLIED;
 }
@@ -2594,7 +2535,7 @@ static int fx_entropy_shield(Scriptable* /*Owner*/, Actor* target, Effect* fx)
 		target->AddProjectileImmunity(pro);
 	}
 	if (core->HasFeature(GFFlags::ENHANCED_EFFECTS)) {
-		target->AddPortraitIcon(PI_ENTROPY);
+		target->AddPortraitIcon(PI::ENTROPY);
 		//entropy shield overlay
 		target->SetOverlay(OV_ENTROPY);
 		target->SetColorMod(0xff, RGBModifier::ADD, 30, Color(0x40, 0xc0, 0x40, 0));
@@ -2622,7 +2563,7 @@ static int fx_protection_from_elements(Scriptable* /*Owner*/, Actor* target, Eff
 {
 	// print("fx_protection_from_elements(%2d)", fx->Opcode);
 	if (target->SetSpellState(SS_ELEMPROT)) return FX_APPLIED;
-	target->AddPortraitIcon(PI_ELEMPROT);
+	target->AddPortraitIcon(PI::ELEMPROT);
 	STAT_ADD(IE_RESISTFIRE, 15);
 	STAT_ADD(IE_RESISTCOLD, 15);
 	STAT_ADD(IE_RESISTACID, 15);
@@ -2682,7 +2623,7 @@ static int fx_aegis(Scriptable* /*Owner*/, Actor* target, Effect* fx)
 	}
 
 	if (core->HasFeature(GFFlags::ENHANCED_EFFECTS)) {
-		target->AddPortraitIcon(PI_AEGIS);
+		target->AddPortraitIcon(PI::AEGIS);
 		target->SetColorMod(0xff, RGBModifier::ADD, 30, Color(0x80, 0x60, 0x60, 0));
 		target->SetGradient(14);
 	}
@@ -2700,7 +2641,7 @@ static int fx_executioner_eyes(Scriptable* /*Owner*/, Actor* target, Effect* fx)
 	target->ToHit.HandleFxBonus(4, fx->TimingMode == FX_DURATION_INSTANT_PERMANENT);
 
 	if (core->HasFeature(GFFlags::ENHANCED_EFFECTS)) {
-		target->AddPortraitIcon(PI_EXECUTIONER);
+		target->AddPortraitIcon(PI::EXECUTIONER);
 		target->SetGradient(8);
 	}
 	return FX_APPLIED;
@@ -2741,20 +2682,21 @@ static int fx_projectile_use_effect_list(Scriptable* Owner, Actor* target, Effec
 	if (!map) {
 		return FX_NOT_APPLIED;
 	}
-	Spell* spl = gamedata->GetSpell(fx->Resource);
+	const Spell* splBase = gamedata->GetSpell(fx->Resource);
+	Spell spl(*splBase);
 	//create projectile from known spellheader
 	//cannot get the projectile from the spell
-	Projectile* pro = core->GetProjectileServer()->GetProjectileByIndex(fx->Parameter2);
+	auto pro = core->GetProjectileServer()->GetProjectileByIndex(fx->Parameter2);
 
 	if (pro) {
 		Point origin = fx->Pos;
 
-		pro->SetEffects(spl->GetEffectBlock(Owner, origin, 0, fx->CasterLevel, fx->Parameter2));
+		pro->SetEffects(spl.GetEffectBlock(Owner, origin, 0, fx->CasterLevel, fx->Parameter2));
 		pro->SetCaster(fx->CasterID, fx->CasterLevel);
 		if (target) {
-			map->AddProjectile(pro, origin, target->GetGlobalID(), false);
+			map->AddProjectile(std::move(pro), origin, target->GetGlobalID(), false);
 		} else {
-			map->AddProjectile(pro, origin, origin);
+			map->AddProjectile(std::move(pro), origin, origin);
 		}
 	}
 	return FX_NOT_APPLIED;
@@ -2791,7 +2733,7 @@ static int fx_tortoise_shell(Scriptable* /*Owner*/, Actor* target, Effect* fx)
 
 	if (target->SetSpellState(SS_TORTOISE)) return FX_NOT_APPLIED;
 	if (core->HasFeature(GFFlags::ENHANCED_EFFECTS)) {
-		target->AddPortraitIcon(PI_TORTOISE);
+		target->AddPortraitIcon(PI::TORTOISE);
 		target->SetOverlay(OV_TORTOISE);
 	}
 
@@ -2831,13 +2773,13 @@ static int fx_blink(Scriptable* /*Owner*/, Actor* target, Effect* fx)
 	STAT_ADD(IE_ETHEREALNESS, 50); // how likely are people to miss us?
 
 	if (fx->Parameter2) {
-		target->AddPortraitIcon(PI_EMPTYBODY);
+		target->AddPortraitIcon(PI::EMPTYBODY);
 		return FX_APPLIED;
 	}
 
 	// how likely are we to miss others? Combined in the same stat
 	STAT_ADD(IE_ETHEREALNESS, 20 << 8);
-	target->AddPortraitIcon(PI_BLINK);
+	target->AddPortraitIcon(PI::BLINK);
 	return FX_APPLIED;
 }
 
@@ -2890,7 +2832,7 @@ static int fx_day_blindness(Scriptable* Owner, Actor* target, Effect* fx)
 	else
 		return FX_APPLIED;
 
-	target->AddPortraitIcon(PI_DAYBLINDNESS);
+	target->AddPortraitIcon(PI::DAYBLINDNESS);
 
 	//saving throw penalty (bigger is better in iwd2)
 	HandleSaveBoni(target, -penalty, fx->TimingMode);
@@ -2907,20 +2849,16 @@ static int fx_day_blindness(Scriptable* Owner, Actor* target, Effect* fx)
 }
 
 //436 DamageReduction
-static int fx_damage_reduction(Scriptable* /*Owner*/, Actor* target, Effect* fx)
+static int fx_damage_reduction(Scriptable* /*Owner*/, Actor* /*target*/, Effect* fx)
 {
-	// print("fx_damage_reduction(%2d) Hits: %d  Strength: %d", fx->Opcode, fx->Parameter1, fx->Parameter2);
-
+	// handled as a generic effect in Actor::GetDamageReduction
 	// most of the uses have damage corresponding to this formula (eg. 5/+1, 15/+3)
 	if (!fx->Parameter1) fx->Parameter1 = 5 * fx->Parameter2;
-	STAT_ADD(IE_RESISTSLASHING, fx->Parameter1);
-	STAT_ADD(IE_RESISTCRUSHING, fx->Parameter1);
-	STAT_ADD(IE_RESISTPIERCING, fx->Parameter1);
 	return FX_APPLIED;
 }
 
 //437 Disguise
-//modifies character animations to look like clerics of same gender/race
+//modifies character animations to look like human men
 static int fx_disguise(Scriptable* /*Owner*/, Actor* target, Effect* fx)
 {
 	// print("fx_disguise(%2d) Amount: %d", fx->Opcode, fx->Parameter2);
@@ -2929,19 +2867,14 @@ static int fx_disguise(Scriptable* /*Owner*/, Actor* target, Effect* fx)
 		if (fx->TimingMode == FX_DURATION_INSTANT_PERMANENT) {
 			BASE_SET(IE_ANIMATION_ID, fx->Parameter1);
 		} else {
-			STAT_SET(IE_ANIMATION_ID, fx->Parameter1);
+			STAT_SET_PCF(IE_ANIMATION_ID, fx->Parameter1);
 		}
 		return FX_PERMANENT;
 	}
 
 	ieDword anim = BASE_GET(IE_ANIMATION_ID);
-	if (anim >= 0x6000 && anim <= 0x6fff) {
-		STAT_SET(IE_ANIMATION_ID, anim & 0x600f);
-		return FX_APPLIED;
-	}
-
-	if (anim >= 0x5000 && anim <= 0x5fff) {
-		STAT_SET(IE_ANIMATION_ID, anim & 0x500f);
+	if (anim >= 0x5000 && anim <= 0x6fff) {
+		STAT_SET_PCF(IE_ANIMATION_ID, anim & 0xf000);
 		return FX_APPLIED;
 	}
 	//set avatar anim?
@@ -2955,7 +2888,7 @@ static int fx_heroic_inspiration(Scriptable* /*Owner*/, Actor* target, Effect* f
 
 	if (target->GetSafeStat(IE_HITPOINTS) * 2 >= target->GetSafeStat(IE_MAXHITPOINTS)) return FX_APPLIED;
 
-	target->AddPortraitIcon(PI_HEROIC);
+	target->AddPortraitIcon(PI::HEROIC);
 	//+1 bab and damage
 	STAT_ADD(IE_DAMAGEBONUS, 1);
 	STAT_ADD(IE_HITBONUS, 1);
@@ -3001,7 +2934,7 @@ static int fx_cleave(Scriptable* /*Owner*/, Actor* target, Effect* fx)
 	//reset attackcount to a previous number and hack the current opponent to another enemy nearby
 	//SeeCore returns the closest living enemy
 	Trigger enemies;
-	enemies.objectParameter = new Object;
+	enemies.objectParameter = MakeHolder<Object>();
 	if (STAT_GET(IE_EA) < EA_EVILCUTOFF) {
 		enemies.objectParameter->objectFields[0] = EA_ENEMY;
 	} else {
@@ -3035,12 +2968,11 @@ static int fx_cleave(Scriptable* /*Owner*/, Actor* target, Effect* fx)
 }
 
 //443 MissileDamageReduction
-static int fx_missile_damage_reduction(Scriptable* /*Owner*/, Actor* target, Effect* fx)
+static int fx_missile_damage_reduction(Scriptable* /*Owner*/, Actor* /*target*/, Effect* fx)
 {
-	// print("fx_missile_damage_reduction(%2d) Amount:%d", fx->Opcode, fx->Parameter1);
+	// handled as a generic effect in Actor::GetDamageReduction
 	// most of the uses have damage corresponding to this formula (eg. 5/+1, 15/+3)
 	if (!fx->Parameter1) fx->Parameter1 = 5 * fx->Parameter2;
-	STAT_ADD(IE_RESISTMISSILE, fx->Parameter1);
 	return FX_APPLIED;
 }
 
@@ -3067,7 +2999,7 @@ static int fx_tenser_transformation(Scriptable* /*Owner*/, Actor* target, Effect
 	STAT_ADD(IE_CON, fx->Parameter5);
 
 	if (core->HasFeature(GFFlags::ENHANCED_EFFECTS)) {
-		target->AddPortraitIcon(PI_TENSER);
+		target->AddPortraitIcon(PI::TENSER);
 		target->SetGradient(0x3e);
 	}
 
@@ -3124,7 +3056,7 @@ static int fx_alicorn_lance(Scriptable* /*Owner*/, Actor* target, Effect* fx)
 {
 	// print("fx_alicorn_lance(%2d)", fx->Opcode);
 	if (target->SetSpellState(SS_ALICORNLANCE)) return FX_APPLIED;
-	////target->AddPortraitIcon(PI_ALICORN); //no portrait icon
+	////target->AddPortraitIcon(PI::ALICORN); //no portrait icon
 	target->AC.HandleFxBonus(-2, fx->TimingMode == FX_DURATION_INSTANT_PERMANENT);
 	//color glow
 	if (core->HasFeature(GFFlags::ENHANCED_EFFECTS)) {
@@ -3179,18 +3111,18 @@ static int fx_globe_invulnerability(Scriptable* /*Owner*/, Actor* target, Effect
 {
 	// print("fx_globe_invulnerability(%2d)", fx->Opcode);
 	int state;
-	int icon;
+	PI icon;
 	int value;
 	int overlay;
 
 	if (fx->Parameter2) {
 		state = SS_MAJORGLOBE;
-		icon = PI_MAJORGLOBE;
+		icon = PI::MAJORGLOBE;
 		value = 30; //if globe is needed, use 31
 		overlay = OV_GLOBE;
 	} else {
 		state = SS_MINORGLOBE;
-		icon = PI_MINORGLOBE;
+		icon = PI::MINORGLOBE;
 		value = 14; //if globe is needed use 15
 		overlay = OV_MINORGLOBE;
 	}
@@ -3214,8 +3146,8 @@ static int fx_lower_resistance(Scriptable* /*Owner*/, Actor* target, Effect* fx)
 	int modifier;
 
 	switch (fx->Parameter2) {
-		case 0:
 		default:
+		case 0:
 			//original IWD2 style
 			if (target->SetSpellState(SS_LOWERRESIST)) return FX_APPLIED;
 			modifier = fx->CasterLevel * 2;
@@ -3255,7 +3187,7 @@ static int fx_bane(Scriptable* /*Owner*/, Actor* target, Effect* fx)
 	if (fx->FirstApply)
 		target->fxqueue.RemoveAllEffects(fx_bless_ref);
 	if (core->HasFeature(GFFlags::ENHANCED_EFFECTS)) {
-		target->AddPortraitIcon(PI_BANE);
+		target->AddPortraitIcon(PI::BANE);
 		target->SetColorMod(0xff, RGBModifier::ADD, 20, Color(0, 0, 0x80, 0));
 	}
 	int mod = signed(fx->Parameter1);
@@ -3264,27 +3196,37 @@ static int fx_bane(Scriptable* /*Owner*/, Actor* target, Effect* fx)
 	return FX_APPLIED;
 }
 
+// used for modal feats, which are more like modal states than regular spells
+static void UndepleteSourceInnate(Actor* target, const Effect* fx)
+{
+	target->spellbook.ChargeSpell(fx->SourceRef, IE_IWD2_SPELL_INNATE);
+}
+
 //453 PowerAttack
 static int fx_power_attack(Scriptable* /*Owner*/, Actor* target, Effect* fx)
 {
-	// print("fx_power_attack(%2d)", fx->Opcode);
-
 	if (!target->HasFeat(Feat::PowerAttack)) return FX_NOT_APPLIED;
 	if (!target->PCStats) return FX_NOT_APPLIED;
 
-	ieDword x = target->PCStats->ExtraSettings[ES_POWERATTACK];
+	ieDword x = target->PCStats->ExtraSettings[ModalFeat::POWERATTACK];
 	if (x) {
-		if (target->SetSpellState(SS_POWERATTACK + x)) return FX_NOT_APPLIED;
+		if (target->SetSpellState(SS_POWERATTACK + x)) {
+			UndepleteSourceInnate(target, fx);
+			return FX_NOT_APPLIED; // don't reapply
+		}
 		if (fx->FirstApply) {
 			//disable mutually exclusive feats
-			target->PCStats->ExtraSettings[ES_EXPERTISE] = 0;
+			target->PCStats->ExtraSettings[ModalFeat::EXPERTISE] = 0;
 
 			//set new modal feat
 			displaymsg->DisplayConstantStringNameString(HCStrings::UsingFeat, GUIColors::WHITE, HCStrings::PowerAttack, target);
+			UndepleteSourceInnate(target, fx);
 		}
+		return FX_APPLIED;
 	}
 
 	displaymsg->DisplayConstantStringNameString(HCStrings::StoppedFeat, GUIColors::WHITE, HCStrings::PowerAttack, target);
+	UndepleteSourceInnate(target, fx);
 	return FX_NOT_APPLIED;
 }
 
@@ -3294,24 +3236,30 @@ static int fx_expertise(Scriptable* /*Owner*/, Actor* target, Effect* fx)
 	//expertise feat:
 	//convert positive base attack bonus into AC (dodge bonus)
 	//up to feat_expertise count (player's choice)
-	// print("fx_expertise(%2d)", fx->Opcode);
 
 	if (!target->HasFeat(Feat::Expertise)) return FX_NOT_APPLIED;
 	if (!target->PCStats) return FX_NOT_APPLIED;
 
-	ieDword x = target->PCStats->ExtraSettings[ES_EXPERTISE];
+	ieDword x = target->PCStats->ExtraSettings[ModalFeat::EXPERTISE];
 	if (x) {
-		if (target->SetSpellState(SS_EXPERTISE + x)) return FX_NOT_APPLIED;
+		if (target->SetSpellState(SS_EXPERTISE + x)) {
+			UndepleteSourceInnate(target, fx);
+			return FX_NOT_APPLIED; // don't reapply
+		}
 		if (fx->FirstApply) {
 			//disable mutually exclusive feats
-			target->PCStats->ExtraSettings[ES_POWERATTACK] = 0;
+			target->PCStats->ExtraSettings[ModalFeat::POWERATTACK] = 0;
 
 			//set new modal feat
 			displaymsg->DisplayConstantStringNameString(HCStrings::UsingFeat, GUIColors::WHITE, HCStrings::Expertise, target);
+			UndepleteSourceInnate(target, fx);
 		}
+		target->AC.SetGenericBonus(x);
+		return FX_APPLIED;
 	}
 
 	displaymsg->DisplayConstantStringNameString(HCStrings::StoppedFeat, GUIColors::WHITE, HCStrings::Expertise, target);
+	UndepleteSourceInnate(target, fx);
 	return FX_NOT_APPLIED;
 }
 
@@ -3319,23 +3267,26 @@ static int fx_expertise(Scriptable* /*Owner*/, Actor* target, Effect* fx)
 //apply arterial strike spell on backstab, this is by default the same as in iwd2
 static int fx_arterial_strike(Scriptable* /*Owner*/, Actor* target, Effect* fx)
 {
-	// print("fx_arterial_strike(%2d)", fx->Opcode);
 	//arterial strike doesn't work for npcs?
 	if (!target->HasFeat(Feat::ArterialStrike)) return FX_NOT_APPLIED;
 	if (!target->PCStats) return FX_NOT_APPLIED;
 
-	if (target->PCStats->ExtraSettings[ES_ARTERIAL]) {
-		if (target->SetSpellState(SS_ARTERIAL)) return FX_NOT_APPLIED; //don't apply it twice
+	if (target->PCStats->ExtraSettings[ModalFeat::ARTERIAL]) {
+		if (target->SetSpellState(SS_ARTERIAL)) {
+			UndepleteSourceInnate(target, fx);
+			return FX_NOT_APPLIED; // don't apply it twice
+		}
 
 		if (fx->FirstApply) {
 			if (fx->Resource.IsEmpty()) {
 				fx->Resource = "ARTSTR";
 			}
 			//disable mutually exclusive feats
-			target->PCStats->ExtraSettings[ES_HAMSTRING] = 0;
+			target->PCStats->ExtraSettings[ModalFeat::HAMSTRING] = 0;
 
 			//set new modal feat
 			displaymsg->DisplayConstantStringNameString(HCStrings::UsingFeat, GUIColors::WHITE, HCStrings::Arterial, target);
+			UndepleteSourceInnate(target, fx);
 		}
 		if (IsStar(target->BackstabResRef)) {
 			target->BackstabResRef = fx->Resource;
@@ -3345,6 +3296,7 @@ static int fx_arterial_strike(Scriptable* /*Owner*/, Actor* target, Effect* fx)
 
 	//stop arterial
 	displaymsg->DisplayConstantStringNameString(HCStrings::StoppedFeat, GUIColors::WHITE, HCStrings::Arterial, target);
+	UndepleteSourceInnate(target, fx);
 	return FX_NOT_APPLIED;
 }
 
@@ -3352,23 +3304,26 @@ static int fx_arterial_strike(Scriptable* /*Owner*/, Actor* target, Effect* fx)
 //apply hamstring spell on backstab, this is by default the same as in iwd2
 static int fx_hamstring(Scriptable* /*Owner*/, Actor* target, Effect* fx)
 {
-	// print("fx_hamstring(%2d)", fx->Opcode);
 	//hamstring doesn't work for npcs?
 	if (!target->HasFeat(Feat::Hamstring)) return FX_NOT_APPLIED;
 	if (!target->PCStats) return FX_NOT_APPLIED;
 
-	if (target->PCStats->ExtraSettings[ES_HAMSTRING]) {
-		if (target->SetSpellState(SS_HAMSTRING)) return FX_NOT_APPLIED; //don't apply it twice
+	if (target->PCStats->ExtraSettings[ModalFeat::HAMSTRING]) {
+		if (target->SetSpellState(SS_HAMSTRING)) {
+			UndepleteSourceInnate(target, fx);
+			return FX_NOT_APPLIED; // don't apply it twice
+		}
 
 		if (fx->FirstApply) {
 			if (fx->Resource.IsEmpty()) {
 				fx->Resource = "HAMSTR";
 			}
 			//disable mutually exclusive feats
-			target->PCStats->ExtraSettings[ES_ARTERIAL] = 0;
+			target->PCStats->ExtraSettings[ModalFeat::ARTERIAL] = 0;
 
 			//set new modal feat
 			displaymsg->DisplayConstantStringNameString(HCStrings::UsingFeat, GUIColors::WHITE, HCStrings::Hamstring, target);
+			UndepleteSourceInnate(target, fx);
 		}
 		if (IsStar(target->BackstabResRef)) {
 			target->BackstabResRef = fx->Resource;
@@ -3378,19 +3333,22 @@ static int fx_hamstring(Scriptable* /*Owner*/, Actor* target, Effect* fx)
 
 	//stop hamstring
 	displaymsg->DisplayConstantStringNameString(HCStrings::StoppedFeat, GUIColors::WHITE, HCStrings::Hamstring, target);
+	UndepleteSourceInnate(target, fx);
 	return FX_NOT_APPLIED;
 }
 
 //457 RapidShot
 static int fx_rapid_shot(Scriptable* /*Owner*/, Actor* target, Effect* fx)
 {
-	// print("fx_rapid_shot(%2d)", fx->Opcode);
 	//rapid shot doesn't work for npcs?
 	if (!target->HasFeat(Feat::RapidShot)) return FX_NOT_APPLIED;
 	if (!target->PCStats) return FX_NOT_APPLIED;
 
-	if (target->PCStats->ExtraSettings[ES_RAPIDSHOT]) {
-		if (target->SetSpellState(SS_RAPIDSHOT)) return FX_NOT_APPLIED; //don't apply it twice
+	if (target->PCStats->ExtraSettings[ModalFeat::RAPIDSHOT]) {
+		if (target->SetSpellState(SS_RAPIDSHOT)) {
+			UndepleteSourceInnate(target, fx);
+			return FX_NOT_APPLIED; // don't apply it twice
+		}
 
 		target->ToHit.HandleFxBonus(-2, false);
 		if (fx->FirstApply) {
@@ -3399,13 +3357,14 @@ static int fx_rapid_shot(Scriptable* /*Owner*/, Actor* target, Effect* fx)
 
 			//set new modal feat
 			displaymsg->DisplayConstantStringNameString(HCStrings::UsingFeat, GUIColors::WHITE, HCStrings::RapidShot, target);
+			UndepleteSourceInnate(target, fx);
 		}
-
 		return FX_APPLIED;
 	}
 
 	//stop rapidshot
 	displaymsg->DisplayConstantStringNameString(HCStrings::StoppedFeat, GUIColors::WHITE, HCStrings::RapidShot, target);
+	UndepleteSourceInnate(target, fx);
 	return FX_NOT_APPLIED;
 }
 

@@ -1,22 +1,6 @@
-/* GemRB - Infinity Engine Emulator
-* Copyright (C) 2003-2005 The GemRB Project
-*
-* This program is free software; you can redistribute it and/or
-* modify it under the terms of the GNU General Public License
-* as published by the Free Software Foundation; either version 2
-* of the License, or (at your option) any later version.
-
-* This program is distributed in the hope that it will be useful,
-* but WITHOUT ANY WARRANTY; without even the implied warranty of
-* MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
-* GNU General Public License for more details.
-
-* You should have received a copy of the GNU General Public License
-* along with this program; if not, write to the Free Software
-* Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.
-*
-*
-*/
+// SPDX-FileCopyrightText: 2003 Contributors to the GemRB project <https://gemrb.org>
+//
+// SPDX-License-Identifier: GPL-2.0-or-later
 
 #include "ResourceManager.h"
 
@@ -96,7 +80,7 @@ bool ResourceManager::AddSource(const path_t& path, const std::string& descripti
 	// skip empty folders?
 	if (type == PLUGIN_RESOURCE_DIRECTORY && !(flags & RM_USE_EMPTY_SOURCE)) {
 		DirectoryIterator it(path);
-		if (!++it) {
+		if (!it) {
 			if (!(flags & RM_SILENT)) Log(WARNING, "ResourceManager", "Empty directory given: {} ({})", path, description);
 			return false;
 		}
@@ -123,6 +107,16 @@ ResourceSource* ResourceManager::GetSource(const std::string& description) const
 		}
 	}
 	return nullptr;
+}
+
+void ResourceManager::AddPathToSource(const path_t& path, const std::string& description)
+{
+	for (const auto& path2 : searchPath) {
+		if (description == path2->GetDescription()) {
+			path2->MergeBifsFromPath(path);
+			break;
+		}
+	}
 }
 
 static void PrintPossibleFiles(std::string& buffer, StringView ResRef, const TypeID* type)
@@ -201,7 +195,7 @@ DataStream* ResourceManager::GetResourceStream(StringView ResRef, SClass_ID type
 	return nullptr;
 }
 
-ResourceHolder<Resource> ResourceManager::GetResource(StringView ResRef, const TypeID* type, bool silent, ieWord prefferedType) const
+ResourceHolder<Resource> ResourceManager::GetResource(StringView ResRef, const TypeID* type, bool silent, ieWord preferredType) const
 {
 	if (ResRef.empty())
 		return nullptr;
@@ -209,10 +203,18 @@ ResourceHolder<Resource> ResourceManager::GetResource(StringView ResRef, const T
 		Log(MESSAGE, "ResourceManager", "Searching for '{}'...", ResRef);
 	}
 	const std::vector<ResourceDesc>& types = PluginMgr::Get()->GetResourceDesc(type);
-	std::vector<ResourceDesc> types2 = types;
-	if (prefferedType) {
+	std::vector<ResourceDesc> types2;
+	if (preferredType) {
 		// sort the preferred type to the front, so we check it first
-		std::sort(types2.begin(), types2.end(), [&prefferedType](auto& a, auto& b) { return (a.GetKeyType() == prefferedType ? true : (a.GetKeyType() < b.GetKeyType())); });
+		for (auto& rd : types) {
+			if (rd.GetKeyType() == preferredType) {
+				types2.insert(types2.begin(), rd);
+			} else {
+				types2.push_back(rd);
+			}
+		}
+	} else {
+		types2 = types;
 	}
 
 	for (const auto& type2 : types2) {

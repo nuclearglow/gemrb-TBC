@@ -1,22 +1,6 @@
-/* GemRB - Infinity Engine Emulator
- * Copyright (C) 2011 The GemRB Project
- *
- * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
- * of the License, or (at your option) any later version.
- *
- * This program is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
- *
- * You should have received a copy of the GNU General Public License
- * along with this program; if not, write to the Free Software
- * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.
- *
- *
- */
+// SPDX-FileCopyrightText: 2011 Contributors to the GemRB project <https://gemrb.org>
+//
+// SPDX-License-Identifier: GPL-2.0-or-later
 
 #include "TTFFont.h"
 
@@ -33,9 +17,12 @@
 
 namespace GemRB {
 
+// alias to the basic space character instead, so we get sane data
+// avoids crashes on UTF-8 version of the japanese translation, where
+// typical fonts lack several glyphs, including U+3000 (ideographic space)
 const Glyph& TTFFont::AliasBlank(ieWord chr) const
 {
-	((TTFFont*) this)->CreateAliasForChar(0, chr);
+	const_cast<TTFFont*>(this)->CreateAliasForChar(32, chr);
 	return Font::GetGlyph(chr);
 }
 
@@ -60,9 +47,9 @@ const Glyph& TTFFont::GetGlyph(ieWord chr) const
 		chr = unicodeChr;
 	}
 	// first check if the glyph already exists
-	const Glyph& g = Font::GetGlyph(chr);
-	if (g.pixels) {
-		return g;
+	const Glyph* g = FindGlyph(chr);
+	if (g) {
+		return *g;
 	}
 
 	// attempt to generate glyph
@@ -167,8 +154,10 @@ const Glyph& TTFFont::GetGlyph(ieWord chr) const
 	Region r(glyph->bitmap_left, glyph->bitmap_top, sprSize.w, sprSize.h);
 	PixelFormat fmt = PixelFormat::Paletted8Bit(palette, true, 0);
 	Holder<Sprite2D> spr = VideoDriver->CreateSprite(r, pixels, fmt);
+	// the rendered bitmap is only the ink; the pen has to move by the advance and
+	// the ink has to sit at the left side bearing, or the glyphs run into each other
 	// FIXME: casting away const
-	const Glyph& ret = ((TTFFont*) this)->CreateGlyphForCharSprite(chr, spr);
+	const Glyph& ret = const_cast<TTFFont*>(this)->CreateGlyphForCharSprite(chr, spr, FT_CEIL(glyph->advance.x), glyph->bitmap_left);
 	return ret;
 }
 
@@ -197,7 +186,14 @@ TTFFont::TTFFont(Holder<Palette> pal, FT_Face face, int lineheight, int baseline
 	// blank for returning when there is an error
 	// TODO: ttf fonts have a "box" glyph they use for this
 	CreateGlyphForCharSprite(0, blank);
-	blank->Frame.w = core->TLKEncoding.zerospace ? 1 : (LineHeight * 0.25);
+
+	// the space glyph has no ink, so its width has to come from the face's advance
+	int spaceWidth = LineHeight * 0.25;
+	FT_UInt spaceIndex = FT_Get_Char_Index(face, ' ');
+	if (spaceIndex && !FT_Load_Glyph(face, spaceIndex, FT_LOAD_DEFAULT | FT_LOAD_TARGET_MONO)) {
+		spaceWidth = FT_CEIL(face->glyph->advance.x);
+	}
+	blank->Frame.w = core->TLKEncoding.zerospace ? 1 : spaceWidth;
 	CreateGlyphForCharSprite(' ', blank);
 	blank->Frame.w *= 4;
 	CreateGlyphForCharSprite('\t', blank);

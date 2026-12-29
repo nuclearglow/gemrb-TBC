@@ -1,20 +1,6 @@
-/* GemRB - Infinity Engine Emulator
- * Copyright (C) 2022 The GemRB Project
- *
- * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
- * of the License, or (at your option) any later version.
- *
- * This program is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
- * GNU General Public License for more details.
- *
- * You should have received a copy of the GNU General Public License
- * along with this program; if not, write to the Free Software
- * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.
- */
+// SPDX-FileCopyrightText: 2022 Contributors to the GemRB project <https://gemrb.org>
+//
+// SPDX-License-Identifier: GPL-2.0-or-later
 
 #ifndef CSTRING_H
 #define CSTRING_H
@@ -34,6 +20,8 @@
 #include <cstdio>
 #include <cstring>
 #include <cwctype>
+#include <iterator>
+#include <memory>
 
 #ifndef WIN32
 	#define stricmp  strcasecmp
@@ -101,6 +89,22 @@ class FixedSizeString {
 	static_assert(LEN < 255, "Cannot create FixedSizeString larger than 255 characters");
 	char str[LEN + 1] { '\0' };
 
+	template<typename STR>
+	void CopyFrom(const STR& s) noexcept
+	{
+		const auto src = std::begin(s);
+		const auto srcLen = static_cast<size_t>(std::distance(src, std::end(s)));
+		if (srcLen == 0) {
+			std::fill(begin(), bufend(), '\0');
+		} else {
+			size_t n = std::min(srcLen, LEN);
+			std::copy_n(std::addressof(*src), n, str);
+			if (n < LEN) {
+				std::fill_n(str + n, LEN - n, '\0');
+			}
+		}
+	}
+
 public:
 	using size_type = uint8_t;
 	using iterator = char*;
@@ -127,13 +131,13 @@ public:
 	template<typename STR, ENABLE_CHAR_RANGE(STR)>
 	FixedSizeString(const STR& s) noexcept
 	{
-		strncpy(str, &s[0], LEN);
+		CopyFrom(s);
 	}
 
 	template<typename STR, ENABLE_CHAR_RANGE(STR)>
 	FixedSizeString& operator=(const STR& s) noexcept
 	{
-		strncpy(str, &s[0], LEN);
+		CopyFrom(s);
 		return *this;
 	}
 

@@ -1,21 +1,6 @@
-/* GemRB - Infinity Engine Emulator
- * Copyright (C) 2016 The GemRB Project
- *
- * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
- * of the License, or (at your option) any later version.
- *
- * This program is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
- *
- * You should have received a copy of the GNU General Public License
- * along with this program; if not, write to the Free Software
- * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.
- *
- */
+// SPDX-FileCopyrightText: 2016 Contributors to the GemRB project <https://gemrb.org>
+//
+// SPDX-License-Identifier: GPL-2.0-or-later
 
 #include "Tooltip.h"
 
@@ -30,18 +15,6 @@ TooltipBackground::TooltipBackground(Holder<Sprite2D> bg, Holder<Sprite2D> left,
 {
 	assert(background);
 	assert((leftbg && rightbg) || (!leftbg && !rightbg));
-
-	Reset();
-}
-
-TooltipBackground::TooltipBackground(const TooltipBackground& bg)
-{
-	animationSpeed = bg.animationSpeed;
-	margin = bg.margin;
-
-	background = bg.background;
-	leftbg = bg.leftbg;
-	rightbg = bg.rightbg;
 
 	Reset();
 }
@@ -107,8 +80,8 @@ void TooltipBackground::Draw(Region rgn) const
 }
 
 
-Tooltip::Tooltip(const String& s, Holder<Font> fnt, const Font::PrintColors& cols, TooltipBackground* bg)
-	: font(std::move(fnt)), background(bg), colors(cols)
+Tooltip::Tooltip(const String& s, Holder<Font> fnt, const Font::PrintColors& cols, std::unique_ptr<TooltipBackground> bg)
+	: font(std::move(fnt)), background(std::move(bg)), colors(cols)
 {
 	SetText(s);
 }

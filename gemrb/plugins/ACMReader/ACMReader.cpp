@@ -1,20 +1,6 @@
-/* GemRB - Infinity Engine Emulator
- * Copyright (C) 2003 The GemRB Project
- *
- * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
- * of the License, or (at your option) any later version.
-
- * This program is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
- * GNU General Public License for more details.
-
- * You should have received a copy of the GNU General Public License
- * along with this program; if not, write to the Free Software
- * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.
- */
+// SPDX-FileCopyrightText: 2003 Contributors to the GemRB project <https://gemrb.org>
+//
+// SPDX-License-Identifier: GPL-2.0-or-later
 
 #include "ACMReader.h"
 
@@ -33,7 +19,8 @@ bool ACMReader::Import(DataStream* str)
 	str->Read(Signature, 4);
 	str->Seek(0, GEM_STREAM_START);
 	str->ReadDword(SignatureDword);
-	if (!memcmp(Signature, "WAVC", 4)) {
+	bool isWAVC = !memcmp(Signature, "WAVC", 4);
+	if (isWAVC) {
 		str->Seek(28, GEM_STREAM_START);
 	} else if (SignatureDword == IP_ACM_SIG) {
 		str->Seek(0, GEM_STREAM_START);
@@ -54,7 +41,8 @@ bool ACMReader::Import(DataStream* str)
 		return false;
 	}
 	samples_left = (samples = hdr.samples);
-	channels = hdr.channels;
+	// plain ACM (music) headers often claim mono for stereo data, WAVC ones are reliable
+	channels = isWAVC ? hdr.channels : 2;
 	sampleRate = hdr.rate;
 	//levels = hdr.levels;
 	//subblocks = hdr.subblocks;

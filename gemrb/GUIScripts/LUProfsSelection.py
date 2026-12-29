@@ -1,20 +1,7 @@
-# GemRB - Infinity Engine Emulator
-# Copyright (C) 2003-2004 The GemRB Project
+# SPDX-FileCopyrightText: 2003 Contributors to the GemRB project <https://gemrb.org>
 #
-# This program is free software; you can redistribute it and/or
-# modify it under the terms of the GNU General Public License
-# as published by the Free Software Foundation; either version 2
-# of the License, or (at your option) any later version.
-#
-# This program is distributed in the hope that it will be useful,
-# but WITHOUT ANY WARRANTY; without even the implied warranty of
-# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
-# GNU General Public License for more details.
-#
-# You should have received a copy of the GNU General Public License
-# along with this program; if not, write to the Free Software
-# Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.
-#
+# SPDX-License-Identifier: GPL-2.0-or-later
+
 # LUProfsSelection.py - Modular selection of proficiencies
 
 import GemRB
@@ -101,7 +88,7 @@ def SetupProfsWindow (pc, proftype, window, callback, level1=[0,0,0], level2=[1,
 		if GameCheck.IsBG2OrEE () or GameCheck.IsIWD2 () or GameCheck.IsBGEE ():
 			import CharGenCommon
 			CharGenCommon.PositionCharGenWin (ProfsWindow)
-	elif proftype == LUPROFS_TYPE_LEVELUP and GameCheck.IsBG2OrEE ():
+	elif proftype == LUPROFS_TYPE_LEVELUP and (GameCheck.IsBG2 () or GameCheck.IsAnyEE ()):
 		ProfsOffsetSum = 36
 		ProfsOffsetButton1 = 1
 		ProfsOffsetStar = 48
@@ -182,17 +169,15 @@ def SetupProfsWindow (pc, proftype, window, callback, level1=[0,0,0], level2=[1,
 		ClassWeaponsTable = None
 
 	#get the class name
-	IsDual = GUICommon.IsDualClassed (pc, 1)
+	IsDual = GUICommon.IsDualClassedDetailed (pc)
 	if classid: #for dual classes when we can't get the class dualing to
 		Class = classid
-	elif IsDual[0] == 3:
-		Class = CommonTables.KitList.GetValue (IsDual[2], 7, GTV_INT)
+		ClassName = GUICommon.GetClassRowName (Class, "class")
 	elif IsDual[0]:
-		Class = GUICommon.GetClassRowName(IsDual[2], "index")
-		Class = CommonTables.Classes.GetValue (Class, "ID", GTV_INT)
+		ClassName = IsDual[2]
 	else:
 		Class = GemRB.GetPlayerStat (pc, IE_CLASS)
-	ClassName = GUICommon.GetClassRowName (Class, "class")
+		ClassName = GUICommon.GetClassRowName (Class, "class")
 
 	# profs.2da has entries for everyone, so no need to muck around
 	ProfsRate = ProfsTable.GetValue (ClassName, "RATE", GTV_INT)
@@ -354,7 +339,7 @@ def ProfsRedraw (ProfsTopIndex):
 			Button2.SetState(IE_GUI_BUTTON_DISABLED)
 			Button1.SetFlags(IE_GUI_BUTTON_NO_IMAGE,OP_OR)
 			Button2.SetFlags(IE_GUI_BUTTON_NO_IMAGE,OP_OR)
-			if GameCheck.IsBG2OrEE () and (i == 0 or ((i - 1) in SkipProfs)):
+			if (GameCheck.IsBG2 () or GameCheck.IsAnyEE ()) and (i == 0 or ((i - 1) in SkipProfs)):
 				SkipProfs.append (i)
 		else:
 			Button1.SetState(IE_GUI_BUTTON_ENABLED)
@@ -450,7 +435,7 @@ def ProfsSave (pc, proftype = LUPROFS_TYPE_LEVELUP):
 			ProfID = ProfID + IE_PROFICIENCYBASTARDSWORD
 		SaveProf = GemRB.GetVar ("Prof "+str(i))
 
-		if proftype == LUPROFS_TYPE_CHARGEN and GameCheck.IsBG2OrEE ():
+		if proftype == LUPROFS_TYPE_CHARGEN and (GameCheck.IsBG2 () or GameCheck.IsAnyEE ()):
 			GemRB.DispelEffect (pc, "Proficiency", ProfID)
 		elif proftype != LUPROFS_TYPE_DUALCLASS:
 			OldProf = GemRB.GetPlayerStat (pc, ProfID) & 0x38
@@ -460,7 +445,7 @@ def ProfsSave (pc, proftype = LUPROFS_TYPE_LEVELUP):
 			SaveProf = (OldProf << 3) | SaveProf
 
 		GemRB.SetPlayerStat (pc, ProfID, SaveProf)
-		if GameCheck.IsBG2OrEE () and proftype != LUPROFS_TYPE_DUALCLASS and SaveProf:
+		if (GameCheck.IsBG2 () or GameCheck.IsAnyEE ()) and proftype != LUPROFS_TYPE_DUALCLASS and SaveProf:
 			GemRB.ApplyEffect (pc, "Proficiency", SaveProf, ProfID)
 	return
 

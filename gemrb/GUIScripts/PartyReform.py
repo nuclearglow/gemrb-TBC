@@ -1,20 +1,6 @@
-# GemRB - Infinity Engine Emulator
-# Copyright (C) 2022 The GemRB Project
+# SPDX-FileCopyrightText: 2022 Contributors to the GemRB project <https://gemrb.org>
 #
-# This program is free software; you can redistribute it and/or
-# modify it under the terms of the GNU General Public License
-# as published by the Free Software Foundation; either version 2
-# of the License, or (at your option) any later version.
-#
-# This program is distributed in the hope that it will be useful,
-# but WITHOUT ANY WARRANTY; without even the implied warranty of
-# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
-# GNU General Public License for more details.
-#
-# You should have received a copy of the GNU General Public License
-# along with this program; if not, write to the Free Software
-# Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.
-#
+# SPDX-License-Identifier: GPL-2.0-or-later
 
 # PartyReform.py - scripts to control party reformation windows from the GUIWORLD winpack
 #################################################################
@@ -28,13 +14,8 @@ import PortraitWindow
 from GUIDefines import *
 from ie_stats import *
 
-FRAME_PC_SELECTED = 0
-FRAME_PC_TARGET   = 1
-
 def UpdateReformWindow (Window, select):
-	needToDrop = GemRB.GetPartySize () - GameCheck.MAX_PARTY_SIZE
-	if needToDrop < 0:
-		needToDrop = 0
+	needToDrop = max(0, GemRB.GetPartySize () - GameCheck.MAX_PARTY_SIZE)
 
 	# excess player number
 	Label = Window.GetControl (0x1000000f)
@@ -70,7 +51,7 @@ def UpdateReformWindow (Window, select):
 				Button.SetState (IE_GUI_BUTTON_ENABLED)
 			else:
 				Button.SetState (IE_GUI_BUTTON_DISABLED)
-			Button.EnableBorder (FRAME_PC_SELECTED, select == pc)
+			Button.EnableBorder (PortraitWindow.FRAME_PC_SELECTED, select == pc)
 
 		portrait = GemRB.GetPlayerPortrait (pc, 1)
 		Button.SetVisible(True)
@@ -103,7 +84,7 @@ def RemovePlayer (select):
 			GemRB.LeaveParty (select)
 
 		Window.Close ()
-		GemRB.GetView ("WIN_REFORM", 0).Close ()
+		CloseReformWindow ()
 		return
 
 	Button = Window.GetControl (1)
@@ -119,6 +100,11 @@ def RemovePlayer (select):
 
 	return
 
+def CloseReformWindow ():
+	GemRB.GetView ("WIN_REFORM", 0).Close ()
+	# the core lifts the limit when it opens this window, so restore it
+	GemRB.GameSetPartySize (GameCheck.MAX_PARTY_SIZE)
+
 def OpenReformPartyWindow ():
 	hideFlag = CommonWindow.IsGameGUIHidden()
 
@@ -130,13 +116,15 @@ def OpenReformPartyWindow ():
 	for Button in PortraitButtons:
 		Button.SetFlags (IE_GUI_BUTTON_PICTURE | IE_GUI_BUTTON_ALIGN_BOTTOM | IE_GUI_BUTTON_ALIGN_LEFT, OP_SET)
 		color = {'r' : 0, 'g' : 255, 'b' : 0, 'a' : 255}
-		Button.SetBorder (FRAME_PC_SELECTED, color, 0, 0, Button.GetInsetFrame (1, 1, 2, 2))
+		Button.SetBorder (PortraitWindow.FRAME_PC_SELECTED, color, 0, 0, Button.GetInsetFrame (1, 1, 2, 2))
 		Button.OnPress (lambda btn: UpdateReformWindow (Window, btn.Value))
 
 	# Done
 	Button = Window.GetControl (8)
 	Button.SetText (1403 if GameCheck.IsPST () else 11973)
-	Button.OnPress (Window.Close)
+	Button.OnPress (CloseReformWindow)
+	# deliberately (re)bind escape, so it doesn't close the window if there is party overflow to resolve
+	Button.MakeEscape ()
 
 	CommonWindow.SetGameGUIHidden (hideFlag)
 	Window.ShowModal (MODAL_SHADOW_GRAY)

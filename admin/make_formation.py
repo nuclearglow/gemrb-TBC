@@ -1,20 +1,8 @@
 #!/usr/bin/python3
-# GemRB - Infinity Engine Emulator
-# Copyright (C) 2009 The GemRB Project
+
+# SPDX-FileCopyrightText: 2009 Contributors to the GemRB project <https://gemrb.org>
 #
-# This program is free software; you can redistribute it and/or
-# modify it under the terms of the GNU General Public License
-# as published by the Free Software Foundation; either version 2
-# of the License, or (at your option) any later version.
-#
-# This program is distributed in the hope that it will be useful,
-# but WITHOUT ANY WARRANTY; without even the implied warranty of
-# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-# GNU General Public License for more details.
-#
-# You should have received a copy of the GNU General Public License
-# along with this program; if not, write to the Free Software
-# Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.
+# SPDX-License-Identifier: GPL-2.0-or-later
 
 # This generates a formatio.2da file for GemRB, because it was becoming
 # far too tedious to do this by hand. The output files have pairs of
@@ -23,6 +11,10 @@
 # Run it as 'make_formation.py bg2 > override/bg2/formatio.2da' or similar.
 
 # written (badly, sorry!) by fuzzie, feb 2nd 2009
+
+# In essence it generates x/y offsets from the target location for each
+# formation type. The coordinates must be given for the north direction.
+# Other directions will be calculated on the fly.
 
 # TODO: older games have focus points in different positions and different
 # spacing (ie, coordinates have different offsets)

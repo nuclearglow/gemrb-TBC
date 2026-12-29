@@ -1,22 +1,6 @@
-/* GemRB - Infinity Engine Emulator
- * Copyright (C) 2022 The GemRB Project
- *
- * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
- * of the License, or (at your option) any later version.
-
- * This program is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
- * GNU General Public License for more details.
-
- * You should have received a copy of the GNU General Public License
- * along with this program; if not, write to the Free Software
- * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.
- *
- *
- */
+// SPDX-FileCopyrightText: 2022 Contributors to the GemRB project <https://gemrb.org>
+//
+// SPDX-License-Identifier: GPL-2.0-or-later
 
 
 #include "Geometry.h"
@@ -77,14 +61,6 @@ Point RotatePoint(const Point& p, float_t angle)
 	int newx = static_cast<int>(p.x * std::cos(angle) - p.y * std::sin(angle));
 	int newy = static_cast<int>(p.x * std::sin(angle) + p.y * std::cos(angle));
 	return Point(newx, newy);
-}
-
-/** Calculates distance between 2 points */
-unsigned int Distance(const BasePoint& p, const BasePoint& q)
-{
-	long x = p.x - q.x;
-	long y = p.y - q.y;
-	return (unsigned int) std::hypot(x, y);
 }
 
 /** Calculates squared distance between 2 points */

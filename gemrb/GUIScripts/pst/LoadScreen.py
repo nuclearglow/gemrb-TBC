@@ -1,20 +1,6 @@
-# GemRB - Infinity Engine Emulator
-# Copyright (C) 2003 The GemRB Project
+# SPDX-FileCopyrightText: 2003 Contributors to the GemRB project <https://gemrb.org>
 #
-# This program is free software; you can redistribute it and/or
-# modify it under the terms of the GNU General Public License
-# as published by the Free Software Foundation; either version 2
-# of the License, or (at your option) any later version.
-#
-# This program is distributed in the hope that it will be useful,
-# but WITHOUT ANY WARRANTY; without even the implied warranty of
-# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-# GNU General Public License for more details.
-#
-# You should have received a copy of the GNU General Public License
-# along with this program; if not, write to the Free Software
-# Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.
-#
+# SPDX-License-Identifier: GPL-2.0-or-later
 
 # LoadScreen.py - display Loading screen
 
@@ -23,15 +9,14 @@
 import GemRB
 from GUIDefines import *
 
-LoadScreen = None
-
 LS_TYPE_LOADING = 0
 LS_TYPE_SAVING = 1
 LS_TYPE_UNLOADING = 2
 
+def SetLoadScreen ():
+	return
+
 def StartLoadScreen (screen_type = LS_TYPE_LOADING):
-	global LoadScreen
-		
 	LoadScreen = Window = GemRB.LoadWindow (0, "guils")
 	LoadScreen.AddAlias("LOADWIN")
 
@@ -50,7 +35,8 @@ def StartLoadScreen (screen_type = LS_TYPE_LOADING):
 	def EndLoadScreen ():
 		Skull = Window.GetControl (1)
 		Skull.SetPicture ("GSKULON")
-		
+
+		LoadScreen = GemRB.GetView ("LOADWIN")
 		LoadScreen.OnClose (lambda win: GemRB.GamePause(0, 0))
 		GemRB.SetTimer(LoadScreen.Close, 500, 0)
 		return

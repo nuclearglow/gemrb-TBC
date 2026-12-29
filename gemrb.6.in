@@ -1,3 +1,7 @@
+.\" SPDX-FileCopyrightText: 2004 Contributors to the GemRB project <https://gemrb.org>
+.\"
+.\" SPDX-License-Identifier: GPL-2.0-or-later
+
 .\"Title and section
 .TH GEMRB 6
 
@@ -123,8 +127,39 @@ don't get stuck in cutscenes.
 .TP
 .BR Logging =(0|1)
 By default (set to 1) logging is enabled and several loggers are used depending
-on the plaftorm. Use 0 to disable all logging, which can help in performance
+on the platform. Use 0 to disable all logging, which can help in performance
 critical settings.
+
+.TP
+.BR PathfinderThreadsCount =INT
+How many worker threads the PathFinderScheduler should spawn.
+Correct values range from -1 to 65535:
+       -1: automatic detection (the default)
+        0: the path calculations run on the main thread
+  1-65535: set explicitly how many workers will be spawned
+
+The automatic detection will spawn N-1 workers for your N hardware supported
+threads, but never fewer than 2 and never more than 8.
+
+.TP
+.BR PathfinderMainThreadMode =(immediate|queued)
+Describes the mode in which PathFinderScheduler will execute calculations on the main thread.
+Defaults to "immediate".
+Does nothing if any worker thread is spawned.
+
+\[bu]
+.I "immediate"
+: all paths will be calculated immediately when requested, with complete
+bypass of the scheduler internal queues. This closely resembles the
+legacy implementation.
+
+\[bu]
+.I "queued"
+: all path requests will be driven through the scheduler's
+queue system, but calculated on the main thread. This will cause the path
+delivery to be delayed the same way as with worker threads, mimicking the
+multithreaded model. Useful to debug issues with the multithreaded pathfinder
+disregarding any thread-safety concerns.
 
 .\"###################################################
 .SH Video Parameters:
@@ -335,32 +370,17 @@ It is not set by default. This directory has precedence over
 Path where GemRB looks for additional font files. It is meant to be used
 with the TTF font plugin and fonts.2da as a way to specify where to look for
 system or other external fonts. Check the online documentation for the details.
-It is not set by default.
 
 .\"###################################################
 .SH Input Parameters:
-
-.TP
-.BR DoubleClickDelay =INT
-Millisecond threshold for detecting a double click. The default is 250.
 
 .TP
 .BR RepeatKeyDelay =INT
 Millisecond threshold for detecting a repeated key press. The default is 250.
 
 .TP
-.BR NumFingScroll =(2|3|4)
-Number of fingers for multitouch to trigger scrolling. The default is 2.
-
-.TP
-.BR NumFingKboard =(2|3|4)
-Number of fingers for multitouch to open up the software keyboard. The default is 3.
-The value should not be equal to
-.IR NumFingScroll " above."
-
-.TP
-.BR NumFingInfo =(2|3|4)
-Number of fingers for multitouch to emulate a special keypress (alt, tab). The default is 2.
+.BR DoubleClickDelay =INT
+Millisecond threshold for detecting a double click. The default is 250.
 
 .TP
 .BR MouseFeedback =(0-3)
@@ -381,6 +401,44 @@ Override setting for when autodetection does not have satisfactory results.
   Autodetect         = -1 (default)
   Force disable      = 0
   Enable             = 1
+
+.TP
+.BR NumFingScroll =(2|3|4)
+Number of fingers for multitouch to trigger scrolling. The default is 2.
+
+.TP
+.BR NumFingKboard =(2|3|4)
+Number of fingers for multitouch to open up the software keyboard. The default is 3.
+The value should not be equal to
+.IR NumFingScroll " above."
+
+.TP
+.BR NumFingInfo =(2|3|4)
+Number of fingers for multitouch to emulate a special keypress (alt, tab). The default is 2.
+
+.TP
+.BR GamepadSupport =(0|1)
+Set this to 0 to disable gamepad/joystick support entirely.
+This is useful if you handle such input separately and in case of bugs:
+On some Windows systems, SDL's joystick subsystem initialization can hang
+for 30+ seconds due to device enumeration issues (e.g. WMI timeouts).
+If the game takes abnormally long to start, try disabling this. The default is 1.
+
+.TP
+.BR GamepadPointerSpeed =INT
+Pointer movement speed with gamepads. The default is 10.
+
+.TP
+.BR GamepadPointerAccel =INT
+Pointer movement acceleration factor. The default is 103, while 100 means no acceleration.
+
+.TP
+.BR GamepadLDeadZone =INT
+Gamepad left stick threshold value for registering movement. The default is 5000.
+
+.TP
+.BR GamepadRDeadZone =INT
+Gamepad right stick threshold value for registering movement. The default is 5000.
 
 .\"###################################################
 .SH Development parameters:
@@ -473,22 +531,6 @@ if you want to keep the save game compatible with the original engine. It is ena
 Set this parameter to
 .IR 1 ,
 if you want to keep the cache after exiting GemRB. It is disabled by default.
-
-.TP
-.BR GamepadPointerSpeed =INT
-Pointer movement speed with gamepads. The default is 10.
-
-.TP
-.BR GamepadPointerAccel =INT
-Pointer movement acceleration factor. The default is 103, while 100 means no acceleration.
-
-.TP
-.BR GamepadLDeadZone =INT
-Gamepad left stick threshold value for registering movement. The default is 5000.
-
-.TP
-.BR GamepadRDeadZone =INT
-Gamepad right stick threshold value for registering movement. The default is 5000.
 
 .TP
 .BR VitaKeepAspectRatio =(0|1)
