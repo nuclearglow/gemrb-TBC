@@ -206,6 +206,9 @@ PLACE_TEXTS = {
 	"E": "It always works.",
 }
 
+# The travel map shows. Only these actions work there, and the actions for each place (E).
+TRAVEL = ("RETURN_TO_GAME", "AREA_MAP")
+
 ###############################################
 # The names of the keys. A key is a tuple: (code of the engine, modifiers).
 
@@ -654,7 +657,8 @@ def _Apply ():
 		text = " / ".join (KeyName (key) for key in keys if IsOnKeyboard (key))
 		# the engine starts the action for Escape itself
 		keys = [key for key in keys if key[0] != ESCAPE]
-		rows.append ((action.name, action.places, action.type, runner, keys, text))
+		places = action.places + ("T" if action.name in TRAVEL else "")
+		rows.append ((action.name, places, action.type, runner, keys, text))
 	GemRB.SetKeyActions (rows)
 
 def KeyboardChanged ():

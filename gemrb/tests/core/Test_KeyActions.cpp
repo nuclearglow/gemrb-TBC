@@ -126,6 +126,18 @@ TEST_F(KeyActionsTest, OnePressStartsOneAction)
 	EXPECT_EQ(Calls(), List { "INVENTORY" });
 }
 
+TEST_F(KeyActionsTest, TheTravelMapHasOnlyItsActions)
+{
+	host->place = KeyActions::Travel;
+	Down('i');
+	Down('1');
+	Down('1', GEM_MOD_SHIFT);
+	// no action: the key goes on to the window
+	EXPECT_EQ(Calls(), (List { "free, has action", "free, has action", "free, has action" }));
+	Down(GEM_TAB);
+	EXPECT_EQ(Calls(), List { "SHOW_HIT_POINTS" });
+}
+
 TEST_F(KeyActionsTest, RepeatRunsAgainWhileTheKeyIsDown)
 {
 	Down(GEM_PGUP);
@@ -448,6 +460,7 @@ TEST_F(KeyActionsTest, KeyTextOfAButtonWithTwoActions)
 TEST(KeyActionsPlaces, Letters)
 {
 	EXPECT_EQ(KeyActions::PlacesFromLetters("RFDSALCE"), 0x17FU);
+	EXPECT_EQ(KeyActions::PlacesFromLetters("T"), 0x200U);
 	EXPECT_EQ(KeyActions::PlacesFromLetters("R F"), 3U);
 	EXPECT_EQ(KeyActions::PlacesFromLetters(""), 0U);
 }

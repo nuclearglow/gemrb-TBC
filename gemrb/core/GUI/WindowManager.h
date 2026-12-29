@@ -170,6 +170,8 @@ public:
 	Window* GetHoverWindow() const { return hoverWin; }
 	/** True if a window covers the map at this point of the screen, also where the window ignores the mouse. */
 	bool IsPanelAt(const Point& p) const;
+	/** True if a window shows the travel map. */
+	bool ShowsWorldMap() const;
 	Window* GetFocusWindow() const;
 
 	static void SetTooltipDelay(int);
