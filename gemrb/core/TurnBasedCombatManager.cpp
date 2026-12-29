@@ -1489,7 +1489,8 @@ bool TurnBasedCombatManager::IsHidden(const Actor* actor)
 
 bool TurnBasedCombatManager::EnemyInView(const Actor* actor) const
 {
-	if (!actor || IsDead(actor) || actor->Modified[IE_EA] < EA_EVILCUTOFF) {
+	// A petrified enemy is not in the fight (docs/RULES.md, B364)
+	if (!actor || IsDead(actor) || actor->Modified[IE_EA] < EA_EVILCUTOFF || (actor->GetBase(IE_STATE_ID) & STATE_PETRIFIED)) {
 		return false;
 	}
 	const Map* area = actor->GetCurrentArea();

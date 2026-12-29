@@ -4431,6 +4431,8 @@ int fx_set_petrified_state(Scriptable* /*Owner*/, Actor* target, Effect* /*fx*/)
 	BASE_STATE_SET(STATE_PETRIFIED);
 	if (target->InParty) core->GetGame()->LeaveParty(target);
 	target->SendDiedTrigger();
+	// TBC: a petrified creature has no turns (B364)
+	core->tbcManager.NoteLeave(target);
 
 	// end the game if everyone in the party gets petrified
 	Game* game = core->GetGame();
