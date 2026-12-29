@@ -7005,6 +7005,12 @@ int fx_puppet_marker(Scriptable* /*Owner*/, Actor* target, Effect* fx)
 		target->DestroySelf();
 		return FX_NOT_APPLIED;
 	}
+	// A saved creature has only the string references of its names. A copy has none, so it loses its names
+	// at a load. Take them from the master again (B316).
+	if (target->GetShortName().empty()) {
+		target->SetName(master->GetShortName(), 0);
+		target->SetName(master->GetName(), 1);
+	}
 	STAT_SET(IE_PUPPETMASTERTYPE, fx->Parameter2);
 	STAT_SET(IE_PUPPETMASTERID, fx->Parameter1);
 	//These will be seen in PrevStats after an update in Master
