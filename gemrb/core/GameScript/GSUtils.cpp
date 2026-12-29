@@ -1876,6 +1876,17 @@ bool SpellTakesRound(const ResRef& spellRes, Actor* caster)
 	return takesRound;
 }
 
+// docs/RULES.md, B321
+bool SpellNeedsNoAction(const ResRef& spellRes, const Actor* caster)
+{
+	if (!caster->GetStat(IE_AURACLEANSING)) return false;
+	const Spell* spl = gamedata->GetSpell(spellRes, true);
+	if (!spl) return false;
+	bool wizardOrPriest = spl->SpellType == IE_SPL_WIZARD || spl->SpellType == IE_SPL_PRIEST;
+	gamedata->FreeSpell(spl, spellRes, false);
+	return wizardOrPriest;
+}
+
 bool HasWalkedInTurn(Actor* actor)
 {
 	if (!actor || !actor->IsPC() || !core->IsTurnBased() || actor != core->tbcManager.currentTurnBasedActor) return false;
@@ -2852,14 +2863,15 @@ void SpellCore(Scriptable* Sender, Action* parameters, int flags)
 			if (Sender != core->tbcManager.currentTurnBasedActor || core->tbcManager.currentTurnBasedList != 0) {
 				return;
 			}
-			if (!core->tbcManager.HasMainAction()) {
+			const bool needsNoAction = SpellNeedsNoAction(spellResRef, act);
+			if (!needsNoAction && !core->tbcManager.HasMainAction()) {
 				return;
 			}
 			if (RefuseRoundSpellAfterWalk(Sender, flags)) return;
 			if (TurnBasedCombatManager::IsAttackAbility(spellResRef)) {
 				core->tbcManager.NoteAttackAbility(act);
 			} else {
-				core->tbcManager.UseAllMainActions();
+				if (!needsNoAction) core->tbcManager.UseAllMainActions();
 				act->RemoveFromAdditionInitiativeLists();
 			}
 		}
@@ -3036,12 +3048,13 @@ void SpellPointCore(Scriptable* Sender, Action* parameters, int flags)
 			if (Sender != core->tbcManager.currentTurnBasedActor || core->tbcManager.currentTurnBasedList != 0) {
 				return;
 			}
-			if (!core->tbcManager.HasMainAction()) {
+			const bool needsNoAction = SpellNeedsNoAction(spellResRef, act);
+			if (!needsNoAction && !core->tbcManager.HasMainAction()) {
 				return;
 			}
 			if (RefuseRoundSpellAfterWalk(Sender, flags)) return;
-			core->tbcManager.UseAllMainActions();
-			((Actor*) Sender)->RemoveFromAdditionInitiativeLists();
+			if (!needsNoAction) core->tbcManager.UseAllMainActions();
+			act->RemoveFromAdditionInitiativeLists();
 		}
 		parameters->int2Parameter = 1;
 	}

@@ -129,6 +129,8 @@ bool RefuseWalk(Actor* actor);
 bool WalkInsteadOfCast(Actor* actor, const Point& p, int distance, bool takesRound, const GoalRange& range = GoalRange());
 /** TBC: true if the spell takes the full round. Then the caster cannot walk and cast in the same round. */
 GEM_EXPORT bool SpellTakesRound(const ResRef& spellRes, Actor* caster);
+/** TBC: true if the spell does not need the action of the turn: a wizard or priest spell while Improved Alacrity operates. */
+GEM_EXPORT bool SpellNeedsNoAction(const ResRef& spellRes, const Actor* caster);
 // TBC: a character that walked in its turn cannot cast a spell of one round in the same round
 GEM_EXPORT bool HasWalkedInTurn(Actor* actor);
 

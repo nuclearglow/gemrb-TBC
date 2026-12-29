@@ -2736,7 +2736,7 @@ void GameControl::TryToDisarm(Actor* source, const InfoPoint* tgt) const
 // tell the player why. Without this, the spell action waits in the queue and nothing happens.
 // The same rule applies to an item (B90, B91). A quick item needs the free action.
 // itemSlot: -1 for a spell. spellType: the spell book. A special ability has its own message (B287).
-static bool RefuseCastInTurn(Actor* source, int itemSlot, int spellType, bool onPoint)
+static bool RefuseCastInTurn(Actor* source, int itemSlot, int spellType, const ResRef& spellRes, bool onPoint)
 {
 	if (!core->IsTurnBased() || !source->InInitiativeList()) {
 		return false;
@@ -2764,13 +2764,14 @@ static bool RefuseCastInTurn(Actor* source, int itemSlot, int spellType, bool on
 		potion = item->ItemType == 9; // 9 = IT_POTION
 		gamedata->FreeItem(item, itemRef, false);
 	}
+	const bool needsNoAction = itemSlot < 0 && SpellNeedsNoAction(spellRes, source);
 	String msg;
 	// A character can drink a potion in an extra turn (B36), but not throw one.
 	if (tbc.currentTurnBasedList != 0 && (!potion || onPoint)) {
 		msg = fmt::format(u"{} can only attack in this turn.", source->GetShortName());
 	} else if (freeAction && !tbc.HasFreeAction()) {
 		msg = fmt::format(u"{} has no quick action left in this turn.", source->GetShortName());
-	} else if (!freeAction && !tbc.HasMainAction()) {
+	} else if (!freeAction && !needsNoAction && !tbc.HasMainAction()) {
 		const char16_t* use = u"cast a spell";
 		if (itemSlot >= 0) {
 			use = u"use this item";
@@ -2840,7 +2841,7 @@ void GameControl::TryToCast(Actor* source, const Point& tgt)
 		ResetTargetMode();
 		return; // not casting or using an own item
 	}
-	if (RefuseCastInTurn(source, spellOrItem < 0 ? spellSlot : -1, spellOrItem, true)) {
+	if (RefuseCastInTurn(source, spellOrItem < 0 ? spellSlot : -1, spellOrItem, spellName, true)) {
 		ResetTargetMode();
 		return;
 	}
@@ -2919,7 +2920,7 @@ void GameControl::TryToCast(Actor* source, const Actor* tgt)
 		ResetTargetMode();
 		return; //not casting or using an own item
 	}
-	if (RefuseCastInTurn(source, spellOrItem < 0 ? spellSlot : -1, spellOrItem, false)) {
+	if (RefuseCastInTurn(source, spellOrItem < 0 ? spellSlot : -1, spellOrItem, spellName, false)) {
 		ResetTargetMode();
 		return;
 	}
