@@ -122,10 +122,41 @@ def OpenCustomizeWindow ():
 	SoundButton.OnPress (OpenSoundWindow)
 	ScriptButton.OnPress (OpenScriptWindow)
 	CustomizeDoneButton.OnPress (CustomizeWindow.Close)
-	CancelButton.OnPress (CustomizeWindow.Close) # FIXME: this should revert changes I assume
+	OldValues = GetCustomizeValues (pc)
+	CancelButton.OnPress (lambda: CancelCustomizeWindow (pc, OldValues))
 
 	CustomizeWindow.ShowModal (MODAL_SHADOW_GRAY)
 	return
+
+def GetCustomizeValues (pc):
+	BioRef = GemRB.GetPlayerString (pc, BioStrRefSlot)
+	return {
+		"Script" : GemRB.GetPlayerScript (pc),
+		"Portraits" : [GemRB.GetPlayerPortrait (pc, which)["ResRef"] for which in (0, 1)],
+		"Sound" : GemRB.GetPlayerSound (pc),
+		# the base values: an effect can change the current ones
+		"Colors" : { stat : GemRB.GetPlayerStat (pc, stat, 1) for stat in PaperDoll.ColorStatsFromPC (pc) },
+		"BioRef" : BioRef,
+		"BioText" : GemRB.GetString (BioRef)
+	}
+
+def CancelCustomizeWindow (pc, old):
+	# the small windows already changed the character, so put back what is different
+	new = GetCustomizeValues (pc)
+	if new["Script"] != old["Script"]:
+		GemRB.SetPlayerScript (pc, old["Script"] or "None")
+	if new["Portraits"] != old["Portraits"]:
+		GemRB.FillPlayerInfo (pc, *old["Portraits"])
+	if new["Sound"] != old["Sound"]:
+		GemRB.SetPlayerSound (pc, old["Sound"])
+	if new["Colors"] != old["Colors"]:
+		PaperDoll.SaveStats (old["Colors"], pc)
+	# the editor writes the new text into the same custom string
+	if GemRB.GetString (old["BioRef"]) != old["BioText"]:
+		GemRB.CreateString (old["BioRef"], old["BioText"])
+	if new["BioRef"] != old["BioRef"]:
+		GemRB.SetPlayerString (pc, BioStrRefSlot, old["BioRef"])
+	CustomizeWindow.Close ()
 
 def OpenPortraitSelectWindow ():
 	global PortraitPictureButton, PortraitChanged
