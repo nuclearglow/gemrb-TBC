@@ -6325,8 +6325,14 @@ int fx_leveldrain_modifier(Scriptable* /*Owner*/, Actor* target, Effect* fx)
 	//never subtract more than the maximum hitpoints
 	ieDword x = STAT_GET(IE_MAXHITPOINTS) - 1;
 	int mod = signed(fx->Parameter1);
-	if (mod * 4 < signed(x)) {
-		x = mod * 4;
+	int loss = mod * 4;
+	if (fx->Parameter3) {
+		// the loss is set, and it includes a part of the constitution bonus, which the game adds after the effects
+		loss = signed(fx->Parameter3);
+		x += target->GetConHPBonus();
+	}
+	if (loss < signed(x)) {
+		x = loss;
 	}
 	int drained = STAT_GET(IE_LEVELDRAIN);
 	STAT_ADD(IE_LEVELDRAIN, mod);
@@ -6950,6 +6956,8 @@ int fx_wing_buffet(Scriptable* /*Owner*/, Actor* target, Effect* fx)
 int fx_puppet_master(Scriptable* /*Owner*/, Actor* target, Effect* fx)
 {
 	// print("fx_puppet_master(%2d): Value: %d, Stat: %d", fx->Opcode, fx->Parameter1, fx->Parameter2);
+	const int hp = target->GetStat(IE_HITPOINTS);
+	const int maxHP = target->GetStat(IE_MAXHITPOINTS);
 
 	//copyself doesn't copy scripts, so the script clearing code is not needed
 	Actor* copy = target->CopySelf(fx->Parameter2 == 1);
@@ -6981,10 +6989,14 @@ int fx_puppet_master(Scriptable* /*Owner*/, Actor* target, Effect* fx)
 		case 3:
 			puppetRef = "simulacr";
 			// healable level drain
-			// the copy has 60% of the levels of the caster, as the description of the spell says
+			// the copy has 60% of the levels and of the hit points of the caster, as the description of the spell says
 			newfx = EffectQueue::CreateEffect(fx_leveldrain_ref, copy->GetLevelLoss(40), 0, FX_DURATION_INSTANT_PERMANENT);
 			if (newfx) {
-				core->ApplyEffect(newfx, copy, copy);
+				newfx->Parameter3 = maxHP - (maxHP * 60 + 50) / 100;
+				// a protection from level drain or magic resistance does not stop it
+				copy->fxqueue.ApplyEffect(copy, newfx, 1, 0);
+				copy->fxqueue.AddEffect(newfx);
+				copy->SetBase(IE_HITPOINTS, std::max(1, (hp * 60 + 50) / 100));
 			}
 			break;
 		default:
