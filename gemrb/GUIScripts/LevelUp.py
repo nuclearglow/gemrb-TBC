@@ -180,7 +180,7 @@ def OpenLevelUpWindow():
 	if IsDual:
 		# convert the classes from indices to class id's
 		DualSwap = GUICommon.IsDualSwap (pc)
-		ClassName = GUICommon.GetClassRowName (Classes[0], "index")
+		ClassName = GUICommon.GetClassRowName (Classes[0], "class")
 		KitName = ClassName # for simplicity throughout the code
 
 	print("Classes: " + str(Classes) + "\tActor Classes: " + str(actor.Classes()))
