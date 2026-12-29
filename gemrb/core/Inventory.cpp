@@ -735,8 +735,19 @@ int Inventory::AddStoreItem(STOItem* item, StoreActionType action)
 		}
 		temp->Flags &= ~IE_INV_ITEM_SELECTED;
 
+		std::vector<ieWord> stacks(Slots.size());
+		for (size_t i = 0; i < Slots.size(); i++) {
+			if (Slots[i]) stacks[i] = Slots[i]->Usages[0];
+		}
 		ret = AddSlotItem(temp, SLOT_ONLYINVENTORY);
 		if (ret != ASI_SUCCESS) {
+			if (ret == ASI_PARTIAL) {
+				// a part of the group went into the stacks, but the store sells only full groups: take it back
+				for (size_t i = 0; i < Slots.size(); i++) {
+					if (Slots[i]) Slots[i]->Usages[0] = stacks[i];
+				}
+				CalculateWeight();
+			}
 			delete temp;
 			break;
 		}

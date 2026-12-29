@@ -1102,12 +1102,13 @@ def BuyPressed ():
 		if Flags:
 			Slot = GemRB.GetStoreItem (i-1)
 			Item = GemRB.GetItem (Slot['ItemResRef'])
-			Price = GetRealPrice (pc, "sell", Item, Slot) * Slot['Purchased']
-			if Price <= 0:
-				Price = Slot['Purchased']
+			Price = max (GetRealPrice (pc, "sell", Item, Slot), 1)
 
-			if GemRB.ChangeStoreItem (pc, i-1, SHOP_BUY):
-				GemRB.GameSetPartyGold (GemRB.GameGetPartyGold ()-Price)
+			Bought = Slot['Purchased']
+			if not GemRB.ChangeStoreItem (pc, i-1, SHOP_BUY):
+				# the items that did not fit stay in the store
+				Bought -= GemRB.GetStoreItem (i-1)['Purchased']
+			GemRB.GameSetPartyGold (GemRB.GameGetPartyGold () - Price * Bought)
 
 	UpdateStoreShoppingWindow (GemRB.GetView('WINSHOP'))
 	return
