@@ -250,8 +250,6 @@ public:
 	// Global IDs of the creatures that a spell summoned in this round. Their first turn is in the next round (B108).
 	std::set<ieDword> summonedInRound;
 	void NoteSummon(const Actor* actor);
-	// A living creature that a spell summoned, also before the fight
-	bool IsLivingSummon(const Actor* actor) const;
 
 	// A charm that starts in the turn of its target also deletes the order of the target. The next update
 	// gives the order of the charm again.

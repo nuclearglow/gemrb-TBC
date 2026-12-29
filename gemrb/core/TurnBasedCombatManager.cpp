@@ -2036,15 +2036,6 @@ void TurnBasedCombatManager::NoteSummon(const Actor* actor)
 	}
 }
 
-bool TurnBasedCombatManager::IsLivingSummon(const Actor* actor) const
-{
-	if (!actor || actor->InParty || IsDead(actor)) {
-		return false;
-	}
-	ieDword sex = actor->GetBase(IE_SEX);
-	return sex == SEX_SUMMON || sex == SEX_SUMMON_DEMON || summonedInRound.count(actor->GetGlobalID());
-}
-
 int TurnBasedCombatManager::GetInitiative(const Actor* actor)
 {
 	auto found = initiativeRolls.find(actor->GetGlobalID());
@@ -2110,8 +2101,8 @@ void TurnBasedCombatManager::Join(const InitiativeSlot& slot)
 bool TurnBasedCombatManager::IsAlly(const Actor* actor) const
 {
 	Game* game = core->GetGame();
-	// IsPC() is also true for a summoned creature of the party
-	return !game->GetPCs().empty() && (!actor->IsPC() || IsLivingSummon(actor)) && EARelation(actor, game->GetPCs()[0]) == EAR_FRIEND;
+	// IsPC() is also true for a summoned, familiar or charmed creature of the party
+	return !game->GetPCs().empty() && !actor->InParty && !IsDead(actor) && EARelation(actor, game->GetPCs()[0]) == EAR_FRIEND;
 }
 
 void TurnBasedCombatManager::AddAllies() const
