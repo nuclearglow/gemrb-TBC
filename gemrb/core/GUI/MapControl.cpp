@@ -377,6 +377,13 @@ bool MapControl::OnMouseUp(const MouseEvent& me, unsigned short mod)
 			break;
 		case NO_NOTES:
 			UpdateViewport(p);
+			if (me.button == GEM_MB_MENU) {
+				// OnMouseOver does not read the hidden notes, so find the note here
+				const MapNote* mn = MapNoteAtPoint(p);
+				if (mn && mn->readonly) mn = nullptr;
+				notePos = mn ? mn->Pos : ConvertPointToGame(p);
+				if (LinkedLabel) LinkedLabel->SetText(mn ? mn->text : u"");
+			}
 			break;
 		case VIEW_NOTES:
 			//left click allows setting only when in MAP_SET_NOTE mode
