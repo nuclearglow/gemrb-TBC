@@ -1668,7 +1668,9 @@ void AttackCore(Scriptable* Sender, Scriptable* target, int flags)
 	    (((attacker->IsPC() || tar->IsPC()) && EARelation(attacker, tar) == EAR_HOSTILE) || // attack or attacked PC
 	     attacker->InInitiativeList() || tar->InInitiativeList())) { // for neutrals
 		attacker->MoveToInitiativeList();
-		tar->MoveToInitiativeList();
+		// a neutral target joins the fight only when the attack occurs (B369)
+		const ieDword ea = tar->Modified[IE_EA];
+		if (ea <= EA_GOODCUTOFF || ea >= EA_EVILCUTOFF) tar->MoveToInitiativeList();
 	}
 
 	if (!core->IsTurnBased() && !(flags & AC_NO_SOUND) && !Sender->CurrentActionTicks && !core->GetGameControl()->InDialog()) {
@@ -1727,6 +1729,8 @@ void AttackCore(Scriptable* Sender, Scriptable* target, int flags)
 		if (!attacker->InMove()) Sender->ReleaseCurrentAction();
 		return;
 	}
+	if (tar && attacker->InInitiativeList()) tar->MoveToInitiativeList();
+
 	//action performed
 	attacker->FaceTarget(target);
 
