@@ -327,7 +327,7 @@ def GetHLAs ():
 		ClassName = GUICommon.GetClassRowName (Classes[i], "class")
 		KitName = GUICommon.GetKitRowName (pc, NumClasses == 1 and not IsDual, Kit)
 
-		if KitName != ClassName: # kitted single-class
+		if NumClasses == 1 and not IsDual and KitName != ClassName: # kitted single-class
 			ClassName = KitName
 		HLAClassTable = "lu" + HLAAbbrTable.GetValue (ClassName, "ABBREV")
 

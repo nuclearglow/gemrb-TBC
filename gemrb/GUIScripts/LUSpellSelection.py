@@ -215,6 +215,11 @@ def OpenSpellsWindow (actor, table, level, diff, kit=0, gen=0, recommend=True, b
 
 		if SpellsSelectPointsLeft[i] <= 0:
 			continue
+		# only a sorcerer learns spells without a new spell slot of this level
+		NewSlots = SpellsToMemoTable.GetValue (str(level), str(i + 1), GTV_INT) - SpellsToMemoTable.GetValue (str(level - diff), str(i + 1), GTV_INT)
+		if not MemoOnlyMode and NewSlots <= 0 and not Spellbook.HasSorcererBook (pc, Class):
+			SpellsSelectPointsLeft[i] = 0
+			continue
 		SpellsSelectPointsLeft[i] += GetBonusSlots (KitMask, SpellBookType, i, className)
 
 		# get all the spells of the given level

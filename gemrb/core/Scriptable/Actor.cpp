@@ -3248,7 +3248,7 @@ int Actor::GetStyleExtraAPR(bool& isEligible) const
 	if (!stars && HasSpellState(SS_TENSER)) stars = 1;
 	if (!stars) return 0;
 	// ... except monks are marked as receiving the warrior apr bonus, but don't actually get it
-	if (weaponInfo[0].prof == 254) return 0;
+	if (weaponInfo[0].prof == 254 && GetMonkLevel()) return 0;
 
 	AutoTable weaponMisc = gamedata->LoadTable("clswpbon", true);
 	assert(weaponMisc);
