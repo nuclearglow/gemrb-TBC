@@ -881,6 +881,13 @@ int GameData::GetSpecialSpell(const ResRef& resref)
 	return 0;
 }
 
+const std::vector<SpecialSpellType>& GameData::GetSpecialSpells()
+{
+	// The table loads on the first use.
+	GetSpecialSpell(ResRef());
+	return SpecialSpells;
+}
+
 // disable spells based on some circumstances
 int GameData::CheckSpecialSpell(const ResRef& resRef, const Actor* actor)
 {

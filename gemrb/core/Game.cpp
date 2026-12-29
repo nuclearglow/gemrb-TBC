@@ -2060,8 +2060,9 @@ bool Game::CastOnRest() const
 	RestTargets wholeparty;
 	int ps = GetPartySize(true);
 	int ps2 = ps;
-	for (int idx = 1; idx <= ps; idx++) {
-		Actor* tar = FindPC(idx);
+	// The slots count only the living members. A party ID can be the ID of a dead member.
+	for (int idx = 0; idx < ps; idx++) {
+		Actor* tar = GetPC(idx, true);
 		if (tar) {
 			int hpneeded = static_cast<int>(tar->GetStat(IE_MAXHITPOINTS) - tar->GetStat(IE_HITPOINTS));
 			wholeparty.push_back(Injured(hpneeded, tar));

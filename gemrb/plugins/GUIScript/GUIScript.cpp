@@ -13879,7 +13879,6 @@ static PyObject* GemRB_HasSpecialSpell(PyObject* /*self*/, PyObject* args)
 		return PyLong_FromLong(0);
 	}
 
-	gamedata->GetSpecialSpell("noop");
 	const auto& special_spells = gamedata->GetSpecialSpells();
 	size_t i = special_spells.size();
 	if (i == 0) {
