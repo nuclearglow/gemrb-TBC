@@ -193,19 +193,8 @@ static path_t SaveDir()
 	return MBStringFromString(core->GetToken("SaveDir", u"save"));
 }
 
-/*
- * Returns the first 0 bit position of an integer
- */
-static int GetHole(int n)
-{
-	int mask = 1;
-	int value = 0;
-	while (n & mask) {
-		mask <<= 1;
-		value++;
-	}
-	return value;
-}
+// the number of quick saves in each quick slot with MultipleQuickSaves
+static constexpr size_t MaxQuickSaves = 3;
 
 /*
  * Returns the age of a quickslot entry. Returns 0 if it isn't a quickslot
@@ -353,7 +342,7 @@ Holder<SaveGame> SaveGameIterator::BuildSaveGame(std::string slotname)
 	return MakeHolder<SaveGame>(Path, savegameName, core->GameNameResRef, std::move(slotname), prtrt, savegameNumber);
 }
 
-void SaveGameIterator::PruneQuickSave(StringView folder, int firstSlot) const
+void SaveGameIterator::PruneQuickSave(StringView folder) const
 {
 	auto FormatQuickSavePath = [folder](int i) {
 		path_t dir = fmt::format("{:09d}-{}", i, folder);
@@ -370,26 +359,15 @@ void SaveGameIterator::PruneQuickSave(StringView folder, int firstSlot) const
 			myslots.insert(myslots.begin() + pos + 1, tmp);
 		}
 	}
-	//now we got an integer array in myslots
-	size_t size = myslots.size();
-
-	if (!size) {
-		return;
-	}
-
-	// the age of the newest quick save is 1, also if its slot is not 1
-	int n = myslots[size - 1] - firstSlot + 1;
-	size_t hole = GetHole(n);
-	if (hole < size) {
-		//prune second path
-		std::string from = FormatQuickSavePath(myslots[hole]);
-		myslots.erase(myslots.begin() + hole);
+	// remove the oldest quick saves, so that there is space for the new one
+	while (myslots.size() >= MaxQuickSaves) {
+		std::string from = FormatQuickSavePath(myslots.back());
+		myslots.pop_back();
 		DelTree(from, false);
 		rmdir(from.c_str());
 	}
 	//shift paths, always do this, because they are aging
-	size = myslots.size();
-	for (size_t i = size; i > 0; i--) {
+	for (size_t i = myslots.size(); i > 0; i--) {
 		std::string from = FormatQuickSavePath(myslots[i - 1]);
 		std::string to = FormatQuickSavePath(myslots[i - 1] + 1);
 		int errnum = rename(from.c_str(), to.c_str());
@@ -606,7 +584,7 @@ int SaveGameIterator::CreateSaveGame(int index, bool mqs)
 		assert(qsave);
 		// the list does not have the quick saves since the last scan
 		RescanSaveGames();
-		PruneQuickSave(slotname, index);
+		PruneQuickSave(slotname);
 	}
 
 	bool overrideRunning = false;

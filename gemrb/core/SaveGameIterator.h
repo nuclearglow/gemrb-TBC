@@ -49,7 +49,7 @@ public:
 private:
 	bool RescanSaveGames();
 	static Holder<SaveGame> BuildSaveGame(std::string slotname);
-	void PruneQuickSave(StringView folder, int firstSlot) const;
+	void PruneQuickSave(StringView folder) const;
 };
 
 }
