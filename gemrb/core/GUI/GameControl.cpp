@@ -2745,6 +2745,18 @@ static bool RefuseSpellInSilence(const Actor* source, const ResRef& spellRes)
 	return true;
 }
 
+// The portrait of a party member is also a target when the character is in a different area. Refuse the
+// spell or the item and tell the player why. Without this, the caster walks to that area (B314).
+static bool RefuseTargetInOtherArea(const Actor* source, const Actor* tgt)
+{
+	if (source->GetCurrentArea() == tgt->GetCurrentArea()) {
+		return false;
+	}
+	String msg = fmt::format(u"{} is not in this area.", tgt->GetShortName());
+	displaymsg->DisplayString(std::move(msg), GUIColors::WHITE, nullptr);
+	return true;
+}
+
 // In turn-based mode one use of an item gives one shot, also if the item has more targets (B96).
 // The other shots have no action, so the last shot, the one that uses the charge, never comes.
 static bool ItemGivesOneShot(Actor* source)
@@ -2849,6 +2861,10 @@ void GameControl::TryToCast(Actor* source, const Actor* tgt)
 		return;
 	}
 	if (spellOrItem >= 0 && RefuseSpellInSilence(source, spellName)) {
+		ResetTargetMode();
+		return;
+	}
+	if (RefuseTargetInOtherArea(source, tgt)) {
 		ResetTargetMode();
 		return;
 	}
