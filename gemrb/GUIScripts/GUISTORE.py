@@ -781,9 +781,10 @@ def UpdateStoreHealWindow (Window):
 			dead = GemRB.GetPlayerStat (pc, IE_STATE_ID) & STATE_DEAD
 			# toggle raise dead/resurrect based on state
 			# unfortunately the flags are not set properly in iwd
-			if not GameCheck.IsIWD1() and not GameCheck.IsPST() and (  # 3 - non-living
+			wrongTarget = not GameCheck.IsIWD1() and not GameCheck.IsPST() and (  # 3 - non-living
 							 (dead and Spell["SpellTargetType"] != 3) or \
-							 (not dead and Spell["SpellTargetType"] == 3)):
+							 (not dead and Spell["SpellTargetType"] == 3))
+			if wrongTarget:
 				# locked and shaded
 				Button.SetDisabled (True)
 				color = {'r' : 200, 'g' : 0, 'b' : 0, 'a' : 100}
@@ -803,7 +804,7 @@ def UpdateStoreHealWindow (Window):
 				Label = Window.GetControlAlias ("HWPRICE")
 				Label.SetText (CurePrice)
 				Button = Window.GetControlAlias ("HEALBTN")
-				Button.SetDisabled (False)
+				Button.SetDisabled (wrongTarget)
 		else:
 			Button.SetDisabled (True)
 			Button.SetFlags (IE_GUI_BUTTON_NO_IMAGE, OP_OR)
