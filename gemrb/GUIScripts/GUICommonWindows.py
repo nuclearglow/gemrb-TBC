@@ -614,6 +614,11 @@ def ToggleWindow(id, pack, pos=WINDOW_CENTER):
 		return GemRB.LoadWindow(id, pack, pos)
 
 def OpenInventoryWindowClick (btn):
+	# the inventory must not cover a store: only its own buttons close a store
+	if GemRB.GetView ("WIN_STORE"):
+		PortraitButtonOnPress (btn)
+		return
+
 	import GUIINV
 	GemRB.GameSelectPC (btn.Value, True, SELECT_REPLACE)
 	GUIINV.OpenInventoryWindow ()

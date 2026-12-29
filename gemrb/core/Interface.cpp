@@ -2638,6 +2638,8 @@ void Interface::LoadGame(Holder<SaveGame> sg, GAMVersion override)
 	}
 	// The global IDs of the loaded game are new.
 	tbcManager.spentActions.clear();
+	// SaveAllStores also deletes the current store
+	CloseCurrentStore();
 	gamedata->SaveAllStores();
 	strings->CloseAux();
 	tokens.clear(); //clearing the token dictionary

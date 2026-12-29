@@ -356,6 +356,9 @@ static PyObject* GemRB_LoadGame(PyObject*, PyObject* args)
 	int VersionOverride = 0;
 	if (PyArg_ParseTuple(args, "O|i", &obj, &VersionOverride)) {
 		CObject<SaveGame> save(obj);
+		// the load deletes all stores
+		gamedata->SaveStore(rhstore);
+		rhstore = nullptr;
 		core->SetupLoadGame(save, static_cast<GAMVersion>(VersionOverride));
 		Py_RETURN_NONE;
 	}
