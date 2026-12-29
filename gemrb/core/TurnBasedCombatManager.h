@@ -581,6 +581,9 @@ public:
 
 	// Toggle TBC mode
 	void ToggleTurnBased();
+	// The option "Turn-based fights" of the modded game. The key also changes it.
+	void SetTurnBased(bool on);
+	void FollowTurnBasedOption();
 
 	// An attack, a spell or an opportunity attack plays
 	bool ActionPlays() const;

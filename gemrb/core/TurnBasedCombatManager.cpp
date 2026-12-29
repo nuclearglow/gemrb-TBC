@@ -1697,6 +1697,7 @@ void TurnBasedCombatManager::UpdateTurnBased()
 		return;
 	}
 
+	FollowTurnBasedOption();
 	// Turn-based mode goes off when the action is complete (docs/RULES.md, B44).
 	if (stopPending && !ActionPlays()) {
 		ToggleTurnBased();
@@ -2687,6 +2688,27 @@ bool TurnBasedCombatManager::ActionPlays() const
 		}
 	}
 	return false;
+}
+
+// For a game that loads: no message, no fight runs
+void TurnBasedCombatManager::SetTurnBased(bool on)
+{
+	turnBasedEnable = on;
+	stopPending = false;
+}
+
+// The settings window changes only the variable. The mode follows as with the key: an action that plays ends first.
+void TurnBasedCombatManager::FollowTurnBasedOption()
+{
+	if (!core->GetKeyActions()) return;
+	const bool wanted = core->GetDictionary().Get("TB Fights", 1) != 0;
+	if (wanted == (turnBasedEnable && !stopPending)) return;
+	if (wanted && stopPending) {
+		stopPending = false;
+		LogTurnBased(u"Turn based mode stays on.");
+		return;
+	}
+	ToggleTurnBased();
 }
 
 void TurnBasedCombatManager::ToggleTurnBased()

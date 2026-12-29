@@ -201,7 +201,8 @@ def Sections ():
 	# the values in the order of the rules
 	ruleSet = RuleSet ("Rule set", "Sets the five rules below. Standard: the rules of bgturn. Custom: you changed a rule yourself.", rules,
 		(("Standard", (2, 0, 1, 0, 0)), ("Strict AD&D", (1, 1, 0, 0, 0)), ("Relaxed", (1, 0, 2, 1, 1))), "Custom")
-	fight = _Group ("Rules", [ruleSet] + rules) + _Group ("Enemies", [
+	mode = Box ("Turn-based fights", "TB Fights", "Fights use turns. Off: fights run in real time. The key %s also changes this." % KeyActions.TextOf (("TB_MODE", "Enter")), 1)
+	fight = _Group ("Rules", [mode, ruleSet] + rules) + _Group ("Enemies", [
 		Choice ("Enemy skill", "TB Enemy Skill", "How well enemies fight. They get no extra strength and no extra knowledge. A stupid monster stays stupid.", 1,
 			((0, "Simple"), (1, "Normal"), (2, "Ruthless"))),
 	]) + _Group ("View", [
