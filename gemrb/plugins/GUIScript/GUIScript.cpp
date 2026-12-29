@@ -13314,6 +13314,12 @@ static PyObject* GemRB_SpellCast(PyObject* /*self*/, PyObject* args)
 
 	SpellExtHeader spelldata {};
 	std::vector<ResRef> data;
+	const ieDword actionLevel = core->GetDictionary().Get("ActionLevel", 0);
+	// UAW_ALLMAGE or UAW_2DASPELLS: a spell from the list of another spell, which pays for it (B330)
+	ResRef payingSpell;
+	if (type >= 0 && (actionLevel == 5 || actionLevel == 11)) {
+		payingSpell = actor->spellbook.listSpell;
+	}
 	if (type == -3) {
 		data.push_back(ResRef(resRef));
 		actor->spellbook.SetCustomSpellInfo(data, ResRef(), 0);
@@ -13331,8 +13337,7 @@ static PyObject* GemRB_SpellCast(PyObject* /*self*/, PyObject* args)
 			Py_RETURN_NONE;
 		}
 	} else {
-		ieDword ActionLevel = core->GetDictionary().Get("ActionLevel", 0);
-		if (ActionLevel == 5) { // UAW_ALLMAGE
+		if (actionLevel == 5) { // UAW_ALLMAGE
 			// get the right spell, since the lookup below only checks the memorized list
 			actor->spellbook.SetCustomSpellInfo(data, ResRef(), type);
 		}
@@ -13360,13 +13365,13 @@ static PyObject* GemRB_SpellCast(PyObject* /*self*/, PyObject* args)
 
 	switch (spelldata.Target) {
 		case TARGET_SELF:
-			gc->SetupCasting(spelldata.spellName, spelldata.type, spelldata.level, spelldata.slot, GA_NO_DEAD, spelldata.TargetNumber);
+			gc->SetupCasting(spelldata.spellName, spelldata.type, spelldata.level, spelldata.slot, GA_NO_DEAD, spelldata.TargetNumber, payingSpell);
 			gc->TryToCast(actor, actor);
 			break;
 		case TARGET_NONE:
 			// a contingency has a casting time and is spent, as a spell on the caster (B257)
 			if (StartsContingency(spelldata.spellName, actor)) {
-				gc->SetupCasting(spelldata.spellName, spelldata.type, spelldata.level, spelldata.slot, GA_NO_DEAD, 1);
+				gc->SetupCasting(spelldata.spellName, spelldata.type, spelldata.level, spelldata.slot, GA_NO_DEAD, 1, payingSpell);
 				gc->TryToCast(actor, actor);
 				break;
 			}
@@ -13374,15 +13379,20 @@ static PyObject* GemRB_SpellCast(PyObject* /*self*/, PyObject* args)
 			gc->ResetTargetMode();
 			//this is always instant casting without spending the spell
 			core->ApplySpell(spelldata.spellName, actor, actor, 0);
+			// if it opened a list, the selection from the list spends the spell
+			if (payingSpell.IsEmpty() && static_cast<int>(spelldata.slot) >= 0) {
+				payingSpell = spelldata.spellName;
+			}
+			actor->spellbook.listSpell = payingSpell;
 			break;
 		case TARGET_AREA:
-			gc->SetupCasting(spelldata.spellName, spelldata.type, spelldata.level, spelldata.slot, GA_POINT | GA_NO_DEAD, spelldata.TargetNumber);
+			gc->SetupCasting(spelldata.spellName, spelldata.type, spelldata.level, spelldata.slot, GA_POINT | GA_NO_DEAD, spelldata.TargetNumber, payingSpell);
 			break;
 		case TARGET_CREA:
-			gc->SetupCasting(spelldata.spellName, spelldata.type, spelldata.level, spelldata.slot, GA_NO_DEAD, spelldata.TargetNumber);
+			gc->SetupCasting(spelldata.spellName, spelldata.type, spelldata.level, spelldata.slot, GA_NO_DEAD, spelldata.TargetNumber, payingSpell);
 			break;
 		case TARGET_DEAD:
-			gc->SetupCasting(spelldata.spellName, spelldata.type, spelldata.level, spelldata.slot, 0, spelldata.TargetNumber);
+			gc->SetupCasting(spelldata.spellName, spelldata.type, spelldata.level, spelldata.slot, 0, spelldata.TargetNumber, payingSpell);
 			break;
 		case TARGET_INV:
 			//bring up inventory in the end???

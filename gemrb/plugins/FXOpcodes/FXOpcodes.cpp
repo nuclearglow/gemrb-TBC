@@ -6204,6 +6204,8 @@ int fx_select_spell(Scriptable* /*Owner*/, Actor* target, Effect* fx)
 	auto& vars = core->GetDictionary();
 	// print("fx_select_spell(%2d) %d", fx->Opcode, fx->Parameter2);
 	Spellbook* sb = &target->spellbook;
+	// GemRB_SpellCast sets it for a list that costs a spell; the list of an item costs none (B330)
+	sb->listSpell.Reset();
 	if (fx->Parameter2) {
 		//all known spells, no need to memorize
 		// the details are all handled by the Spellbook guiscript

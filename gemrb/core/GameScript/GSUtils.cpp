@@ -2614,6 +2614,15 @@ static bool WaitForFreeAttacks(Scriptable* Sender, int flags)
 	return true;
 }
 
+// A spell from the list of another spell is not memorized: the spell that opened the list is used up when the
+// cast starts (B330). Returns false if that spell is not ready.
+static bool SpendListSpell(Scriptable* Sender, const Action* parameters)
+{
+	Actor* actor = Scriptable::As<Actor>(Sender);
+	if (!actor || !(parameters->flags & ACF_PLAYER) || parameters->resref1Parameter.IsEmpty()) return true;
+	return actor->spellbook.HaveSpell(parameters->resref1Parameter, HS_DEPLETE);
+}
+
 // shared spellcasting action code for casting on scriptables
 void SpellCore(Scriptable* Sender, Action* parameters, int flags)
 {
@@ -2823,6 +2832,8 @@ void SpellCore(Scriptable* Sender, Action* parameters, int flags)
 	int duration;
 	if (!parameters->int2Parameter) {
 		duration = DecreaseCastingTime(Sender);
+	} else if (!(flags & SC_DEPLETE) && !SpendListSpell(Sender, parameters)) {
+		duration = -1;
 	} else {
 		duration = Sender->CastSpell(tar, flags & SC_DEPLETE, flags & SC_INSTANT, flags & SC_NOINTERRUPT, level);
 		duration = ProvokeFreeAttacks(Sender, flags, duration);
@@ -3007,6 +3018,8 @@ void SpellPointCore(Scriptable* Sender, Action* parameters, int flags)
 	int duration;
 	if (!parameters->int2Parameter) {
 		duration = DecreaseCastingTime(Sender);
+	} else if (!(flags & SC_DEPLETE) && !SpendListSpell(Sender, parameters)) {
+		duration = -1;
 	} else {
 		duration = Sender->CastSpellPoint(parameters->pointParameter, flags & SC_DEPLETE, flags & SC_INSTANT, flags & SC_NOINTERRUPT, level);
 		duration = ProvokeFreeAttacks(Sender, flags, duration);

@@ -2835,6 +2835,8 @@ void GameControl::TryToCast(Actor* source, const Point& tgt)
 	if (spellOrItem >= 0) {
 		if (spellIndex < 0) {
 			action->resref0Parameter = spellName;
+			action->resref1Parameter = listSpell;
+			listSpell.Reset();
 		} else {
 			const CREMemorizedSpell* si;
 			//spell casting at target
@@ -2923,6 +2925,8 @@ void GameControl::TryToCast(Actor* source, const Actor* tgt)
 	if (spellOrItem >= 0) {
 		if (spellIndex < 0) {
 			action->resref0Parameter = spellName;
+			action->resref1Parameter = listSpell;
+			listSpell.Reset();
 		} else {
 			const CREMemorizedSpell* si;
 			//spell casting at target
@@ -4111,9 +4115,10 @@ void GameControl::StartAreaPreview()
 //u is the caster
 //target type is a bunch of GetActor flags that alter valid targets
 //cnt is the number of different targets (usually 1)
-void GameControl::SetupCasting(const ResRef& spellname, int type, int level, int idx, int targettype, int cnt)
+void GameControl::SetupCasting(const ResRef& spellname, int type, int level, int idx, int targettype, int cnt, const ResRef& payingSpell)
 {
 	spellName = spellname;
+	listSpell = payingSpell;
 	spellOrItem = type;
 	spellSlot = level;
 	spellIndex = idx;

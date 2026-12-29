@@ -164,6 +164,8 @@ public:
 	int spellSlot = 0; // or inventorySlot/itemHeader
 	int spellIndex = 0;
 	int spellCount = 0; //multiple targeting
+	// the memorized spell that pays for a spell from its list (fx_select_spell), or empty
+	ResRef listSpell;
 	// allow targeting allies, enemies and/or neutrals (bitmask)
 	int targetTypes = 0;
 
@@ -417,7 +419,7 @@ public:
 	/** Sets up targeting with spells or items */
 	void SetupItemUse(int slot, size_t header, int targettype, int cnt);
 	/** Page is the spell type + spell level info */
-	void SetupCasting(const ResRef& spellname, int type, int level, int slot, int targettype, int cnt);
+	void SetupCasting(const ResRef& spellname, int type, int level, int slot, int targettype, int cnt, const ResRef& payingSpell = ResRef());
 	void ToggleAlwaysRun();
 	int GetOverheadOffset() const;
 	void TryDefaultTalk() const;
