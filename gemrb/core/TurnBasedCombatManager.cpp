@@ -349,6 +349,11 @@ bool TurnBasedCombatManager::CanMakeOpportunityAttack(const Actor* attacker, con
 	if (attacker->AuraCooldown) {
 		return false;
 	}
+	// The attack ends Sanctuary, Invisibility and Hide in Shadows. A protected party member does not
+	// attack by itself (docs/RULES.md, B290).
+	if (attacker->IsPartyMember() && attacker->IsInvisibleTo(nullptr)) {
+		return false;
+	}
 	int count = 0;
 	for (const auto& attack : opportunityAttacks) {
 		if (attack.first != attacker->GetGlobalID()) {
