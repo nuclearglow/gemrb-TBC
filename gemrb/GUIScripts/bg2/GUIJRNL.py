@@ -169,7 +169,8 @@ def AddUserEntry ():
 
 	# title
 	Label = Window.GetControl (0x10000005)
-	Label.SetText (GetGameTime (GemRB.GetGameTime ()))
+	# GemRB.GetGameTime gives seconds, a journal entry has ticks: 15 for each second
+	Label.SetText (GetGameTime (GemRB.GetGameTime () * 15))
 
 	Button = Window.GetControl (1)
 	Button.SetText (11973)
