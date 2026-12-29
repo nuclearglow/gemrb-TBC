@@ -739,6 +739,10 @@ def InitStoreHealWindow (Window):
 		Button.OnRightPress (InfoHealWindow)
 		Button.SetVarAssoc ("Index", i)
 
+	# SetVarAssoc also sets Index: set the first spell after all the others
+	Window.GetControlAlias ('HWLBTN0').SetVarAssoc ("Index", 0)
+	GemRB.SetVar ("TopIndex", 0)
+
 	UnselectNoRedraw ()
 
 	# price tag
