@@ -650,6 +650,10 @@ def ExportCancelPress():
 
 def ExportEditChanged():
 	ExportFileName = NameField.QueryText ()
+	# the engine cuts a file name at the last path separator, so do not accept them
+	if "/" in ExportFileName or ":" in ExportFileName:
+		ExportFileName = ExportFileName.replace ("/", "").replace (":", "")
+		NameField.SetText (ExportFileName)
 	if ExportFileName == "":
 		ExportDoneButton.SetState (IE_GUI_BUTTON_DISABLED)
 	else:
