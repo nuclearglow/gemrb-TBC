@@ -30,6 +30,7 @@
 #include "GUI/GUIFactory.h"
 #include "GUI/GUIScriptInterface.h"
 #include "GUI/GameControl.h"
+#include "GUI/WorldMapControl.h"
 #include "Video/Perf.h"
 
 #include <algorithm>
@@ -409,6 +410,18 @@ bool WindowManager::IsPanelAt(const Point& p) const
 		if (win->HitTest(winPoint) || win->IsDrawnAt(winPoint)) return true;
 	}
 	return false;
+}
+
+static bool HasWorldMap(const View* view)
+{
+	if (dynamic_cast<const WorldMapControl*>(view)) return true;
+	const auto& children = view->Subviews();
+	return std::any_of(children.begin(), children.end(), HasWorldMap);
+}
+
+bool WindowManager::ShowsWorldMap() const
+{
+	return std::any_of(windows.begin(), windows.end(), [](const Window* win) { return win->IsVisible() && HasWorldMap(win); });
 }
 
 Window* WindowManager::GetFocusWindow() const

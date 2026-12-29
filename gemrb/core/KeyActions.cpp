@@ -63,7 +63,7 @@ KeyActions::KeyActions(std::unique_ptr<Host> gameHost)
 uint32_t KeyActions::PlacesFromLetters(const std::string& letters)
 {
 	static const std::map<char, uint32_t> places {
-		{ 'R', Map }, { 'F', Fight }, { 'D', Dialog }, { 'S', Screen }, { 'A', AreaMap }, { 'L', SpellList }, { 'C', Cutscene }, { 'E', Always }
+		{ 'R', Map }, { 'F', Fight }, { 'D', Dialog }, { 'S', Screen }, { 'A', AreaMap }, { 'L', SpellList }, { 'C', Cutscene }, { 'E', Always }, { 'T', Travel }
 	};
 	uint32_t result = 0;
 	for (char letter : letters) {
@@ -259,6 +259,7 @@ namespace {
 			// for example the text between two chapters
 			if (!gameWin->IsVisible()) return 0;
 			if (gameWin->IsDisabled()) {
+				if (wm->ShowsWorldMap()) return KeyActions::Travel;
 				return dynamic_cast<const MapControl*>(wm->GetFocusWindow()->FocusedView()) ? KeyActions::AreaMap : KeyActions::Screen;
 			}
 			if (gc->InDialog()) return KeyActions::Dialog;
