@@ -508,6 +508,18 @@ void Map::AutoLockDoors() const
 	GetTileMap()->AutoLockDoors();
 }
 
+bool Map::PartyInFight() const
+{
+	Game* game = core->GetGame();
+	if (game->CombatCounter || core->IsTurnBased()) {
+		return true;
+	}
+	const auto& pcs = game->GetPCs();
+	return std::any_of(pcs.begin(), pcs.end(), [this](const Actor* pc) {
+		return pc->GetCurrentArea() == this && AnyEnemyNearPoint(pc->Pos, true);
+	});
+}
+
 void Map::MoveToNewArea(const ResRef& newArea, const ieVariable& entrance, unsigned int direction, int EveryOne, Actor* actor) const
 {
 	//change loader MOS image here
@@ -524,8 +536,14 @@ void Map::MoveToNewArea(const ResRef& newArea, const ieVariable& entrance, unsig
 		}
 
 		// perform autosave, but not in ambush and other special areas
+		game->ArrivalSaveArea.Reset();
 		if (map && !(map->AreaFlags & AF_NOSAVE)) {
-			core->GetSaveGameIterator()->CreateSaveGame(0, false);
+			if (PartyInFight()) {
+				// the game cannot save here (B379)
+				game->ArrivalSaveArea = newArea;
+			} else {
+				core->GetSaveGameIterator()->CreateSaveGame(0, false);
+			}
 		}
 	}
 	if (!map) {

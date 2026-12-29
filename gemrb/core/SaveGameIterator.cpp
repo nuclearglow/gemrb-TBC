@@ -446,7 +446,7 @@ static bool DoSaveGame(const path_t& Path, bool overrideRunning)
 }
 
 static EffectRef fx_disable_rest_ref = { "DisableRest", -1 };
-static int CanSave()
+static int CanSave(bool afterFight = false)
 {
 	//some of these restrictions might not be needed
 	// NOTE: can't save  during a rest, chapter information or movie (ref CantSaveMovie)
@@ -476,7 +476,7 @@ static int CanSave()
 		displaymsg->DisplayMsgCentered(HCStrings::CantSave, FT_ANY, GUIColors::XPCHANGE);
 		return -1;
 	}
-	if (game->CombatCounter) {
+	if (game->CombatCounter && !afterFight) {
 		displaymsg->DisplayMsgCentered(HCStrings::CantSaveCombat, FT_ANY, GUIColors::XPCHANGE);
 		return 3;
 	}
@@ -566,7 +566,7 @@ static bool CreateSavePath(path_t& path, int index, StringView slotname)
 	return true;
 }
 
-int SaveGameIterator::CreateSaveGame(int index, bool mqs)
+int SaveGameIterator::CreateSaveGame(int index, bool mqs, bool afterFight)
 {
 	AutoTable tab = gamedata->LoadTable("savegame");
 	StringView slotname;
@@ -578,7 +578,7 @@ int SaveGameIterator::CreateSaveGame(int index, bool mqs)
 	}
 
 	// a refused save must not change the older quick saves
-	if (int cansave = CanSave())
+	if (int cansave = CanSave(afterFight))
 		return cansave;
 
 	if (mqs) {

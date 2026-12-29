@@ -35,6 +35,7 @@
 #include "MusicMgr.h"
 #include "Particles.h"
 #include "PluginMgr.h"
+#include "SaveGameIterator.h"
 #include "ScriptEngine.h"
 #include "Spell.h"
 #include "TableMgr.h"
@@ -1689,6 +1690,32 @@ void Game::UpdateScripts()
 		core->GetGUIScriptEngine()->RunFunction("PartyReform", "OpenReformPartyWindow");
 		return;
 	}
+
+	SaveOnArrival();
+}
+
+// The game cannot save in a fight. A party that left a fight gets its auto save here (B379).
+void Game::SaveOnArrival()
+{
+	if (ArrivalSaveArea.IsEmpty() || ArrivalSaveArea != CurrentArea) return;
+
+	const GameControl* gc = core->GetGameControl();
+	if (!gc || gc->InDialog() || core->InCutSceneMode()) return;
+	if (core->IsTurnBased() || core->tbcManager.roundTurnBased) return;
+
+	bool arrived = std::all_of(PCs.begin(), PCs.end(), [this](const Actor* pc) {
+		return !IsAlive(pc) || pc->GetCurrentArea() == area;
+	});
+	if (!arrived) return;
+
+	// the picture of the save is black until the game updates the fog of the area
+	bool inView = std::any_of(PCs.begin(), PCs.end(), [this](const Actor* pc) {
+		return IsAlive(pc) && area->IsVisible(pc->Pos);
+	});
+	if (!inView) return;
+
+	ArrivalSaveArea.Reset();
+	core->GetSaveGameIterator()->CreateSaveGame(0, false, true);
 }
 
 void Game::SetTimedEvent(EventHandler func, int count)

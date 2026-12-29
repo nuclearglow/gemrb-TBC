@@ -290,6 +290,7 @@ public:
 	ResRef PreviousArea; //move here if the worldmap exit is illegal?
 	ResRef LastMasterArea; // last party-visited master area
 	ResRef LoadMos;
+	ResRef ArrivalSaveArea; // the party left a fight: make the auto save when it arrives here (B379)
 	ResRef TextScreen;
 
 	// EE-only stuff that we don't really need yet
@@ -308,6 +309,7 @@ public:
 	bool HOFMode = false;
 
 private:
+	void SaveOnArrival();
 	/** reads the challenge rating table */
 	void LoadCRTable();
 	Actor* timestopper = nullptr;

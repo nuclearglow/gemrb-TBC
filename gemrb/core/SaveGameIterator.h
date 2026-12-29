@@ -43,7 +43,8 @@ public:
 	void DeleteSaveGame(const Holder<SaveGame>&) const;
 	int CreateSaveGame(Holder<SaveGame> save, const String& slotname, bool force = false) const;
 	int CreateSaveGame(Holder<SaveGame>, StringView slotname, bool force = false) const;
-	int CreateSaveGame(int index, bool mqs = false);
+	// afterFight: the party left a fight, and the combat counter still runs
+	int CreateSaveGame(int index, bool mqs = false, bool afterFight = false);
 	Holder<SaveGame> GetSaveGame(const String& slotname);
 
 private:

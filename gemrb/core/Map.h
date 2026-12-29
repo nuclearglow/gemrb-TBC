@@ -452,6 +452,7 @@ public:
 	//returns true if an enemy is near P (used in resting/saving)
 	// ignorePetrified: a petrified enemy does not count
 	bool AnyEnemyNearPoint(const Point& p, bool ignorePetrified = false) const;
+	bool PartyInFight() const;
 
 	ResRef GetScriptRef() const { return GetScriptName(); }
 
