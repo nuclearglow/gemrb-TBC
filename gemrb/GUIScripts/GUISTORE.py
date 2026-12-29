@@ -917,16 +917,6 @@ def InitStoreRentWindow (Window):
 								 } )
 
 	# room types
-	RentIndex = -1
-	for i in range (4):
-		ok = Store['StoreRoomPrices'][i] or 0
-		if ok >= 0:
-			RentIndex = i
-			break
-
-	# RentIndex needs to be set before SetVarAssoc
-	GemRB.SetVar ("RentIndex", RentIndex)
-
 	for i in range (4):
 		ok = Store['StoreRoomPrices'][i]
 		Button = Window.GetControl (i)
@@ -950,6 +940,14 @@ def InitStoreRentWindow (Window):
 			Button.SetState (IE_GUI_BUTTON_DISABLED)
 		else:
 			Button.SetVarAssoc ("RentIndex", i)
+
+	# SetVarAssoc also sets RentIndex: set the cheapest room after all the others
+	rooms = [i for i in range (4) if Store['StoreRoomPrices'][i]]
+	if rooms:
+		RentIndex = min (rooms, key = lambda i: Store['StoreRoomPrices'][i])
+		Window.GetControl (RentIndex + 4).SetVarAssoc ("RentIndex", RentIndex)
+	else:
+		GemRB.SetVar ("RentIndex", None)
 
 	# Rent
 	Button = Window.GetControlAlias ('RENTBTN')
