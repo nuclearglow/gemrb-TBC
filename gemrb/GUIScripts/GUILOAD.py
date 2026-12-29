@@ -178,16 +178,20 @@ def GetQuickLoadSlot():
 	global Games
 
 	Games = GemRB.GetSaveGames()
-	QuickLoadSlot = None
-	idx = 0
+	QuickSave = None
+	QuickSaveTOB = None
 	for Game in Games:
-		Slotname = Game.GetSaveID ()
-		# quick save is 1 ... but not necessarily in the expansions
-		if Slotname == 1 or (Slotname > 1 and idx == 1):
-			QuickLoadSlot = Game
-			break
-		idx = idx + 1
-	return QuickLoadSlot
+		SaveID = Game.GetSaveID ()
+		if SaveID == 1:
+			QuickSave = Game
+		# in the other games a normal save can have this number
+		elif SaveID == 4 and Game.GetName ().lower () == "quick-save-tob":
+			QuickSaveTOB = Game
+
+	# the slot of QuickSavePressed goes first
+	if GameCheck.IsTOB ():
+		return QuickSaveTOB or QuickSave
+	return QuickSave or QuickSaveTOB
 
 def QuickLoadPressed():
 	QuickLoadSlot = GetQuickLoadSlot ()
