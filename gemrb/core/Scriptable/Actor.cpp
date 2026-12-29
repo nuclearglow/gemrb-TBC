@@ -12021,6 +12021,8 @@ Actor* Actor::CopySelf(bool mislead, bool effects) const
 
 	//the creature importer does this too
 	newActor->Modified = newActor->BaseStats;
+	// a save writes the base of ToHit, not the stat
+	newActor->ToHit.SetBase(ToHit.GetBase());
 
 	//copy the inventory, but only if it is not the Mislead illusion
 	if (mislead) {
