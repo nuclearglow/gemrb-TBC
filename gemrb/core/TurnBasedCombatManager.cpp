@@ -36,6 +36,7 @@
 #include "Tactics/Planner.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -254,7 +255,18 @@ void TurnBasedCombatManager::DropLaterPhases(const Actor* actor)
 
 bool TurnBasedCombatManager::IsAttackAbility(const ResRef& spell)
 {
-	return spell == "SPCL820" || spell == "SPCL900" || spell == "SPCL901" || spell == "SPCL905";
+	static const std::array<ResRef, 9> abilities { {
+		"SPCL121", // Called Shot
+		"SPCL144", // Kai
+		"SPCL423", // Poison Weapon
+		"SPCL811", // Stunning Blow
+		"SPCL820", // Quivering Palm
+		"SPCL900", // Whirlwind Attack
+		"SPCL901", // Greater Whirlwind Attack
+		"SPCL902", // Deathblow
+		"SPCL905", // Critical Strike
+	} };
+	return std::find(abilities.begin(), abilities.end(), spell) != abilities.end();
 }
 
 void TurnBasedCombatManager::NoteAttackAbility(Actor* actor)

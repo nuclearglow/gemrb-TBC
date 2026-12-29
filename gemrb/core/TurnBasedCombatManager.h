@@ -404,8 +404,8 @@ public:
 	// The actor gets no later phase in this round
 	void DropLaterPhases(const Actor* actor);
 
-	// Quivering Palm, Whirlwind Attack, Greater Whirlwind Attack and Critical Strike do not use the action.
-	// The actor attacks with the effect in the same turn (docs/RULES.md, B245, B262).
+	// An ability for the next attacks, for example Quivering Palm, does not use the action.
+	// The actor attacks with the effect in the same turn (docs/RULES.md, B245, B262, B335).
 	static bool IsAttackAbility(const ResRef& spell);
 	void NoteAttackAbility(Actor* actor);
 	// After such an ability, count the attacks of the round again before the first attack, also in the
