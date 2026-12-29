@@ -320,6 +320,8 @@ public:
 		delete this;
 	}
 	int Execute(Scriptable* Sender);
+	// true if an action starts a dialog, a rest or a cutscene
+	bool StartsTalkOrRest() const;
 
 	unsigned char weight = 0;
 	std::vector<Action*> actions;
@@ -338,6 +340,7 @@ public:
 	{
 		delete this;
 	}
+	Response* Choose(Scriptable* Sender) const;
 	int Execute(Scriptable* Sender);
 
 	std::vector<Response*> responses;
@@ -499,6 +502,7 @@ public:
 
 	bool dead = false; // Script replaced itself with another and should be deleted when done running
 	bool running = false; // Script is currently running so defer any deletion to caller
+	bool startedTalkOrRest = false; // The last Update ran a response that starts a dialog, a rest or a cutscene
 
 	ResRef GetName() const { return Name; }
 	static void ExecuteString(Scriptable* Sender, std::string string);

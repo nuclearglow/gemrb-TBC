@@ -13664,7 +13664,7 @@ PyDoc_STRVAR(GemRB_RunRestScripts__doc,
 \n\
 **Description:** Executes the party pre-rest scripts if any.\n\
 \n\
-**Return value:** bool, true if a dream script ran Rest or RestParty.\n\
+**Return value:** bool, true if a dream script started a dialog, a rest or a cutscene.\n\
 ");
 
 static PyObject* GemRB_RunRestScripts(PyObject* /*self*/, PyObject* /*args*/)
@@ -13698,8 +13698,10 @@ static PyObject* GemRB_RunRestScripts(PyObject* /*self*/, PyObject* /*args*/)
 				resRef = pdtable->QueryField(scriptname, "DREAM_SCRIPT_FILE");
 			}
 			GameScript* restscript = new GameScript(resRef, tar, 0, false);
-			if (restscript->Update()) {
-				// there could be several steps involved, so we can't reliably check tar->Timers.lastRested
+			restscript->Update();
+			// there could be several steps involved, so we can't reliably check tar->Timers.lastRested
+			// a script can also only set a variable: then the party still has to rest
+			if (restscript->startedTalkOrRest) {
 				dreamed = 1;
 			}
 			delete restscript;
