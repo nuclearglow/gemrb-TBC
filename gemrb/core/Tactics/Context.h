@@ -33,6 +33,27 @@ namespace Tactics {
 		High // also: spares its friends, learns what does not work
 	};
 
+	// How well the enemies fight (option "Enemy skill"). Points are for the score of an option.
+	struct Skill {
+		int mistakes; // chance in percent to take the second or third option
+		int shareLow; // the actor takes one of the options with this part of the best score, in percent
+		int shareAverage;
+		int shareHigh;
+		int flat; // points for each attack, in place of the points for the target
+		int damage; // for each point of the expected damage
+		int wound; // for each level of the wounds
+		int kill; // the attack can kill
+		int caster;
+		int stopSpell; // the target has the status "Casting"
+		int focus; // the shared target of the group, for an attack
+		int focusSpell; // the same for a spell
+		int guard; // the target stands next to a caster of the group
+		int helpless; // points less for a helpless target while another one still fights
+	};
+
+	// An animal always has the normal numbers.
+	const Skill& SkillOf(Mind mind);
+
 	// An area that stays and harms its own caster
 	struct Cloud {
 		Point center;
@@ -49,6 +70,7 @@ namespace Tactics {
 		ScriptID focus = 0; // the shared target of the side
 		Mind mind = Mind::Average;
 		std::vector<Cloud> clouds; // of the actor
+		const Skill* skill = nullptr;
 	};
 
 	Context MakeContext(Actor* actor);

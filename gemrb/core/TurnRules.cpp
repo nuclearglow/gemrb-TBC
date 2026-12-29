@@ -28,6 +28,7 @@ TurnRules TurnRules::Read(const variables_t& options)
 	ReadRule(options, "TB Spell Hit", SpellHit::Roll, rules.spellHit);
 	ReadRule(options, "TB Quick Items", QuickItems::All, rules.quickItems);
 	ReadRule(options, "TB Free Backpack", true, rules.freeBackpack);
+	ReadRule(options, "TB Enemy Skill", EnemySkill::Ruthless, rules.enemySkill);
 	return rules;
 }
 

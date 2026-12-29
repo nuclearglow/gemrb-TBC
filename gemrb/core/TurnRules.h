@@ -41,6 +41,12 @@ struct GEM_EXPORT TurnRules {
 		Potions = 1,
 		All = 2 // also scrolls and wands
 	};
+	// How well the enemies fight. It gives them no strength and no knowledge.
+	enum class EnemySkill {
+		Simple = 0,
+		Normal = 1,
+		Ruthless = 2
+	};
 
 	// The default values are the game without options.
 	FreeAttacks freeAttacks = FreeAttacks::All;
@@ -48,6 +54,7 @@ struct GEM_EXPORT TurnRules {
 	SpellHit spellHit = SpellHit::Stops;
 	QuickItems quickItems = QuickItems::Potions;
 	bool freeBackpack = false; // equipment, loot, gifts and the ground cost nothing in the own turn
+	EnemySkill enemySkill = EnemySkill::Normal;
 
 	// An unknown number gives the default.
 	static TurnRules Read(const variables_t& options);

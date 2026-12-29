@@ -124,7 +124,7 @@ namespace {
 			default:
 				return 0;
 		}
-		if (foe->GetGlobalID() == context.focus) value += 20;
+		if (foe->GetGlobalID() == context.focus) value += context.skill->focusSpell;
 		if (context.mind == Mind::High) {
 			// the caster learns from the spells that did not work
 			if (facts.purpose == Purpose::Damage && DamageIsUseless(foe, facts.damageType)) return 0;

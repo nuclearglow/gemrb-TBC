@@ -40,8 +40,6 @@ namespace GemRB::Tactics {
 
 namespace {
 
-	// Chance in percent that an enemy picks one of the three best options and not the best one.
-	constexpr int MISTAKE_PERCENT = 5;
 	// Game ticks. A backoff after a collision takes at most 16 ticks.
 	constexpr int STALL_TICKS = 20; // no step and no attack: the actor cannot get to its target
 	constexpr int DONE_TICKS = 5; // nothing runs
@@ -144,13 +142,13 @@ namespace {
 	// The option that the actor takes, out of a list with the best one first. Options near the best
 	// score are all good: the actor takes one of them, so fights go different ways. A clever actor
 	// takes only options that are very near. A mistake takes the second or third option.
-	size_t Choose(const std::vector<Option>& options, Mind mind)
+	size_t Choose(const std::vector<Option>& options, Mind mind, const Skill& skill)
 	{
 		if (options.size() < 2) return 0;
-		if (RAND(1, 100) <= MISTAKE_PERCENT) return RAND<size_t>(1, std::min<size_t>(2, options.size() - 1));
+		if (RAND(1, 100) <= skill.mistakes) return RAND<size_t>(1, std::min<size_t>(2, options.size() - 1));
 		if (mind == Mind::Animal) return 0;
-		const int share = mind == Mind::High ? 92 : mind == Mind::Average ? 88 :
-										    80;
+		const int share = mind == Mind::High ? skill.shareHigh : mind == Mind::Average ? skill.shareAverage :
+												 skill.shareLow;
 		size_t near = 1;
 		while (near < options.size() && options[near].score * 100 >= options[0].score * share) near++;
 		return RAND<size_t>(0, near - 1);
@@ -242,7 +240,7 @@ namespace {
 			return;
 		}
 
-		const size_t pick = Choose(options, context.mind);
+		const size_t pick = Choose(options, context.mind, *context.skill);
 		const Option& option = options[pick];
 		Start(plan, option);
 		if (!drinks && core->tbcManager.rules.quickItems == TurnRules::QuickItems::All) AddSecondUse(context, options, option, plan);

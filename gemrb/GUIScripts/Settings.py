@@ -201,7 +201,10 @@ def Sections ():
 	# the values in the order of the rules
 	ruleSet = RuleSet ("Rule set", "Sets the five rules below. Standard: the rules of bgturn. Custom: you changed a rule yourself.", rules,
 		(("Standard", (2, 0, 1, 0, 0)), ("Strict AD&D", (1, 1, 0, 0, 0)), ("Relaxed", (1, 0, 2, 1, 1))), "Custom")
-	fight = _Group ("Rules", [ruleSet] + rules) + _Group ("View", [
+	fight = _Group ("Rules", [ruleSet] + rules) + _Group ("Enemies", [
+		Choice ("Enemy skill", "TB Enemy Skill", "How well enemies fight. They get no extra strength and no extra knowledge. A stupid monster stays stupid.", 1,
+			((0, "Simple"), (1, "Normal"), (2, "Ruthless"))),
+	]) + _Group ("View", [
 		Choice ("Camera follows turn", "Camera Follows Turn", "The camera moves to the creature that has the turn. Enemies: only for the turns of enemies.", 1,
 			((0, "Off"), (2, "Enemies"), (1, "All"))),
 		Choice ("Camera speed", "TB Camera Speed", "How fast the camera moves to the next creature.", 1,
