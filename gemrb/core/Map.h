@@ -549,6 +549,8 @@ public:
 	Path GetBouncePath(const Point& origin, const Point& start, const Point& dest, std::vector<size_t>& bounces) const;
 	/* Finds the path which leads to near d */
 	Path FindPath(const Point& s, const Point& d, unsigned int size, unsigned int minDistance = 0, int flags = PF_SIGHT, const Actor* caller = nullptr, const GoalRange& range = GoalRange());
+	/* TBC: removes a first step that goes back to the centre of the tile where the actor stands */
+	void DropStepBack(Path& path, const Point& source, const Actor* caller) const;
 	/* As FindPath. If that path ends out of the range, finds a path that ends in the range */
 	Path FindPathInRange(const Point& s, const Point& d, unsigned int size, unsigned int minDistance, int flags, const Actor* caller, const GoalRange& range);
 	bool IsInGoalRange(const Point& p, const Point& d, const GoalRange& range, const Actor* caller) const;

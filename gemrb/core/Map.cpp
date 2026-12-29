@@ -2807,7 +2807,30 @@ Path Map::FindPath(const Point& s, const Point& d, unsigned int size, unsigned i
 	// TBC: the actors block the path, the route goes around them
 	if (core->IsTurnBased()) flags |= PF_ACTORS_ARE_WALLS;
 	UpdateTraversabilityCache();
-	return PathFinder::FindPath(GetTraversabilityCacheData(), tileProps, s, d, GetPathContext(caller, size), minDistance, flags, range);
+	Path path = PathFinder::FindPath(GetTraversabilityCacheData(), tileProps, s, d, GetPathContext(caller, size), minDistance, flags, range);
+	DropStepBack(path, s, caller);
+	return path;
+}
+
+// The path finder puts the centre of the source tile first if an actor touches the line to the next node.
+// In a turn, this step uses movement and can cause a free attack. Leave it out if the way to the next node is free.
+void Map::DropStepBack(Path& path, const Point& source, const Actor* caller) const
+{
+	if (!core->IsTurnBased() || !caller || path.Size() < 2) return;
+	if (SearchmapPoint(path.nodes[0].point) != SearchmapPoint(source)) return;
+
+	const Point next = path.nodes[1].point;
+	const int steps = std::max(1, static_cast<int>(Distance(source, next)) / 2);
+	for (int i = 1; i <= steps; i++) {
+		const Point p(source.x + (next.x - source.x) * i / steps, source.y + (next.y - source.y) * i / steps);
+		// the same conditions as in Movable::DoStep
+		const Actor* other = GetActor(p, GA_NO_DEAD | GA_NO_UNSCHEDULED | GA_NO_SELF, caller);
+		if (other && other->BlocksSearchMap()) return;
+		const PathMapFlags cell = tileProps.QuerySearchMap(SearchmapPoint(p));
+		if (!(cell & (PathMapFlags::PASSABLE | PathMapFlags::TRAVEL)) || bool(cell & PathMapFlags::DOOR)) return;
+	}
+	path.nodes.erase(path.nodes.begin());
+	path.nodes[0].orient = GetOrient(source, next);
 }
 
 Path Map::FindPathInRange(const Point& s, const Point& d, unsigned int size, unsigned int minDistance, int flags, const Actor* caller, const GoalRange& range)
@@ -2816,7 +2839,9 @@ Path Map::FindPathInRange(const Point& s, const Point& d, unsigned int size, uns
 	UpdateTraversabilityCache();
 	// not in turn-based mode: walk to a point that a bumpable actor blocks
 	const bool canIgnoreActors = range && !core->IsTurnBased() && caller && caller->ValidTarget(GA_CAN_BUMP);
-	return PathFinder::FindPathInRange(GetTraversabilityCacheData(), tileProps, s, d, GetPathContext(caller, size), minDistance, flags, canIgnoreActors, range);
+	Path path = PathFinder::FindPathInRange(GetTraversabilityCacheData(), tileProps, s, d, GetPathContext(caller, size), minDistance, flags, canIgnoreActors, range);
+	DropStepBack(path, s, caller);
+	return path;
 }
 
 bool Map::IsInGoalRange(const Point& p, const Point& d, const GoalRange& range, const Actor*) const

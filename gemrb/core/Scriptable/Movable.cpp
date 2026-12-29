@@ -788,6 +788,7 @@ void Movable::OnPathCalculated(Path&& newPath, const FindPathRequest& pathReques
 		case FindPathRequestType::WalkToFromNewPath:
 			if (newPath) {
 				TrimStaleLeadingSteps(newPath, pathRequest.source);
+				area->DropStepBack(newPath, Pos, Scriptable::As<Actor>(this));
 			}
 			if (newPath && newPath != path) {
 				ClearPath(false);
