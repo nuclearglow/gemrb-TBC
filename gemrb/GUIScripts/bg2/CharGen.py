@@ -13,6 +13,7 @@ def OnLoad():
 	GemRB.SetVar("Class",0) #class
 	GemRB.SetVar("Class Kit",0) #class
 	GemRB.SetVar("Alignment", None) #alignment
+	GemRB.SetToken ("BIO", "") #biography
 
 	GUICommonWindows.PortraitWindow = None
 

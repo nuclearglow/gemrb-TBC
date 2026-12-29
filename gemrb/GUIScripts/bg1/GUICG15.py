@@ -23,6 +23,8 @@ def DisplayRaces():
 	global TopIndex
 
 	TopIndex=GemRB.GetVar("TopIndex")
+	Selected = GemRB.GetVar ("HatedRace")
+	Buttons = []
 	for i in range(LISTSIZE):
 		Button = RaceWindow.GetControl(i+2)
 		Val = RacialEnemyTable.GetValue(i+TopIndex,0)
@@ -31,9 +33,14 @@ def DisplayRaces():
 			Button.SetState(IE_GUI_BUTTON_DISABLED)
 		else:
 			Button.SetText(Val)
-			Button.SetState(IE_GUI_BUTTON_ENABLED)
 			Button.OnPress (RacePress)
 			Button.SetVarAssoc("HatedRace",RacialEnemyTable.GetValue(i+TopIndex,1) )
+			Buttons.append ((Button, RacialEnemyTable.GetValue (i+TopIndex, 1)))
+
+	# SetVarAssoc selects the button: show the selection of the player again
+	GemRB.SetVar ("HatedRace", Selected)
+	for Button, Race in Buttons:
+		Button.SetState (IE_GUI_BUTTON_SELECTED if Race == Selected else IE_GUI_BUTTON_ENABLED)
 	return
 
 def OnLoad():
@@ -68,8 +75,9 @@ def OnLoad():
 	TopIndex = 0
 	GemRB.SetVar("TopIndex",0)
 	ScrollBarControl = RaceWindow.GetControl(1)
-	ScrollBarControl.SetVarAssoc("TopIndex",RaceCount)
+	ScrollBarControl.SetVarAssoc ("TopIndex", 0, 0, RaceCount)
 	ScrollBarControl.OnChange (DisplayRaces)
+	RaceWindow.SetEventProxy (ScrollBarControl)
 
 	DoneButton.OnPress (NextPress)
 	BackButton.OnPress (lambda: CharGenCommon.back(RaceWindow))

@@ -150,6 +150,8 @@ public:
 	int spellSlot = 0; // or inventorySlot/itemHeader
 	int spellIndex = 0;
 	int spellCount = 0; //multiple targeting
+	// the memorized spell that pays for a spell from its list (fx_select_spell), or empty
+	ResRef listSpell;
 	// allow targeting allies, enemies and/or neutrals (bitmask)
 	int targetTypes = 0;
 
@@ -360,8 +362,14 @@ public:
 	static bool RefuseInFreeAttack(const Actor* source);
 	/** TBC: show a message and give true if the actor cannot pay the action of the turn for a conversation */
 	static bool RefuseTalk(const Actor* source);
+	/** TBC: show a message and give true if the actor cannot pay the action of the turn for a thief skill */
+	static bool RefuseThieving(const Actor* source);
 	/** TBC: show a message and give true if the actor casts a spell: a new order stops the spell */
 	static bool RefuseWhileCasting(const Actor* source);
+	/** Show a message and give true if a thief cannot steal from this creature */
+	bool RefuseStealFrom(const Actor* target);
+	/** Show a message and give true if a thief cannot steal from the creature at this point */
+	bool RefuseStealAt(const Point& p);
 	/** TBC: show a message and give true if a fight runs: no character can cast Identify or use a scroll of Identify */
 	static bool RefuseIdentifyInFight(const Actor* source, bool useItem = false);
 	void TryToCast(Actor* source, const Point& p);
@@ -401,7 +409,7 @@ public:
 	/** Sets up targeting with spells or items */
 	void SetupItemUse(int slot, size_t header, int targettype, int cnt);
 	/** Page is the spell type + spell level info */
-	void SetupCasting(const ResRef& spellname, int type, int level, int slot, int targettype, int cnt);
+	void SetupCasting(const ResRef& spellname, int type, int level, int slot, int targettype, int cnt, const ResRef& payingSpell = ResRef());
 	void ToggleAlwaysRun();
 	int GetOverheadOffset() const;
 	void TryDefaultTalk() const;

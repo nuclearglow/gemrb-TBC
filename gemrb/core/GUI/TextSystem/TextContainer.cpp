@@ -8,6 +8,7 @@
 #include "Interface.h"
 #include "Sprite2D.h"
 
+#include "GUI/Window.h"
 #include "Strings/String.h"
 #include "Video/Video.h"
 
@@ -846,6 +847,13 @@ bool TextContainer::OnMouseDown(const MouseEvent& me, unsigned short /*Mod*/)
 {
 	Point p = ConvertPointFromScreen(me.Pos());
 	MoveCursorToPoint(p);
+	if (Editable()) {
+		// a click beside the text comes from the superview, which cannot take the focus
+		const View* focus = window ? window->FocusedView() : nullptr;
+		if (window && (!focus || focus == window || !focus->ContainsView(this))) window->SetFocused(this);
+		// each mouse button event stops the text input
+		VideoDriver->StartTextInput();
+	}
 	return true;
 }
 

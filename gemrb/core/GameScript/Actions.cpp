@@ -2288,11 +2288,47 @@ void GameScript::NIDSpecial1(Scriptable* Sender, Holder<Action> parameters)
 	BeginDialog(Sender, std::move(parameters), BD_INTERRUPT | BD_TARGET /*| BD_NUMERIC*/ | BD_TALKCOUNT | BD_CHECKDIST);
 }
 
-void GameScript::NIDSpecial2(Scriptable* Sender, Holder<Action> /*parameters*/)
+// The player selected a place on the world map in a turn. The enemies in reach make their free attacks
+// first, then the party travels (docs/RULES.md, B326).
+static void TravelAfterFreeAttacks(Scriptable* Sender, Actor* actor)
+{
+	TurnBasedCombatManager& tbc = core->tbcManager;
+	const Game* game = core->GetGame();
+	const Map* map = actor->GetCurrentArea();
+	// The order ends with the turn
+	if (core->IsTurnBased() && !tbc.WaitsForFreeAttack() && actor != tbc.currentTurnBasedActor) {
+		Sender->ReleaseCurrentAction();
+		return;
+	}
+	if (tbc.ExitWaits(actor, map->GetTravellers(CT_GO_CLOSER, actor))) {
+		// No free attack is left, but a traveller cannot move: nobody leaves
+		if (!tbc.WaitsForFreeAttack()) {
+			displaymsg->DisplayMsgCentered(HCStrings::WholeParty, FT_ANY, GUIColors::WHITE);
+			Sender->ReleaseCurrentAction();
+		}
+		return;
+	}
+	bool ready = game->EveryoneNearPoint(map, actor->Pos, ENP::CanMove | ENP::Familars);
+	Sender->ReleaseCurrentAction();
+	if (ready) {
+		// Not in the update of the actors: the time of the travel must pass in the new area. In the old area, it
+		// brings the familiar back.
+		core->SetEventFlag(EF_TRAVEL);
+	} else {
+		displaymsg->DisplayMsgCentered(HCStrings::WholeParty, FT_ANY, GUIColors::WHITE);
+	}
+}
+
+// int0Parameter: 1 if the player already selected a place on the world map (GemRB.DelayTravel)
+void GameScript::NIDSpecial2(Scriptable* Sender, Holder<Action> parameters)
 {
 	const Actor* actor = Scriptable::As<Actor>(Sender);
 	if (!actor) {
 		Sender->ReleaseCurrentAction();
+		return;
+	}
+	if (parameters->int0Parameter == 1) {
+		TravelAfterFreeAttacks(Sender, Scriptable::As<Actor>(Sender));
 		return;
 	}
 	const Game* game = core->GetGame();
@@ -6042,7 +6078,7 @@ void GameScript::UseContainer(Scriptable* Sender, Holder<Action> parameters)
 		return;
 	}
 	// In reach, the tries above open a pile without a walk (B258)
-	if (distance > MAX_OPERATING_DISTANCE && RefuseOverloadedWalk(actor)) {
+	if (distance > MAX_OPERATING_DISTANCE && RefuseWalk(actor)) {
 		Sender->ReleaseCurrentAction();
 		return;
 	}

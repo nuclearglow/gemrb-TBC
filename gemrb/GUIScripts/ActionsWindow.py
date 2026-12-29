@@ -73,8 +73,10 @@ def PressSlot (name):
 	UpdateActionsWindow ()
 	if GemRB.PressKeyButton (name):
 		return True
-	SetActionLevel (oldLevel)
-	UpdateActionsWindow ()
+	# the update removed the list of fx_select_spell, so it stays closed
+	if oldLevel != UAW_2DASPELLS:
+		SetActionLevel (oldLevel)
+		UpdateActionsWindow ()
 	return False
 
 def FindQuickWeapon (pc, ranged):
@@ -540,6 +542,10 @@ def UpdateActionsWindow ():
 		else:
 			GroupControls ()
 			return
+
+	if level != UAW_2DASPELLS:
+		# a closed list of fx_select_spell stays in the spellbook: init the spell list (B331)
+		GemRB.SpellCast (pc, -1, 0)
 
 	TopIndex = GemRB.GetVar ("TopIndex") or 0
 	if level == UAW_STANDARD:

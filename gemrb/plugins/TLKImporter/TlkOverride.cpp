@@ -134,7 +134,8 @@ ieStrRef CTlkOverride::UpdateString(ieStrRef strref, const String& string)
 		length -= seglen;
 		memoffset += seglen;
 		backp = offset;
-		tot_str->Seek(SEGMENT_SIZE - seglen, GEM_CURRENT_POS);
+		// remove the rest of a longer old string
+		tot_str->WriteFilling(SEGMENT_SIZE - seglen);
 		tot_str->ReadScalar<strpos_t, int32_t>(offset);
 
 		//end of string

@@ -101,11 +101,11 @@ ResolutionH = GemRB.GetSystemVariable (SV_HEIGHT)
 if ResolutionH < 600 or (GameCheck.IsIWD2 () and ResolutionH < 934):
 	StoreWindowPlacement = WINDOW_HCENTER | WINDOW_TOP
 
-def SetupScrollBar(ScrollBar, VarName, Count, Proxy, Callback):
+def SetupScrollBar(ScrollBar, VarName, Count, Proxy, ProxyEnd, Callback):
 	ScrollBar.SetVarAssoc(VarName, GemRB.GetVar(VarName) or 0, 0, max(0, Count))
 	ScrollBar.OnChange(Callback) # must come after SetVarAssoc
 	if Proxy:
-		AddScrollbarProxy(ScrollBar.Window, ScrollBar, Proxy)
+		AddScrollbarProxy(ScrollBar.Window, ScrollBar, Proxy, ProxyEnd)
 	return ScrollBar
 
 def CloseStoreWindow ():
@@ -443,7 +443,7 @@ def UpdateStoreShoppingWindow (Window):
 	callback = lambda: RedrawStoreShoppingWindow(Window)
 	LeftCount = Store['StoreItemCount'] - ItemButtonCount
 	# left scrollbar
-	SetupScrollBar(Window.GetControlAlias('STOSBARL'), "LeftTopIndex", LeftCount, Window.GetControlAlias('LBTN0'), callback)
+	SetupScrollBar(Window.GetControlAlias('STOSBARL'), "LeftTopIndex", LeftCount, Window.GetControlAlias('LBTN0'), Window.GetControlAlias('LLBL0'), callback)
 
 	if Bag:
 		RightCount = Bag['StoreItemCount'] - ItemButtonCount
@@ -452,7 +452,7 @@ def UpdateStoreShoppingWindow (Window):
 		RightCount = len(inventory_slots) - ItemButtonCount
 
 	# right scrollbar
-	SetupScrollBar(Window.GetControlAlias('STOSBARR'), "RightTopIndex", RightCount, Window.GetControlAlias('RBTN0'), callback)
+	SetupScrollBar(Window.GetControlAlias('STOSBARR'), "RightTopIndex", RightCount, Window.GetControlAlias('RBTN0'), Window.GetControlAlias('RLBL0'), callback)
 
 	Button = Window.GetControl (50)
 	if Button:
@@ -526,7 +526,7 @@ def UpdateStoreIdentifyWindow (Window):
 	callback = lambda: RedrawStoreIdentifyWindow(Window)
 	Count = len(inventory_slots) - ItemButtonCount
 	ScrollBar = Window.GetControlAlias('IDSBAR')
-	SetupScrollBar (ScrollBar, "TopIndex", Count, Window.GetControlAlias('IDBTN0'), callback)
+	SetupScrollBar (ScrollBar, "TopIndex", Count, Window.GetControlAlias('IDBTN0'), Window.GetControl(0x1000000c), callback)
 
 	RedrawStoreIdentifyWindow (Window)
 	return
@@ -618,11 +618,11 @@ def UpdateStoreStealWindow (Window):
 	# left scrollbar
 	callback = lambda: RedrawStoreStealWindow(Window)
 	LeftCount = Store['StoreItemCount'] - ItemButtonCount
-	SetupScrollBar(Window.GetControlAlias('SWLSBAR'), "LeftTopIndex", LeftCount, Window.GetControlAlias('SWLBTN0'), callback)
+	SetupScrollBar(Window.GetControlAlias('SWLSBAR'), "LeftTopIndex", LeftCount, Window.GetControlAlias('SWLBTN0'), Window.GetControlAlias('SWLLBL0'), callback)
 
 	# right scrollbar
 	RightCount = len(inventory_slots) - ItemButtonCount
-	SetupScrollBar(Window.GetControlAlias('SWRSBAR'), "RightTopIndex", RightCount, Window.GetControlAlias('SWRBTN0'), callback)
+	SetupScrollBar(Window.GetControlAlias('SWRSBAR'), "RightTopIndex", RightCount, Window.GetControlAlias('SWRBTN0'), Window.GetControlAlias('SWRLBL0'), callback)
 
 	LeftButton.SetState (IE_GUI_BUTTON_DISABLED)
 	RedrawStoreStealWindow (Window)
@@ -726,6 +726,10 @@ def InitStoreHealWindow (Window):
 		Button.OnRightPress (InfoHealWindow)
 		Button.SetVarAssoc ("Index", i)
 
+	# SetVarAssoc also sets Index: set the first spell after all the others
+	Window.GetControlAlias ('HWLBTN0').SetVarAssoc ("Index", 0)
+	GemRB.SetVar ("TopIndex", 0)
+
 	UnselectNoRedraw ()
 
 	# price tag
@@ -740,7 +744,7 @@ def InitStoreHealWindow (Window):
 
 	callback = lambda: UpdateStoreHealWindow(Window)
 	Count = Store['StoreCureCount'] - 4
-	SetupScrollBar(Window.GetControlAlias('HWSBAR'), "TopIndex", Count, Window.GetControlAlias('HWLBTN0'), callback)
+	SetupScrollBar(Window.GetControlAlias('HWSBAR'), "TopIndex", Count, Window.GetControlAlias('HWLBTN0'), Window.GetControl(0x1000000c), callback)
 
 	return
 
@@ -843,7 +847,7 @@ def InitStoreRumourWindow (Window):
 
 	callback = lambda: UpdateStoreRumourWindow(Window)
 	Count = Store['StoreDrinkCount'] - 5
-	SetupScrollBar(ScrollBar, "TopIndex", Count, None, callback)
+	SetupScrollBar(ScrollBar, "TopIndex", Count, None, None, callback)
 
 	UpdateStoreRumourWindow(Window)
 	return
@@ -905,16 +909,6 @@ def InitStoreRentWindow (Window):
 								 } )
 
 	# room types
-	RentIndex = -1
-	for i in range (4):
-		ok = Store['StoreRoomPrices'][i] or 0
-		if ok >= 0:
-			RentIndex = i
-			break
-
-	# RentIndex needs to be set before SetVarAssoc
-	GemRB.SetVar ("RentIndex", RentIndex)
-
 	for i in range (4):
 		ok = Store['StoreRoomPrices'][i]
 		Button = Window.GetControl (i)
@@ -938,6 +932,14 @@ def InitStoreRentWindow (Window):
 			Button.SetState (IE_GUI_BUTTON_DISABLED)
 		else:
 			Button.SetVarAssoc ("RentIndex", i)
+
+	# SetVarAssoc also sets RentIndex: set the cheapest room after all the others
+	rooms = [i for i in range (4) if Store['StoreRoomPrices'][i]]
+	if rooms:
+		RentIndex = min (rooms, key = lambda i: Store['StoreRoomPrices'][i])
+		Window.GetControl (RentIndex + 4).SetVarAssoc ("RentIndex", RentIndex)
+	else:
+		GemRB.SetVar ("RentIndex", None)
 
 	# Rent
 	Button = Window.GetControlAlias ('RENTBTN')
@@ -988,6 +990,13 @@ def UpdateStoreCommon (Window, title, name, gold):
 	Label = Window.GetControlAlias (gold)
 	Label.SetText (str(GemRB.GameGetPartyGold ()))
 	return
+
+def PortraitsSwapped (pc1, pc2):
+	"""Makes GetPC see a new character, if a different one is now at the selected party position."""
+	global PreviousPC
+
+	if pc1 != pc2 and PreviousPC in (pc1, pc2):
+		PreviousPC = -1
 
 def GetPC():
 	global PreviousPC
@@ -1163,7 +1172,7 @@ def OpenBag (Window):
 	if Inventory:
 		return
 	pc = GemRB.GameGetSelectedPCSingle ()
-	RightIndex = GemRB.GetVar ("RightIndex")
+	RightIndex = GemRB.GetVar ("RightIndex") + GemRB.GetVar ("RightTopIndex")
 	Slot = GemRB.GetSlotItem (pc, inventory_slots[RightIndex])
 	Item = GemRB.GetItem (Slot['ItemResRef'])
 	if Item['Function'] & ITM_F_CONTAINER:
@@ -1867,11 +1876,9 @@ def DonateGold ():
 	UpdateStoreDonateWindow (Window)
 	return
 
-def InfoHealWindow ():
-	Window = GemRB.GetView('WINHEAL')
-
-	UpdateStoreHealWindow (Window)
-	Index = GemRB.GetVar ("Index") + GemRB.GetVar ("TopIndex")
+# A right click does not select the spell, so "Index" can be a different row.
+def InfoHealWindow (btn):
+	Index = btn.Value + GemRB.GetVar ("TopIndex")
 	Cure = GemRB.GetStoreCure (Index)
 	Spell = GemRB.GetSpell (Cure['CureResRef'])
 

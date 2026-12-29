@@ -275,6 +275,9 @@ def DCMainBackPress ():
 		# re-enable our skills button
 		DCMainSkillsButton.SetState (IE_GUI_BUTTON_ENABLED)
 
+		# the skills are not complete now
+		DCMainDoneButton.SetState (IE_GUI_BUTTON_DISABLED)
+
 		# un-learn our spells and skills
 		if NewMageSpells:
 			Spellbook.RemoveKnownSpells (pc, IE_SPELL_TYPE_WIZARD, 1,1, 1)

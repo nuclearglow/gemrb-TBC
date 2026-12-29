@@ -1838,10 +1838,41 @@ void ShowTurnBasedMessage(Actor* actor, const String& text, bool refused)
 	displaymsg->DisplayStringName(text, refused ? GUIColors::RED : GUIColors::WHITE, actor);
 }
 
-bool RefuseOverloadedWalk(Actor* actor)
+// The name of the spell or the item that sets the movement rate to 0
+static String GetWalkStopper(const Actor* actor)
 {
-	if (!core->IsTurnBased() || !actor->IsPC() || actor->GetEncumbranceFactor(false) <= 2) return false;
-	ShowTurnBasedMessage(actor, core->GetString(HCStrings::CantMove));
+	static EffectRef refs[] = { { "MovementRateModifier", -1 }, { "MovementRateModifier2", -1 } };
+	const Effect* fx = nullptr;
+	for (EffectRef& ref : refs) {
+		if (!fx) fx = actor->fxqueue.HasEffectWithParamPair(ref, 0, MOD_ABSOLUTE);
+	}
+	if (!fx || fx->SourceRef.IsEmpty()) return {};
+
+	String name;
+	if (const Spell* spell = gamedata->GetSpell(fx->SourceRef, true)) {
+		name = core->GetString(spell->SpellName);
+		gamedata->FreeSpell(spell, fx->SourceRef, false);
+	} else if (const Item* item = gamedata->GetItem(fx->SourceRef, true)) {
+		name = core->GetString(item->ItemName);
+		gamedata->FreeItem(item, fx->SourceRef, false);
+	}
+	return name;
+}
+
+String GetNoWalkReason(const Actor* actor)
+{
+	if (actor->GetEncumbranceFactor(false) > 2) return core->GetString(HCStrings::CantMove);
+	if (actor->CalculateSpeed(false)) return {};
+	const String name = GetWalkStopper(actor);
+	return name.empty() ? String(u"Can't move") : fmt::format(u"Can't move: {}", name);
+}
+
+bool RefuseWalk(Actor* actor)
+{
+	if (!core->IsTurnBased() || !actor->IsPC()) return false;
+	const String reason = GetNoWalkReason(actor);
+	if (reason.empty()) return false;
+	ShowTurnBasedMessage(actor, reason);
 	return true;
 }
 
@@ -1938,7 +1969,7 @@ MNT MoveNearerTo(Scriptable* Sender, const Point& p, int distance, MNT flags, co
 			}
 			// Without this, the order waits for a walk that never starts (B258).
 			// An order with NoRelease tries again from the same place: see UseContainer.
-			if (!bool(flags & MNT::NoRelease) && RefuseOverloadedWalk(actor)) {
+			if (!bool(flags & MNT::NoRelease) && RefuseWalk(actor)) {
 				Sender->ReleaseCurrentAction();
 				return MNT::None;
 			}
@@ -2618,6 +2649,15 @@ static bool WaitForFreeAttacks(Scriptable* Sender, int flags)
 	return true;
 }
 
+// A spell from the list of another spell is not memorized: the spell that opened the list is used up when the
+// cast starts (B330). Returns false if that spell is not ready.
+static bool SpendListSpell(Scriptable* Sender, const Action* parameters)
+{
+	Actor* actor = Scriptable::As<Actor>(Sender);
+	if (!actor || !(parameters->flags & ACF_PLAYER) || parameters->resref1Parameter.IsEmpty()) return true;
+	return actor->spellbook.HaveSpell(parameters->resref1Parameter, HS_DEPLETE);
+}
+
 // shared spellcasting action code for casting on scriptables
 void SpellCore(Scriptable* Sender, Holder<Action>parameters, int flags)
 {
@@ -2830,6 +2870,8 @@ void SpellCore(Scriptable* Sender, Holder<Action>parameters, int flags)
 	int duration;
 	if (!parameters->int2Parameter) {
 		duration = DecreaseCastingTime(Sender);
+	} else if (!(flags & SC_DEPLETE) && !SpendListSpell(Sender, parameters.get())) {
+		duration = -1;
 	} else {
 		duration = Sender->CastSpell(tar, flags & SC_DEPLETE, flags & SC_INSTANT, flags & SC_NOINTERRUPT, level);
 		duration = ProvokeFreeAttacks(Sender, flags, duration);
@@ -3017,6 +3059,8 @@ void SpellPointCore(Scriptable* Sender, Holder<Action>parameters, int flags)
 	int duration;
 	if (!parameters->int2Parameter) {
 		duration = DecreaseCastingTime(Sender);
+	} else if (!(flags & SC_DEPLETE) && !SpendListSpell(Sender, parameters.get())) {
+		duration = -1;
 	} else {
 		duration = Sender->CastSpellPoint(parameters->pointParameter, flags & SC_DEPLETE, flags & SC_INSTANT, flags & SC_NOINTERRUPT, level);
 		duration = ProvokeFreeAttacks(Sender, flags, duration);

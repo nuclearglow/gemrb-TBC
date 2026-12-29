@@ -207,9 +207,7 @@ def SetupProfsWindow (pc, proftype, window, callback, level1=[0,0,0], level2=[1,
 
 			ProfsPointsLeft += level2[ProfIndex] // ProfsRate - level1[ProfIndex] // ProfsRate
 	else:
-		if GUICommon.IsDualSwap (pc):
-			ProfIndex = 1
-
+		# the active class is always first in level1 and level2, also for a dual class
 		#we need these 2 number to floor before subtracting
 		ProfsPointsLeft += level2[ProfIndex] // ProfsRate - level1[ProfIndex] // ProfsRate
 

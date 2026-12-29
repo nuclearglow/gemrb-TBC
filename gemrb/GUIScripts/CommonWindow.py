@@ -17,11 +17,16 @@ def IsGameGUIHidden():
 def ToggleGUIHidden():
 	SetGameGUIHidden(not IsGameGUIHidden())
 	
-def AddScrollbarProxy(win, sbar, leftctl):
+def AddScrollbarProxy(win, sbar, leftctl, rightctl=None):
 	frame = sbar.GetFrame()
 	
 	ctlFrame = leftctl.GetFrame()
-	frame['w'] = frame['x'] - ctlFrame['x']
+	if frame['x'] < ctlFrame['x']:
+		# the scrollbar is left of the list (BG1), so the list ends at its rightmost control
+		endFrame = (rightctl or leftctl).GetFrame()
+		frame['w'] = endFrame['x'] + endFrame['w'] - ctlFrame['x']
+	else:
+		frame['w'] = frame['x'] - ctlFrame['x']
 	frame['x'] = ctlFrame['x']
 	
 	scrollview = GemRB.CreateView(AddScrollbarProxy.proxyID, IE_GUI_VIEW, frame)

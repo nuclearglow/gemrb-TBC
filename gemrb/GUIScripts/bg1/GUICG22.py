@@ -64,12 +64,12 @@ def OnLoad():
 				else:
 					KitName = CommonTables.ClassText.GetValue (ClassName, "LOWER")
 
-		Button.SetState(IE_GUI_BUTTON_ENABLED)
 		Button.SetText(KitName)
 		Button.SetVarAssoc ("Class Kit", KitIndex)
-		if i==0:
-			GemRB.SetVar ("Class Kit", KitIndex)
+		# SetVarAssoc selects the button: clear it, the player must select
+		Button.SetState(IE_GUI_BUTTON_ENABLED)
 		Button.OnPress (KitPress)
+	GemRB.SetVar ("Class Kit", 0)
 
 	BackButton = KitWindow.GetControl(12)
 	BackButton.SetText(15416)
@@ -82,7 +82,7 @@ def OnLoad():
 
 	DoneButton.OnPress (NextPress)
 	BackButton.OnPress (lambda: CharGenCommon.back(KitWindow))
-	#KitPress()
+	DoneButton.SetState(IE_GUI_BUTTON_DISABLED)
 	KitWindow.ShowModal(MODAL_SHADOW_GRAY)
 	return
 

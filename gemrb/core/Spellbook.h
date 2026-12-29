@@ -228,6 +228,9 @@ public:
 	/** generates a custom spellinfo list for fx_select_spell */
 	void SetCustomSpellInfo(const std::vector<ResRef>& data, const ResRef& spell, int type);
 
+	/** the memorized spell that opened the current fx_select_spell list, empty if the list costs no spell */
+	ResRef listSpell;
+
 	/** invalidates the spellinfo list */
 	void ClearSpellInfo();
 

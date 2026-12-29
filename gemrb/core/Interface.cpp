@@ -805,6 +805,11 @@ void Interface::HandleEvents()
 		}
 	}
 
+	if (EventFlag & EF_TRAVEL) {
+		EventFlag &= ~EF_TRAVEL;
+		guiscript->RunFunction("GUIMACommon", "StartTravel");
+	}
+
 	if (EventFlag & EF_CONTROL) {
 		// handle this before clearing EF_CONTROL
 		// otherwise we do this every frame
@@ -2626,6 +2631,8 @@ void Interface::LoadGame(Holder<SaveGame> sg, GAMVersion verOverride)
 	}
 	// The global IDs of the loaded game are new.
 	tbcManager.spentActions.clear();
+	// A list that is open on the action bar belongs to the old game.
+	ResetActionBar();
 	// SaveAllStores also deletes the current store
 	CloseCurrentStore();
 	gamedata->SaveAllStores();

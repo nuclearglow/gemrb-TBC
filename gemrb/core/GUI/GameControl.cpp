@@ -2633,6 +2633,46 @@ static bool RefuseOrder()
 	return true;
 }
 
+// The button Thieving excludes enemies and creatures with STATE_CANTSTEAL (for example feebleminded) from the targets.
+// Tell the player why. Without this, the click has no effect and the target mode stays: each click on the ground also
+// has no effect (B317, B320, B324).
+bool GameControl::RefuseStealFrom(const Actor* target)
+{
+	Actor* thief = GetMainSelectedActor();
+	if (targetMode != TargetMode::Pick || !thief) return false;
+
+	if (!target->ValidTarget(targetTypes & GA_NO_ENEMY)) {
+		displaymsg->DisplayMsgAtLocation(HCStrings::PickpocketEvil, FT_ANY, thief, thief, GUIColors::WHITE);
+	} else if (!target->ValidTarget(targetTypes & GA_ACTION)) {
+		String msg = fmt::format(u"{} cannot steal from this creature.", thief->GetShortName());
+		displaymsg->DisplayString(std::move(msg), GUIColors::WHITE, nullptr);
+	} else {
+		return false;
+	}
+	ResetTargetMode();
+	return true;
+}
+
+// The same for the creature at a point of the map.
+bool GameControl::RefuseStealAt(const Point& p)
+{
+	if (targetMode != TargetMode::Pick) return false;
+	const Map* area = CurrentArea();
+	if (!area) return false;
+
+	// UpdateLastActor ignores an excluded creature, but not a party member
+	const Actor* target = GetLastActor();
+	if (!target) {
+		const int flags = (targetTypes & ~(GA_ACTION | GA_NO_ENEMY)) | GA_NO_UNSCHEDULED;
+		target = area->GetActor(p, flags);
+		if (!target && core->IsTurnBased()) {
+			target = area->GetActorBySprite(p, flags);
+		}
+		if (!target || target->GetStat(IE_NOCIRCLE) || !area->IsVisible(target->Pos)) return false;
+	}
+	return RefuseStealFrom(target);
+}
+
 // The spell Identify takes too long for a fight, also from a scroll. Refuse it for each character,
 // also in its own turn, and tell the player why (docs/RULES.md, B177, B184).
 // IsTurnBased() is false for a moment between two rounds, so examine the turn order.
@@ -2680,10 +2720,31 @@ bool GameControl::RefuseTalk(const Actor* source)
 	return true;
 }
 
+// The button Thieving costs the main action of the turn. Refuse the order if the character cannot pay for it
+// now, and tell the player why. Without this, nothing happens (B327).
+bool GameControl::RefuseThieving(const Actor* source)
+{
+	const TurnBasedCombatManager& tbc = core->tbcManager;
+	// RefuseOrder has the message for a character that does not have the turn
+	if (!core->IsTurnBased() || !source->InInitiativeList() || source != tbc.currentTurnBasedActor) {
+		return false;
+	}
+	String msg;
+	if (tbc.FreeAttackRuns() || tbc.currentTurnBasedList != 0) {
+		msg = fmt::format(u"{} can only attack in this turn.", source->GetShortName());
+	} else if (!tbc.HasMainAction()) {
+		msg = fmt::format(u"{} has no action left to use a thief skill.", source->GetShortName());
+	} else {
+		return false;
+	}
+	displaymsg->DisplayString(std::move(msg), GUIColors::WHITE, nullptr);
+	return true;
+}
+
 //generate action code for source actor to try to disable trap (only trap type active regions)
 void GameControl::TryToDisarm(Actor* source, const InfoPoint* tgt) const
 {
-	if (tgt->Type != ST_PROXIMITY || RefuseOrder()) return;
+	if (tgt->Type != ST_PROXIMITY || RefuseOrder() || RefuseThieving(source)) return;
 
 	source->SetModal(Modal::None);
 	source->CommandActor(GenerateActionDirect("RemoveTraps([-1])", tgt));
@@ -2764,6 +2825,18 @@ static bool RefuseSpellInSilence(const Actor* source, const ResRef& spellRes)
 	return true;
 }
 
+// The portrait of a party member is also a target when the character is in a different area. Refuse the
+// spell or the item and tell the player why. Without this, the caster walks to that area (B314).
+static bool RefuseTargetInOtherArea(const Actor* source, const Actor* tgt)
+{
+	if (source->GetCurrentArea() == tgt->GetCurrentArea()) {
+		return false;
+	}
+	String msg = fmt::format(u"{} is not in this area.", tgt->GetShortName());
+	displaymsg->DisplayString(std::move(msg), GUIColors::WHITE, nullptr);
+	return true;
+}
+
 // In turn-based mode one use of an item gives one shot, also if the item has more targets (B96).
 // The other shots have no action, so the last shot, the one that uses the charge, never comes.
 static bool ItemGivesOneShot(Actor* source)
@@ -2817,6 +2890,8 @@ void GameControl::TryToCast(Actor* source, const Point& tgt)
 	if (spellOrItem >= 0) {
 		if (spellIndex < 0) {
 			action->resref0Parameter = spellName;
+			action->resref1Parameter = listSpell;
+			listSpell.Reset();
 		} else {
 			const CREMemorizedSpell* si;
 			//spell casting at target
@@ -2870,6 +2945,10 @@ void GameControl::TryToCast(Actor* source, const Actor* tgt)
 		ResetTargetMode();
 		return;
 	}
+	if (RefuseTargetInOtherArea(source, tgt)) {
+		ResetTargetMode();
+		return;
+	}
 	source->Stop();
 
 	// cannot target spells on invisible or sanctuaried creatures
@@ -2900,6 +2979,8 @@ void GameControl::TryToCast(Actor* source, const Actor* tgt)
 	if (spellOrItem >= 0) {
 		if (spellIndex < 0) {
 			action->resref0Parameter = spellName;
+			action->resref1Parameter = listSpell;
+			listSpell.Reset();
 		} else {
 			const CREMemorizedSpell* si;
 			//spell casting at target
@@ -3293,6 +3374,11 @@ bool GameControl::OnMouseUp(const MouseEvent& me, unsigned short Mod)
 			return true;
 		}
 
+		if (RefuseStealAt(p)) {
+			ClearMouseState();
+			return true;
+		}
+
 		if (lastCursor == IE_CURSOR_BLOCKED) {
 			// don't allow travel if the destination is actually blocked
 			return false;
@@ -3309,6 +3395,11 @@ bool GameControl::OnMouseUp(const MouseEvent& me, unsigned short Mod)
 				return true;
 			}
 			Actor* mainActor = GetMainSelectedActor();
+			if (mainActor && targetMode == TargetMode::Pick && RefuseThieving(mainActor)) {
+				ResetTargetMode();
+				ClearMouseState();
+				return true;
+			}
 			if (mainActor && overMe->Type != ST_TRAVEL) {
 				CreateMovement(mainActor, p, false, tryToRun); // let one actor handle doors, loot and containers
 			} else if (core->HasFeature(GFFlags::TEAM_MOVEMENT) && overMe->Type == ST_TRAVEL) {
@@ -3463,9 +3554,10 @@ void GameControl::CommandSelectedMovement(const Point& p, bool formation, bool a
 		if (core->tbcManager.MakesFreeAttack(actor) || core->tbcManager.VolleyRuns(actor)) {
 			continue;
 		}
-		// in turn-based mode, tell the player why an overloaded character does not walk (B258, see RefuseOverloadedWalk)
-		if (core->IsTurnBased() && actor->GetEncumbranceFactor(false) > 2) {
-			displaymsg->DisplayConstantStringName(HCStrings::CantMove, GUIColors::WHITE, actor);
+		// in turn-based mode, tell the player why a character does not walk (B258, B345, see RefuseWalk)
+		const String noWalk = core->IsTurnBased() ? GetNoWalkReason(actor) : String();
+		if (!noWalk.empty()) {
+			displaymsg->DisplayStringName(noWalk, GUIColors::WHITE, actor);
 			continue;
 		}
 		// don't stop the party if we're just trying to add a waypoint
@@ -3748,6 +3840,8 @@ void GameControl::PerformActionOn(Actor* actor)
 	}
 
 	if (type != ACT_NONE && !actor->ValidTarget(targetTypes)) {
+		// the portrait of a party member
+		RefuseStealFrom(actor);
 		return;
 	}
 
@@ -3832,7 +3926,7 @@ void GameControl::PerformActionOn(Actor* actor)
 			} else {
 				source = game->GetSelectedPCSingle(true);
 			}
-			if (source) {
+			if (source && !RefuseThieving(source)) {
 				TryToPick(source, actor);
 			}
 			break;
@@ -4080,9 +4174,10 @@ void GameControl::StartAreaPreview()
 //u is the caster
 //target type is a bunch of GetActor flags that alter valid targets
 //cnt is the number of different targets (usually 1)
-void GameControl::SetupCasting(const ResRef& spellname, int type, int level, int idx, int targettype, int cnt)
+void GameControl::SetupCasting(const ResRef& spellname, int type, int level, int idx, int targettype, int cnt, const ResRef& payingSpell)
 {
 	spellName = spellname;
+	listSpell = payingSpell;
 	spellOrItem = type;
 	spellSlot = level;
 	spellIndex = idx;

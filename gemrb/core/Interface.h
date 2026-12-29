@@ -170,6 +170,7 @@ public:
 #define EF_RESETTARGET 2048 //reset the mouse cursor
 #define EF_TARGETMODE  4096 //update the mouse cursor
 #define EF_TEXTSCREEN  8192 //start a textscreen
+#define EF_TRAVEL      16384 //start the travel to the selected place on the world map
 
 //autopause
 enum class AUTOPAUSE : ieDword {

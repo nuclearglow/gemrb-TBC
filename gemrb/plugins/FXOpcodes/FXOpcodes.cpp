@@ -6157,6 +6157,8 @@ int fx_select_spell(Scriptable* /*Owner*/, Actor* target, Effect* fx)
 	auto& vars = core->GetDictionary();
 	// print("fx_select_spell(%2d) %d", fx->Opcode, fx->Parameter2);
 	Spellbook* sb = &target->spellbook;
+	// GemRB_SpellCast sets it for a list that costs a spell; the list of an item costs none (B330)
+	sb->listSpell.Reset();
 	if (fx->Parameter2) {
 		//all known spells, no need to memorize
 		// the details are all handled by the Spellbook guiscript
@@ -6954,16 +6956,51 @@ int fx_puppet_master(Scriptable* /*Owner*/, Actor* target, Effect* fx)
 	return FX_NOT_APPLIED;
 }
 
+// A load gives each actor a new global ID. The master and the marker keep the same key in a save.
+static const ieVariable puppetKeyName = "PUPPETMASTER";
+
+static Actor* FindPuppetMaster(const Map* map, ieDword key)
+{
+	const Game* game = core->GetGame();
+	for (int i = 0; i < game->GetPartySize(false); i++) {
+		Actor* pc = game->GetPC(i, false);
+		if (pc->GetLocal(puppetKeyName, 0) == key) return pc;
+	}
+	for (int i = 0; i < map->GetActorCount(true); i++) {
+		Actor* actor = map->GetActor(i, true);
+		if (actor->GetLocal(puppetKeyName, 0) == key) return actor;
+	}
+	return nullptr;
+}
+
 // 0xed PuppetMarker
 int fx_puppet_marker(Scriptable* /*Owner*/, Actor* target, Effect* fx)
 {
 	// print("fx_puppet_marker(%2d): Value: %d, Stat: %d", fx->Opcode, fx->Parameter1, fx->Parameter2);
+	// a save does not keep the caster ID
+	if (!fx->CasterID && fx->Parameter3) {
+		const Map* map = target->GetCurrentArea();
+		// the area still loads and the master is possibly not there yet
+		if (!map) return FX_APPLIED;
+		const Actor* owner = FindPuppetMaster(map, fx->Parameter3);
+		fx->Parameter1 = owner ? owner->GetGlobalID() : 0;
+		fx->CasterID = target->GetGlobalID();
+	}
 	Actor* master = core->GetGame()->GetActorByGlobalID(fx->Parameter1);
 	// selfdestruct if the master is gone
 	if (!master || master->Modified[IE_STATE_ID] & STATE_DEAD) {
 		target->DestroySelf();
 		return FX_NOT_APPLIED;
 	}
+	// A saved creature has only the string references of its names. A copy has none, so it loses its names
+	// at a load. Take them from the master again (B316).
+	if (target->GetShortName().empty()) {
+		target->SetName(master->GetShortName(), 0);
+		target->SetName(master->GetName(), 1);
+	}
+	ieDword& key = master->locals[puppetKeyName];
+	if (!key) key = RAND_COSMETIC<ieDword>(1);
+	fx->Parameter3 = key;
 	STAT_SET(IE_PUPPETMASTERTYPE, fx->Parameter2);
 	STAT_SET(IE_PUPPETMASTERID, fx->Parameter1);
 	//These will be seen in PrevStats after an update in Master

@@ -20,8 +20,6 @@ def OnLoad():
 
 	MyChar = GemRB.GetVar ("Slot")
 
-	GemRB.SetVar("Alignment", None)
-	
 	KitName = GUICommon.GetClassRowName (MyChar)
 
 	AlignmentOk = GemRB.LoadTable("ALIGNMNT")
@@ -36,12 +34,14 @@ def OnLoad():
 		Button = AlignmentWindow.GetControl(i+2)
 		Button.SetFlags (IE_GUI_BUTTON_RADIOBUTTON, OP_OR)
 		Button.SetText (CommonTables.Aligns.GetValue (i,0))
+		Button.OnPress (AlignmentPress)
+		Button.SetVarAssoc("Alignment", i)
+		# SetVarAssoc selects the button: clear it, the player must select
 		if AlignmentOk.GetValue (KitName, CommonTables.Aligns.GetValue (i, 4)) != 0:
 			Button.SetState(IE_GUI_BUTTON_ENABLED)
 		else:
 			Button.SetState(IE_GUI_BUTTON_DISABLED)
-		Button.OnPress (AlignmentPress)
-		Button.SetVarAssoc("Alignment", i)
+	GemRB.SetVar("Alignment", None)
 
 	BackButton = AlignmentWindow.GetControl(13)
 	BackButton.SetText(15416)

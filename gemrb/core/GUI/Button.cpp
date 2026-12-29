@@ -503,14 +503,18 @@ bool Button::OnMouseUp(const MouseEvent& me, unsigned short mod)
 		}
 	}
 
+	// only the action button changes the selection of a checkbox or a radio button
+	const bool toggles = flags & (IE_GUI_BUTTON_CHECKBOX | IE_GUI_BUTTON_RADIOBUTTON);
+	const bool keepSelection = toggles && me.button != GEM_MB_ACTION && ButtonState == State::SELECTED;
+
 	if (ButtonState == State::LOCKED_PRESSED) {
 		SetState(State::LOCKED);
-	} else if (ButtonState != State::LOCKED) {
+	} else if (ButtonState != State::LOCKED && !keepSelection) {
 		SetState(State::UNPRESSED);
 	}
 
 	// not sure why we limit this on checkboxes and radios - perhaps to match the originals?
-	if (me.button == GEM_MB_ACTION || !(flags & (IE_GUI_BUTTON_CHECKBOX | IE_GUI_BUTTON_RADIOBUTTON))) {
+	if (me.button == GEM_MB_ACTION || !toggles) {
 		DoToggle();
 	}
 	return Control::OnMouseUp(me, mod);

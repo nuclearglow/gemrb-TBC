@@ -34,9 +34,11 @@ def OnLoad():
 		Button.SetText (CommonTables.Aligns.GetValue (i,0))
 
 		if AlignmentOk.GetValue(KitName, CommonTables.Aligns.GetValue (i, 4)) != 0:
-			Button.SetState(IE_GUI_BUTTON_ENABLED)
 			Button.OnPress (AlignmentPress)
 			Button.SetVarAssoc("Alignment", i)
+			# SetVarAssoc selects the button: clear it, the player must select
+			Button.SetState(IE_GUI_BUTTON_ENABLED)
+	GemRB.SetVar("Alignment", None)
 
 	BackButton = AlignmentWindow.GetControl(13)
 	BackButton.SetText(15416)

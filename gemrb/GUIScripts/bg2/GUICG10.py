@@ -98,6 +98,8 @@ def NextPress():
 	return
 
 def RedrawMCs():
+	Selected = GemRB.GetVar ("Class")
+	Buttons = []
 	for i in range (2, 2+ButtonCount): # loop over the available buttons
 		if i == 12:
 			Button = ClassWindow.GetControl(15) # the extra button
@@ -113,6 +115,11 @@ def RedrawMCs():
 		if not MCRowIndices[i - 2 + offset][1]:
 			Button.SetState(IE_GUI_BUTTON_DISABLED)
 			continue
-		Button.SetState(IE_GUI_BUTTON_ENABLED)
 		Button.OnPress (ClassPress)
 		Button.SetVarAssoc("Class", MCRowIndices[i - 2 + offset][0] + 1) # multiclass, actually; just a weird system
+		Buttons.append ((Button, MCRowIndices[i - 2 + offset][0] + 1))
+
+	# SetVarAssoc selects the button: show the selection of the player again
+	GemRB.SetVar ("Class", Selected)
+	for Button, Class in Buttons:
+		Button.SetState (IE_GUI_BUTTON_SELECTED if Class == Selected else IE_GUI_BUTTON_ENABLED)
