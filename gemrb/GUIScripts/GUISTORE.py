@@ -1182,7 +1182,7 @@ def OpenBag (Window):
 	if Inventory:
 		return
 	pc = GemRB.GameGetSelectedPCSingle ()
-	RightIndex = GemRB.GetVar ("RightIndex")
+	RightIndex = GemRB.GetVar ("RightIndex") + GemRB.GetVar ("RightTopIndex")
 	Slot = GemRB.GetSlotItem (pc, inventory_slots[RightIndex])
 	Item = GemRB.GetItem (Slot['ItemResRef'])
 	if Item['Function'] & ITM_F_CONTAINER:
