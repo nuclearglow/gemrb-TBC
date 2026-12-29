@@ -2614,6 +2614,29 @@ static bool RefuseOrder()
 	return true;
 }
 
+// A thief cannot steal from an enemy: the button Thieving excludes enemies from the targets. Tell the player why.
+// Without this, the click has no effect and the target mode stays: each click on the ground also has no effect (B317).
+bool GameControl::RefuseStealFromEnemy(const Point& p)
+{
+	// the last actor is a permitted target: UpdateLastActor ignores the others
+	if (targetMode != TargetMode::Pick || !(targetTypes & GA_NO_ENEMY) || GetLastActor()) return false;
+	const Map* area = CurrentArea();
+	Actor* thief = GetMainSelectedActor();
+	if (!area || !thief) return false;
+
+	const int flags = (targetTypes & ~GA_NO_ENEMY) | GA_NO_UNSCHEDULED;
+	const Actor* target = area->GetActor(p, flags);
+	if (!target && core->IsTurnBased()) {
+		target = area->GetActorBySprite(p, flags);
+	}
+	if (!target || target->ValidTarget(targetTypes) || target->GetStat(IE_NOCIRCLE) || !area->IsVisible(target->Pos)) {
+		return false;
+	}
+	ResetTargetMode();
+	displaymsg->DisplayMsgAtLocation(HCStrings::PickpocketEvil, FT_ANY, thief, thief, GUIColors::WHITE);
+	return true;
+}
+
 // The spell Identify takes too long for a fight, also from a scroll. Refuse it for each character,
 // also in its own turn, and tell the player why (docs/RULES.md, B177, B184).
 // IsTurnBased() is false for a moment between two rounds, so examine the turn order.
@@ -3288,6 +3311,11 @@ bool GameControl::OnMouseUp(const MouseEvent& me, unsigned short Mod)
 			} else {
 				MakeSelection(Mod & GEM_MOD_SHIFT);
 			}
+			ClearMouseState();
+			return true;
+		}
+
+		if (RefuseStealFromEnemy(p)) {
 			ClearMouseState();
 			return true;
 		}
