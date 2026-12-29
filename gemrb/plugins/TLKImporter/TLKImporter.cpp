@@ -256,7 +256,7 @@ String TLKImporter::BuiltinToken(const ieVariable& Token)
 // check if there's a user-defined token in tokentxt.2da
 String TLKImporter::ExternalToken(const ieVariable& token) const
 {
-	static AutoTable tokenTable = gamedata->LoadTable("tokentxt", false);
+	static AutoTable tokenTable = gamedata->LoadTable("tokentxt", true);
 	if (!tokenTable) return u"";
 
 	int tokenCount = static_cast<int>(tokenTable->GetRowCount());
