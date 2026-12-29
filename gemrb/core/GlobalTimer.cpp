@@ -56,12 +56,15 @@ bool GlobalTimer::ViewportIsMoving() const
 	return glideLength || shakeCounter || (!goal.IsInvalid() && goal != currentVP.origin);
 }
 
-void GlobalTimer::GlideViewport(const Point& target, tick_t length)
+void GlobalTimer::GlideViewport(const Point& target, tick_t length, double zoom)
 {
 	GameControl* gc = core->GetGameControl();
 	goal.Invalidate();
 	glideLength = length;
+	glideZoomFrom = gc->Zoom();
+	glideZoomTo = zoom;
 	if (!length) {
+		if (zoom) gc->GlideZoom(zoom);
 		gc->MoveViewportTo(target, true);
 		currentVP = gc->Viewport();
 		return;
@@ -80,6 +83,8 @@ void GlobalTimer::DoGlide()
 	if (!glideLength || !gc) return;
 	const float t = std::min(1.0f, float(GetMilliseconds() - glideStart) / glideLength);
 	const float part = t * t * (3 - 2 * t); // slow at the start and at the end
+	// the same factor in each step, thus the zoom looks smooth
+	if (glideZoomTo) gc->GlideZoom(t >= 1.0f ? glideZoomTo : glideZoomFrom * std::pow(glideZoomTo / glideZoomFrom, part));
 	// The end is the nearest place to the target that shows the map at this zoom
 	const Point half = gc->Viewport().size.Center();
 	const Point end = gc->CorrectOrigin(glideTo - half) + half;

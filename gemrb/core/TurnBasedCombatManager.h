@@ -211,6 +211,8 @@ public:
 	// The enemy is unconscious and no party member attacked it in this round or in the round before.
 	// In a fight, an enemy that a spell keeps unconscious is not idle (B142).
 	bool IsIdleUnconscious(const Actor* actor) const;
+	// Enemies that were awake in a fight. One of them that sleeps was knocked out (docs/RULES.md, B25).
+	std::set<ieDword> awakeInFight;
 
 	// -------------------------------------------------------------------------
 	// Search for the party (docs/RULES.md, B109)
@@ -230,6 +232,8 @@ public:
 	Action* searchAction = nullptr; // the walk that the search order gives
 	ieDword searchActorID = 0; // the enemy that got the order
 
+	// The enemy noticed the fight. It expects the party at this place.
+	void NoteAlert(const Actor* enemy, const Point& place);
 	// Record which enemies see the party. Returns true if an enemy sees it now.
 	bool UpdatePartySightings();
 	// An enemy that saw the party can search for it or attack it

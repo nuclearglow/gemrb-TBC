@@ -11,17 +11,22 @@
 
 #include "ie_stats.h"
 
+#include "Awareness.h"
 #include "Context.h"
 #include "Game.h"
+#include "GameData.h"
 #include "Interface.h"
+#include "Item.h"
 #include "Knowledge.h"
 #include "Map.h"
 #include "Narrator.h"
 #include "Projectile.h"
 #include "RNG.h"
 #include "ScriptFilter.h"
+#include "SpellFacts.h"
 #include "TurnBasedCombatManager.h"
 
+#include "GUI/GameControl.h"
 #include "GameScript/GSUtils.h"
 #include "GameScript/GameScript.h"
 #include "Scriptable/Actor.h"
@@ -158,7 +163,9 @@ namespace {
 		Actor* actor = context.actor;
 		Step step;
 		step.kind = StepKind::Move;
-		if (!context.foes.empty() || !LastSeenPlace(actor, context.round, step.point)) {
+		const bool remembers = context.foes.empty() && LastSeenPlace(actor, context.round, step.point);
+		const bool alerted = !remembers && AlertPlace(actor, step.point) && Distance(actor->Pos, step.point) > 48;
+		if (!remembers && !alerted) {
 			const Actor* nearest = nullptr;
 			for (const Actor* other : context.area->GetAllActors()) {
 				if (EARelation(actor, other) != EAR_HOSTILE || !other->ValidTarget(GA_NO_DEAD | GA_NO_HIDDEN, actor)) continue;
@@ -292,6 +299,56 @@ namespace {
 		}
 		return false;
 	}
+
+	// The camera shows the actor, the things that its plan names and the areas of its spells. It
+	// shows no place that the party cannot see.
+	void ShowPlan(Actor* actor, const std::vector<Step>& steps)
+	{
+		GameControl* gc = core->GetGameControl();
+		const Map* area = actor->GetCurrentArea();
+		if (!gc || !area || area != core->GetGame()->GetCurrentArea()) return;
+
+		int left = 0;
+		int top = 0;
+		int right = 0;
+		int bottom = 0;
+		bool empty = true;
+		const auto add = [&](const Point& p, int radius) {
+			if (!area->IsVisible(p)) return;
+			// a creature stands above its place
+			const int x = std::max(radius, 48);
+			const int up = std::max(radius * 3 / 4, 96);
+			const int down = std::max(radius * 3 / 4, 32);
+			left = empty ? p.x - x : std::min(left, p.x - x);
+			top = empty ? p.y - up : std::min(top, p.y - up);
+			right = empty ? p.x + x : std::max(right, p.x + x);
+			bottom = empty ? p.y + down : std::max(bottom, p.y + down);
+			empty = false;
+		};
+
+		add(actor->Pos, 0);
+		for (const Step& step : steps) {
+			const Actor* target = step.target ? area->GetActorByGlobalID(step.target) : nullptr;
+			int radius = 0;
+			if (step.kind == StepKind::Cast || step.kind == StepKind::CastPoint) {
+				radius = ReadSpell(actor, step.resref).radius;
+			} else if (step.kind == StepKind::Item || step.kind == StepKind::ItemPoint) {
+				const CREItem* slot = actor->inventory.GetSlotItem(step.slot);
+				const Item* item = slot ? gamedata->GetItem(slot->ItemResRef, true) : nullptr;
+				if (item) {
+					const ITMExtHeader* header = item->GetExtHeader(step.header);
+					if (header) radius = ReadItemUse(*header, false).radius;
+					gamedata->FreeItem(item, slot->ItemResRef, false);
+				}
+			}
+			if (step.kind == StepKind::CastPoint || step.kind == StepKind::ItemPoint || step.kind == StepKind::Move) {
+				add(step.point, radius);
+			} else if (target) {
+				add(target->Pos, radius);
+			}
+		}
+		gc->FrameTurn(empty ? Region() : Region(left, top, right - left, bottom - top));
+	}
 }
 
 bool Enabled()
@@ -309,6 +366,7 @@ void Reset()
 	plans.clear();
 	ForgetScripts();
 	ForgetKnowledge();
+	ForgetAwareness();
 	ForgetFocus();
 	ForgetConditions();
 }
@@ -359,7 +417,12 @@ void Update(Actor* actor)
 	plan.progress = Now();
 	// A spell that is not complete keeps its action. A creature that cannot act loses the turn: a
 	// plan would tell the player about actions that do not occur.
-	if (!SpellWaitsForRound(actor) && !actor->Immobile()) MakePlan(actor, plan);
+	if (!IsAware(actor)) {
+		Say(actor, u"has not noticed the fight.");
+	} else if (!SpellWaitsForRound(actor) && !actor->Immobile()) {
+		MakePlan(actor, plan);
+	}
+	ShowPlan(actor, plan.steps);
 }
 
 void Watch(Actor* actor)
@@ -374,8 +437,8 @@ void Watch(Actor* actor)
 		return;
 	}
 	Plan& plan = found->second;
-	// The orders wait while a conversation runs.
-	if (tbc.TalkRuns()) {
+	// The orders wait while a conversation runs, and until the camera shows the plan.
+	if (tbc.TalkRuns() || (!plan.issued && !plan.step && core->timer.ViewportIsMoving())) {
 		plan.progress = now;
 		return;
 	}

@@ -59,6 +59,7 @@
 #include "GameScript/GameScript.h"
 #include "Scriptable/InfoPoint.h"
 #include "System/FileFilters.h"
+#include "Tactics/Awareness.h"
 #include "Tactics/Knowledge.h"
 #include "Tactics/Narrator.h"
 
@@ -7878,8 +7879,10 @@ int Actor::GetDefense(int headerDamageType, ieDword wflags, const Actor* attacke
 	}
 
 	// are we invisible? Relevant for improved invisibility, perhaps also in iwd2
-	if (!third && IsInvisibleTo(attacker, 3)) {
-		defense += 4;
+	// -4 to hit. With reverse to-hit, a smaller AC is harder to hit.
+	// flag 8: also for the attack on a creature that a roll showed
+	if (!third && IsInvisibleTo(attacker, 3 | 8)) {
+		defense += ReverseToHit ? -4 : 4;
 	}
 
 	// hardcoded pst dead truce and negative token bonuses
@@ -12861,6 +12864,10 @@ bool Actor::IsInvisibleTo(const Scriptable* checker, int flags) const
 		canSeeInvisibles = checker2->GetSafeStat(IE_SEEINVISIBLE);
 	}
 	if (canSeeInvisibles) return false;
+
+	// A successful roll shows the creature to the observer (feature F268). Spells that look at all
+	// three flags still need their own sight.
+	if (checker2 && flags != 7 && !(flags & 8) && Tactics::Detected(checker2, this)) flags &= ~3;
 
 	if (flags & 1 && GetSafeStat(IE_STATE_ID) & state_invisible) return true;
 	if (flags & 2 && GetSafeStat(IE_STATE_ID) & STATE_INVIS2) return true;
