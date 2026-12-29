@@ -561,6 +561,7 @@ void Scriptable::ReleaseCurrentAction()
 	CurrentActionState = 0;
 	SpellCountdown = false;
 	TurnBasedSpell = false;
+	RoundSpell = false;
 	CurrentActionTarget = 0;
 	CurrentActionInterruptible = true;
 	CastingSpell = false;

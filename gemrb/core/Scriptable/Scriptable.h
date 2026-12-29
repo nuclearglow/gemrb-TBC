@@ -321,6 +321,8 @@ public:
 	bool SpellCountdown = false;
 	// The spell started in a turn-based fight: it already used the action of the round
 	bool TurnBasedSpell = false;
+	// The spell gets the status "Casting" in a turn-based fight, also if it started before the fight
+	bool RoundSpell = false;
 
 public:
 	template<class RETURN, class PARAM>

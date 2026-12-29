@@ -2568,11 +2568,24 @@ static int SpellCastingTime(const Scriptable* Sender, bool* wizardOrPriest = nul
 // A cast that cannot be stopped (ForceSpell) keeps the casting time of the phases.
 static bool UsesCastingRule(Scriptable* Sender, int flags)
 {
-	Actor* act = Scriptable::As<Actor>(Sender);
-	if (!act || (flags & SC_NOINTERRUPT) || !core->IsTurnBased() || !act->InInitiativeList()) return false;
+	if (Sender->Type != ST_ACTOR || (flags & SC_NOINTERRUPT)) return false;
 	bool wizardOrPriest = false;
 	int castingTime = SpellCastingTime(Sender, &wizardOrPriest);
 	return wizardOrPriest && castingTime >= 9;
+}
+
+// The countdown of a spell starts
+static void StartSpellCountdown(Scriptable* Sender, int flags, int duration)
+{
+	Actor* act = Scriptable::As<Actor>(Sender);
+	Sender->CurrentActionState = duration;
+	Sender->SpellCountdown = true;
+	Sender->TurnBasedSpell = act && core->IsTurnBased() && act->InInitiativeList();
+	Sender->RoundSpell = UsesCastingRule(Sender, flags);
+	Sender->CastingSpell = Sender->TurnBasedSpell && Sender->RoundSpell;
+	if (Sender->CastingSpell) {
+		act->HoldCastingGlow(true);
+	}
 }
 
 // Turn-based mode: a party member that walked has no time left in this round for a spell of one round.
@@ -2880,13 +2893,7 @@ void SpellCore(Scriptable* Sender, Action* parameters, int flags)
 		return;
 	} else if (duration > 0) {
 		if (parameters->int2Parameter) {
-			Sender->CurrentActionState = duration;
-			Sender->SpellCountdown = true;
-			Sender->TurnBasedSpell = act && core->IsTurnBased() && act->InInitiativeList();
-			Sender->CastingSpell = UsesCastingRule(Sender, flags);
-			if (Sender->CastingSpell) {
-				Scriptable::As<Actor>(Sender)->HoldCastingGlow(true);
-			}
+			StartSpellCountdown(Sender, flags, duration);
 			parameters->int2Parameter = 0;
 		}
 		if (!(flags & SC_NOINTERRUPT) && InterruptSpellcasting(Sender)) {
@@ -3065,13 +3072,7 @@ void SpellPointCore(Scriptable* Sender, Action* parameters, int flags)
 		return;
 	} else if (duration > 0) {
 		if (parameters->int2Parameter) {
-			Sender->CurrentActionState = duration;
-			Sender->SpellCountdown = true;
-			Sender->TurnBasedSpell = act && core->IsTurnBased() && act->InInitiativeList();
-			Sender->CastingSpell = UsesCastingRule(Sender, flags);
-			if (Sender->CastingSpell) {
-				Scriptable::As<Actor>(Sender)->HoldCastingGlow(true);
-			}
+			StartSpellCountdown(Sender, flags, duration);
 			parameters->int2Parameter = 0;
 		}
 		if (!(flags & SC_NOINTERRUPT) && InterruptSpellcasting(Sender)) {

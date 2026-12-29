@@ -889,10 +889,19 @@ void TurnBasedCombatManager::FirstRoundStart()
 		ResetSlot(initiatives[0][idx]);
 		// Stop all movement at combat start
 		if (roundTurnBased == 1) {
-			initiatives[0][idx].actor->ClearPath(true);
+			Actor* actor = initiatives[0][idx].actor;
+			actor->ClearPath(true);
+			// A long spell that a party member started before the fight stays. It gets the status "Casting"
+			// and uses the action of round 1 (docs/RULES.md, B313).
+			if (actor->InParty && actor->RoundSpell && !actor->TurnBasedSpell) {
+				actor->TurnBasedSpell = true;
+				actor->CastingSpell = true;
+				actor->HoldCastingGlow(true);
+				initiatives[0][idx].haveaction = false;
+			}
 			// A spell of the fight stays when turn-based mode goes off and on (B213)
-			if (!initiatives[0][idx].actor->TurnBasedSpell) {
-				initiatives[0][idx].actor->ClearActions();
+			if (!actor->TurnBasedSpell) {
+				actor->ClearActions();
 			}
 			// The fight clock does not count down the item and spell delay of real time.
 			// RestoreSpentActions marks a potion of the last round as the free action (B43).
