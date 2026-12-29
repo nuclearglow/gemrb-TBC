@@ -7512,7 +7512,9 @@ void Actor::MoveToInitiativeList()
 
 	core->tbcManager.Join(slot);
 
-	ClearPath();
+	// The first round stops each walk. Before it, the party can walk near an enemy that does not
+	// notice it, and it joins again in each update: a path that comes later must stay (F268).
+	if (core->tbcManager.roundTurnBased > 0) ClearPath();
 }
 
 //calculate how many attacks will be performed
