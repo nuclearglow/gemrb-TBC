@@ -383,7 +383,7 @@ bool Handles(const Actor* actor)
 bool Waits(const Actor* actor)
 {
 	const TurnBasedCombatManager& tbc = core->tbcManager;
-	if (tbc.opportunity || tbc.currentTurnBasedActor != actor || !Handles(actor)) return false;
+	if (tbc.WaitsForFreeAttack() || tbc.currentTurnBasedActor != actor || !Handles(actor)) return false;
 	const auto found = plans.find(actor->GetGlobalID());
 	return found == plans.end() || !found->second.planned || found->second.turnKey != tbc.TurnKey(actor);
 }
@@ -394,7 +394,7 @@ void Update(Actor* actor)
 	if (core->InCutSceneMode(false)) return;
 	const TurnBasedCombatManager& tbc = core->tbcManager;
 	// Only the actor on turn acts. The engine gives an opportunity attack as a queued action.
-	if (tbc.opportunity) {
+	if (tbc.WaitsForFreeAttack()) {
 		// the turn of the actor waits for a free attack on it
 		const auto waits = plans.find(actor->GetGlobalID());
 		if (tbc.currentTurnBasedActorOld == actor && waits != plans.end()) waits->second.progress = Now();
