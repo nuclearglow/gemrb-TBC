@@ -5555,7 +5555,11 @@ static PyObject* GemRB_TextArea_SetOptions(PyObject* self, PyObject* args)
 		}
 		TAOptions.emplace_back(i, std::move(string));
 	}
-	ta->SetSelectOptions(TAOptions, false);
+	if (TAOptions.empty()) {
+		ta->ClearSelectOptions();
+	} else {
+		ta->SetSelectOptions(TAOptions, false);
+	}
 
 	Py_RETURN_NONE;
 }

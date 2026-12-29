@@ -129,19 +129,25 @@ def GetGameTime (time):
 	GemRB.SetToken ("YEAR", year)
 	return GemRB.GetString (15980)
 
-def SaveEntry (Window, text):
-	if text:
+def SaveEntry (Window, text, note):
+	if text and note:
+		strref = GemRB.CreateString (note["Text"], text)
+		if strref != note["Text"]:
+			# a text of the game does not change, the note gets its own text
+			GemRB.SetJournalEntry (note["Text"])
+			GemRB.SetJournalEntry (strref, Section, Chapter, 61434)
+	elif text:
 		GemRB.SetJournalEntry (text, Section, Chapter, 61434)
 	Window.Close ()
-	UpdateLogWindow (None)
 
-def DeleteEntry (Window):
+def DeleteEntry (Window, note):
 	Window.Close ()
 	Window = GemRB.LoadWindow (8, "GUIJRNL")
 
 	def ConfirmDeleteEntry ():
-		# TODO: pass entries' strref
-		# GemRB.SetJournalEntry (strref, -1, Chapter, 25301)
+		if note:
+			GemRB.SetJournalEntry (note["Text"])
+			UpdateLogWindow (None)
 		Window.Close ()
 
 	Button = Window.GetControl (0)
@@ -155,7 +161,9 @@ def DeleteEntry (Window):
 	TextArea = Window.GetControl (3)
 	TextArea.SetText (57669)
 
-def AddUserEntry ():
+	Window.ShowModal (MODAL_SHADOW_GRAY)
+
+def AddUserEntry (note = None):
 	# used a separate, stripped down, window
 	Window = GemRB.LoadWindow (9, "GUIJRNL")
 
@@ -165,6 +173,8 @@ def AddUserEntry ():
 	Text.SetFlags (IE_GUI_TEXTAREA_EDITABLE, OP_OR)
 	Text.SetColor (ColorBlackish, TA_COLOR_NORMAL)
 	Text.SetColor ({'r' : 0xf0, 'g' : 0xb0, 'b' : 0x80, 'a' : 255}, TA_COLOR_BACKGROUND)
+	if note:
+		Text.SetText (GemRB.GetString (note["Text"]))
 	Text.Focus ()
 
 	# title
@@ -174,7 +184,7 @@ def AddUserEntry ():
 
 	Button = Window.GetControl (1)
 	Button.SetText (11973)
-	Button.OnPress (lambda: SaveEntry (Window, Text.QueryText ()))
+	Button.OnPress (lambda: SaveEntry (Window, Text.QueryText (), note))
 
 	Button = Window.GetControl (2)
 	Button.SetText (13727)
@@ -183,11 +193,17 @@ def AddUserEntry ():
 	# revert
 	Button = Window.GetControl (3)
 	Button.SetText (2240)
-	Button.SetDisabled (True)
+	Button.SetDisabled (not note)
+	if note:
+		Label.SetText (GetGameTime (note["GameTime"]))
+		Button.OnPress (lambda: Text.SetText (GemRB.GetString (note["Text"])))
 
 	Button = Window.GetControl (4)
 	Button.SetText (13957)
-	Button.OnPress (lambda: DeleteEntry (Window))
+	Button.OnPress (lambda: DeleteEntry (Window, note))
+
+	# a new list also clears the selection: the next click opens the same note again
+	Window.OnClose (lambda: UpdateLogWindow (None))
 
 	Window.ShowModal (MODAL_SHADOW_GRAY)
 
@@ -210,6 +226,7 @@ def UpdateLogWindow (JournalWindow):
 	JournalWindow.SetEventProxy (Text)
 	Text.SetFlags (IE_GUI_TEXTAREA_AUTOSCROLL)
 
+	Text.SetOptions ([])
 	Text.Clear ()
 	EntryList = []
 	for i in range (GemRB.GetJournalSize (Chapter, Section)):
@@ -231,10 +248,8 @@ def UpdateLogWindow (JournalWindow):
 		Label.SetText (None)
 		# "Add" button instead of sorting
 		Button.SetText (45488)
-		Button.OnPress (AddUserEntry)
-		# NOTE: too annoying to implement:
-		# - clicking on an entry allows editing
-		# - clicking on empty area added new entry
+		Button.OnPress (lambda: AddUserEntry ())
+		# NOTE: not implemented: clicking on empty area added new entry
 	else:
 		Button.SetText (4627)
 		Button.OnPress (ToggleOrderWindow)
@@ -243,6 +258,7 @@ def UpdateLogWindow (JournalWindow):
 	# only the personal and player journal sections used a different title color
 	if Section == 4:
 		Color = "003d00"
+	Notes = []
 	for i in range(len(EntryList)):
 		je = EntryList[i]
 		entryTime = GetGameTime (je['GameTime'])
@@ -251,6 +267,8 @@ def UpdateLogWindow (JournalWindow):
 		if Section == 0:
 			JournalTitle = "\n[color=003d00]" + entryTime + "[/color]\n"
 			JournalText = GemRB.GetString (je['Text']).rstrip() + "\n"
+			Notes.append (JournalTitle + JournalText)
+			continue
 		else:
 			# each journal entry consists of the title and description
 			# but the game displays the entry date between the two
@@ -263,6 +281,16 @@ def UpdateLogWindow (JournalWindow):
 				JournalText = "\n" + je2[1].rstrip() + "\n"
 
 		Text.Append (JournalTitle + JournalText)
+
+	if Notes:
+		# a click on a note opens it
+		Text.SetColor (ColorBlackish, TA_COLOR_OPTIONS)
+		Text.SetColor (ColorBlackish, TA_COLOR_SELECTED)
+		Text.SetColor ({'r' : 0x80, 'g' : 0, 'b' : 0, 'a' : 255}, TA_COLOR_HOVER)
+		Text.SetOptions (Notes, "JournalNote", -1)
+		Text.OnSelect (lambda: AddUserEntry (EntryList[GemRB.GetVar ("JournalNote")]))
+		# show the newest note
+		Text.ScrollTo (0, -0x7fff)
 	return
 
 ToggleJournalWindow = GUICommonWindows.CreateTopWinLoader(2, "GUIJRNL", GUICommonWindows.ToggleWindow, InitJournalWindow, None, True)
