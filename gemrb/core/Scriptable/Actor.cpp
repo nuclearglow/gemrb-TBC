@@ -3295,7 +3295,7 @@ void Actor::RefreshPCStats()
 
 	// regenerate actors with high enough constitution
 	int rate = GetConHealAmount();
-	if (rate && IsTimeStep(rate) && !core->IsTurnBased()) {
+	if (rate && IsTimeStep(rate)) {
 		NewBase(IE_HITPOINTS, 1, MOD_ADDITIVE);
 		if (core->HasFeature(GFFlags::ONSCREEN_TEXT) && InParty && Modified[IE_HITPOINTS] < Modified[IE_MAXHITPOINTS]) {
 			// eeeh, no token (Heal: 1)
