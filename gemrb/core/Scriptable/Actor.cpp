@@ -11533,8 +11533,18 @@ void Actor::ChargeItem(ieDword slot, int header, CREItem* item, const Item* itm,
 			}
 			//fall through
 		case CHG_NOSOUND: //remove item
-			inventory.BreakItemSlot(slot);
-			break;
+			{
+				int oldWeapon;
+				int newWeapon;
+				inventory.GetUsedWeapon(false, oldWeapon);
+				inventory.BreakItemSlot(slot);
+				inventory.GetUsedWeapon(false, newWeapon);
+				// TBC: the next weapon does not take the attacks after the last missile (docs/RULES.md, B289)
+				if (newWeapon != oldWeapon && core->tbcManager.VolleyRuns(this)) {
+					core->tbcManager.DropLaterPhases(this);
+				}
+				break;
+			}
 		default: //don't do anything
 			break;
 	}
