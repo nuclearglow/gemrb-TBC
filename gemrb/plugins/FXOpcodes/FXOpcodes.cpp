@@ -946,7 +946,7 @@ static inline void PlayRemoveEffect(const Actor* target, const Effect* fx, Strin
 }
 
 //resurrect code used in many places
-static void Resurrect(const Scriptable* Owner, Actor* target, const Effect* fx, const Point& p)
+static void Resurrect(const Scriptable* Owner, Actor* target, const Effect* fx, Point p)
 {
 	const Scriptable* caster = GetCasterObject();
 	if (!caster) {
@@ -955,6 +955,8 @@ static void Resurrect(const Scriptable* Owner, Actor* target, const Effect* fx, 
 	const Map* area = caster->GetCurrentArea();
 
 	if (area && target->GetCurrentArea() != area) {
+		// The place of the effect can be the place of the body in the other area
+		if (caster->Type == ST_ACTOR) p = caster->Pos;
 		MoveBetweenAreasCore(target, area->GetScriptRef(), p, fx->Parameter2, true);
 	}
 	target->Resurrect(p);
@@ -4368,6 +4370,8 @@ int fx_set_petrified_state(Scriptable* /*Owner*/, Actor* target, Effect* /*fx*/)
 	BASE_STATE_SET(STATE_PETRIFIED);
 	if (target->InParty) core->GetGame()->LeaveParty(target);
 	target->SendDiedTrigger();
+	// TBC: a petrified creature has no turns (B364)
+	core->tbcManager.NoteLeave(target);
 
 	// end the game if everyone in the party gets petrified
 	Game* game = core->GetGame();
@@ -6281,16 +6285,25 @@ int fx_leveldrain_modifier(Scriptable* /*Owner*/, Actor* target, Effect* fx)
 	//never subtract more than the maximum hitpoints
 	ieDword x = STAT_GET(IE_MAXHITPOINTS) - 1;
 	int mod = signed(fx->Parameter1);
-	if (mod * 4 < signed(x)) {
-		x = mod * 4;
+	int loss = mod * 4;
+	if (fx->Parameter3) {
+		// the loss is set, and it includes a part of the constitution bonus, which the game adds after the effects
+		loss = signed(fx->Parameter3);
+		x += target->GetConHPBonus();
 	}
+	if (loss < signed(x)) {
+		x = loss;
+	}
+	int drained = STAT_GET(IE_LEVELDRAIN);
 	STAT_ADD(IE_LEVELDRAIN, mod);
 	STAT_SUB(IE_MAXHITPOINTS, x);
-	HandleBonus(target, IE_SAVEVSDEATH, -mod, fx->TimingMode);
-	HandleBonus(target, IE_SAVEVSWANDS, -mod, fx->TimingMode);
-	HandleBonus(target, IE_SAVEVSPOLY, -mod, fx->TimingMode);
-	HandleBonus(target, IE_SAVEVSBREATH, -mod, fx->TimingMode);
-	HandleBonus(target, IE_SAVEVSSPELL, -mod, fx->TimingMode);
+	// the effect stays and acts at each refresh, so it must not change the base stats
+	for (int row = 0; row < 5; row++) {
+		int before = target->GetClassSave(row, drained);
+		// a creature with no class table gets one point for each level
+		int malus = before ? target->GetClassSave(row, drained + mod) - before : mod;
+		HandleBonus(target, IE_SAVEVSDEATH + row, -malus, FX_DURATION_INSTANT_LIMITED);
+	}
 
 	// to-hit gets recalculated based on class, but we just estimate it
 	STAT_SUB(IE_TOHIT, mod / 2);
@@ -6906,6 +6919,8 @@ int fx_wing_buffet(Scriptable* /*Owner*/, Actor* target, Effect* fx)
 int fx_puppet_master(Scriptable* /*Owner*/, Actor* target, Effect* fx)
 {
 	// print("fx_puppet_master(%2d): Value: %d, Stat: %d", fx->Opcode, fx->Parameter1, fx->Parameter2);
+	const int hp = target->GetStat(IE_HITPOINTS);
+	const int maxHP = target->GetStat(IE_MAXHITPOINTS);
 
 	//copyself doesn't copy scripts, so the script clearing code is not needed
 	Actor* copy = target->CopySelf(fx->Parameter2 == 1);
@@ -6937,11 +6952,14 @@ int fx_puppet_master(Scriptable* /*Owner*/, Actor* target, Effect* fx)
 		case 3:
 			puppetRef = "simulacr";
 			// healable level drain
-			// second generation simulacri are supposedly at a different level, but that makes little sense:
-			// level = original caster - caster / 2; eg. lvl 32 -> 16 -> 24 -> 20 -> 22 -> 21
-			newfx = EffectQueue::CreateEffect(fx_leveldrain_ref, copy->GetXPLevel(1) / 2, 0, FX_DURATION_INSTANT_PERMANENT);
+			// the copy has 60% of the levels and of the hit points of the caster, as the description of the spell says
+			newfx = EffectQueue::CreateEffect(fx_leveldrain_ref, copy->GetLevelLoss(40), 0, FX_DURATION_INSTANT_PERMANENT);
 			if (newfx) {
-				core->ApplyEffect(std::move(newfx), copy, copy);
+				newfx->Parameter3 = maxHP - (maxHP * 60 + 50) / 100;
+				// a protection from level drain or magic resistance does not stop it
+				copy->fxqueue.ApplyEffect(copy, newfx.get(), 1, 0);
+				copy->fxqueue.AddEffect(std::move(newfx));
+				copy->SetBase(IE_HITPOINTS, std::max(1, (hp * 60 + 50) / 100));
 			}
 			break;
 		default:

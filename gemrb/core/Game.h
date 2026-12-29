@@ -22,6 +22,7 @@
 
 #include <array>
 #include <atomic>
+#include <map>
 #include <vector>
 
 namespace GemRB {
@@ -268,6 +269,7 @@ public:
 	ResRef WorldMapArea;
 	ResRef LastMasterArea; // last party-visited master area
 	ResRef LoadMos;
+	ResRef ArrivalSaveArea; // the party left a fight: make the auto save when it arrives here (B379)
 	ResRef TextScreen;
 
 	// EE-only stuff that we don't really need yet
@@ -285,6 +287,9 @@ public:
 	bool familiarBlock = false;
 	bool PartyAttack = false;
 	bool HOFMode = false;
+
+private:
+	void SaveOnArrival();
 
 public:
 	/** Returns the PC's slot count for partyID */

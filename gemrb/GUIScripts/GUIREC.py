@@ -113,7 +113,7 @@ def UpdateRecordsWindow (Window):
 
 	# levelup
 	Button = Window.GetControl (37)
-	if LUCommon.CanLevelUp (pc):
+	if LUCommon.CanLevelUp (pc) and not IsDead (pc):
 		Button.SetState (IE_GUI_BUTTON_ENABLED)
 	else:
 		Button.SetState (IE_GUI_BUTTON_DISABLED)
@@ -231,6 +231,11 @@ def OpenRecReformPartyWindow ():
 	ToggleRecordsWindow()
 	PartyReform.OpenReformPartyWindow()
 	return
+
+# the state is set only after the death animation, the general type at the moment of death
+def IsDead (pc):
+	if GemRB.GetPlayerStat (pc, IE_STATE_ID) & STATE_DEAD: return True
+	return GemRB.GetPlayerStat (pc, IE_GENERAL, 1) == GEN_DEAD
 
 #don't allow exporting polymorphed or dead characters
 def Exportable(pc):

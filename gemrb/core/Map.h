@@ -431,7 +431,9 @@ public:
 	//counts the summons already in the area
 	int CountSummons(ieDword flag, ieDword sex) const;
 	//returns true if an enemy is near P (used in resting/saving)
-	bool AnyEnemyNearPoint(const Point& p) const;
+	// ignorePetrified: a petrified enemy does not count
+	bool AnyEnemyNearPoint(const Point& p, bool ignorePetrified = false) const;
+	bool PartyInFight() const;
 
 	ResRef GetScriptRef() const { return GetScriptName(); }
 

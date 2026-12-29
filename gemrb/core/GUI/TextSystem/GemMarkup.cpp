@@ -116,6 +116,10 @@ GemMarkupParser::ParseState
 	GemMarkupParser::ParseMarkupStringIntoContainer(const String& text, TextContainer& container)
 {
 	size_t tagPos = text.find_first_of('[');
+	if (tagPos != 0 && tagPos != String::npos && text[tagPos - 1] == '\\') {
+		// the first bracket is escaped, the parser needs the backslash
+		--tagPos;
+	}
 	if (tagPos != 0) {
 		// handle any text before the markup
 		container.AppendText(text.substr(0, tagPos));
@@ -125,8 +129,7 @@ GemMarkupParser::ParseState
 	// [color=%02X%02X%02X] encloses a span of text to be rendered with the given RGB values
 	// [p] encloses a span of text to be rendered as an inline block:
 	//     it will grow vertically as needed, but be confined to the remaining width of the line
-
-	// TODO: implement escaping [] ('\')
+	// \[ is a bracket that does not start a tag
 	Size frame;
 	String token;
 	String saved;
@@ -184,6 +187,10 @@ GemMarkupParser::ParseState
 				}
 				break;
 			case TEXT:
+				if (*it == '\\' && it + 1 != text.end() && *(it + 1) == '[') {
+					++it;
+					break;
+				}
 				switch (*it) {
 					case '[':
 						if (*++it == '/') {

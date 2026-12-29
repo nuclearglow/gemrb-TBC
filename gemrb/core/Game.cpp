@@ -19,11 +19,13 @@
 #include "MusicMgr.h"
 #include "Particles.h"
 #include "PluginMgr.h"
+#include "SaveGameIterator.h"
 #include "ScriptEngine.h"
 #include "Spell.h"
 #include "TableMgr.h"
 
 #include "GUI/GameControl.h"
+#include "GUI/WindowManager.h"
 #include "GameScript/GSUtils.h"
 #include "GameScript/GameScript.h"
 #include "Streams/DataStream.h"
@@ -1678,6 +1680,34 @@ void Game::UpdateScripts()
 		core->GetGUIScriptEngine()->RunFunction("PartyReform", "OpenReformPartyWindow");
 		return;
 	}
+
+	SaveOnArrival();
+}
+
+// The game cannot save in a fight. A party that left a fight gets its auto save here (B379).
+void Game::SaveOnArrival()
+{
+	if (ArrivalSaveArea.IsEmpty() || ArrivalSaveArea != CurrentArea) return;
+
+	const GameControl* gc = core->GetGameControl();
+	if (!gc || gc->InDialog() || core->InCutSceneMode()) return;
+	if (core->IsTurnBased() || core->tbcManager.roundTurnBased) return;
+
+	bool arrived = std::all_of(PCs.begin(), PCs.end(), [this](const Actor* pc) {
+		return !IsAlive(pc) || pc->GetCurrentArea() == area;
+	});
+	if (!arrived) return;
+
+	// the picture of the save is black until the game updates the fog of the area
+	bool inView = std::any_of(PCs.begin(), PCs.end(), [this](const Actor* pc) {
+		return IsAlive(pc) && area->IsVisible(pc->Pos);
+	});
+	if (!inView) return;
+
+	ArrivalSaveArea.Reset();
+	WindowManager* wm = core->GetWindowManager();
+	Holder<Sprite2D> preview = wm ? wm->GetScreenshotPreview() : nullptr;
+	core->GetSaveGameIterator()->CreateSaveGame(0, false, std::move(preview), true);
 }
 
 void Game::SetTimedEvent(EventHandler func, int count, bool keep)
@@ -1981,9 +2011,9 @@ bool Game::RestParty(RestChecks checks, int dream, int hp)
 		ieStrRef restedMsg = DisplayMessage::GetStringReference(HCStrings::HealingRest);
 		displaymsg->DisplayString(restedMsg, GUIColors::WHITE, STRING_FLAGS::NONE);
 	} else if (!interrupted) { // someone still needs healing
-		int hours2 = 8;
 		// skip further checks and avoid repeated movie play in areas with day/night movies
 		core->GetDictionary().Set("Heal Party on Rest", 99);
+		int hours2 = 8;
 		while (RestPartyInternal(RestChecks::NoCheck, hp, hours2, true)) {
 			hours += 8;
 			hours2 = 8;

@@ -437,8 +437,8 @@ def CloseAndContinue ():
 
 	# move to the next script if this is chargen
 	if chargen:
-		if GameCheck.IsBG2 () or GameCheck.IsAnyEE ():
-			GemRB.SetNextScript("GUICG6")
+		if GameCheck.IsBG2OrEE ():
+			GemRB.SetNextScript("GUICG7Memorize")
 		elif GameCheck.IsBG1():
 			from CharGenCommon import next
 			next()

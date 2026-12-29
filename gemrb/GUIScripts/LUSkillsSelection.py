@@ -290,7 +290,8 @@ def GetAvailableSkillPoints (pc, classid, level1, level2, skillType):
 				SkillValue = GemRB.GetPlayerStat (pc, SkillID)
 				BaseSkillValue = GemRB.GetPlayerStat (pc, SkillID, 1)
 				GemRB.SetVar("Skill "+str(i), SkillValue)
-				GemRB.SetVar("SkillBase " + str(i), BaseSkillValue)
+				# only the points of this window can be taken back
+				GemRB.SetVar("SkillBase " + str(i), SkillValue)
 				# display the modified stat to avoid confusion (account for dex, race and effect boni)
 				GemRB.SetVar("SkillDisplayMod "+str(i), SkillValue-BaseSkillValue)
 				TotalSkillsAssignable += LUSKILLS_MAX-SkillValue
@@ -383,7 +384,7 @@ def SkillDecreasePress (btn):
 	SkillsTextArea.SetText (SkillsTable.GetValue (SkillsTable.GetRowName (Pos), "DESC_REF", GTV_INT))
 	ActPoint = GemRB.GetVar("Skill " + str(Pos))
 	BasePoint = GemRB.GetVar("SkillBase "+str(Pos) )
-	if ActPoint <= 0 or ActPoint <= BasePoint:
+	if ActPoint <= BasePoint:
 		return
 	GemRB.SetVar("Skill "+str(Pos),ActPoint-1)
 	SkillPointsLeft = SkillPointsLeft + 1

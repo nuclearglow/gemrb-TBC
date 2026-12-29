@@ -2687,7 +2687,8 @@ bool Actor::SetBaseBit(unsigned int StatIndex, stat_t Value, bool setreset)
 
 void Actor::AddPortraitIcon(PI icon)
 {
-	if (!InParty && applyingEffect && KnowsEffect(*applyingEffect)) {
+	// B359: the party sees each creature that casts a spell
+	if (!InParty && (icon == PI_CASTING || (applyingEffect && KnowsEffect(*applyingEffect)))) {
 		PCStatsStruct::state_t state = static_cast<PCStatsStruct::state_t>(icon);
 		if (std::find(knownStates.begin(), knownStates.end(), state) == knownStates.end() && knownStates.size() < MAX_PORTRAIT_ICONS) {
 			knownStates.push_back(state);
@@ -3041,6 +3042,10 @@ void Actor::RefreshEffects(bool first, const stats_t& previous)
 		}
 		Modified[IE_NUMBEROFATTACKS] = apr;
 	}
+	// the Mislead illusion has a malus, so that it cannot attack
+	if (static_cast<int>(GetStat(IE_NUMBEROFATTACKS)) < 0) {
+		Modified[IE_NUMBEROFATTACKS] = 0;
+	}
 
 	// A loaded creature with a timed unconscious effect is on the ground already.
 	// InitStatsOnLoad sees only the permanent state (B133).
@@ -3360,7 +3365,7 @@ void Actor::RefreshPCStats()
 
 	// regenerate actors with high enough constitution
 	int rate = GetConHealAmount();
-	if (rate && IsTimeStep(rate) && !core->IsTurnBased()) {
+	if (rate && IsTimeStep(rate)) {
 		NewBase(IE_HITPOINTS, 1, MOD_ADDITIVE);
 		if (core->HasFeature(GFFlags::ONSCREEN_TEXT) && InParty && Modified[IE_HITPOINTS] < Modified[IE_MAXHITPOINTS]) {
 			// eeeh, no token (Heal: 1)
@@ -7259,7 +7264,8 @@ void Actor::StopAttack()
 {
 	SetStance(IE_ANI_READY);
 	Timers.lastAttack = 0;
-	secondround = false;
+	// A slowed creature gets no attack in two rounds in sequence (docs/RULES.md, B350)
+	if (!(GetStat(IE_STATE_ID) & STATE_SLOWED)) secondround = false;
 	if (InParty) {
 		core->Autopause(AUTOPAUSE::NOTARGET, this);
 	}
@@ -7314,7 +7320,8 @@ ieDword Actor::GetNumberOfAttacks()
 		if (GetStat(IE_STATE_ID) & STATE_HASTED) bonus += 2;
 	} else {
 		base = GetStat(IE_NUMBEROFATTACKS);
-		if (inventory.FistsEquipped()) {
+		// the Mislead illusion of a monk has no attacks
+		if (base && inventory.FistsEquipped()) {
 			bonus = gamedata->GetMonkBonus(0, GetMonkLevel(), this);
 		}
 	}
@@ -7510,8 +7517,8 @@ void Actor::MoveToInitiativeList()
 	if (!core->IsTurnBasedEnabled() || core->InCutSceneMode() || InInitiativeList() || !core->tbcManager.IsFightArea(currentArea) || !GetCurrentStanceAnim().size() || !GetCurrentStanceAnim()[0].first->GetFrame(0)) {
 		return;
 	}
-	// An imprisoned creature is not in the fight. A mazed creature comes back: it stays in the turn order.
-	if (fxqueue.HasEffect(fx_imprisonment_ref)) {
+	// An imprisoned or petrified creature is not in the fight. A mazed creature comes back: it stays in the turn order.
+	if (fxqueue.HasEffect(fx_imprisonment_ref) || (GetBase(IE_STATE_ID) & STATE_PETRIFIED)) {
 		return;
 	}
 
@@ -7558,6 +7565,8 @@ void Actor::CountAttacks()
 	//add one for second round to get an extra attack only if we
 	//are x/2 attacks per round
 	attackcount = GetNumberOfAttacks();
+	// Slow leaves half an attack: 1 attack in each second round (docs/RULES.md, B350)
+	const bool halfAttack = attackcount == 1 && GetStat(IE_STATE_ID) & STATE_SLOWED;
 	if (secondround) {
 		attackcount++;
 	}
@@ -7566,7 +7575,7 @@ void Actor::CountAttacks()
 
 	//make sure we always get at least 1apr
 	// but only if it wasn't 0 from the start, like rats in Candlekeep
-	if (attackcount < 1 && BaseStats[IE_NUMBEROFATTACKS] != 0) {
+	if (attackcount < 1 && BaseStats[IE_NUMBEROFATTACKS] != 0 && !halfAttack) {
 		attackcount = 1;
 	}
 
@@ -8460,7 +8469,8 @@ void Actor::CalculateAttackResult()
 			usedLeftHand = true;
 		}
 	} else {
-		usedLeftHand = (bool) ((attacksperround - attackcount) & 1);
+		// The main hand makes the free attack in a round with no attack (docs/RULES.md, B350)
+		usedLeftHand = attacksperround && ((attacksperround - attackcount) & 1);
 	}
 
 	if (core->tbcManager.VolleyRuns(this)) {
@@ -8759,7 +8769,14 @@ void Actor::AttackTurnBased()
 	}
 
 	if (!volley) core->tbcManager.UpdateAttacks(this);
-	if (attackcount <= 0 || attacksperround == 0) {
+	// A free attack needs no attack of the round (docs/RULES.md, B33)
+	const bool freeAttack = core->tbcManager.MakesFreeAttack(this) && BaseStats[IE_NUMBEROFATTACKS] != 0;
+	if (attackcount <= 0 || (attacksperround == 0 && !freeAttack)) {
+		// The action stays for a different order (docs/RULES.md, B350)
+		if (GetStat(IE_STATE_ID) & STATE_SLOWED) {
+			ShowTurnBasedMessage(this, u"Slowed: no attack in this round");
+			ReleaseCurrentAction();
+		}
 		return;
 	}
 
@@ -12336,6 +12353,49 @@ ieDword Actor::GetClassLevel(const ieDword isClass) const
 			return 0;
 	}
 	return BaseStats[levelStat];
+}
+
+// The best saving throw in the tables of the classes after the loss of "drain" levels. 0: no table.
+// saveRow: the order of the tables and of the stats, from IE_SAVEVSDEATH
+int Actor::GetClassSave(int saveRow, int drain) const
+{
+	if (third || !HasPlayerClass()) return 0;
+	AutoTable classes = gamedata->LoadTable("classes");
+	if (!classes) return 0;
+
+	std::vector<int> active;
+	for (int i = 0; i < ISCLASSES; i++) {
+		// the first class of a dual-class character has no part, as at a level up
+		if (GetClassLevel(i) && !(IsDualClassed() && (BaseStats[IE_MC_FLAGS] & mcwasflags[i]))) active.push_back(i);
+	}
+	// each class of a multi-class character loses its part, as on the record screen
+	if (IsMultiClassed() && !active.empty()) drain /= static_cast<int>(active.size());
+
+	int best = 0;
+	for (int i : active) {
+		AutoTable saves = gamedata->LoadTable(ResRef(classes->QueryField(isclassnames[i], "SAVE")), true);
+		if (!saves || !saves->GetColumnCount()) continue;
+		int level = Clamp<int>(int(GetClassLevel(i)) - drain, 1, saves->GetColumnCount());
+		int save = saves->QueryFieldSigned<int>(saveRow, level - 1);
+		if (save && (!best || save < best)) best = save;
+	}
+	return best;
+}
+
+// The value of IE_LEVELDRAIN that takes this percentage of the levels, to the nearest level
+int Actor::GetLevelLoss(int percent) const
+{
+	int level = GetXPLevel(1);
+	int classes = 1;
+	const bool iwd2class = core->HasFeature(GFFlags::LEVELSLOT_PER_CLASS);
+	if (!iwd2class && IsDualClassed()) {
+		// only the second class loses levels
+		level = Modified[IsDualSwap() ? IE_LEVEL2 : IE_LEVEL];
+	} else if (!iwd2class && IsMultiClassed()) {
+		// each class loses its part of the drain
+		classes = CountBits(multiclass);
+	}
+	return (level * percent + 50) / 100 * classes;
 }
 
 bool Actor::IsDualInactive() const

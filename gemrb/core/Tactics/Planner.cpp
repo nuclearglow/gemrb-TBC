@@ -252,7 +252,7 @@ namespace {
 	{
 		const InitiativeSlot* slot = core->tbcManager.GetCurrentTurnBasedSlot();
 		const Map* area = actor->GetCurrentArea();
-		if (!area || !slot || !core->tbcManager.HasMainAction()) return false;
+		if (!area || !slot || !core->tbcManager.HasMainAction() || actor->attackcount <= 0) return false;
 		// Take only a target that the weapon can reach in this turn
 		const bool walk = slot->movesleft > 0.05f;
 		Context context = MakeContext(actor);
@@ -492,7 +492,11 @@ void Watch(Actor* actor)
 			return;
 		}
 		if (step.kind == StepKind::Attack && tbc.HasMainAction()) {
-			Say(actor, actor->Pos == plan.startPos ? u"cannot reach anyone." : u"moves, but cannot reach anyone.");
+			if (actor->attackcount <= 0) {
+				Say(actor, u"has no attack in this round.");
+			} else {
+				Say(actor, actor->Pos == plan.startPos ? u"cannot reach anyone." : u"moves, but cannot reach anyone.");
+			}
 		}
 	}
 	Finish(actor, "done");

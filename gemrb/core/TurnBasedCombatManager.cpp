@@ -36,6 +36,7 @@
 #include "Tactics/Planner.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -254,7 +255,18 @@ void TurnBasedCombatManager::DropLaterPhases(const Actor* actor)
 
 bool TurnBasedCombatManager::IsAttackAbility(const ResRef& spell)
 {
-	return spell == "SPCL820" || spell == "SPCL900" || spell == "SPCL901" || spell == "SPCL905";
+	static const std::array<ResRef, 9> abilities { {
+		"SPCL121", // Called Shot
+		"SPCL144", // Kai
+		"SPCL423", // Poison Weapon
+		"SPCL811", // Stunning Blow
+		"SPCL820", // Quivering Palm
+		"SPCL900", // Whirlwind Attack
+		"SPCL901", // Greater Whirlwind Attack
+		"SPCL902", // Deathblow
+		"SPCL905", // Critical Strike
+	} };
+	return std::find(abilities.begin(), abilities.end(), spell) != abilities.end();
 }
 
 void TurnBasedCombatManager::NoteAttackAbility(Actor* actor)
@@ -268,14 +280,30 @@ void TurnBasedCombatManager::NoteAttackAbility(Actor* actor)
 	actor->lastInit = core->GetGame()->GetGameTimeReal();
 }
 
+// 0: no change of the speed, -1: slowed, 1 to 3: the types of haste
+static int GetHasteState(const Actor* actor)
+{
+	ieDword state = actor->GetStat(IE_STATE_ID);
+	if (state & STATE_HASTED) {
+		return 2 + static_cast<int>(actor->GetStat(IE_IMPROVEDHASTE));
+	}
+	return state & STATE_SLOWED ? -1 : 0;
+}
+
+static void CountAttacksAgain(InitiativeSlot& slot)
+{
+	slot.actor->CountAttacks();
+	slot.laterPhases = slot.laterPhasesLost ? 0 : Clamp(slot.actor->attackcount - 1, 0, TurnBasedCombatManager::MAX_ATTACK_LISTS - 1);
+	slot.hasteState = GetHasteState(slot.actor);
+}
+
 void TurnBasedCombatManager::UpdateAttacks(Actor* actor)
 {
 	InitiativeSlot* slot = GetCurrentTurnBasedSlot();
 	if (!slot || slot->actor != actor || currentTurnBasedList != 0 || !(slot->attackAbility || slot->attackAbilityEnded) || FreeAttackRuns()) {
 		return;
 	}
-	actor->CountAttacks();
-	slot->laterPhases = slot->laterPhasesLost ? 0 : Clamp(actor->attackcount - 1, 0, MAX_ATTACK_LISTS - 1);
+	CountAttacksAgain(*slot);
 }
 
 void TurnBasedCombatManager::NoteShot(const Actor* actor, ieDword targetID)
@@ -770,6 +798,10 @@ void TurnBasedCombatManager::InitTurnBasedSlot()
 	if (!currentTurnBasedActor) {
 		return;
 	}
+	// Haste or Slow before the turn changes the attacks of this turn (docs/RULES.md, B348)
+	if (currentTurnBasedList == 0 && slot->haveaction && slot->hasteState != GetHasteState(currentTurnBasedActor)) {
+		CountAttacksAgain(*slot);
+	}
 	if (TBXEnabled()) TBXLog(fmt::format("TURN-START {} {} queue={}", TBXActor(currentTurnBasedActor), TBXSlot(slot), currentTurnBasedActor->GetNextAction() ? 1 : 0));
 
 	if (currentTurnBasedActor->IsPC() && currentTurnBasedActor->GetStance() != IE_ANI_CAST && !currentTurnBasedActor->TurnBasedSpell) {
@@ -810,6 +842,7 @@ static void ResetSlot(InitiativeSlot& slot)
 	slot.attackAbility = false;
 	// The later phases come only after a melee attack (docs/RULES.md, B63)
 	slot.laterPhases = std::min(std::max(slot.actor->attackcount - 1, 0), TurnBasedCombatManager::MAX_ATTACK_LISTS - 1);
+	slot.hasteState = GetHasteState(slot.actor);
 }
 
 void TurnBasedCombatManager::FirstRoundStart()
@@ -871,10 +904,31 @@ void TurnBasedCombatManager::FirstRoundStart()
 		ResetSlot(initiatives[0][idx]);
 		// Stop all movement at combat start
 		if (roundTurnBased == 1) {
-			initiatives[0][idx].actor->ClearPath(true);
+			Actor* actor = initiatives[0][idx].actor;
+			actor->ClearPath(true);
+			// A spell that started before the fight stays and uses the action of round 1 (docs/RULES.md, B313, B358).
+			// A long spell gets the status "Casting". A short spell takes effect in the turn of the caster.
+			if (actor->SpellCountdown && !actor->TurnBasedSpell) {
+				// only the spell stays, not the orders after it
+				actor->CurrentActionInterruptible = false;
+				actor->ClearActions(3);
+				actor->TurnBasedSpell = true;
+				actor->SpellBeforeFight = true;
+				// an object like [PC] is empty when the caster does not see the target now
+				if (core->GetGame()->GetActorByGlobalID(actor->objects.LastSpellTarget)) {
+					actor->CurrentActionTarget = actor->objects.LastSpellTarget;
+				}
+				if (actor->RoundSpell) {
+					actor->CastingSpell = true;
+					actor->HoldCastingGlow(true);
+				}
+				if (!SpellNeedsNoAction(actor->SpellResRef, actor)) {
+					initiatives[0][idx].haveaction = false;
+				}
+			}
 			// A spell of the fight stays when turn-based mode goes off and on (B213)
-			if (!initiatives[0][idx].actor->TurnBasedSpell) {
-				initiatives[0][idx].actor->ClearActions();
+			if (!actor->TurnBasedSpell) {
+				actor->ClearActions();
 			}
 			// The fight clock does not count down the item and spell delay of real time.
 			// RestoreSpentActions marks a potion of the last round as the free action (B43).
@@ -1429,7 +1483,8 @@ bool TurnBasedCombatManager::IsHidden(const Actor* actor)
 
 bool TurnBasedCombatManager::EnemyInView(const Actor* actor) const
 {
-	if (!actor || IsDead(actor) || actor->Modified[IE_EA] < EA_EVILCUTOFF) {
+	// A petrified enemy is not in the fight (docs/RULES.md, B364)
+	if (!actor || IsDead(actor) || actor->Modified[IE_EA] < EA_EVILCUTOFF || (actor->GetBase(IE_STATE_ID) & STATE_PETRIFIED)) {
 		return false;
 	}
 	const Map* area = actor->GetCurrentArea();

@@ -57,6 +57,7 @@ struct InitiativeSlot {
 	float movesKept = 1.0f; // List 0 only: the movement at the start of the turn, less than 1 after turn-based mode off and on
 	bool meleeAttack = false; // The actor made a melee attack in this phase
 	int laterPhases = 0; // List 0 only: the number of later phases that the attacks of the round can give
+	int hasteState = 0; // List 0 only: Haste or Slow of the actor when laterPhases was counted (B348)
 	bool laterPhasesLost = false; // List 0 only: the actor walked or changed the weapon and gets no later phase in this round
 	bool attackAbility = false; // List 0 only: the actor used an attack ability in this turn (B245)
 	bool attackAbilityEnded = false; // List 0 only: the actor used an attack ability in the last round (B245)
@@ -256,11 +257,11 @@ public:
 	ieDword charmedInTurn = 0;
 	void NoteCharm(const Actor* actor);
 
-	// Global IDs of the creatures that left the party (B167) or are imprisoned (B222) and still have a slot
+	// Global IDs of the creatures that left the party (B167), are imprisoned (B222) or petrified (B364) and still have a slot
 	std::set<ieDword> leavers;
 	// The hostile creatures of the turn order. One that becomes neutral leaves it.
 	std::set<ieDword> foes;
-	// The creature left the party or is imprisoned. UpdateLeavers takes it out of the turn order.
+	// The creature left the party, is imprisoned or petrified. UpdateLeavers takes it out of the turn order.
 	void NoteLeave(const Actor* actor);
 	void UpdateLeavers();
 	void UpdateSurrenders();
@@ -404,8 +405,8 @@ public:
 	// The actor gets no later phase in this round
 	void DropLaterPhases(const Actor* actor);
 
-	// Quivering Palm, Whirlwind Attack, Greater Whirlwind Attack and Critical Strike do not use the action.
-	// The actor attacks with the effect in the same turn (docs/RULES.md, B245, B262).
+	// An ability for the next attacks, for example Quivering Palm, does not use the action.
+	// The actor attacks with the effect in the same turn (docs/RULES.md, B245, B262, B335).
 	static bool IsAttackAbility(const ResRef& spell);
 	void NoteAttackAbility(Actor* actor);
 	// After such an ability, count the attacks of the round again before the first attack, also in the

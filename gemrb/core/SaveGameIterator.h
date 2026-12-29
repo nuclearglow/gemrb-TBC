@@ -27,10 +27,11 @@ public:
 	void DeleteSaveGame(const Holder<SaveGame>&) const;
 	int CreateSaveGame(Holder<SaveGame> save, const String& slotname, Holder<Sprite2D> preview, bool force = false) const;
 	int CreateSaveGame(Holder<SaveGame>, StringView slotname, Holder<Sprite2D> preview, bool force = false) const;
-	int CreateSaveGame(int index, bool mqs, Holder<Sprite2D> preview) const;
+	// afterFight: the party left a fight, and the combat counter still runs
+	int CreateSaveGame(int index, bool mqs, Holder<Sprite2D> preview, bool afterFight = false);
 	Holder<SaveGame> GetSaveGame(const String& slotname);
 
-	static int CanSave();
+	static int CanSave(bool afterFight = false);
 
 private:
 	bool RescanSaveGames();

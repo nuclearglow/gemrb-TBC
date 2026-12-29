@@ -258,6 +258,18 @@ void Map::AutoLockDoors() const
 	GetTileMap()->AutoLockDoors();
 }
 
+bool Map::PartyInFight() const
+{
+	Game* game = core->GetGame();
+	if (game->CombatCounter || core->IsTurnBased()) {
+		return true;
+	}
+	const auto& pcs = game->GetPCs();
+	return std::any_of(pcs.begin(), pcs.end(), [this](const Actor* pc) {
+		return pc->GetCurrentArea() == this && AnyEnemyNearPoint(pc->Pos, true);
+	});
+}
+
 void Map::MoveToNewArea(const ResRef& newArea, const ieVariable& entrance, unsigned int direction, int EveryOne, Actor* actor) const
 {
 	//change loader MOS image here
@@ -274,10 +286,16 @@ void Map::MoveToNewArea(const ResRef& newArea, const ieVariable& entrance, unsig
 		}
 
 		// perform autosave, but not in ambush and other special areas
+		game->ArrivalSaveArea.Reset();
 		if (map && !(map->AreaFlags & AF_NOSAVE)) {
-			WindowManager* wm = core->GetWindowManager();
-			Holder<Sprite2D> preview = wm ? wm->GetScreenshotPreview() : nullptr;
-			core->GetSaveGameIterator()->CreateSaveGame(0, false, std::move(preview));
+			if (PartyInFight()) {
+				// the game cannot save here (B379)
+				game->ArrivalSaveArea = newArea;
+			} else {
+				WindowManager* wm = core->GetWindowManager();
+				Holder<Sprite2D> preview = wm ? wm->GetScreenshotPreview() : nullptr;
+				core->GetSaveGameIterator()->CreateSaveGame(0, false, std::move(preview));
+			}
 		}
 	}
 	if (!map) {
@@ -1715,7 +1733,7 @@ int Map::CountSummons(ieDword flags, ieDword sex) const
 	return count;
 }
 
-bool Map::AnyEnemyNearPoint(const Point& p) const
+bool Map::AnyEnemyNearPoint(const Point& p, bool ignorePetrified) const
 {
 	ieDword gametime = core->GetGame()->GetGameTime();
 	for (const Actor* actor : actors) {
@@ -1726,6 +1744,9 @@ bool Map::AnyEnemyNearPoint(const Point& p) const
 			continue;
 		}
 		if (actor->GetStat(IE_AVATARREMOVAL)) {
+			continue;
+		}
+		if (ignorePetrified && (actor->GetBase(IE_STATE_ID) & STATE_PETRIFIED)) {
 			continue;
 		}
 		if (Distance(actor->Pos, p) > SPAWN_RANGE) {

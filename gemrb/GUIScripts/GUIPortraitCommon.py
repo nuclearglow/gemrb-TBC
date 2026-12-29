@@ -14,6 +14,9 @@ AppearanceWindow = 0
 PortraitButton = 0
 PortraitsTable = 0
 LastPortrait = 0
+# the appearance window: the portrait of the character, and if the player changed it
+OldPortrait = None
+PortraitChanged = False
 Gender = 0
 InGUIRECMode = False # It's default in false when in chargen.
 
@@ -136,10 +139,20 @@ def OnLoad(PortraitModification = False):
 		AppearanceWindow.ShowModal(MODAL_SHADOW_NONE)
 
 def CharacterPortrait():
-	global LastPortrait
+	global LastPortrait, OldPortrait, PortraitChanged
 	Pc = GemRB.GameGetSelectedPCSingle()
-	PortraitName = GemRB.GetPlayerPortrait(Pc, 0)["ResRef"]
-	LastPortrait = FindPortraitRow(PortraitsTable, PortraitName)
+	OldPortrait = GemRB.GetPlayerPortrait(Pc, 0)
+	PortraitChanged = False
+	# -1: a custom portrait is not in the table
+	LastPortrait = -1
+	PortraitName = OldPortrait["ResRef"].upper()
+	# remove the one character that marks the size
+	if PortraitName.endswith(("M", "S") if GameCheck.IsBG2OrEE() else ("L", "S")):
+		PortraitName = PortraitName[:-1]
+	for i in range(0, PortraitsTable.GetRowCount()):
+		if PortraitName == PortraitsTable.GetRowName(i).upper() and PortraitsTable.GetValue(i, 0) == Gender:
+			LastPortrait = i
+			break
 
 def FindPortraitRow(PortraitsTableToSearch, PortraitName):
 	if GameCheck.IsBG2OrEE():
@@ -181,13 +194,15 @@ def GetGender():
 
 # Button right press function	
 def PortraitButtonRightPress():
-	global LastPortrait
+	global LastPortrait, PortraitChanged
+	PortraitChanged = True
 	LastPortrait = PortraitNext()
 	PortraitSetPicture()
 
 # Button left press function	
 def PortraitButtonLeftPress():
-	global LastPortrait
+	global LastPortrait, PortraitChanged
+	PortraitChanged = True
 	LastPortrait = PortraitPrev()
 	PortraitSetPicture()
 
@@ -274,6 +289,9 @@ def PortraitApplySelection():
 	global AppearanceWindow, LastPortrait, PortraitsTable
 	if AppearanceWindow:
 		AppearanceWindow.Close ()
+	# without a change keep the portrait: it can be a custom one
+	if InGUIRECMode and not PortraitChanged:
+		return
 	PortraitName = PortraitsTable.GetRowName(LastPortrait)
 	GemRB.SetToken("SmallPortrait", PortraitName + PortraitSuffix["small"])
 	GemRB.SetToken("LargePortrait", PortraitName + PortraitSuffix["large"])
@@ -419,6 +437,9 @@ def PortraitBackPress():
 
 def PortraitSetPicture():
 	global PortraitButton
+	if InGUIRECMode and not PortraitChanged and LastPortrait < 0:
+		PortraitButton.SetPicture(OldPortrait["Sprite"] or EmptyPortrait["big"], EmptyPortrait["big"])
+		return
 	PortraitName = PortraitsTable.GetRowName (LastPortrait) + PortraitSuffix["set"]
 	PortraitButton.SetPicture(PortraitName, EmptyPortrait["big"])
 	return

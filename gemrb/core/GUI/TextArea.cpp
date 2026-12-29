@@ -46,7 +46,13 @@ TextArea::SpanSelector::SpanSelector(TextArea& ta, const std::vector<const Strin
 			ts->Alignment = IE_FONT_ALIGN_RIGHT;
 			selOption->AppendContent(ts);
 		}
-		selOption->AppendContent(new TextSpan(*opts[i], nullptr, &flexFrame));
+		if (opts[i]->find(u"[color=") != String::npos) {
+			// the text without a color of its own keeps the option colors
+			GemMarkupParser optParser(ta.ftext, optionColors, ta.finit, optionColors);
+			optParser.ParseMarkupStringIntoContainer(*opts[i], *selOption);
+		} else {
+			selOption->AppendContent(new TextSpan(*opts[i], nullptr, &flexFrame));
+		}
 		AddSubviewInFrontOfView(selOption);
 
 		if (EventMgr::TouchInputEnabled) {
@@ -469,7 +475,8 @@ void TextArea::AppendText(String text)
 		}
 	}
 
-	size_t tagPos = text.find_first_of('[');
+	// the text that a player can edit has no markup
+	size_t tagPos = (flags & Editable) ? String::npos : text.find_first_of('[');
 	if (tagPos != String::npos) {
 		parser.ParseMarkupStringIntoContainer(text, *textContainer);
 	} else if (text.length()) {

@@ -1741,6 +1741,10 @@ def SetupItems (pc, Slot, Button, Label, i, storetype, steal = False):
 				Button.EnableBorder (2, True)
 				state = IE_GUI_BUTTON_DISABLED
 
+			# the store pays 1 gold for an item that is not identified
+			if Flags & SHOP_ID and Price > 0:
+				Price = 1
+
 	Button.SetState(state)
 	if Flags & SHOP_ID:
 		Name = GemRB.GetString (Item['ItemName'])

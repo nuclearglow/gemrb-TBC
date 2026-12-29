@@ -364,6 +364,8 @@ public:
 	static bool RefuseTalk(const Actor* source);
 	/** TBC: show a message and give true if the actor cannot pay the action of the turn for a thief skill */
 	static bool RefuseThieving(const Actor* source);
+	/** TBC: show a message and give true if the actor has no action left in its turn for an attack */
+	static bool RefuseAttack(const Actor* source);
 	/** TBC: show a message and give true if the actor casts a spell: a new order stops the spell */
 	static bool RefuseWhileCasting(const Actor* source);
 	/** Show a message and give true if a thief cannot steal from this creature */
