@@ -2638,6 +2638,8 @@ void Interface::LoadGame(Holder<SaveGame> sg, GAMVersion override)
 	}
 	// The global IDs of the loaded game are new.
 	tbcManager.spentActions.clear();
+	// A list that is open on the action bar belongs to the old game.
+	ResetActionBar();
 	// SaveAllStores also deletes the current store
 	CloseCurrentStore();
 	gamedata->SaveAllStores();
