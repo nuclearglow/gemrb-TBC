@@ -175,12 +175,12 @@ namespace {
 			step.point = nearest->Pos;
 		}
 		if (EndsInOwnCloud(context, step)) {
-			Say(actor, u"waits.");
+			SayAction(actor, u"waits.");
 			if (TBXEnabled()) TBXLog("PLAN wait " + TBXActor(actor));
 			return;
 		}
 		plan.steps = { step };
-		Say(actor, u"looks for the enemy.");
+		SayAction(actor, u"looks for the enemy.");
 		if (TBXEnabled()) TBXLog("PLAN search " + TBXActor(actor));
 	}
 
@@ -212,7 +212,7 @@ namespace {
 			plan.steps = { retreat };
 			const auto far = std::find_if(options.begin(), options.end(), [&](const Option& option) { return option.steps.back().kind != StepKind::Attack && !option.slow && !InOwnArea(option, retreat.point); });
 			if (far != options.end()) plan.steps.push_back(far->steps.back());
-			Say(actor, u"retreats.");
+			SayAction(actor, u"retreats.");
 			if (TBXEnabled()) TBXLog("PLAN retreat " + TBXActor(actor));
 			Step potion;
 			if (FindQuickStep(context, potion)) plan.steps.insert(plan.steps.begin(), potion);
@@ -225,7 +225,7 @@ namespace {
 		Step quick;
 		if (FindQuickStep(context, quick)) {
 			plan.steps.insert(plan.steps.begin(), quick);
-			Say(actor, u"drinks a potion.");
+			SayAction(actor, u"drinks a potion.");
 			if (TBXEnabled()) TBXLog(fmt::format("PLAN {} potion slot={}", TBXActor(actor), quick.slot));
 		}
 		if (TBXEnabled()) {
@@ -418,7 +418,7 @@ void Update(Actor* actor)
 	// A spell that is not complete keeps its action. A creature that cannot act loses the turn: a
 	// plan would tell the player about actions that do not occur.
 	if (!IsAware(actor)) {
-		Say(actor, u"has not noticed the fight.");
+		SayAction(actor, u"has not noticed the fight.");
 	} else if (!SpellWaitsForRound(actor) && !actor->Immobile()) {
 		MakePlan(actor, plan);
 	}
@@ -492,7 +492,7 @@ void Watch(Actor* actor)
 			return;
 		}
 		if (step.kind == StepKind::Attack && tbc.HasMainAction()) {
-			Say(actor, actor->Pos == plan.startPos ? u"cannot reach anyone." : u"moves, but cannot reach anyone.");
+			SayAction(actor, actor->Pos == plan.startPos ? u"cannot reach anyone." : u"moves, but cannot reach anyone.");
 		}
 	}
 	Finish(actor, "done");

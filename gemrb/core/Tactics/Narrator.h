@@ -20,6 +20,7 @@
 namespace GemRB {
 
 class Actor;
+class Scriptable;
 
 namespace Tactics {
 
@@ -28,6 +29,12 @@ namespace Tactics {
 
 	// One line about the actor. Nothing for a creature that the party does not see.
 	GEM_EXPORT void Say(Actor* actor, const String& text);
+
+	// True if the option "Enemy actions" hides what this creature does.
+	GEM_EXPORT bool HidesAction(const Scriptable* actor);
+
+	// One line about an action of the actor, with the option "Enemy actions".
+	void SayAction(Actor* actor, const String& text);
 
 	// Tells when the condition of an actor changes (held, asleep, panic and so on). Call it each tick.
 	GEM_EXPORT void Observe(Actor* actor);
@@ -38,7 +45,15 @@ namespace Tactics {
 	// A new fight tells each condition again
 	void ForgetConditions();
 
-	// The line of a saving throw.
+	// The option "Saving throws".
+	enum class SaveLog {
+		Off,
+		Result,
+		Numbers
+	};
+	SaveLog SaveLogLevel();
+
+	// The line of a saving throw, with the option "Saving throws".
 	GEM_EXPORT void SavingThrow(Actor* actor, const String& name, int roll, int needed);
 
 }

@@ -31,6 +31,7 @@
 #include "GUI/TextArea.h"
 #include "Logging/Logging.h"
 #include "Scriptable/Actor.h"
+#include "Tactics/Narrator.h"
 
 namespace GemRB {
 
@@ -339,6 +340,7 @@ void DisplayMessage::DisplayConstantStringNameValue(HCStrings stridx, GUIColors 
 void DisplayMessage::DisplayConstantStringAction(HCStrings stridx, GUIColors color, const Scriptable* attacker, const Scriptable* target) const
 {
 	if (stridx > HCStrings::count) return;
+	if (Tactics::HidesAction(attacker)) return;
 
 	String name1, name2;
 
@@ -355,6 +357,8 @@ void DisplayMessage::DisplayConstantStringAction(HCStrings stridx, GUIColors col
 // "Opportunity Attack" is yellow.
 void DisplayMessage::DisplayOpportunityAttack(const Scriptable* attacker, const Scriptable* target) const
 {
+	if (Tactics::HidesAction(attacker)) return;
+
 	String name1, name2;
 
 	Color attacker_color = GetSpeakerColor(name1, attacker);

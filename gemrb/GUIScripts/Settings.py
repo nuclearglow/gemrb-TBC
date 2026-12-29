@@ -33,6 +33,7 @@ class Setting:
 		self.variable = variable
 		self.help = help
 		self.default = default
+		self.group = None # the heading above the setting in the list
 		self.bit = None # a box for one bit of a variable with flags
 		self.low, self.high, self.step = 0, 1, 1 # slider
 		self.show = None # the text of the value of a slider
@@ -84,6 +85,12 @@ def Slider (label, variable, help, default, low, high, step, **more):
 
 def Choice (label, variable, help, default, values, **more):
 	return Setting (CHOICE, label, variable, help, default, values = values, **more)
+
+def _Group (name, settings):
+	"""The settings of one heading."""
+	for setting in settings:
+		setting.group = name
+	return settings
 
 def _Gamma ():
 	GemRB.SetGamma (min (40, max (0, GemRB.GetVar ("Brightness Correction") or 0)), min (5, max (0, GemRB.GetVar ("Gamma Correction") or 0)))
@@ -153,12 +160,17 @@ def Sections ():
 		_Loot ("Valuables from", "Loot Valuables Ratio", "Take Valuables takes items with this value for each pound, or more.", 5, 1, 50, 1, "gp/lb"),
 		Box ("Loot preview", "Loot Distribution Preview", "Faint pictures show which backpack slots get the items.", 1),
 	]
-	fight = [
+	fight = _Group ("View", [
 		Box ("Camera follows turn", "Camera Follows Turn", "In a turn-based fight, the camera moves to the creature that has the turn.", 1),
 		Box ("Show spell areas", "Show Spell Areas", "The area of a spell shows while you select the target.", 1),
 		Box ("Fancy spell areas", "Fancy Spell Area Effect", "Slow waves of colour fill the area of a spell."),
 		Box ("Full lightning path", "Show Lightning Bolt full path", "The full way of a lightning bolt shows, with each bounce."),
-	]
+	]) + _Group ("Messages", [
+		Box ("Enemy actions", "TB Enemy Action Log", "The log tells what an enemy does in a turn-based fight, for example an attack, a spell or a retreat. This does not change the lines of damage and conditions.", 1),
+		Choice ("Saving throws", "TB Saving Throw Log", "The saving throws of a turn-based fight in the log. Result: only saved or failed. Numbers: also the roll and the necessary number.", 2,
+			((0, "Off"), (1, "Result"), (2, "Numbers"))),
+		Box ("Round messages", "TB Round Log", "The log shows the start of each round, who has the first turn, and the environment phase.", 1),
+	])
 	pause = [
 		Box ("Centre on character", "Auto Pause Center", "The view moves to the character that caused the pause.", 1),
 	] + [Bit (label, ap, bit, "Pause when %s." % text) for label, bit, text in (

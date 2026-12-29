@@ -35,6 +35,7 @@
 #include "GameScript/GSUtils.h"
 #include "GameScript/Matching.h" // MatchActor
 #include "Scriptable/Highlightable.h"
+#include "Tactics/Narrator.h"
 #include "Tactics/Planner.h"
 #include "Tactics/ScriptFilter.h"
 
@@ -989,7 +990,7 @@ void Scriptable::DisplaySpellCastMessage(ieDword tgt, const Spell* spl)
 	} else {
 		str = fmt::format(u"{} : {}", spell, GetName());
 	}
-	displaymsg->DisplayStringName(std::move(str), GUIColors::WHITE, this);
+	if (!Tactics::HidesAction(this)) displaymsg->DisplayStringName(std::move(str), GUIColors::WHITE, this);
 	loggedSpell = spl->Name; // an effect on the caster can cast a different spell
 }
 

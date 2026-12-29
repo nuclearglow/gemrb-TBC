@@ -42,6 +42,7 @@ GRID_SIZE = 12
 # the slider of the game: picture of the track, picture of the knob, place of the knob, its way in pixels
 SLIDER_ART = ("GUISLDR", "SLDRSTAR", 14, 6)
 SLIDER_WAY = 100
+HEADING_LINE = { 'r' : 200, 'g' : 148, 'b' : 74, 'a' : 128 }
 
 Window = None
 
@@ -68,7 +69,8 @@ class SettingsWindow:
 			for setting in settings:
 				self.old[setting.variable] = (setting, GemRB.GetVar (setting.variable))
 		self.section = 0
-		self.first = 0 # the first setting in the list
+		self.lines = () # the list: (heading, None) or (None, place of the setting in the section)
+		self.first = 0 # the first line that shows
 		self.row = 0 # the selected setting
 		self.question = None
 		self.shown = {} # row: the position of its slider
@@ -135,8 +137,17 @@ class SettingsWindow:
 			name = self.Name (100 + i, NAME_X - 4, y, CONTROL_X - NAME_X - 2)
 			name.OnPress (lambda button, i = i: self.OnName (i))
 			for view in (box, slider, choice, name):
-				view.OnMouseEnter (lambda view, i = i: self.OnPointer (self.first + i))
+				view.OnMouseEnter (lambda view, i = i: self.OnPointer (self.At (i)))
 			self.rows.append ((name, box, slider, choice, value))
+
+		self.headings = []
+		for i in range (ROWS):
+			y = TOP + i * PITCH
+			heading = window.CreateLabel (340 + i, NAME_X, y, 385, 20, "STONESML", "", IE_FONT_ALIGN_LEFT | IE_FONT_ALIGN_MIDDLE)
+			heading.SetColor (GOLD)
+			line = window.CreateButton (360 + i, NAME_X, y + 20, 385, 1)
+			line.SetBorder (0, HEADING_LINE, 1, 1)
+			self.headings.append ((heading, line))
 
 		self.grid = []
 		for i in range (GRID_SIZE):
@@ -176,8 +187,20 @@ class SettingsWindow:
 		settings = self.Settings ()
 		return ROWS < len (settings) <= GRID_SIZE and all (setting.kind == BOX for setting in settings)
 
+	def Lines (self):
+		"""The settings of the section, with a heading above each group."""
+		lines = []
+		group = None
+		for i, setting in enumerate (self.Settings ()):
+			if setting.group != group:
+				group = setting.group
+				lines.append ((group, None))
+			lines.append ((None, i))
+		return lines
+
 	def Update (self):
 		settings = self.Settings ()
+		self.lines = self.Lines ()
 		grid = self.IsGrid ()
 		self.row = max (0, min (self.row, len (settings) - 1))
 		self.head.SetText (self.sections[self.section][0])
@@ -187,15 +210,19 @@ class SettingsWindow:
 		for i, button in enumerate (self.sectionButtons):
 			button.SetState (IE_GUI_BUTTON_SELECTED if i == self.section else IE_GUI_BUTTON_UNPRESSED)
 
-		last = 0 if grid else max (0, len (settings) - ROWS)
+		last = 0 if grid else max (0, len (self.lines) - ROWS)
 		self.first = min (self.first, last)
 		GemRB.SetVar ("SetsTop", self.first)
 		self.bar.SetVarAssoc ("SetsTop", self.first, 0, last)
 		self.bar.SetVisible (last > 0)
 
 		for i, views in enumerate (self.rows):
-			index = self.first + i
-			self.ShowRow (i, settings[index] if not grid and index < len (settings) else None)
+			heading, index = self.lines[self.first + i] if not grid and self.first + i < len (self.lines) else (None, None)
+			self.ShowRow (i, settings[index] if index is not None else None)
+			label, line = self.headings[i]
+			label.SetText (heading or "")
+			label.SetVisible (heading is not None)
+			line.SetVisible (heading is not None)
 		for i, (name, box) in enumerate (self.grid):
 			setting = settings[i] if grid and i < len (settings) else None
 			name.SetVisible (setting is not None)
@@ -237,7 +264,7 @@ class SettingsWindow:
 	def ShowSelection (self):
 		grid = self.IsGrid ()
 		for i, views in enumerate (self.rows):
-			self.Mark (views[0], not grid and self.first + i == self.row)
+			self.Mark (views[0], not grid and self.At (i) == self.row)
 		for i, views in enumerate (self.grid):
 			self.Mark (views[0], grid and i == self.row)
 		setting = self.Settings ()[self.row]
@@ -253,7 +280,7 @@ class SettingsWindow:
 	# --- the mouse ---
 
 	def OnPointer (self, row):
-		if row < len (self.Settings ()) and row != self.row:
+		if row is not None and row < len (self.Settings ()) and row != self.row:
 			self.row = row
 			self.ShowSelection ()
 
@@ -266,12 +293,16 @@ class SettingsWindow:
 		first = GemRB.GetVar ("SetsTop") or 0
 		if first != self.first:
 			self.first = first
-			self.row = min (max (self.row, first), first + ROWS - 1)
+			shown = [index for heading, index in self.lines[first:first + ROWS] if index is not None]
+			self.row = min (max (self.row, shown[0]), shown[-1])
 			self.Update ()
 
 	def At (self, i):
-		"""The setting of the row or the grid place i."""
-		return i if self.IsGrid () else self.first + i
+		"""The setting of the row or the grid place i. None: the row shows no setting."""
+		if self.IsGrid ():
+			return i
+		line = self.first + i
+		return self.lines[line][1] if line < len (self.lines) else None
 
 	def Toggle (self, index):
 		setting = self.Settings ()[index]
@@ -307,9 +338,10 @@ class SettingsWindow:
 		if position == self.shown.get (i):
 			return
 		self.shown[i] = position
-		setting = self.Settings ()[self.first + i]
+		index = self.At (i)
+		setting = self.Settings ()[index]
 		setting.Set (setting.low + setting.step * position)
-		self.row = self.first + i
+		self.row = index
 		if setting.show:
 			self.rows[i][4].SetText (setting.show (setting.Get ()))
 		self.ShowSelection ()
@@ -327,7 +359,10 @@ class SettingsWindow:
 		if code == CODES["Up"] or code == CODES["Down"]:
 			self.row = max (0, min (self.row + (1 if code == CODES["Down"] else -1), len (self.Settings ()) - 1))
 			if not self.IsGrid ():
-				self.first = max (self.row - ROWS + 1, min (self.first, self.row))
+				line = self.lines.index ((None, self.row))
+				# the heading above the setting also shows
+				top = line - 1 if line and self.lines[line - 1][0] else line
+				self.first = max (line - ROWS + 1, min (self.first, top))
 			self.Update ()
 		elif code == CODES["Left"] or code == CODES["Right"]:
 			self.Change (1 if code == CODES["Right"] else -1)

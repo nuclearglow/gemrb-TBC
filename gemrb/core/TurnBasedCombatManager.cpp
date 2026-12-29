@@ -851,6 +851,12 @@ static void ResetSlot(InitiativeSlot& slot)
 	slot.hasteState = GetHasteState(slot.actor);
 }
 
+// The option "Round messages"
+static bool LogsRounds()
+{
+	return core->GetDictionary().Get("TB Round Log", 1) != 0;
+}
+
 void TurnBasedCombatManager::FirstRoundStart()
 {
 	currentTurnBasedSlot = 0;
@@ -946,8 +952,10 @@ void TurnBasedCombatManager::FirstRoundStart()
 	}
 	InitTurnBasedSlot();
 
-	String rollLog = fmt::format(u">>> ROUND: {} <<<", roundTurnBased);
-	displaymsg->DisplayString(std::move(rollLog), GUIColors::GOLD, 0);
+	if (LogsRounds()) {
+		String rollLog = fmt::format(u">>> ROUND: {} <<<", roundTurnBased);
+		displaymsg->DisplayString(std::move(rollLog), GUIColors::GOLD, 0);
+	}
 	// Tell the player who acts first, also when it is an enemy. The turn of an actor that cannot act
 	// (stunned, held, asleep, in the maze) ends without action, so name the first actor that can act (B35, B221).
 	const Actor* first = currentTurnBasedActor ? currentTurnBasedActor : initiatives[0][0].actor;
@@ -959,7 +967,7 @@ void TurnBasedCombatManager::FirstRoundStart()
 		}
 	}
 	// The turn of an invisible enemy is hidden (docs/RULES.md, B119)
-	if (!IsHidden(first)) {
+	if (LogsRounds() && !IsHidden(first)) {
 		String firstLog = fmt::format(u"{} has the first turn.", first->GetShortName());
 		displaymsg->DisplayString(std::move(firstLog), GUIColors::GOLD, 0);
 	}
@@ -1192,8 +1200,10 @@ void TurnBasedCombatManager::NextTurn()
 				currentTurnBasedActor = nullptr;
 
 				TBXLog("ENV-PHASE");
-				String rollLog = fmt::format(u">>> ENVIRONMENT PHASE <<<");
-				displaymsg->DisplayString(std::move(rollLog), GUIColors::GOLD, 0);
+				if (LogsRounds()) {
+					String rollLog = fmt::format(u">>> ENVIRONMENT PHASE <<<");
+					displaymsg->DisplayString(std::move(rollLog), GUIColors::GOLD, 0);
+				}
 				return;
 			}
 		}

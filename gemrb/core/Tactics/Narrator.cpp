@@ -81,6 +81,31 @@ void Say(Actor* actor, const String& text)
 	displaymsg->DisplayStringName(String(text), GUIColors::WHITE, actor);
 }
 
+bool HidesAction(const Scriptable* actor)
+{
+	if (!actor || actor->Type != ST_ACTOR || !Narrates()) return false;
+	const Actor* enemy = static_cast<const Actor*>(actor);
+	if (enemy->IsPC() || enemy->GetStat(IE_EA) < EA_EVILCUTOFF) return false;
+	return !core->GetDictionary().Get("TB Enemy Action Log", 1);
+}
+
+void SayAction(Actor* actor, const String& text)
+{
+	if (!HidesAction(actor)) Say(actor, text);
+}
+
+SaveLog SaveLogLevel()
+{
+	switch (core->GetDictionary().Get("TB Saving Throw Log", 2)) {
+		case 0:
+			return SaveLog::Off;
+		case 1:
+			return SaveLog::Result;
+		default:
+			return SaveLog::Numbers;
+	}
+}
+
 void Observe(Actor* actor)
 {
 	if (!Narrates()) return;
@@ -109,7 +134,13 @@ void TurnStart(Actor* actor)
 
 void SavingThrow(Actor* actor, const String& name, int roll, int needed)
 {
-	Say(actor, fmt::format(u"{} {}, needs {}: {}", name, roll, needed, roll >= needed ? u"saved" : u"failed"));
+	const char16_t* result = roll >= needed ? u"saved" : u"failed";
+	const SaveLog level = SaveLogLevel();
+	if (level == SaveLog::Numbers) {
+		Say(actor, fmt::format(u"{} {}, needs {}: {}", name, roll, needed, result));
+	} else if (level == SaveLog::Result) {
+		Say(actor, fmt::format(u"{}: {}", name, result));
+	}
 }
 
 }
