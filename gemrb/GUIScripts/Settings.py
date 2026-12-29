@@ -161,8 +161,11 @@ def Sections ():
 		Box ("Loot preview", "Loot Distribution Preview", "Faint pictures show which backpack slots get the items.", 1),
 	]
 	fight = _Group ("View", [
-		Box ("Camera follows turn", "Camera Follows Turn", "In a turn-based fight, the camera moves to the creature that has the turn.", 1),
-		Box ("Show spell areas", "Show Spell Areas", "The area of a spell shows while you select the target.", 1),
+		Choice ("Camera follows turn", "Camera Follows Turn", "The camera moves to the creature that has the turn. Enemies: only for the turns of enemies.", 1,
+			((0, "Off"), (2, "Enemies"), (1, "All"))),
+		Choice ("Camera speed", "TB Camera Speed", "How fast the camera moves to the next creature.", 1,
+			((0, "Slow"), (1, "Normal"), (2, "Fast"), (3, "At once"))),
+		Box ("Show spell areas", "Show Spell Areas", "The area of a spell or a weapon shows while you select the target. Clouds have a border.", 1),
 		Box ("Fancy spell areas", "Fancy Spell Area Effect", "Slow waves of colour fill the area of a spell."),
 		Box ("Full lightning path", "Show Lightning Bolt full path", "The full way of a lightning bolt shows, with each bounce."),
 	]) + _Group ("Messages", [

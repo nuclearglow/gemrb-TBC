@@ -316,8 +316,15 @@ public:
 	Point ConvertPointFromMap(const Point& p) const { return zoomView.MapToScreen(p); }
 	void UpdateCursor();
 
-	/** True if the option "Camera Follows Turn" is on. */
-	static bool CameraFollows();
+	/** The option "Camera Follows Turn". The numbers are in the settings file of the player. */
+	enum class TurnCamera {
+		Off = 0,
+		All = 1,
+		Enemies = 2
+	};
+	static TurnCamera TurnCameraMode();
+	/** True if the option "Camera Follows Turn" is not off. */
+	static bool CameraFollows() { return TurnCameraMode() != TurnCamera::Off; }
 	void ToggleCameraFollows();
 	/** A turn starts in a turn-based fight. */
 	void NewCameraTurn(const Actor* actor);

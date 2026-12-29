@@ -1968,7 +1968,14 @@ String TBCPanelControl::TooltipText() const
 
 	Point pos = gc->ScreenMousePos();
 	if (CameraButtonRegion().PointInside(pos)) {
-		return GameControl::CameraFollows() ? u"Camera follows the turn: on" : u"Camera follows the turn: off";
+		switch (GameControl::TurnCameraMode()) {
+			case GameControl::TurnCamera::Off:
+				return u"Camera follows the turn: off";
+			case GameControl::TurnCamera::Enemies:
+				return u"Camera follows the turn: enemies";
+			default:
+				return u"Camera follows the turn: on";
+		}
 	}
 	if (Art().ok) {
 		TBCLaneLayout layout = CurrentLayout();
