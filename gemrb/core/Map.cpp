@@ -1981,7 +1981,8 @@ std::vector<Scriptable*> Map::GetScriptablesInRect(const Point& p, unsigned int 
 Actor* Map::GetActor(const Point& p, int flags, const Movable* checker) const
 {
 	for (auto actor : actors) {
-		if (!actor->IsOver(p))
+		// A click uses the drawn circle. The path finder uses the map tile.
+		if (checker ? !actor->IsOver(p) : !actor->IsOver(p, actor->Pos))
 			continue;
 		if (!actor->ValidTarget(flags, checker)) {
 			continue;

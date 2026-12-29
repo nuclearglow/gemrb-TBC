@@ -1457,7 +1457,7 @@ void GameControl::DumpActorInfo(ActorDump dump, const Map* area) const noexcept
 		unsigned int count = area->GetActorCount(true);
 		while (count--) {
 			const Actor* actor = area->GetActor(count, true);
-			if (actor->IsOver(gameMousePos)) {
+			if (actor->IsOver(gameMousePos, actor->Pos)) {
 				act = actor;
 				break;
 			}
@@ -4017,7 +4017,7 @@ void GameControl::SetLastActor(Actor* lastActor)
 bool GameControl::IsOverLastActor(const Point& pos) const
 {
 	const Actor* lastActor = lastActorID != 0 ? GetLastActor() : nullptr;
-	return lastActor && lastActor->IsOver(zoomView.ScreenToMap(pos));
+	return lastActor && lastActor->IsOver(zoomView.ScreenToMap(pos), lastActor->Pos);
 }
 
 Scriptable* GameControl::GetHoverObject() const
