@@ -2701,10 +2701,31 @@ bool GameControl::RefuseTalk(const Actor* source)
 	return true;
 }
 
+// The button Thieving costs the main action of the turn. Refuse the order if the character cannot pay for it
+// now, and tell the player why. Without this, nothing happens (B327).
+bool GameControl::RefuseThieving(const Actor* source)
+{
+	const TurnBasedCombatManager& tbc = core->tbcManager;
+	// RefuseOrder has the message for a character that does not have the turn
+	if (!core->IsTurnBased() || !source->InInitiativeList() || source != tbc.currentTurnBasedActor) {
+		return false;
+	}
+	String msg;
+	if (tbc.FreeAttackRuns() || tbc.currentTurnBasedList != 0) {
+		msg = fmt::format(u"{} can only attack in this turn.", source->GetShortName());
+	} else if (!tbc.HasMainAction()) {
+		msg = fmt::format(u"{} has no action left to use a thief skill.", source->GetShortName());
+	} else {
+		return false;
+	}
+	displaymsg->DisplayString(std::move(msg), GUIColors::WHITE, nullptr);
+	return true;
+}
+
 //generate action code for source actor to try to disable trap (only trap type active regions)
 void GameControl::TryToDisarm(Actor* source, const InfoPoint* tgt) const
 {
-	if (tgt->Type != ST_PROXIMITY || RefuseOrder()) return;
+	if (tgt->Type != ST_PROXIMITY || RefuseOrder() || RefuseThieving(source)) return;
 
 	source->SetModal(Modal::None);
 	source->CommandActor(GenerateActionDirect("RemoveTraps([-1])", tgt));
@@ -3357,6 +3378,11 @@ bool GameControl::OnMouseUp(const MouseEvent& me, unsigned short Mod)
 				return true;
 			}
 			Actor* mainActor = GetMainSelectedActor();
+			if (mainActor && targetMode == TargetMode::Pick && RefuseThieving(mainActor)) {
+				ResetTargetMode();
+				ClearMouseState();
+				return true;
+			}
 			if (mainActor && overMe->Type != ST_TRAVEL) {
 				CreateMovement(mainActor, p, false, tryToRun); // let one actor handle doors, loot and containers
 			} else if (core->HasFeature(GFFlags::TEAM_MOVEMENT) && overMe->Type == ST_TRAVEL) {
@@ -3882,7 +3908,7 @@ void GameControl::PerformActionOn(Actor* actor)
 			} else {
 				source = game->GetSelectedPCSingle(true);
 			}
-			if (source) {
+			if (source && !RefuseThieving(source)) {
 				TryToPick(source, actor);
 			}
 			break;
