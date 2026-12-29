@@ -726,6 +726,7 @@ public:
 	/* Gets the given ISCLASS level */
 	ieDword GetClassLevel(ieDword isClass) const;
 	int GetClassSave(int saveRow, int drain) const;
+	int GetLevelLoss(int percent) const;
 	/** Guesses the (base) casting level */
 	ieDword GetCasterLevel(int spelltype);
 	ieDword GetBaseCasterLevel(int spelltype, int flags = 0) const;

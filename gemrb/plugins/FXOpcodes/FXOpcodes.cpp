@@ -6981,9 +6981,8 @@ int fx_puppet_master(Scriptable* /*Owner*/, Actor* target, Effect* fx)
 		case 3:
 			puppetRef = "simulacr";
 			// healable level drain
-			// second generation simulacri are supposedly at a different level, but that makes little sense:
-			// level = original caster - caster / 2; eg. lvl 32 -> 16 -> 24 -> 20 -> 22 -> 21
-			newfx = EffectQueue::CreateEffect(fx_leveldrain_ref, copy->GetXPLevel(1) / 2, 0, FX_DURATION_INSTANT_PERMANENT);
+			// the copy has 60% of the levels of the caster, as the description of the spell says
+			newfx = EffectQueue::CreateEffect(fx_leveldrain_ref, copy->GetLevelLoss(40), 0, FX_DURATION_INSTANT_PERMANENT);
 			if (newfx) {
 				core->ApplyEffect(newfx, copy, copy);
 			}

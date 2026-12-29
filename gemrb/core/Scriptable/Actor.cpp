@@ -12161,6 +12161,21 @@ int Actor::GetClassSave(int saveRow, int drain) const
 	return best;
 }
 
+// The value of IE_LEVELDRAIN that takes this percentage of the levels, to the nearest level
+int Actor::GetLevelLoss(int percent) const
+{
+	int level = GetXPLevel(1);
+	int classes = 1;
+	if (!iwd2class && IsDualClassed()) {
+		// only the second class loses levels
+		level = Modified[IsDualSwap() ? IE_LEVEL2 : IE_LEVEL];
+	} else if (!iwd2class && IsMultiClassed()) {
+		// each class loses its part of the drain
+		classes = CountBits(multiclass);
+	}
+	return (level * percent + 50) / 100 * classes;
+}
+
 bool Actor::IsDualInactive() const
 {
 	if (!IsDualClassed()) return false;
