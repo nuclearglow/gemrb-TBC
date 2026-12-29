@@ -102,7 +102,7 @@ def OpenSpellsWindow (actor, table, level, diff, kit=0, gen=0, recommend=True, b
 	if not SpellsToMemoTable.GetValue (str(level), str(1), GTV_INT):
 		if chargen:
 			if GameCheck.IsBG2OrEE ():
-				GemRB.SetNextScript("GUICG6")
+				GemRB.SetNextScript("GUICG7Memorize")
 			elif GameCheck.IsBG1():
 				# HACK
 				from CharGenCommon import next
@@ -363,7 +363,7 @@ def SpellsDonePress ():
 	# move to the next script if this is chargen
 	if chargen:
 		if GameCheck.IsBG2OrEE ():
-			GemRB.SetNextScript("GUICG6")
+			GemRB.SetNextScript("GUICG7Memorize")
 		elif GameCheck.IsBG1():
 			SpellsWindow.Close ()
 			# HACK
