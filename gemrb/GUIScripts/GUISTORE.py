@@ -1001,6 +1001,13 @@ def UpdateStoreCommon (Window, title, name, gold):
 	Label.SetText (str(GemRB.GameGetPartyGold ()))
 	return
 
+def PortraitsSwapped (pc1, pc2):
+	"""Makes GetPC see a new character, if a different one is now at the selected party position."""
+	global PreviousPC
+
+	if pc1 != pc2 and PreviousPC in (pc1, pc2):
+		PreviousPC = -1
+
 def GetPC():
 	global PreviousPC
 
