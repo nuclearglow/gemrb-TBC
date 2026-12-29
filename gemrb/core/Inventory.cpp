@@ -426,6 +426,10 @@ void Inventory::KillSlot(size_t index)
 			if (eqslot == (int) index) {
 				recache = false;
 				if ((int) index == SLOT_MAGIC) {
+					// use the weapon from before the magic weapon again
+					int previous = slotBeforeMagic;
+					slotBeforeMagic = -1;
+					if (previous != -1 && EquipItem(previous)) break;
 					recache = !EquipBestWeapon(EQUIP_MELEE | EQUIP_RANGED | EQUIP_FORCE);
 					break;
 				}
@@ -1343,6 +1347,11 @@ bool Inventory::SetEquippedSlot(ieWordSigned slotcode, ieWord header, bool noFX)
 {
 	EquippedHeader = header;
 
+	// keep the weapon in use before the magic weapon, see KillSlot
+	if (MagicSlotEquipped() && Equipped != SLOT_MAGIC - SLOT_MELEE) {
+		slotBeforeMagic = GetEquippedSlot();
+	}
+
 	//doesn't work if magic slot is used, refresh the magic slot just in case
 	if (MagicSlotEquipped() && (slotcode != SLOT_MAGIC - SLOT_MELEE)) {
 		Equipped = SLOT_MAGIC - SLOT_MELEE;
@@ -1830,7 +1839,7 @@ bool Inventory::EquipBestWeapon(int flags)
 
 	if (flags & EQUIP_RANGED) {
 		CanEquipRanged(damage, bestSlot);
-		if (int(bestSlot) == SLOT_FIST) return false;
+		if (int(bestSlot) == SLOT_FIST && !(flags & EQUIP_MELEE)) return false;
 	}
 
 	if (flags & EQUIP_MELEE) {

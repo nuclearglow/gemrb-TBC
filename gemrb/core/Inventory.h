@@ -204,6 +204,8 @@ private:
 
 	ieWordSigned Equipped = IW_NO_EQUIPPED;
 	ieWord EquippedHeader = 0;
+	/** the slot in use before the magic weapon, -1 if unknown; this isn't saved */
+	int slotBeforeMagic = -1;
 	/** this isn't saved */
 	ieDword ItemExcl = 0;
 	ieDword ItemTypes[8] {}; // 256 bits
