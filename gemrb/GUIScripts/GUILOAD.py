@@ -212,6 +212,8 @@ def DeleteGameConfirm (btn):
 	if TopIndex > 0:
 		TopIndex = TopIndex - 1
 	ScrollBar.SetVarAssoc ("TopIndex", TopIndex, 0, max(0, len(Games) - 4))
+	# OnChange does not run if TopIndex stays the same
+	ScrollBarUpdated (ScrollBar)
 
 	if ConfirmWindow:
 		ConfirmWindow.Close ()
