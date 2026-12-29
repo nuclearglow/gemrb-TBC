@@ -6010,7 +6010,7 @@ void GameScript::UseContainer(Scriptable* Sender, Action* parameters)
 		return;
 	}
 	// In reach, the tries above open a pile without a walk (B258)
-	if (distance > MAX_OPERATING_DISTANCE && RefuseOverloadedWalk(actor)) {
+	if (distance > MAX_OPERATING_DISTANCE && RefuseWalk(actor)) {
 		Sender->ReleaseCurrentAction();
 		return;
 	}
