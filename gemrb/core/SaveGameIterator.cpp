@@ -353,7 +353,7 @@ Holder<SaveGame> SaveGameIterator::BuildSaveGame(std::string slotname)
 	return MakeHolder<SaveGame>(Path, savegameName, core->GameNameResRef, std::move(slotname), prtrt, savegameNumber);
 }
 
-void SaveGameIterator::PruneQuickSave(StringView folder) const
+void SaveGameIterator::PruneQuickSave(StringView folder, int firstSlot) const
 {
 	auto FormatQuickSavePath = [folder](int i) {
 		path_t dir = fmt::format("{:09d}-{}", i, folder);
@@ -377,7 +377,8 @@ void SaveGameIterator::PruneQuickSave(StringView folder) const
 		return;
 	}
 
-	int n = myslots[size - 1];
+	// the age of the newest quick save is 1, also if its slot is not 1
+	int n = myslots[size - 1] - firstSlot + 1;
 	size_t hole = GetHole(n);
 	if (hole < size) {
 		//prune second path
@@ -605,13 +606,15 @@ int SaveGameIterator::CreateSaveGame(int index, bool mqs)
 		assert(qsave);
 		// the list does not have the quick saves since the last scan
 		RescanSaveGames();
-		PruneQuickSave(slotname);
+		PruneQuickSave(slotname, index);
 	}
 
 	bool overrideRunning = false;
 	//if index is not an existing savegame, we create a unique slotname
 	for (const auto& save : save_slots) {
 		if (save->GetSaveID() != index) continue;
+		// an old quick save can have the number of a different slot
+		if (index && core->config.MultipleQuickSaves && !IsQuickSaveSlot(slotname, save->GetSlotName())) continue;
 
 		if (core->saveGameAREExtractor.isRunningSaveGame(*save)) {
 			overrideRunning = true;
