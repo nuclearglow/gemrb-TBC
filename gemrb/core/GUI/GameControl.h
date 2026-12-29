@@ -378,8 +378,10 @@ public:
 	static bool RefuseTalk(const Actor* source);
 	/** TBC: show a message and give true if the actor casts a spell: a new order stops the spell */
 	static bool RefuseWhileCasting(const Actor* source);
-	/** Show a message and give true if the player tries to steal from an enemy */
-	bool RefuseStealFromEnemy(const Point& p);
+	/** Show a message and give true if a thief cannot steal from this creature */
+	bool RefuseStealFrom(const Actor* target);
+	/** Show a message and give true if a thief cannot steal from the creature at this point */
+	bool RefuseStealAt(const Point& p);
 	/** TBC: show a message and give true if a fight runs: no character can cast Identify or use a scroll of Identify */
 	static bool RefuseIdentifyInFight(const Actor* source, bool useItem = false);
 	void TryToCast(Actor* source, const Point& p);

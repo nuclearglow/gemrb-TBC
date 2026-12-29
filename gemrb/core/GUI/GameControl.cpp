@@ -2614,29 +2614,44 @@ static bool RefuseOrder()
 	return true;
 }
 
-// A thief cannot steal from an enemy: the button Thieving excludes enemies from the targets. Tell the player why.
-// Without this, the click has no effect and the target mode stays: each click on the ground also has no effect (B317).
-bool GameControl::RefuseStealFromEnemy(const Point& p)
+// The button Thieving excludes enemies and creatures with STATE_CANTSTEAL (for example feebleminded) from the targets.
+// Tell the player why. Without this, the click has no effect and the target mode stays: each click on the ground also
+// has no effect (B317, B320, B324).
+bool GameControl::RefuseStealFrom(const Actor* target)
 {
-	// the last actor is a permitted target: UpdateLastActor ignores the others
-	if (targetMode != TargetMode::Pick || !(targetTypes & GA_NO_ENEMY) || GetLastActor()) return false;
-	const Map* area = CurrentArea();
 	Actor* thief = GetMainSelectedActor();
-	if (!area || !thief) return false;
+	if (targetMode != TargetMode::Pick || !thief) return false;
 
-	// GA_PICK also excludes a feebleminded creature. An enemy in this state gives the same message (B320).
-	const int types = targetTypes & ~GA_ACTION;
-	const int flags = (types & ~GA_NO_ENEMY) | GA_NO_UNSCHEDULED;
-	const Actor* target = area->GetActor(p, flags);
-	if (!target && core->IsTurnBased()) {
-		target = area->GetActorBySprite(p, flags);
-	}
-	if (!target || target->ValidTarget(types) || target->GetStat(IE_NOCIRCLE) || !area->IsVisible(target->Pos)) {
+	if (!target->ValidTarget(targetTypes & GA_NO_ENEMY)) {
+		displaymsg->DisplayMsgAtLocation(HCStrings::PickpocketEvil, FT_ANY, thief, thief, GUIColors::WHITE);
+	} else if (!target->ValidTarget(targetTypes & GA_ACTION)) {
+		String msg = fmt::format(u"{} cannot steal from this creature.", thief->GetShortName());
+		displaymsg->DisplayString(std::move(msg), GUIColors::WHITE, nullptr);
+	} else {
 		return false;
 	}
 	ResetTargetMode();
-	displaymsg->DisplayMsgAtLocation(HCStrings::PickpocketEvil, FT_ANY, thief, thief, GUIColors::WHITE);
 	return true;
+}
+
+// The same for the creature at a point of the map.
+bool GameControl::RefuseStealAt(const Point& p)
+{
+	if (targetMode != TargetMode::Pick) return false;
+	const Map* area = CurrentArea();
+	if (!area) return false;
+
+	// UpdateLastActor ignores an excluded creature, but not a party member
+	const Actor* target = GetLastActor();
+	if (!target) {
+		const int flags = (targetTypes & ~(GA_ACTION | GA_NO_ENEMY)) | GA_NO_UNSCHEDULED;
+		target = area->GetActor(p, flags);
+		if (!target && core->IsTurnBased()) {
+			target = area->GetActorBySprite(p, flags);
+		}
+		if (!target || target->GetStat(IE_NOCIRCLE) || !area->IsVisible(target->Pos)) return false;
+	}
+	return RefuseStealFrom(target);
 }
 
 // The spell Identify takes too long for a fight, also from a scroll. Refuse it for each character,
@@ -3321,7 +3336,7 @@ bool GameControl::OnMouseUp(const MouseEvent& me, unsigned short Mod)
 			return true;
 		}
 
-		if (RefuseStealFromEnemy(p)) {
+		if (RefuseStealAt(p)) {
 			ClearMouseState();
 			return true;
 		}
@@ -3781,6 +3796,8 @@ void GameControl::PerformActionOn(Actor* actor)
 	}
 
 	if (type != ACT_NONE && !actor->ValidTarget(targetTypes)) {
+		// the portrait of a party member
+		RefuseStealFrom(actor);
 		return;
 	}
 
