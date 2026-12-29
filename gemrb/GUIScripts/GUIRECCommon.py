@@ -555,12 +555,8 @@ def OpenBiographyEditWindow ():
 	return
 
 def ClearBiography(ta):
-	global BioStrRef
 	global RevertButton
 
-	pc = GemRB.GameGetSelectedPCSingle ()
-	#pc is 1 based
-	BioStrRef = 62015+pc
 	ta.SetText ("")
 	ta.Focus()
 	RevertButton.SetState (IE_GUI_BUTTON_ENABLED)
@@ -570,8 +566,10 @@ def DoneBiographyWindow (ta):
 	global BioStrRef
 
 	pc = GemRB.GameGetSelectedPCSingle ()
-	if BioStrRef != 33347:
-		GemRB.CreateString (BioStrRef, ta.QueryText())
+	text = ta.QueryText ()
+	if text != GemRB.GetString (BioStrRef):
+		# this makes a new string if the current one is not a custom string
+		BioStrRef = GemRB.CreateString (BioStrRef, text)
 	GemRB.SetPlayerString (pc, BioStrRefSlot, BioStrRef)
 	GemRB.GetView("SUB_WIN", 0).Close()
 	return
