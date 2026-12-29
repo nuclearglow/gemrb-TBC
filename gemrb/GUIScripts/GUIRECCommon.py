@@ -312,8 +312,10 @@ def OpenSoundWindow ():
 	DefaultAdded = GUICommon.AddDefaultVoiceSet (VoiceList, Voices)
 
 	# find the index of the current voice and preselect it
-	if OldVoiceSet in Voices:
-		VoiceList.SetVarAssoc ("Selected", Voices.index(OldVoiceSet) + int(DefaultAdded))
+	# a loaded game has the name in upper case
+	LowerVoices = [voice.lower () for voice in Voices]
+	if OldVoiceSet.lower () in LowerVoices:
+		VoiceList.SetVarAssoc ("Selected", LowerVoices.index (OldVoiceSet.lower ()) + int(DefaultAdded))
 	else: # "default"
 		VoiceList.SetVarAssoc ("Selected", 0)
 
