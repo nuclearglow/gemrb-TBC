@@ -1965,14 +1965,14 @@ def GulpDrink (btn):
 def RentConfirm (Window0):
 	RentIndex = GemRB.GetVar ("RentIndex")
 	price = Store['StoreRoomPrices'][RentIndex] or 0
-	Gold = GemRB.GameGetPartyGold ()
-	GemRB.GameSetPartyGold (Gold-price)
 	RestTable = GemRB.LoadTable ("restheal")
 	healFor = RestTable.GetValue (RentIndex, 0, GTV_INT)
 	# TODO: run GemRB.RunRestScripts ()
 	# 18 = check that everyone is close by + don't repeat rests
 	info = GemRB.RestParty (18, 1, healFor)
 	cutscene = info["Cutscene"]
+	if not info["Error"]:
+		GemRB.GameSetPartyGold (GemRB.GameGetPartyGold () - price)
 
 	if RentConfirmWindow:
 		RentConfirmWindow.Close ()
