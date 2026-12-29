@@ -516,7 +516,8 @@ static int CanSave()
 			displaymsg->DisplayMsgCentered(HCStrings::CantSave, FT_ANY, GUIColors::XPCHANGE);
 			return 6;
 		}
-		if (map->AnyEnemyNearPoint(actor->Pos)) {
+		// TBC: a petrified enemy does not prevent a save (B368)
+		if (map->AnyEnemyNearPoint(actor->Pos, true)) {
 			displaymsg->DisplayMsgCentered(HCStrings::CantSaveMonsters, FT_ANY, GUIColors::XPCHANGE);
 			return 7;
 		}

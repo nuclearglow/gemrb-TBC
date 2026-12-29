@@ -1988,7 +1988,7 @@ int Map::CountSummons(ieDword flags, ieDword sex) const
 	return count;
 }
 
-bool Map::AnyEnemyNearPoint(const Point& p) const
+bool Map::AnyEnemyNearPoint(const Point& p, bool ignorePetrified) const
 {
 	ieDword gametime = core->GetGame()->GetGameTime();
 	for (const Actor* actor : actors) {
@@ -1999,6 +1999,9 @@ bool Map::AnyEnemyNearPoint(const Point& p) const
 			continue;
 		}
 		if (actor->GetStat(IE_AVATARREMOVAL)) {
+			continue;
+		}
+		if (ignorePetrified && (actor->GetBase(IE_STATE_ID) & STATE_PETRIFIED)) {
 			continue;
 		}
 		if (Distance(actor->Pos, p) > SPAWN_RANGE) {
