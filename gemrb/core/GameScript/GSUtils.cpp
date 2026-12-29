@@ -2713,9 +2713,12 @@ void SpellCore(Scriptable* Sender, Action* parameters, int flags)
 		// make sure we can still see the target
 		const Actor* target = Scriptable::As<const Actor>(tar);
 		const Spell* spl = gamedata->GetSpell(Sender->SpellResRef, true);
+		// a dead party member is not active after a load (B312)
+		bool deadMember = target && target->InParty && (target->GetStat(IE_STATE_ID) & STATE_DEAD);
+		ieDword seen = deadMember ? IF_VISIBLE : (IF_ACTIVE | IF_VISIBLE);
 		if (Sender != tar && target && !(flags & SC_NOINTERRUPT) &&
 		    ((!(spl->Flags & SF_TARGETS_INVISIBLE) && target->IsInvisibleTo(Sender, 7)) ||
-		     (tar->GetInternalFlag() & (IF_ACTIVE | IF_VISIBLE)) != (IF_ACTIVE | IF_VISIBLE) ||
+		     (tar->GetInternalFlag() & seen) != seen ||
 		     target->GetStat(IE_AVATARREMOVAL))) {
 			Sender->ReleaseCurrentAction();
 			if (core->IsTurnBased() && act->GetStance() == IE_ANI_CAST) {
