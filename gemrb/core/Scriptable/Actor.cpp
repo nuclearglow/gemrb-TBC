@@ -7161,7 +7161,8 @@ void Actor::StopAttack()
 {
 	SetStance(IE_ANI_READY);
 	Timers.lastAttack = 0;
-	secondround = false;
+	// A slowed creature gets no attack in two rounds in sequence (docs/RULES.md, B350)
+	if (!(GetStat(IE_STATE_ID) & STATE_SLOWED)) secondround = false;
 	if (InParty) {
 		core->Autopause(AUTOPAUSE::NOTARGET, this);
 	}
@@ -7459,6 +7460,8 @@ void Actor::CountAttacks()
 	//add one for second round to get an extra attack only if we
 	//are x/2 attacks per round
 	attackcount = GetNumberOfAttacks();
+	// Slow leaves half an attack: 1 attack in each second round (docs/RULES.md, B350)
+	const bool halfAttack = attackcount == 1 && GetStat(IE_STATE_ID) & STATE_SLOWED;
 	if (secondround) {
 		attackcount++;
 	}
@@ -7467,7 +7470,7 @@ void Actor::CountAttacks()
 
 	//make sure we always get at least 1apr
 	// but only if it wasn't 0 from the start, like rats in Candlekeep
-	if (attackcount < 1 && BaseStats[IE_NUMBEROFATTACKS] != 0) {
+	if (attackcount < 1 && BaseStats[IE_NUMBEROFATTACKS] != 0 && !halfAttack) {
 		attackcount = 1;
 	}
 
@@ -8330,7 +8333,8 @@ void Actor::CalculateAttackResult()
 			usedLeftHand = true;
 		}
 	} else {
-		usedLeftHand = (bool) ((attacksperround - attackcount) & 1);
+		// The main hand makes the free attack in a round with no attack (docs/RULES.md, B350)
+		usedLeftHand = attacksperround && ((attacksperround - attackcount) & 1);
 	}
 
 	if (core->tbcManager.VolleyRuns(this)) {
@@ -8629,7 +8633,14 @@ void Actor::AttackTurnBased()
 	}
 
 	if (!volley) core->tbcManager.UpdateAttacks(this);
-	if (attackcount <= 0 || attacksperround == 0) {
+	// A free attack needs no attack of the round (docs/RULES.md, B33)
+	const bool freeAttack = core->tbcManager.MakesFreeAttack(this) && BaseStats[IE_NUMBEROFATTACKS] != 0;
+	if (attackcount <= 0 || (attacksperround == 0 && !freeAttack)) {
+		// The action stays for a different order (docs/RULES.md, B350)
+		if (GetStat(IE_STATE_ID) & STATE_SLOWED) {
+			ShowTurnBasedMessage(this, u"Slowed: no attack in this round");
+			ReleaseCurrentAction();
+		}
 		return;
 	}
 
