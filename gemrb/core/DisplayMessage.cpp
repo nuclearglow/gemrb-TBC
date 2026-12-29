@@ -212,6 +212,10 @@ void DisplayMessage::DisplayString(String text, const Color& color, Scriptable* 
 	Label* l = core->GetMessageLabel();
 	if (l && l->IsVisible()) {
 		l->SetColors(color, ColorBlack);
+		// Also keep the message in the log: the label goes away with its window (B36, B177)
+		if (core->GetMessageTextArea(0)) {
+			DisplayMarkupString(fmt::format(DisplayFormat, color.Packed(), text));
+		}
 		l->SetText(std::move(text));
 		return;
 	}
