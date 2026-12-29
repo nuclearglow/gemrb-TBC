@@ -4265,13 +4265,25 @@ bool Actor::IsBerserkInFight() const
 	return (Modified[IE_STATE_ID] & (STATE_BERSERK | STATE_MINDLESS)) == STATE_BERSERK;
 }
 
+// A party member made this copy with Simulacrum, Project Image or Mislead
+static bool IsCopyOfParty(const Actor* actor)
+{
+	// The copy can also make a copy
+	for (int depth = 0; depth < 4 && actor && actor->GetStat(IE_PUPPETMASTERTYPE); depth++) {
+		actor = core->GetGame()->GetActorByGlobalID(actor->GetStat(IE_PUPPETMASTERID));
+		if (actor && actor->InParty) return true;
+	}
+	return false;
+}
+
 // The player gives orders to the party, and to its summoned, familiar and charmed creatures (docs/RULES.md, B207).
-// An ally of a different kind acts alone. An actor that lost the control of itself also acts alone. A charm of the
-// party is not such a state.
+// A copy of a party member is an ally, but it also obeys (B311). An ally of a different kind acts alone. An actor that
+// lost the control of itself also acts alone. A charm of the party is not such a state.
 bool Actor::ObeysPlayer() const
 {
 	ieDword kind = GetStat(IE_EA);
-	if (kind != EA_PC && kind != EA_FAMILIAR && kind != EA_CONTROLLED && kind != EA_CHARMED) return false;
+	bool copy = kind == EA_ALLY && IsCopyOfParty(this);
+	if (!copy && kind != EA_PC && kind != EA_FAMILIAR && kind != EA_CONTROLLED && kind != EA_CHARMED) return false;
 	if (Immobile()) return false;
 	// A creature in the maze is not in the area: its turn must not wait for an order (B221)
 	if (GetStat(IE_AVATARREMOVAL)) return false;
