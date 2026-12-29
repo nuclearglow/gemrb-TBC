@@ -356,7 +356,8 @@ Holder<SaveGame> SaveGameIterator::BuildSaveGame(std::string slotname)
 void SaveGameIterator::PruneQuickSave(StringView folder) const
 {
 	auto FormatQuickSavePath = [folder](int i) {
-		return fmt::format(FMT_STRING("{}{}{}{:09d}-{}"), core->config.SavePath, SaveDir(), SPathDelimiter, i, folder);
+		path_t dir = fmt::format("{:09d}-{}", i, folder);
+		return PathJoin(core->config.SavePath, SaveDir(), dir);
 	};
 
 	//storing the quicksave ages in an array
@@ -388,8 +389,8 @@ void SaveGameIterator::PruneQuickSave(StringView folder) const
 	//shift paths, always do this, because they are aging
 	size = myslots.size();
 	for (size_t i = size; i > 0; i--) {
-		std::string from = FormatQuickSavePath(myslots[i]);
-		std::string to = FormatQuickSavePath(myslots[i] + 1);
+		std::string from = FormatQuickSavePath(myslots[i - 1]);
+		std::string to = FormatQuickSavePath(myslots[i - 1] + 1);
 		int errnum = rename(from.c_str(), to.c_str());
 		if (errnum) {
 			error("SaveGameIterator", "Rename error {} when pruning quicksaves!", errnum);
@@ -585,7 +586,7 @@ static bool CreateSavePath(path_t& path, int index, StringView slotname)
 	return true;
 }
 
-int SaveGameIterator::CreateSaveGame(int index, bool mqs) const
+int SaveGameIterator::CreateSaveGame(int index, bool mqs)
 {
 	AutoTable tab = gamedata->LoadTable("savegame");
 	StringView slotname;
@@ -596,13 +597,16 @@ int SaveGameIterator::CreateSaveGame(int index, bool mqs) const
 		qsave = tab->QueryFieldSigned<int>(index, 1);
 	}
 
-	if (mqs) {
-		assert(qsave);
-		PruneQuickSave(slotname);
-	}
-
+	// a refused save must not change the older quick saves
 	if (int cansave = CanSave())
 		return cansave;
+
+	if (mqs) {
+		assert(qsave);
+		// the list does not have the quick saves since the last scan
+		RescanSaveGames();
+		PruneQuickSave(slotname);
+	}
 
 	bool overrideRunning = false;
 	//if index is not an existing savegame, we create a unique slotname
