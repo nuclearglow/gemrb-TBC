@@ -209,7 +209,7 @@ public:
 	/** Returns the virtual worldmap entry of a sub-area (pst-only) */
 	int GetAreaAlias(const ResRef& areaName);
 	int GetSpecialSpell(const ResRef& resref);
-	const std::vector<SpecialSpellType>& GetSpecialSpells() const { return SpecialSpells; }
+	const std::vector<SpecialSpellType>& GetSpecialSpells();
 	int CheckSpecialSpell(const ResRef& resRef, const Actor* actor);
 	const SurgeSpell& GetSurgeSpell(unsigned int idx);
 	bool ReadResRefTable(const ResRef& tableName, std::vector<ResRef>& data);

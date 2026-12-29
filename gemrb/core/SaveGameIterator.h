@@ -13,7 +13,7 @@
 
 namespace GemRB {
 
-#define SAVEGAME_DIRECTORY_MATCHER "%d - %[^\n\\/]"
+#define SAVEGAME_DIRECTORY_MATCHER "%d - %[^\n/]"
 
 class GEM_EXPORT SaveGameIterator {
 private:

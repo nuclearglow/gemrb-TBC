@@ -61,7 +61,7 @@ void ForgetScripts()
 bool StartScript(Actor* actor)
 {
 	const TurnBasedCombatManager& tbc = core->tbcManager;
-	if (tbc.currentTurnBasedActor != actor || tbc.opportunity) return false;
+	if (tbc.currentTurnBasedActor != actor || tbc.WaitsForFreeAttack()) return false;
 	uint64_t& last = ran[actor->GetGlobalID()];
 	const uint64_t key = tbc.TurnKey(actor);
 	if (last == key) return false;

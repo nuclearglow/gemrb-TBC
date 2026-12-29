@@ -769,9 +769,10 @@ def UpdateStoreHealWindow (Window):
 			# toggle raise dead/resurrect based on state
 			# unfortunately the flags are not set properly in iwd
 			badData = GameCheck.IsIWD1 () or GameCheck.IsIWD2 () or GameCheck.IsPST ()
-			if not badData and (  # 3 - non-living
+			wrongTarget = not badData and (  # 3 - non-living
 							 (dead and Spell["SpellTargetType"] != 3) or \
-							 (not dead and Spell["SpellTargetType"] == 3)):
+							 (not dead and Spell["SpellTargetType"] == 3))
+			if wrongTarget:
 				# locked and shaded
 				Button.SetDisabled (True)
 				color = {'r' : 200, 'g' : 0, 'b' : 0, 'a' : 100}
@@ -791,7 +792,7 @@ def UpdateStoreHealWindow (Window):
 				Label = Window.GetControlAlias ("HWPRICE")
 				Label.SetText (CurePrice)
 				Button = Window.GetControlAlias ("HEALBTN")
-				Button.SetDisabled (False)
+				Button.SetDisabled (wrongTarget)
 		else:
 			Button.SetDisabled (True)
 			Button.SetFlags (IE_GUI_BUTTON_NO_IMAGE, OP_OR)
@@ -1003,6 +1004,8 @@ def GetPC():
 			UnselectBag ()
 			GemRB.CloseRighthandStore ()
 			UnselectNoRedraw ()
+			# no item is selected now: the button STEAL must not take the old one
+			GemRB.SetVar ("LeftIndex", None)
 	else:
 		PreviousPC = GemRB.GameGetSelectedPCSingle ()
 		pc = PreviousPC
@@ -1090,12 +1093,13 @@ def BuyPressed ():
 		if Flags:
 			Slot = GemRB.GetStoreItem (i-1)
 			Item = GemRB.GetItem (Slot['ItemResRef'])
-			Price = GetRealPrice (pc, "sell", Item, Slot) * Slot['Purchased']
-			if Price <= 0:
-				Price = Slot['Purchased']
+			Price = max (GetRealPrice (pc, "sell", Item, Slot), 1)
 
-			if GemRB.ChangeStoreItem (pc, i-1, SHOP_BUY):
-				GemRB.GameSetPartyGold (GemRB.GameGetPartyGold ()-Price)
+			Bought = Slot['Purchased']
+			if not GemRB.ChangeStoreItem (pc, i-1, SHOP_BUY):
+				# the items that did not fit stay in the store
+				Bought -= GemRB.GetStoreItem (i-1)['Purchased']
+			GemRB.GameSetPartyGold (GemRB.GameGetPartyGold () - Price * Bought)
 
 	UpdateStoreShoppingWindow (GemRB.GetView('WINSHOP'))
 	return
@@ -1503,7 +1507,7 @@ def IdentifyPressed (Window):
 	return
 
 def InfoIdentifyWindow ():
-	Index = GemRB.GetVar ("Index")
+	Index = GemRB.GetVar ("Index") + GemRB.GetVar ("TopIndex")
 	pc = GemRB.GameGetSelectedPCSingle ()
 	Count = len(inventory_slots)
 	if Index >= Count:
@@ -1598,9 +1602,18 @@ def InfoWindow (Slot, Item):
 	Window.ShowModal (MODAL_SHADOW_GRAY)
 	return
 
+# The buttons know only the visible rows. The item keeps its selection when the list scrolls.
+def GetSelectedStoreItem (pc):
+	for i in range (Store['StoreItemCount']):
+		if GemRB.IsValidStoreItem (pc, i, ITEM_STORE) & SHOP_SELECT:
+			return i
+	return None
+
 def StealPressed (btn):
-	LeftIndex = GemRB.GetVar("LeftIndex")
 	pc = GemRB.GameGetSelectedPCSingle ()
+	LeftIndex = GetSelectedStoreItem (pc)
+	if LeftIndex is None:
+		return
 	#percentage skill check, if fails, trigger StealFailed
 	#if difficulty = 0 and skill=100, automatic success
 	#if difficulty = 0 and skill=50, 50% success
@@ -1646,7 +1659,7 @@ def RedrawStoreStealWindow (Window):
 			Button.SetState (IE_GUI_BUTTON_LOCKED)
 
 	# also disable the button if the inventory is full
-	if GemRB.GetVar("LeftIndex") is not None and free_slots:
+	if GetSelectedStoreItem (pc) is not None and free_slots:
 		LeftButton.SetState (IE_GUI_BUTTON_ENABLED)
 	else:
 		LeftButton.SetState (IE_GUI_BUTTON_DISABLED)
@@ -1954,14 +1967,14 @@ def GulpDrink (btn):
 def RentConfirm (Window0):
 	RentIndex = GemRB.GetVar ("RentIndex")
 	price = Store['StoreRoomPrices'][RentIndex] or 0
-	Gold = GemRB.GameGetPartyGold ()
-	GemRB.GameSetPartyGold (Gold-price)
 	RestTable = GemRB.LoadTable ("restheal")
 	healFor = RestTable.GetValue (RentIndex, 0, GTV_INT)
 	# TODO: run GemRB.RunRestScripts ()
 	# 18 = check that everyone is close by + don't repeat rests
 	info = GemRB.RestParty (18, 1, healFor)
 	cutscene = info["Cutscene"]
+	if not info["Error"]:
+		GemRB.GameSetPartyGold (GemRB.GameGetPartyGold () - price)
 
 	if RentConfirmWindow:
 		RentConfirmWindow.Close ()

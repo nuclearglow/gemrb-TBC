@@ -338,6 +338,9 @@ static PyObject* GemRB_LoadGame(PyObject*, PyObject* args)
 	int VersionOverride = 0;
 	if (PyArg_ParseTuple(args, "O|i", &obj, &VersionOverride)) {
 		CObject<SaveGame> save(obj);
+		// the load deletes all stores
+		gamedata->SaveStore(rhstore);
+		rhstore = nullptr;
 		core->SetupLoadGame(save, static_cast<GAMVersion>(VersionOverride));
 		Py_RETURN_NONE;
 	}
@@ -10983,10 +10986,8 @@ static bool TBCCanChangeEquipment(Actor* actor, bool armour)
 	String msg;
 	if (armour) {
 		msg = fmt::format(u"{} cannot put on or remove body armour in a fight.", actor->GetShortName());
-	} else if (actor != core->tbcManager.currentTurnBasedActor) {
-		msg = fmt::format(u"{} can change equipment only in its own turn.", actor->GetShortName());
 	} else if (!core->tbcManager.CanChangeEquipment(actor)) {
-		msg = fmt::format(u"{} has no action left to change equipment.", actor->GetShortName());
+		msg = TBCNoActionMessage(actor, u"change equipment");
 	} else {
 		return true;
 	}
@@ -13687,7 +13688,7 @@ PyDoc_STRVAR(GemRB_RunRestScripts__doc,
 \n\
 **Description:** Executes the party pre-rest scripts if any.\n\
 \n\
-**Return value:** bool, true if a dream script ran Rest or RestParty, or if \n\
+**Return value:** bool, true if a dream script started a dialog, a rest or a cutscene, or if \n\
 no rest may start, because a kept timed event (the death window) is pending.\n\
 ");
 
@@ -13726,8 +13727,10 @@ static PyObject* GemRB_RunRestScripts(PyObject* /*self*/, PyObject* /*args*/)
 				resRef = pdtable->QueryField(scriptname, "DREAM_SCRIPT_FILE");
 			}
 			auto restscript = MakeHolder<GameScript>(resRef, tar, 0, false);
-			if (restscript->Update()) {
-				// there could be several steps involved, so we can't reliably check tar->Timers.lastRested
+			restscript->Update();
+			// there could be several steps involved, so we can't reliably check tar->Timers.lastRested
+			// a script can also only set a variable: then the party still has to rest
+			if (restscript->startedTalkOrRest) {
 				dreamed = 1;
 			}
 		}
@@ -13904,7 +13907,6 @@ static PyObject* GemRB_HasSpecialSpell(PyObject* /*self*/, PyObject* args)
 		return PyLong_FromLong(0);
 	}
 
-	gamedata->GetSpecialSpell("noop");
 	const auto& special_spells = gamedata->GetSpecialSpells();
 	size_t i = special_spells.size();
 	if (i == 0) {

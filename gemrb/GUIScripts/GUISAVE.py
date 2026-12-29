@@ -182,8 +182,8 @@ def ConfirmedSaveGame (Pos):
 	Slotname = Label.QueryText ()
 	Slotname = Slotname.replace ("/", "|") # can't have path separators in the name
 
-	# Empty save name. We can get here if user presses Enter key
-	if Slotname == "":
+	# No name or only spaces: the load list cannot show the save. We can get here if user presses Enter key
+	if Slotname.strip () == "":
 		return
 
 	# We have to close floating window first
@@ -264,11 +264,11 @@ def OpenConfirmWindow (btn):
 	NameField.Focus () # ShowModal will happily reset this..
 	return
 
-# Disable Save/Overwrite button if the save slotname is empty,
+# Disable Save/Overwrite button if the save slotname is empty or has only spaces,
 # else enable it
 def EditChange (NameField):
 	Name = NameField.QueryText ()
-	if len(Name) == 0:
+	if Name.strip () == "":
 		SaveButton.SetState (IE_GUI_BUTTON_DISABLED)
 	else:
 		SaveButton.SetState (IE_GUI_BUTTON_ENABLED)

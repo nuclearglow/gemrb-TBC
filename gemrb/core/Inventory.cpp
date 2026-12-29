@@ -415,6 +415,10 @@ void Inventory::KillSlot(size_t index)
 			if (eqslot == (int) index) {
 				recache = false;
 				if ((int) index == SLOT_MAGIC) {
+					// use the weapon from before the magic weapon again
+					int previous = slotBeforeMagic;
+					slotBeforeMagic = -1;
+					if (previous != -1 && EquipItem(previous)) break;
 					recache = !EquipBestWeapon(EQUIP_MELEE | EQUIP_RANGED | EQUIP_FORCE);
 					break;
 				}
@@ -720,8 +724,19 @@ int Inventory::AddStoreItem(STOItem* item, StoreActionType action)
 		}
 		temp->Flags &= ~IE_INV_ITEM_SELECTED;
 
+		std::vector<ieWord> stacks(Slots.size());
+		for (size_t i = 0; i < Slots.size(); i++) {
+			if (Slots[i]) stacks[i] = Slots[i]->Usages[0];
+		}
 		ret = AddSlotItem(temp, SLOT_ONLYINVENTORY);
 		if (ret != ASI_SUCCESS) {
+			if (ret == ASI_PARTIAL) {
+				// a part of the group went into the stacks, but the store sells only full groups: take it back
+				for (size_t i = 0; i < Slots.size(); i++) {
+					if (Slots[i]) Slots[i]->Usages[0] = stacks[i];
+				}
+				CalculateWeight();
+			}
 			delete temp;
 			break;
 		}
@@ -1341,6 +1356,11 @@ int Inventory::GetEquippedSlot() const
 bool Inventory::SetEquippedSlot(ieWordSigned slotcode, ieWord header, bool noFX)
 {
 	EquippedHeader = header;
+
+	// keep the weapon in use before the magic weapon, see KillSlot
+	if (MagicSlotEquipped() && Equipped != SLOT_MAGIC - SLOT_MELEE) {
+		slotBeforeMagic = GetEquippedSlot();
+	}
 
 	//doesn't work if magic slot is used, refresh the magic slot just in case
 	if (MagicSlotEquipped() && (slotcode != SLOT_MAGIC - SLOT_MELEE)) {

@@ -525,7 +525,7 @@ void Map::UpdateScripts()
 				// A free attack plays and ends with no order, also for a party member (docs/RULES.md, B33, B70)
 				bool freeAttack = core->tbcManager.FreeAttackRuns();
 				// The planner ends the turns of its actors. An enemy that waits to go round another one does not move.
-				if (Tactics::Handles(actor) && !core->tbcManager.opportunity && !actor->Immobile()) {
+				if (Tactics::Handles(actor) && !core->tbcManager.WaitsForFreeAttack() && !actor->Immobile()) {
 					Tactics::Watch(actor);
 				} else if ((notPlayerControl || freeAttack) && cantMove && notAttackNow) {
 					// A held creature has nothing to do. Its turn ends soon after the camera is on it.

@@ -286,6 +286,11 @@ def SnapPortraitWindow (snap):
 	PortraitWindow.SnapPortraitWindow (snap)
 
 def OpenInventoryWindowClick (btn):
+	# the inventory must not cover a store: only its own buttons close a store
+	if GemRB.GetView ("WIN_STORE"):
+		PortraitButtonOnPress (btn)
+		return
+
 	import GUIINV
 	GemRB.GameSelectPC (btn.Value, True, SELECT_REPLACE)
 	GUIINV.OpenInventoryWindow ()

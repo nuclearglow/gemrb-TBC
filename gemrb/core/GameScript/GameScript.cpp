@@ -42,6 +42,9 @@
 	#include "Streams/MappedFileMemoryStream.h"
 #endif
 
+#include <algorithm>
+#include <array>
+
 namespace GemRB {
 
 //debug flags
@@ -1878,6 +1881,7 @@ bool GameScript::Update(bool* continuing, bool* done)
 
 	bool continueExecution = false;
 	if (continuing) continueExecution = *continuing;
+	startedTalkOrRest = false;
 
 	RandomNumValue = RAND<int>();
 	for (size_t a = 0; a < script->responseBlocks.size(); a++) {
@@ -1931,7 +1935,9 @@ bool GameScript::Update(bool* continuing, bool* done)
 		}
 		if (tbx) TBXLog(fmt::format("DECIDE {} onturn={} script={} block={}", TBXActor(MySelf), core->tbcManager.currentTurnBasedActor == MySelf ? 1 : 0, Name.c_str(), a));
 		running = true;
-		continueExecution = rB->responseSet->Execute(MySelf) != 0;
+		Holder<Response> response = rB->responseSet->Choose(MySelf);
+		if (response && response->StartsTalkOrRest()) startedTalkOrRest = true;
+		continueExecution = response && response->Execute(MySelf) != 0;
 		running = false;
 		if (continuing) *continuing = continueExecution;
 		if (!continueExecution) {
@@ -2139,11 +2145,17 @@ int Trigger::Evaluate(Scriptable* Sender) const
 
 int ResponseSet::Execute(Scriptable* Sender)
 {
+	Holder<Response> response = Choose(Sender);
+	return response ? response->Execute(Sender) : 0;
+}
+
+Holder<Response> ResponseSet::Choose(Scriptable* Sender) const
+{
 	switch (responses.size()) {
 		case 0:
-			return 0;
+			return nullptr;
 		case 1:
-			return responses[0]->Execute(Sender);
+			return responses[0];
 		default:
 			break;
 	}
@@ -2153,7 +2165,7 @@ int ResponseSet::Execute(Scriptable* Sender)
 		for (auto response : responses) {
 			if (response->weight == Sender->weightsAsCases) {
 				Sender->weightsAsCases = 0;
-				return response->Execute(Sender);
+				return response;
 			}
 		}
 
@@ -2171,12 +2183,23 @@ int ResponseSet::Execute(Scriptable* Sender)
 
 		for (auto response : responses) {
 			if (response->weight > randWeight) {
-				return response->Execute(Sender);
+				return response;
 			}
 			randWeight -= response->weight;
 		}
 	}
-	return 0;
+	return nullptr;
+}
+
+bool Response::StartsTalkOrRest() const
+{
+	static const std::array<ActionFunction, 7> others { GameScript::Interact, GameScript::Rest, GameScript::RestNoSpells, GameScript::RestParty, GameScript::RestUntilHealed, GameScript::StartCutScene, GameScript::StartCutSceneMode };
+	return std::any_of(actions.begin(), actions.end(), [](const Holder<Action>& aC) {
+		ActionFunction func = GemRB::actions[aC->actionID];
+		// DialogueInterrupt has the dialog flag, but it starts no dialog
+		if (func == GameScript::DialogueInterrupt) return false;
+		return (actionflags[aC->actionID] & AF_DIALOG) || std::find(others.begin(), others.end(), func) != others.end();
+	});
 }
 
 //continue is effective only as the last action in the block

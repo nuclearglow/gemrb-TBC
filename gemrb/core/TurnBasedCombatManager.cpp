@@ -31,6 +31,7 @@
 #include "Logging/Logging.h"
 #include "Scriptable/Actor.h"
 #include "Scriptable/Container.h"
+#include "Tactics/Awareness.h"
 #include "Tactics/Narrator.h"
 #include "Tactics/Planner.h"
 
@@ -348,6 +349,11 @@ bool TurnBasedCombatManager::CanMakeOpportunityAttack(const Actor* attacker, con
 	if (attacker->AuraCooldown) {
 		return false;
 	}
+	// The attack ends Sanctuary, Invisibility and Hide in Shadows. A protected party member does not
+	// attack by itself (docs/RULES.md, B290).
+	if (attacker->IsInExtendedParty() && attacker->IsInvisibleTo(nullptr)) {
+		return false;
+	}
 	int count = 0;
 	for (const auto& attack : opportunityAttacks) {
 		if (attack.first != attacker->GetGlobalID()) {
@@ -561,7 +567,8 @@ bool TurnBasedCombatManager::UpdatePartySightings()
 				}
 			}
 		}
-		if (seen) {
+		// an enemy that did not notice the fight does not know where the party is
+		if (seen && Tactics::IsAware(enemy)) {
 			partySeen[enemy->GetGlobalID()].pos = seen->Pos;
 		}
 		auto it = partySeen.find(enemy->GetGlobalID());
@@ -770,19 +777,14 @@ void TurnBasedCombatManager::InitTurnBasedSlot()
 		currentTurnBasedActor->ClearActions();
 	}
 	currentTurnBasedActor->lastInit = core->GetGame()->GetGameTimeReal();
-	if (currentTurnBasedList == 0) Tactics::TurnStart(currentTurnBasedActor);
+	if (currentTurnBasedList == 0) {
+		Tactics::TurnStart(currentTurnBasedActor);
+		Tactics::UpdateAwareness(true);
+		Tactics::Shout(currentTurnBasedActor);
+	}
 
 	GameControl* gc = core->GetGameControl();
-	Map* area = currentTurnBasedActor->GetCurrentArea();
-	// With the option "Camera Follows Turn" off, the camera stays where the player put it.
-	if (core->GetDictionary().Get("Camera Follows Turn", 1) && area && area == core->GetGame()->GetCurrentArea() && area->IsVisible(currentTurnBasedActor->Pos) && !IsHidden(currentTurnBasedActor)) {
-		// The camera moves quickly, but not in one jump
-		const Region view = gc->Viewport();
-		const Point end = gc->CorrectOrigin(currentTurnBasedActor->Pos - view.size.Center());
-		const tick_t distance = static_cast<tick_t>(Distance(view.origin, end) * gc->Zoom()); // on the screen
-		const tick_t length = distance > 16 ? std::min<tick_t>(450, 180 + distance / 5) : 0;
-		core->timer.GlideViewport(currentTurnBasedActor->Pos, length);
-	}
+	if (gc) gc->NewCameraTurn(currentTurnBasedActor);
 
 	currentTurnBasedActor->StartCharmedTurn();
 	// A later phase is an attack only
@@ -1434,6 +1436,10 @@ bool TurnBasedCombatManager::EnemyInView(const Actor* actor) const
 	if (!HasParty(area) || !area->IsVisible(actor->Pos)) {
 		return false;
 	}
+	// No fight starts while no enemy can see or detect the party (ticket B267)
+	if (!roundTurnBased && !Tactics::Detects(actor)) {
+		return false;
+	}
 	// The attack of an invisible enemy starts a fight. In a fight, it must search for the party or
 	// attack it (docs/RULES.md, B119).
 	if (roundTurnBased && IsHidden(actor)) {
@@ -1627,8 +1633,16 @@ void TurnBasedCombatManager::UpdateTurnBased()
 	UpdateEnvironmentPhase();
 	UpdateKeptRolls();
 
+	if (!cutscene) Tactics::RollDetection();
+
 	// An enemy that the party can see starts the combat. Do not wait until it attacks.
 	AddVisibleEnemies();
+	Tactics::UpdateAwareness();
+	if (roundTurnBased > 0) {
+		for (const auto& slot : initiatives[0]) {
+			if (slot.actor && !(slot.actor->GetStat(IE_STATE_ID) & STATE_SLEEP)) awakeInFight.insert(slot.actor->GetGlobalID());
+		}
+	}
 
 	if (initiatives[0].size()) {
 		if (pause_before_fight) {
@@ -1905,7 +1919,10 @@ void TurnBasedCombatManager::RefreshLanePictures()
 
 void TurnBasedCombatManager::resetTurnBased()
 {
-	if (roundTurnBased > 0) TBXLog("COMBAT-END");
+	if (roundTurnBased > 0) {
+		TBXLog("COMBAT-END");
+		Tactics::ForgetDetection();
+	}
 	if (core->GetGame() && timeTurnBased) {
 		core->GetGame()->RewindGameTime(timeTurnBased);
 	}
@@ -1942,6 +1959,7 @@ void TurnBasedCombatManager::resetTurnBased()
 	initiativeRolls.clear();
 	ReleaseSearch();
 	Tactics::Reset();
+	if (GameControl* control = core->GetGameControl()) control->ReleaseTurnCamera();
 	searchOrdered = false;
 	partySeen.clear();
 	roundPartyLost = 0;
@@ -2012,15 +2030,6 @@ void TurnBasedCombatManager::NoteSummon(const Actor* actor)
 	}
 }
 
-bool TurnBasedCombatManager::IsLivingSummon(const Actor* actor) const
-{
-	if (!actor || actor->InParty || IsDead(actor)) {
-		return false;
-	}
-	ieDword sex = actor->GetBase(IE_SEX);
-	return sex == SEX_SUMMON || sex == SEX_SUMMON_DEMON || summonedInRound.count(actor->GetGlobalID());
-}
-
 int TurnBasedCombatManager::GetInitiative(const Actor* actor)
 {
 	auto found = initiativeRolls.find(actor->GetGlobalID());
@@ -2086,8 +2095,8 @@ void TurnBasedCombatManager::Join(const InitiativeSlot& slot)
 bool TurnBasedCombatManager::IsAlly(const Actor* actor) const
 {
 	Game* game = core->GetGame();
-	// IsPC() is also true for a summoned creature of the party
-	return !game->GetPCs().empty() && (!actor->IsPC() || IsLivingSummon(actor)) && EARelation(actor, game->GetPCs()[0]) == EAR_FRIEND;
+	// IsPC() is also true for a summoned, familiar or charmed creature of the party
+	return !game->GetPCs().empty() && !actor->InParty && !IsDead(actor) && EARelation(actor, game->GetPCs()[0]) == EAR_FRIEND;
 }
 
 void TurnBasedCombatManager::AddAllies() const
@@ -2170,11 +2179,17 @@ void TurnBasedCombatManager::UpdateLeavers()
 	}
 }
 
+void TurnBasedCombatManager::NoteAlert(const Actor* enemy, const Point& place)
+{
+	partySeen[enemy->GetGlobalID()].pos = place;
+}
+
 void TurnBasedCombatManager::NoteAttack(const Actor* attacker, const Actor* target)
 {
 	if (!attacker || !target) {
 		return;
 	}
+	Tactics::NoteAttackSeen(attacker, target);
 	// An enemy that attacks a party member knows where it is (docs/RULES.md, B109)
 	if (roundTurnBased && target->InParty && attacker->Modified[IE_EA] >= EA_EVILCUTOFF) {
 		partySeen[attacker->GetGlobalID()].pos = target->Pos;
@@ -2190,6 +2205,10 @@ void TurnBasedCombatManager::NoteAttack(const Actor* attacker, const Actor* targ
 bool TurnBasedCombatManager::IsIdleUnconscious(const Actor* actor) const
 {
 	if (!(actor->GetStat(IE_STATE_ID) & STATE_SLEEP)) {
+		return false;
+	}
+	// The party found the enemy asleep: it starts the fight, as a held enemy does (ticket B267)
+	if (!awakeInFight.count(actor->GetGlobalID())) {
 		return false;
 	}
 	// In a fight, an enemy that a spell keeps unconscious is not idle (docs/RULES.md, B142).
@@ -2317,7 +2336,8 @@ bool TurnBasedCombatManager::SpendFreeAction(Actor* actor)
 bool TurnBasedCombatManager::CanChangeEquipment(Actor* actor) const
 {
 	if (!core->IsTurnBased() || !actor->InInitiativeList()) return true;
-	if (actor != currentTurnBasedActor || FreeAttackRuns()) return false;
+	// A free attack and a later phase are an attack only (docs/RULES.md, B63, B70)
+	if (actor != currentTurnBasedActor || FreeAttackRuns() || currentTurnBasedList != 0) return false;
 	return equipmentPaidBy == actor || HasMainAction();
 }
 

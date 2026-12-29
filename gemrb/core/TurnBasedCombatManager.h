@@ -115,6 +115,8 @@ public:
 	bool currentTurnBasedSaved = false;
 	// A free attack (attack of opportunity) runs: the Old fields hold the turn of the actor that moves
 	bool FreeAttackRuns() const { return currentTurnBasedSaved; }
+	// A free attack starts or runs. The target can be dead: then there is no opportunity (B288).
+	bool WaitsForFreeAttack() const { return opportunity || FreeAttackRuns(); }
 	// A conversation runs in a fight. The fight waits for its end.
 	bool TalkRuns() const;
 	// The actor makes a free attack now. No order of the player changes it (docs/RULES.md, B33, B70)
@@ -211,6 +213,8 @@ public:
 	// The enemy is unconscious and no party member attacked it in this round or in the round before.
 	// In a fight, an enemy that a spell keeps unconscious is not idle (B142).
 	bool IsIdleUnconscious(const Actor* actor) const;
+	// Enemies that were awake in a fight. One of them that sleeps was knocked out (docs/RULES.md, B25).
+	std::set<ieDword> awakeInFight;
 
 	// -------------------------------------------------------------------------
 	// Search for the party (docs/RULES.md, B109)
@@ -230,6 +234,8 @@ public:
 	Holder<Action> searchAction; // the walk that the search order gives
 	ieDword searchActorID = 0; // the enemy that got the order
 
+	// The enemy noticed the fight. It expects the party at this place.
+	void NoteAlert(const Actor* enemy, const Point& place);
 	// Record which enemies see the party. Returns true if an enemy sees it now.
 	bool UpdatePartySightings();
 	// An enemy that saw the party can search for it or attack it
@@ -244,8 +250,6 @@ public:
 	// Global IDs of the creatures that a spell summoned in this round. Their first turn is in the next round (B108).
 	std::set<ieDword> summonedInRound;
 	void NoteSummon(const Actor* actor);
-	// A living creature that a spell summoned, also before the fight
-	bool IsLivingSummon(const Actor* actor) const;
 
 	// A charm that starts in the turn of its target also deletes the order of the target. The next update
 	// gives the order of the charm again.
