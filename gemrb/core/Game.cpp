@@ -1868,7 +1868,7 @@ bool Game::CanPartyRest(RestChecks checks, ieStrRef* err) const
 }
 
 // this is the internal core rest function for the party
-bool Game::RestPartyInternal(RestChecks checks, int hp, int& hours)
+bool Game::RestPartyInternal(RestChecks checks, int hp, int& hours, PendingHealing& pending)
 {
 	int hoursLeft = 0;
 
@@ -1907,7 +1907,7 @@ bool Game::RestPartyInternal(RestChecks checks, int hp, int& hours)
 		// auto-cast memorized healing spells if requested and available
 		// run it only once, since it loops itself to save time
 		if (i + 1 == GetPartySize(true)) {
-			needToRepeat = CastOnRest();
+			needToRepeat = CastOnRest(pending);
 		}
 		// removes fatigue, recharges spells
 		tar->Rest(hours);
@@ -1950,7 +1950,8 @@ bool Game::RestParty(RestChecks checks, int dream, int hp)
 	ieDword allowRepeatedRests = restUntilHealed && !(checks & RestChecks::NoRepeats);
 	bool interrupted = false;
 	int hours = 8;
-	interrupted = !RestPartyInternal(checks, hp, hours);
+	PendingHealing pending;
+	interrupted = !RestPartyInternal(checks, hp, hours, pending);
 	if (interrupted && hours != 8) return false; // true interrupt
 
 	// rest again?
@@ -1959,12 +1960,13 @@ bool Game::RestParty(RestChecks checks, int dream, int hp)
 		ieStrRef restedMsg = DisplayMessage::GetStringReference(HCStrings::HealingRest);
 		displaymsg->DisplayString(restedMsg, GUIColors::WHITE, STRING_FLAGS::NONE);
 	} else if (!interrupted) { // someone still needs healing
-		int hours2 = 8;
 		// skip further checks and avoid repeated movie play in areas with day/night movies
 		core->GetDictionary().Set("Heal Party on Rest", 99);
-		while (RestPartyInternal(RestChecks::NoCheck, hp, hours2)) {
-			hours += 8;
-			hours2 = 8;
+		bool repeat = true;
+		while (repeat) {
+			int hours2 = 8;
+			repeat = RestPartyInternal(RestChecks::NoCheck, hp, hours2, pending);
+			hours += hours2;
 		}
 		core->GetDictionary().Set("Heal Party on Rest", restUntilHealed);
 		// fake a proper time transition to trigger any day/night changes without wasting more time
@@ -2046,7 +2048,7 @@ inline static int CastOnRestHealingAmount(const Actor* caster, const SpecialSpel
 }
 
 // heal on rest and similar
-bool Game::CastOnRest() const
+bool Game::CastOnRest(PendingHealing& pending) const
 {
 	using RestSpells = std::vector<HealingResource>;
 	using RestTargets = std::vector<Injured>;
@@ -2064,7 +2066,8 @@ bool Game::CastOnRest() const
 	for (int idx = 0; idx < ps; idx++) {
 		Actor* tar = GetPC(idx, true);
 		if (tar) {
-			int hpneeded = static_cast<int>(tar->GetStat(IE_MAXHITPOINTS) - tar->GetStat(IE_HITPOINTS));
+			// the spells of the last rest hit their target only after all rests
+			int hpneeded = static_cast<int>(tar->GetStat(IE_MAXHITPOINTS) - tar->GetStat(IE_HITPOINTS)) - pending[tar];
 			wholeparty.push_back(Injured(hpneeded, tar));
 		}
 	}
@@ -2150,6 +2153,11 @@ bool Game::CastOnRest() const
 		if (spelltarget == wholeparty.size()) {
 			spelltarget = 0;
 		}
+	}
+
+	for (const auto& injuree : wholeparty) {
+		const Actor* tar = injuree.character;
+		pending[tar] = static_cast<int>(tar->GetStat(IE_MAXHITPOINTS) - tar->GetStat(IE_HITPOINTS)) - injuree.hpneeded;
 	}
 
 	std::sort(wholeparty.begin(), wholeparty.end());

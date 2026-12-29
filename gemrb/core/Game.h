@@ -38,6 +38,7 @@
 
 #include <array>
 #include <atomic>
+#include <map>
 #include <vector>
 
 namespace GemRB {
@@ -528,8 +529,10 @@ public:
 
 private:
 	ResRef* GetDream(Map* area);
-	bool RestPartyInternal(RestChecks checks, int hp, int& hours);
-	bool CastOnRest() const;
+	/** The healing of spells that are cast on a rest, but did not hit their target yet. */
+	using PendingHealing = std::map<const Actor*, int>;
+	bool RestPartyInternal(RestChecks checks, int hp, int& hours, PendingHealing& pending);
+	bool CastOnRest(PendingHealing& pending) const;
 	void PlayerDream() const;
 	void TextDream();
 };
