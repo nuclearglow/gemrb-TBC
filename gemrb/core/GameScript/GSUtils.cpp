@@ -2585,6 +2585,12 @@ static bool UsesCastingRule(Scriptable* Sender, int flags)
 	return wizardOrPriest && castingTime >= 9;
 }
 
+// A spell that started before a turn-based fight waits for a later turn. The target can go away before it takes effect (B358).
+static bool ChecksRange(const Scriptable* Sender, int flags)
+{
+	return (flags & SC_RANGE_CHECK) && !Sender->SpellBeforeFight;
+}
+
 // The countdown of a spell starts
 static void StartSpellCountdown(Scriptable* Sender, int flags, int duration)
 {
@@ -2796,7 +2802,7 @@ void SpellCore(Scriptable* Sender, Action* parameters, int flags)
 		}
 
 		//move near to target
-		if ((flags & SC_RANGE_CHECK) && dist != 0x7fffffff) {
+		if (ChecksRange(Sender, flags) && dist != 0x7fffffff) {
 			if (PersonalDistance(tar, Sender) > dist) {
 				if (WalkInsteadOfCast(act, tar->Pos, dist, SpellTakesRound(spellResRef, act), GetSpellGoalRange(spellResRef, Sender, tar))) {
 					gamedata->FreeSpell(spl, Sender->SpellResRef, false);
@@ -2987,7 +2993,7 @@ void SpellPointCore(Scriptable* Sender, Action* parameters, int flags)
 		}
 
 		//move near to target
-		if (flags & SC_RANGE_CHECK) {
+		if (ChecksRange(Sender, flags)) {
 			unsigned int dist = GetSpellDistance(spellResRef, Sender, parameters->pointParameter);
 			if (PersonalDistance(parameters->pointParameter, Sender) > dist) {
 				if (WalkInsteadOfCast(act, parameters->pointParameter, dist, SpellTakesRound(spellResRef, act))) return;
