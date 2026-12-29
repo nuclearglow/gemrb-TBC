@@ -60,14 +60,14 @@ def _State (button, on, locked = False):
 		button.SetState (IE_GUI_BUTTON_SELECTED if on else IE_GUI_BUTTON_UNPRESSED)
 
 class SettingsWindow:
-	def __init__ (self):
+	def __init__ (self, section = 0):
 		self.sections = Settings.Sections ()
 		# the values for "Cancel": one for each variable
 		self.old = {}
 		for name, settings in self.sections:
 			for setting in settings:
 				self.old[setting.variable] = (setting, GemRB.GetVar (setting.variable))
-		self.section = 0
+		self.section = section
 		self.first = 0 # the first setting in the list
 		self.row = 0 # the selected setting
 		self.question = None
@@ -111,7 +111,8 @@ class SettingsWindow:
 		"""A new view goes behind the others."""
 		window = self.window
 		window.SetBackground ("GMPCARBD")
-		window.CreateLabel (5, 44, 9, 552, 28, "REALMS", "settings", IE_FONT_ALIGN_CENTER | IE_FONT_ALIGN_MIDDLE)
+		tabs = GUIOPTKeys.CreateTabs (window, lambda *plate: self.Plate (window, *plate), 0)
+		tabs[1].OnPress (lambda: self.OpenKeys ())
 
 		self.sectionButtons = []
 		for i, (section, settings) in enumerate (self.sections):
@@ -149,7 +150,6 @@ class SettingsWindow:
 				view.OnMouseEnter (lambda view, i = i: self.OnPointer (i))
 			self.grid.append ((name, box))
 
-		# the key window can open above this one: its scroll bar has the number 200
 		self.bar = window.CreateScrollBar (1200, { "x": 592, "y": 113, "w": 12, "h": 231 })
 		self.bar.OnChange (lambda bar: self.OnScroll ())
 		window.SetEventProxy (self.bar)
@@ -157,8 +157,6 @@ class SettingsWindow:
 		self.help = window.CreateTextArea (201, 34, 362, 566, 48, "NORMAL")
 		self.help.SetColor (TEXT) # before the first text with a color
 
-		keys = self.Plate (window, 210, 113, 413, KEY_PLATE, "STONESML", "Assign Keys")
-		keys.OnPress (lambda: self.OpenKeys ())
 		defaults = self.Plate (window, 211, 422, 413, KEY_PLATE, "STONESML", "Defaults")
 		defaults.OnPress (lambda: self.AskDefaults ())
 		save = self.Plate (window, 220, 164, 441, DONE_PLATE, "STONESML", "Save & Close")
@@ -391,13 +389,14 @@ class SettingsWindow:
 		self.Update ()
 
 	def OpenKeys (self):
-		GUIOPTKeys.OpenKeyWindow (self.Resume)
+		"""The other tab. It keeps the changes, as "Save & Close"."""
+		self.Save ()
+		GUIOPTKeys.OpenKeyWindow (self.Reopen)
 
-	def Resume (self):
-		"""The key window is closed. The help texts can have new keys."""
-		self.sections = Settings.Sections ()
-		KeyActions.Listen (self.OnKey)
-		self.Update ()
+	def Reopen (self):
+		"""The tab "Settings" of the key window. A new window: the help texts can have new keys."""
+		global Window
+		Window = SettingsWindow (self.section)
 
 	def Save (self):
 		if not GemRB.SaveConfig ():
