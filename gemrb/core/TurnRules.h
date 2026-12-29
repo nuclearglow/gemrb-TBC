@@ -35,11 +35,19 @@ struct GEM_EXPORT TurnRules {
 		Stops = 0, // a hit always stops the spell
 		Roll = 1 // d20 below the damage and the spell level
 	};
+	// The items that cost only the quick action. A different item in a quick slot costs it also with Potions and All.
+	enum class QuickItems {
+		None = 0,
+		Potions = 1,
+		All = 2 // also scrolls and wands
+	};
 
 	// The default values are the game without options.
 	FreeAttacks freeAttacks = FreeAttacks::All;
 	Order order = Order::OneRoll;
 	SpellHit spellHit = SpellHit::Stops;
+	QuickItems quickItems = QuickItems::Potions;
+	bool freeBackpack = false; // equipment, loot, gifts and the ground cost nothing in the own turn
 
 	// An unknown number gives the default.
 	static TurnRules Read(const variables_t& options);

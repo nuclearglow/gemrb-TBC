@@ -38,6 +38,7 @@ class Setting:
 		self.low, self.high, self.step = 0, 1, 1 # slider
 		self.show = None # the text of the value of a slider
 		self.values = () # choice: (value, text)
+		self.shows = () # choice: the values that only show, a click does not select them
 		self.apply = None # makes a new value work at once
 		self.available = None # the setting shows only if this gives True
 		self.locked = None # the player cannot change it if this gives True
@@ -52,6 +53,14 @@ class Setting:
 			return 1 if value & self.bit else 0
 		return value
 
+	def Next (self, step):
+		"""The next value of a choice."""
+		values = [value for value, text in self.values if value not in self.shows]
+		value = self.Get ()
+		if value in self.shows:
+			return values[0 if step > 0 else -1]
+		return values[((values.index (value) if value in values else 0) + step) % len (values)]
+
 	def Set (self, value):
 		if self.bit is not None:
 			flags = GemRB.GetVar (self.variable) or 0
@@ -61,6 +70,23 @@ class Setting:
 	def Reset (self):
 		if not (self.locked and self.locked ()):
 			self.Set (self.default)
+
+class RuleSet (Setting):
+	"""Sets the values of other settings. It has no variable: the values of the others tell which set is on."""
+	def __init__ (self, label, help, settings, sets, custom):
+		Setting.__init__ (self, CHOICE, label, None, help, None)
+		self.settings = settings
+		self.sets = [values for name, values in sets]
+		self.values = tuple (enumerate ([name for name, values in sets] + [custom]))
+		self.shows = (len (sets),)
+
+	def Get (self):
+		values = tuple (setting.Get () for setting in self.settings)
+		return self.sets.index (values) if values in self.sets else len (self.sets)
+
+	def Set (self, value):
+		for setting, one in zip (self.settings, self.sets[value]):
+			setting.Set (one)
 
 def SetRaw (setting, value):
 	"""Writes the whole variable and makes it work."""
@@ -160,14 +186,22 @@ def Sections ():
 		_Loot ("Valuables from", "Loot Valuables Ratio", "Take Valuables takes items with this value for each pound, or more.", 5, 1, 50, 1, "gp/lb"),
 		Box ("Loot preview", "Loot Distribution Preview", "Faint pictures show which backpack slots get the items.", 1),
 	]
-	fight = _Group ("Rules", [
+	rules = [
 		Choice ("Opportunity attacks", "TB Opportunity Attacks", "A free attack of an enemy in reach. Walking: only if you walk away. All: also if you cast, shoot or use a wand or a scroll. For both sides.", 2,
 			((0, "Off"), (1, "Walking"), (2, "All"))),
 		Choice ("Turn order", "TB Turn Order", "One roll: the order stays for the full fight. Each round: all creatures roll again at the start of a round.", 0,
 			((0, "One roll"), (1, "Each round"))),
+		Choice ("Quick items", "TB Quick Items", "Items that cost only the quick action. Potions: a scroll or a wand costs the action, as a spell. None: all items cost the action.", 1,
+			((0, "None"), (1, "Potions"), (2, "All"))),
 		Choice ("A hit stops a spell", "TB Spell Hit", "A creature that is hit while it casts loses the spell. By a roll: more damage and a higher spell level make this more likely.", 0,
 			((0, "Always"), (1, "By a roll"))),
-	]) + _Group ("View", [
+		Choice ("Backpack and loot", "TB Free Backpack", "Costs action: in a fight, equipment, loot and gifts to a friend use the action. Free: they cost nothing in your own turn.", 0,
+			((0, "Costs action"), (1, "Free"))),
+	]
+	# the values in the order of the rules
+	ruleSet = RuleSet ("Rule set", "Sets the five rules below. Standard: the rules of bgturn. Custom: you changed a rule yourself.", rules,
+		(("Standard", (2, 0, 1, 0, 0)), ("Strict AD&D", (1, 1, 0, 0, 0)), ("Relaxed", (1, 0, 2, 1, 1))), "Custom")
+	fight = _Group ("Rules", [ruleSet] + rules) + _Group ("View", [
 		Choice ("Camera follows turn", "Camera Follows Turn", "The camera moves to the creature that has the turn. Enemies: only for the turns of enemies.", 1,
 			((0, "Off"), (2, "Enemies"), (1, "All"))),
 		Choice ("Camera speed", "TB Camera Speed", "How fast the camera moves to the next creature.", 1,

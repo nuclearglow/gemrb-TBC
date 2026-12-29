@@ -80,6 +80,10 @@ namespace Tactics {
 	void AdjustForMovement(const Context& context, std::vector<Option>& options);
 	// A walk away for a badly hurt actor
 	bool FindRetreat(const Context& context, Step& step);
+	// True if the actor can do the step from the place where it stands
+	bool StaysInPlace(const Context& context, const Step& step);
+	// True if an enemy in reach gets a free attack when the actor casts, shoots or uses a wand
+	bool Provoked(const Context& context);
 	// A potion for the quick action of the turn
 	bool FindQuickStep(const Context& context, Step& step);
 }

@@ -45,14 +45,6 @@ namespace {
 		return std::any_of(threats.begin(), threats.end(), [&](const Actor* foe) { return core->tbcManager.CanMakeOpportunityAttack(foe, context.actor); });
 	}
 
-	// True if a shot or a spell gives a free attack (docs/RULES.md, B85, B115). The test of the engine.
-	bool Provoked(const Context& context)
-	{
-		return core->tbcManager.ActionsProvoke() && std::any_of(context.foes.begin(), context.foes.end(), [&](Actor* foe) {
-			       return core->tbcManager.ReadyForOpportunityAttack(foe, context.actor) && WithinPersonalRange(foe, context.actor, foe->GetWeaponRange(false));
-		       });
-	}
-
 	bool HasMeleeWeapon(const Actor* actor)
 	{
 		const int first = Inventory::GetWeaponSlot();
@@ -89,6 +81,14 @@ namespace {
 		return found;
 	}
 
+}
+
+// A free attack for a shot or a spell (docs/RULES.md, B85, B115). The test of the engine.
+bool Provoked(const Context& context)
+{
+	return core->tbcManager.ActionsProvoke() && std::any_of(context.foes.begin(), context.foes.end(), [&](Actor* foe) {
+		       return core->tbcManager.ReadyForOpportunityAttack(foe, context.actor) && WithinPersonalRange(foe, context.actor, foe->GetWeaponRange(false));
+	       });
 }
 
 void ChooseWeapon(const Context& context)

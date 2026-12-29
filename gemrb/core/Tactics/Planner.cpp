@@ -184,6 +184,26 @@ namespace {
 		if (TBXEnabled()) TBXLog("PLAN search " + TBXActor(actor));
 	}
 
+	// The option "Quick items: All": a wand or a scroll costs only the quick action. The actor uses it and also
+	// attacks or casts. options: the best one first.
+	void AddSecondUse(const Context& context, const std::vector<Option>& options, const Option& option, Plan& plan)
+	{
+		const bool item = option.steps.back().quick;
+		if (item && option.slow) return;
+		for (const Option& other : options) {
+			if (other.slow || other.steps.back().quick == item) continue;
+			if (item) {
+				plan.steps.push_back(other.steps.back());
+			} else if (other.steps.size() == 1 && !(other.spell && Provoked(context)) && StaysInPlace(context, other.steps[0])) {
+				plan.steps.insert(plan.steps.begin(), other.steps[0]);
+			} else {
+				continue;
+			}
+			if (TBXEnabled()) TBXLog(fmt::format("PLAN {} also {}", TBXActor(context.actor), other.label));
+			return;
+		}
+	}
+
 	void MakePlan(Actor* actor, Plan& plan)
 	{
 		Context context = MakeContext(actor);
@@ -196,6 +216,10 @@ namespace {
 		AddAttackOptions(context, options);
 		AddSpellOptions(context, options);
 		AddItemOptions(context, options);
+		Step quick;
+		const bool drinks = FindQuickStep(context, quick);
+		// one quick action in a turn
+		if (drinks) options.erase(std::remove_if(options.begin(), options.end(), [](const Option& option) { return option.steps.back().quick; }), options.end());
 		// A cloud acts one time in each round: the actor must not end its walk in its own cloud.
 		options.erase(std::remove_if(options.begin(), options.end(), [&context](const Option& option) { return EndsInOwnCloud(context, option.steps.back()); }), options.end());
 		AdjustForMovement(context, options);
@@ -214,16 +238,16 @@ namespace {
 			if (far != options.end()) plan.steps.push_back(far->steps.back());
 			SayAction(actor, u"retreats.");
 			if (TBXEnabled()) TBXLog("PLAN retreat " + TBXActor(actor));
-			Step potion;
-			if (FindQuickStep(context, potion)) plan.steps.insert(plan.steps.begin(), potion);
+			if (drinks) plan.steps.insert(plan.steps.begin(), quick);
 			return;
 		}
 
 		const size_t pick = Choose(options, context.mind);
 		const Option& option = options[pick];
 		Start(plan, option);
-		Step quick;
-		if (FindQuickStep(context, quick)) {
+		if (!drinks && core->tbcManager.rules.quickItems == TurnRules::QuickItems::All) AddSecondUse(context, options, option, plan);
+		if (option.potion) SayAction(actor, u"drinks a potion.");
+		if (drinks) {
 			plan.steps.insert(plan.steps.begin(), quick);
 			SayAction(actor, u"drinks a potion.");
 			if (TBXEnabled()) TBXLog(fmt::format("PLAN {} potion slot={}", TBXActor(actor), quick.slot));

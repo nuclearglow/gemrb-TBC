@@ -67,7 +67,8 @@ class SettingsWindow:
 		self.old = {}
 		for name, settings in self.sections:
 			for setting in settings:
-				self.old[setting.variable] = (setting, GemRB.GetVar (setting.variable))
+				if setting.variable:
+					self.old[setting.variable] = (setting, GemRB.GetVar (setting.variable))
 		self.section = section
 		self.lines = () # the list: (heading, None) or (None, place of the setting in the section)
 		self.first = 0 # the first line that shows
@@ -323,10 +324,8 @@ class SettingsWindow:
 	def OnChoice (self, i, step):
 		index = self.At (i)
 		setting = self.Settings ()[index]
-		values = [value for value, text in setting.values]
-		now = values.index (setting.Get ()) if setting.Get () in values else 0
 		self.row = index
-		setting.Set (values[(now + step) % len (values)])
+		setting.Set (setting.Next (step))
 		self.Update ()
 
 	def OnSlide (self, i):
@@ -385,9 +384,7 @@ class SettingsWindow:
 		if setting.kind == BOX:
 			setting.Set (0 if setting.Get () else 1)
 		elif setting.kind == CHOICE:
-			values = [value for value, text in setting.values]
-			now = values.index (setting.Get ()) if setting.Get () in values else 0
-			setting.Set (values[(now + step) % len (values)])
+			setting.Set (setting.Next (step))
 		else:
 			setting.Set (min (setting.high, max (setting.low, setting.Get () + step * setting.step)))
 		self.Update ()

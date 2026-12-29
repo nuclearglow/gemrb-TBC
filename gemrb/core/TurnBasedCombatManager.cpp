@@ -2410,12 +2410,12 @@ bool TurnBasedCombatManager::CanChangeEquipment(Actor* actor) const
 	if (!core->IsTurnBased() || !actor->InInitiativeList()) return true;
 	// A free attack and a later phase are an attack only (docs/RULES.md, B63, B70)
 	if (actor != currentTurnBasedActor || FreeAttackRuns() || currentTurnBasedList != 0) return false;
-	return equipmentPaidBy == actor || HasMainAction();
+	return rules.freeBackpack || equipmentPaidBy == actor || HasMainAction();
 }
 
 void TurnBasedCombatManager::PayEquipmentChange(Actor* actor)
 {
-	if (!core->IsTurnBased() || !actor->InInitiativeList() || equipmentPaidBy == actor) return;
+	if (rules.freeBackpack || !core->IsTurnBased() || !actor->InInitiativeList() || equipmentPaidBy == actor) return;
 	if (actor != currentTurnBasedActor) return;
 	if (UseMainAction()) {
 		equipmentPaidBy = actor;
@@ -2427,12 +2427,12 @@ bool TurnBasedCombatManager::CanLoot(const Actor* actor, ieDword containerID) co
 	if (!core->IsTurnBased() || !actor->InInitiativeList()) return true;
 	// A free attack and a later phase are an attack only (docs/RULES.md, B63, B70)
 	if (actor != currentTurnBasedActor || FreeAttackRuns() || currentTurnBasedList != 0) return false;
-	return (lootPaidBy == actor && lootPaidFor == containerID) || HasMainAction();
+	return rules.freeBackpack || (lootPaidBy == actor && lootPaidFor == containerID) || HasMainAction();
 }
 
 void TurnBasedCombatManager::PayLoot(Actor* actor, ieDword containerID)
 {
-	if (!core->IsTurnBased() || !actor->InInitiativeList()) return;
+	if (rules.freeBackpack || !core->IsTurnBased() || !actor->InInitiativeList()) return;
 	if (actor != currentTurnBasedActor || (lootPaidBy == actor && lootPaidFor == containerID)) return;
 	UseMainAction();
 	lootPaidBy = actor;
@@ -2444,13 +2444,13 @@ bool TurnBasedCombatManager::CanUseGround(const Actor* actor, bool freeAction) c
 	if (!core->IsTurnBased() || !actor->InInitiativeList()) return true;
 	if (actor != currentTurnBasedActor || FreeAttackRuns()) return false;
 	// The free action stays usable in a later phase (docs/RULES.md, B36)
-	if (freeAction) return groundFreePaidBy == actor || HasFreeAction();
-	return currentTurnBasedList == 0 && (groundActionPaidBy == actor || HasMainAction());
+	if (freeAction) return rules.freeBackpack || groundFreePaidBy == actor || HasFreeAction();
+	return currentTurnBasedList == 0 && (rules.freeBackpack || groundActionPaidBy == actor || HasMainAction());
 }
 
 void TurnBasedCombatManager::PayGround(Actor* actor, bool freeAction)
 {
-	if (!core->IsTurnBased() || !actor->InInitiativeList() || actor != currentTurnBasedActor) return;
+	if (rules.freeBackpack || !core->IsTurnBased() || !actor->InInitiativeList() || actor != currentTurnBasedActor) return;
 	Actor*& paidBy = freeAction ? groundFreePaidBy : groundActionPaidBy;
 	if (paidBy == actor) return;
 	if (freeAction) {
@@ -2466,12 +2466,12 @@ bool TurnBasedCombatManager::CanGive(const Actor* giver, const Actor* receiver) 
 	if (!core->IsTurnBased() || !giver->InInitiativeList()) return true;
 	// A free attack and a later phase are an attack only (docs/RULES.md, B63, B70)
 	if (giver != currentTurnBasedActor || FreeAttackRuns() || currentTurnBasedList != 0) return false;
-	return (givePaidBy == giver && givePaidFor == receiver->GetGlobalID()) || HasMainAction();
+	return rules.freeBackpack || (givePaidBy == giver && givePaidFor == receiver->GetGlobalID()) || HasMainAction();
 }
 
 void TurnBasedCombatManager::PayGive(Actor* giver, const Actor* receiver)
 {
-	if (!core->IsTurnBased() || !giver->InInitiativeList() || giver != currentTurnBasedActor) return;
+	if (rules.freeBackpack || !core->IsTurnBased() || !giver->InInitiativeList() || giver != currentTurnBasedActor) return;
 	if (givePaidBy == giver && givePaidFor == receiver->GetGlobalID()) return;
 	UseMainAction();
 	givePaidBy = giver;
@@ -2616,7 +2616,12 @@ void TurnBasedCombatManager::KeepPotionBeforeFight(const Actor* actor)
 		found = spentActions.emplace(actor->GetGlobalID(), SpentActions {}).first;
 		found->second.time = now;
 	}
-	found->second.freeAction = true;
+	// No turn runs: read the option now
+	if (TurnRules::Read(core->GetDictionary()).quickItems == TurnRules::QuickItems::None) {
+		found->second.lists |= 1;
+	} else {
+		found->second.freeAction = true;
+	}
 }
 
 bool TurnBasedCombatManager::FlameBurns(const Actor* actor)

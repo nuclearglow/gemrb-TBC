@@ -7146,8 +7146,12 @@ static bool FreeAttackStopsItem(Actor* act, ieWord itemType, bool thrown, int sl
 		act->ChargeItem(slot, header, item, itm, true, !(flags & UI_NOCHARGE));
 		gamedata->FreeItem(itm, itemRef, false);
 	}
-	core->tbcManager.UseMainAction();
-	act->RemoveFromAdditionInitiativeLists();
+	if (ItemUsesFreeAction(act, slot, itemType)) {
+		core->tbcManager.UseFreeAction();
+	} else {
+		core->tbcManager.UseMainAction();
+		act->RemoveFromAdditionInitiativeLists();
+	}
 	return true;
 }
 
@@ -7266,14 +7270,15 @@ void GameScript::UseItem(Scriptable* Sender, Holder<Action> parameters)
 		}
 		// An extra attack turn gives an attack. A potion uses the free action, so the character
 		// can also drink a potion in this turn (B36).
-		if (core->tbcManager.currentTurnBasedList != 0 && itemType != 9) { // 9 = IT_POTION
+		tbcFreeAction = ItemUsesFreeAction(act, Slot, itemType);
+		if (core->tbcManager.currentTurnBasedList != 0 && !(tbcFreeAction && itemType == 9)) { // 9 = IT_POTION
 			return;
 		}
-		tbcFreeAction = ItemUsesFreeAction(act, Slot, itemType);
 		if (tbcFreeAction ? !core->tbcManager.HasFreeAction() : !core->tbcManager.HasMainAction()) {
-			// The free action is used. Tell the player, and do not keep the action.
-			if (tbcFreeAction) {
-				String msg = fmt::format(u"{} has no quick action left in this turn.", act->GetShortName());
+			// The action is used. Tell the player, and do not keep the action.
+			if (tbcFreeAction || itemType == 9) {
+				const char16_t* left = tbcFreeAction ? u"quick action left in this turn" : u"action left to use this item";
+				String msg = fmt::format(u"{} has no {}.", act->GetShortName(), left);
 				displaymsg->DisplayString(std::move(msg), GUIColors::WHITE, nullptr);
 				Sender->ReleaseCurrentAction();
 			}
@@ -7294,8 +7299,10 @@ void GameScript::UseItem(Scriptable* Sender, Holder<Action> parameters)
 		} else {
 			core->tbcManager.UseMainAction();
 		}
-		// A potion costs only the free action: the character keeps its next attacks.
-		if (itemType != 9) {
+		// A potion that costs only the free action: the character keeps its next attacks. With the option
+		// "Quick items: All" this is true for each item that costs only the free action.
+		const bool all = core->tbcManager.rules.quickItems == TurnRules::QuickItems::All;
+		if (!tbcFreeAction || (itemType != 9 && !all)) {
 			act->RemoveFromAdditionInitiativeLists();
 		}
 	}
@@ -7383,7 +7390,9 @@ void GameScript::UseItemPoint(Scriptable* Sender, Holder<Action> parameters)
 		} else {
 			core->tbcManager.UseMainAction();
 		}
-		act->RemoveFromAdditionInitiativeLists();
+		if (!tbcFreeAction || core->tbcManager.rules.quickItems != TurnRules::QuickItems::All) {
+			act->RemoveFromAdditionInitiativeLists();
+		}
 	}
 }
 
