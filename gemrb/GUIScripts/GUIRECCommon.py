@@ -46,6 +46,7 @@ else:
 	PortraitNameSuffix = "G"
 
 PortraitPictureButton = None
+PortraitChanged = False
 PortraitList1 = PortraitList2 = RowCount1 = RowCount2 = None
 
 # the available sounds
@@ -127,7 +128,7 @@ def OpenCustomizeWindow ():
 	return
 
 def OpenPortraitSelectWindow ():
-	global PortraitPictureButton
+	global PortraitPictureButton, PortraitChanged
 
 	SubCustomizeWindow = GemRB.LoadWindow (18, "GUIREC")
 	SubCustomizeWindow.AddAlias("SUB_WIN", 0)
@@ -163,34 +164,40 @@ def OpenPortraitSelectWindow ():
 
 	# get players gender and portrait
 	Pc = GemRB.GameGetSelectedPCSingle ()
-	PcPortrait = GemRB.GetPlayerPortrait (Pc, 0)["ResRef"]
+	PcPortrait = GemRB.GetPlayerPortrait (Pc, 0)
 
 	# initialize and set portrait
 	Portrait.Init (Gender)
-	Portrait.Set (PcPortrait)
-	PortraitPictureButton.SetPicture (Portrait.Name () + PortraitNameSuffix, "NOPORTLG")
+	PortraitChanged = False
+	if Portrait.Set (PcPortrait["ResRef"]):
+		PortraitPictureButton.SetPicture (Portrait.Name () + PortraitNameSuffix, "NOPORTLG")
+	else:
+		# a custom portrait is not in the table
+		PortraitPictureButton.SetPicture (PcPortrait["Sprite"] or "NOPORTLG")
 
 	SubCustomizeWindow.ShowModal (MODAL_SHADOW_GRAY)
 	return
 
 def PortraitDonePress ():
 	pc = GemRB.GameGetSelectedPCSingle ()
-	# eh, different sizes
-	if GameCheck.IsBG2OrEE ():
-		GemRB.FillPlayerInfo (pc, Portrait.Name () + "M", Portrait.Name () + "S")
-	else:
-		GemRB.FillPlayerInfo (pc, Portrait.Name () + "L", Portrait.Name () + "S")
+	# without a change keep the portrait: it can be a custom one
+	if PortraitChanged:
+		# eh, different sizes
+		LargeSuffix = "M" if GameCheck.IsBG2OrEE () else "L"
+		GemRB.FillPlayerInfo (pc, Portrait.Name () + LargeSuffix, Portrait.Name () + "S")
 	GemRB.GetView("SUB_WIN", 0).Close()
 	return
 
 def PortraitLeftPress ():
-	global PortraitPictureButton
+	global PortraitChanged
 
+	PortraitChanged = True
 	PortraitPictureButton.SetPicture (Portrait.Previous () + PortraitNameSuffix, "NOPORTLG")
 
 def PortraitRightPress ():
-	global PortraitPictureButton
+	global PortraitChanged
 
+	PortraitChanged = True
 	PortraitPictureButton.SetPicture (Portrait.Next () + PortraitNameSuffix, "NOPORTLG")
 
 def OpenCustomPortraitWindow ():

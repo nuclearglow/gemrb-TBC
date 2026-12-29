@@ -41,26 +41,28 @@ def Init (PortraitGender):
 	PortraitCount = 0
 	Gender = PortraitGender
 
-# sets index to given protraitname
+# sets index to given portrait name
+# returns False if the table has no such portrait for the current gender
 def Set (PortraitName):
 	global PortraitCount
 
+	PortraitName = PortraitName.upper ()
+
 	# removes the size marking character at the end
 	if GameCheck.IsBG2OrEE ():
-		PortraitName = PortraitName.rstrip ("[ms]")
+		Sizes = ("M", "S")
 	else:
-		PortraitName = PortraitName.rstrip ("[ls]")
-	
-	# capitalize PortraitName
-	PortraitName = PortraitName.upper ()
+		Sizes = ("L", "S")
+	if PortraitName.endswith (Sizes):
+		PortraitName = PortraitName[:-1]
 
 	# search table
 	for i in range(0, PortraitsTable.GetRowCount ()):
-		if PortraitName == PortraitsTable.GetRowName (i).upper ():
+		if PortraitName == PortraitsTable.GetRowName (i).upper () and PortraitsTable.GetValue (i, 0) == Gender:
 			PortraitCount = i
-			break
+			return True
 
-	return
+	return False
 
 # returns next portrait name
 def Next ():
