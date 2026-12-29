@@ -2989,6 +2989,10 @@ void Actor::RefreshEffects(bool first, const stats_t& previous)
 		}
 		Modified[IE_NUMBEROFATTACKS] = apr;
 	}
+	// the Mislead illusion has a malus, so that it cannot attack
+	if (static_cast<int>(GetStat(IE_NUMBEROFATTACKS)) < 0) {
+		Modified[IE_NUMBEROFATTACKS] = 0;
+	}
 
 	// A loaded creature with a timed unconscious effect is on the ground already.
 	// InitStatsOnLoad sees only the permanent state (B133).
@@ -7211,7 +7215,8 @@ ieDword Actor::GetNumberOfAttacks()
 		if (GetStat(IE_STATE_ID) & STATE_HASTED) bonus += 2;
 	} else {
 		base = GetStat(IE_NUMBEROFATTACKS);
-		if (inventory.FistsEquipped()) {
+		// the Mislead illusion of a monk has no attacks
+		if (base && inventory.FistsEquipped()) {
 			bonus = gamedata->GetMonkBonus(0, GetMonkLevel());
 		}
 	}
@@ -12127,6 +12132,33 @@ ieDword Actor::GetClassLevel(const ieDword isClass) const
 			return 0;
 	}
 	return BaseStats[levelStat];
+}
+
+// The best saving throw in the tables of the classes after the loss of "drain" levels. 0: no table.
+// saveRow: the order of the tables and of the stats, from IE_SAVEVSDEATH
+int Actor::GetClassSave(int saveRow, int drain) const
+{
+	if (third || !HasPlayerClass()) return 0;
+	AutoTable classes = gamedata->LoadTable("classes");
+	if (!classes) return 0;
+
+	std::vector<int> active;
+	for (int i = 0; i < ISCLASSES; i++) {
+		// the first class of a dual-class character has no part, as at a level up
+		if (GetClassLevel(i) && !(IsDualClassed() && (BaseStats[IE_MC_FLAGS] & mcwasflags[i]))) active.push_back(i);
+	}
+	// each class of a multi-class character loses its part, as on the record screen
+	if (IsMultiClassed() && !active.empty()) drain /= static_cast<int>(active.size());
+
+	int best = 0;
+	for (int i : active) {
+		AutoTable saves = gamedata->LoadTable(ResRef(classes->QueryField(isclassnames[i], "SAVE")), true);
+		if (!saves || !saves->GetColumnCount()) continue;
+		int level = Clamp<int>(int(GetClassLevel(i)) - drain, 1, saves->GetColumnCount());
+		int save = saves->QueryFieldSigned<int>(saveRow, level - 1);
+		if (save && (!best || save < best)) best = save;
+	}
+	return best;
 }
 
 bool Actor::IsDualInactive() const

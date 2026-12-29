@@ -6328,13 +6328,16 @@ int fx_leveldrain_modifier(Scriptable* /*Owner*/, Actor* target, Effect* fx)
 	if (mod * 4 < signed(x)) {
 		x = mod * 4;
 	}
+	int drained = STAT_GET(IE_LEVELDRAIN);
 	STAT_ADD(IE_LEVELDRAIN, mod);
 	STAT_SUB(IE_MAXHITPOINTS, x);
-	HandleBonus(target, IE_SAVEVSDEATH, -mod, fx->TimingMode);
-	HandleBonus(target, IE_SAVEVSWANDS, -mod, fx->TimingMode);
-	HandleBonus(target, IE_SAVEVSPOLY, -mod, fx->TimingMode);
-	HandleBonus(target, IE_SAVEVSBREATH, -mod, fx->TimingMode);
-	HandleBonus(target, IE_SAVEVSSPELL, -mod, fx->TimingMode);
+	// the effect stays and acts at each refresh, so it must not change the base stats
+	for (int row = 0; row < 5; row++) {
+		int before = target->GetClassSave(row, drained);
+		// a creature with no class table gets one point for each level
+		int malus = before ? target->GetClassSave(row, drained + mod) - before : mod;
+		HandleBonus(target, IE_SAVEVSDEATH + row, -malus, FX_DURATION_INSTANT_LIMITED);
+	}
 
 	// to-hit gets recalculated based on class, but we just estimate it
 	STAT_SUB(IE_TOHIT, mod / 2);
