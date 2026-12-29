@@ -266,7 +266,8 @@ def UpdateLogWindow (JournalWindow):
 		# user notes use date as the title
 		if Section == 0:
 			JournalTitle = "\n[color=003d00]" + entryTime + "[/color]\n"
-			JournalText = GemRB.GetString (je['Text']).rstrip() + "\n"
+			# a bracket that the player typed does not start a tag
+			JournalText = GemRB.GetString (je['Text']).rstrip().replace ("[", "\\[") + "\n"
 			Notes.append (JournalTitle + JournalText)
 			continue
 		else:
