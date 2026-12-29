@@ -280,14 +280,30 @@ void TurnBasedCombatManager::NoteAttackAbility(Actor* actor)
 	actor->lastInit = core->GetGame()->GetGameTimeReal();
 }
 
+// 0: no change of the speed, -1: slowed, 1 to 3: the types of haste
+static int GetHasteState(const Actor* actor)
+{
+	ieDword state = actor->GetStat(IE_STATE_ID);
+	if (state & STATE_HASTED) {
+		return 2 + static_cast<int>(actor->GetStat(IE_IMPROVEDHASTE));
+	}
+	return state & STATE_SLOWED ? -1 : 0;
+}
+
+static void CountAttacksAgain(InitiativeSlot& slot)
+{
+	slot.actor->CountAttacks();
+	slot.laterPhases = slot.laterPhasesLost ? 0 : Clamp(slot.actor->attackcount - 1, 0, TurnBasedCombatManager::MAX_ATTACK_LISTS - 1);
+	slot.hasteState = GetHasteState(slot.actor);
+}
+
 void TurnBasedCombatManager::UpdateAttacks(Actor* actor)
 {
 	InitiativeSlot* slot = GetCurrentTurnBasedSlot();
 	if (!slot || slot->actor != actor || currentTurnBasedList != 0 || !(slot->attackAbility || slot->attackAbilityEnded) || FreeAttackRuns()) {
 		return;
 	}
-	actor->CountAttacks();
-	slot->laterPhases = slot->laterPhasesLost ? 0 : Clamp(actor->attackcount - 1, 0, MAX_ATTACK_LISTS - 1);
+	CountAttacksAgain(*slot);
 }
 
 void TurnBasedCombatManager::NoteShot(const Actor* actor, ieDword targetID)
@@ -788,6 +804,10 @@ void TurnBasedCombatManager::InitTurnBasedSlot()
 	if (!currentTurnBasedActor) {
 		return;
 	}
+	// Haste or Slow before the turn changes the attacks of this turn (docs/RULES.md, B348)
+	if (currentTurnBasedList == 0 && slot->haveaction && slot->hasteState != GetHasteState(currentTurnBasedActor)) {
+		CountAttacksAgain(*slot);
+	}
 	if (TBXEnabled()) TBXLog(fmt::format("TURN-START {} {} queue={}", TBXActor(currentTurnBasedActor), TBXSlot(slot), currentTurnBasedActor->GetNextAction() ? 1 : 0));
 
 	if (currentTurnBasedActor->IsPC() && currentTurnBasedActor->GetStance() != IE_ANI_CAST && !currentTurnBasedActor->TurnBasedSpell) {
@@ -828,6 +848,7 @@ static void ResetSlot(InitiativeSlot& slot)
 	slot.attackAbility = false;
 	// The later phases come only after a melee attack (docs/RULES.md, B63)
 	slot.laterPhases = std::min(std::max(slot.actor->attackcount - 1, 0), TurnBasedCombatManager::MAX_ATTACK_LISTS - 1);
+	slot.hasteState = GetHasteState(slot.actor);
 }
 
 void TurnBasedCombatManager::FirstRoundStart()

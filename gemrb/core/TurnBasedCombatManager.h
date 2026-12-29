@@ -57,6 +57,7 @@ struct InitiativeSlot {
 	float movesKept = 1.0f; // List 0 only: the movement at the start of the turn, less than 1 after turn-based mode off and on
 	bool meleeAttack = false; // The actor made a melee attack in this phase
 	int laterPhases = 0; // List 0 only: the number of later phases that the attacks of the round can give
+	int hasteState = 0; // List 0 only: Haste or Slow of the actor when laterPhases was counted (B348)
 	bool laterPhasesLost = false; // List 0 only: the actor walked or changed the weapon and gets no later phase in this round
 	bool attackAbility = false; // List 0 only: the actor used an attack ability in this turn (B245)
 	bool attackAbilityEnded = false; // List 0 only: the actor used an attack ability in the last round (B245)
