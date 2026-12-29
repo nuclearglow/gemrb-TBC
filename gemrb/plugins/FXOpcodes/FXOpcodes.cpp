@@ -994,7 +994,7 @@ static inline void PlayRemoveEffect(const Actor* target, const Effect* fx, Strin
 }
 
 //resurrect code used in many places
-static void Resurrect(const Scriptable* Owner, Actor* target, const Effect* fx, const Point& p)
+static void Resurrect(const Scriptable* Owner, Actor* target, const Effect* fx, Point p)
 {
 	const Scriptable* caster = GetCasterObject();
 	if (!caster) {
@@ -1003,6 +1003,8 @@ static void Resurrect(const Scriptable* Owner, Actor* target, const Effect* fx, 
 	const Map* area = caster->GetCurrentArea();
 
 	if (area && target->GetCurrentArea() != area) {
+		// The place of the effect can be the place of the body in the other area
+		if (caster->Type == ST_ACTOR) p = caster->Pos;
 		MoveBetweenAreasCore(target, area->GetScriptRef(), p, fx->Parameter2, true);
 	}
 	target->Resurrect(p);
