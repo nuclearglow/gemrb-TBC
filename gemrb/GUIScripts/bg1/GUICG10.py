@@ -66,9 +66,11 @@ def OnLoad():
 		j=j+1
 		if Allowed ==0:
 			continue
-		Button.SetState(IE_GUI_BUTTON_ENABLED)
 		Button.OnPress (ClassPress)
 		Button.SetVarAssoc("Class", i) #multiclass, actually
+		# SetVarAssoc selects the button: clear it, the player must select
+		Button.SetState(IE_GUI_BUTTON_ENABLED)
+	GemRB.SetVar ("Class", 0)
 
 	BackButton = ClassWindow.GetControl(14)
 	BackButton.SetText(15416)

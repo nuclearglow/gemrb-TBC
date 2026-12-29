@@ -55,6 +55,9 @@ def OnLoad():
 
 	MaleButton.SetVarAssoc("Gender",1)
 	FemaleButton.SetVarAssoc("Gender",2)
+	# SetVarAssoc selects the button: clear it, the player must select
+	FemaleButton.SetState(IE_GUI_BUTTON_ENABLED)
+	GemRB.SetVar("Gender",0)
 	MaleButton.OnPress (ClickedMale)
 	FemaleButton.OnPress (ClickedFemale)
 	DoneButton.OnPress (NextPress)
