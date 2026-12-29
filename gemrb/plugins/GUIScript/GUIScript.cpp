@@ -2917,6 +2917,38 @@ static PyObject* GemRB_CreateMovement(PyObject* /*self*/, PyObject* args)
 	Py_RETURN_NONE;
 }
 
+PyDoc_STRVAR(GemRB_DelayTravel__doc,
+	     "===== DelayTravel =====\n\
+\n\
+**Prototype:** GemRB.DelayTravel ()\n\
+\n\
+**Description:** Delays the travel over the world map in a turn-based fight. \n\
+The enemies in reach make their free attacks first. Then the engine calls \n\
+GUIMACommon.StartTravel, if the party can still travel.\n\
+\n\
+**Parameters:** N/A\n\
+\n\
+**Return value:** bool - False if there is no turn: the travel starts at once\n\
+\n\
+**See also:** [CreateMovement](CreateMovement.md)\n\
+");
+
+static PyObject* GemRB_DelayTravel(PyObject* /*self*/, PyObject* /*args*/)
+{
+	Actor* actor = core->IsTurnBased() ? core->tbcManager.currentTurnBasedActor : nullptr;
+	if (!actor || !actor->IsPC()) {
+		Py_RETURN_FALSE;
+	}
+	Action* travel = GenerateAction("NIDSpecial2()");
+	if (!travel) {
+		Py_RETURN_FALSE;
+	}
+	travel->int0Parameter = 1;
+	actor->Stop();
+	actor->AddAction(travel);
+	Py_RETURN_TRUE;
+}
+
 PyDoc_STRVAR(GemRB_UpdateWorldMap__doc,
 	     "===== UpdateWorldMap =====\n\
 \n\
@@ -2951,58 +2983,28 @@ static PyObject* GemRB_UpdateWorldMap(PyObject* /*self*/, PyObject* args)
 	Py_RETURN_NONE;
 }
 
-PyDoc_STRVAR(GemRB_WorldMap_GetDestinationArea__doc,
-	     "===== WorldMap_GetDestinationArea =====\n\
-\n\
-**Metaclass Prototype:** GetDestinationArea ([RndEncounter])\n\
-\n\
-**Description:** Returns a dictionary of the selected area by the worldmap \n\
-control. If the route is blocked, then Distance will return a negative \n\
-value and Destination/Entrance won't be set. Random encounters could be \n\
-optionally evaluated. If the random encounter flag is set, the random \n\
-encounters will be evaluated too.\n\
-\n\
-**Parameters:**\n\
-  * RndEncounter - check for random encounters?\n\
-\n\
-**Return value:** Dictionary\n\
-  * Target      - The target area selected by the player\n\
-  * Distance    - The traveling distance, if it is negative, the way is blocked\n\
-  * Destination - The area resource reference where the player arrives (if there was a random encounter, it differs from Target)\n\
-  * Entrance    - The area entrance in the Destination area, it could be empty, in this casethe player should appear in middle of the area\n\
-\n\
-**See also:** [Window_CreateWorldMapControl](Window_CreateWorldMapControl.md), [CreateMovement](CreateMovement.md)");
-
-static PyObject* GemRB_WorldMap_GetDestinationArea(PyObject* self, PyObject* args)
+// eval: also decide on a random encounter
+static PyObject* GetTravelDestination(const WMPAreaEntry* target, int eval)
 {
-	int eval = 0;
-	PARSE_ARGS(args, "O|i", &self, &eval);
-
-	const WorldMapControl* wmc = GetView<WorldMapControl>(self);
-	ABORT_IF_NULL(wmc);
-	//no area was pointed on
-	if (!wmc->Area) {
-		Py_RETURN_NONE;
-	}
 	WorldMap* wm = core->GetWorldMap();
 	//the area the user clicked on
-	PyObject* dict = Py_BuildValue("{s:s,s:s}", "Target", wmc->Area->AreaName.c_str(), "Destination", wmc->Area->AreaName.c_str());
+	PyObject* dict = Py_BuildValue("{s:s,s:s}", "Target", target->AreaName.c_str(), "Destination", target->AreaName.c_str());
 
-	if (wmc->Area->AreaName == core->GetGame()->CurrentArea) {
+	if (target->AreaName == core->GetGame()->CurrentArea) {
 		PyDict_SetItemString(dict, "Distance", DecRef(PyLong_FromLong, -1));
 		return dict;
 	}
 
 	bool encounter;
 	int distance;
-	WMPAreaLink* wal = wm->GetEncounterLink(wmc->Area->AreaName, encounter);
+	WMPAreaLink* wal = wm->GetEncounterLink(target->AreaName, encounter);
 	if (!wal) {
 		PyDict_SetItemString(dict, "Distance", DecRef(PyLong_FromLong, -1));
 		return dict;
 	}
 	PyDict_SetItemString(dict, "Entrance", DecRef(PyString_FromStringView, wal->DestEntryPoint));
 	PyDict_SetItemString(dict, "Direction", DecRef(PyLong_FromLong, wal->DirectionFlags));
-	distance = wm->GetDistance(wmc->Area->AreaName);
+	distance = wm->GetDistance(target->AreaName);
 
 	if (!eval) {
 		PyDict_SetItemString(dict, "Distance", DecRef(PyLong_FromLong, distance));
@@ -3053,6 +3055,72 @@ static PyObject* GemRB_WorldMap_GetDestinationArea(PyObject* self, PyObject* arg
 
 	PyDict_SetItemString(dict, "Distance", DecRef(PyLong_FromLong, distance));
 	return dict;
+}
+
+PyDoc_STRVAR(GemRB_WorldMap_GetDestinationArea__doc,
+	     "===== WorldMap_GetDestinationArea =====\n\
+\n\
+**Metaclass Prototype:** GetDestinationArea ([RndEncounter])\n\
+\n\
+**Description:** Returns a dictionary of the selected area by the worldmap \n\
+control. If the route is blocked, then Distance will return a negative \n\
+value and Destination/Entrance won't be set. Random encounters could be \n\
+optionally evaluated. If the random encounter flag is set, the random \n\
+encounters will be evaluated too.\n\
+\n\
+**Parameters:**\n\
+  * RndEncounter - check for random encounters?\n\
+\n\
+**Return value:** Dictionary\n\
+  * Target      - The target area selected by the player\n\
+  * Distance    - The traveling distance, if it is negative, the way is blocked\n\
+  * Destination - The area resource reference where the player arrives (if there was a random encounter, it differs from Target)\n\
+  * Entrance    - The area entrance in the Destination area, it could be empty, in this casethe player should appear in middle of the area\n\
+\n\
+**See also:** [Window_CreateWorldMapControl](Window_CreateWorldMapControl.md), [CreateMovement](CreateMovement.md)");
+
+static PyObject* GemRB_WorldMap_GetDestinationArea(PyObject* self, PyObject* args)
+{
+	int eval = 0;
+	PARSE_ARGS(args, "O|i", &self, &eval);
+
+	const WorldMapControl* wmc = GetView<WorldMapControl>(self);
+	ABORT_IF_NULL(wmc);
+	//no area was pointed on
+	if (!wmc->Area) {
+		Py_RETURN_NONE;
+	}
+	return GetTravelDestination(wmc->Area, eval);
+}
+
+PyDoc_STRVAR(GemRB_GetTravelDestination__doc,
+	     "===== GetTravelDestination =====\n\
+\n\
+**Prototype:** GemRB.GetTravelDestination (AreaName[, RndEncounter])\n\
+\n\
+**Description:** Returns the same dictionary as WorldMap_GetDestinationArea \n\
+for an area of the world map. It needs no world map window.\n\
+\n\
+**Parameters:**\n\
+  * AreaName - the name of the area on the world map\n\
+  * RndEncounter - check for random encounters\n\
+\n\
+**Return value:** dict, or None if the area is not on the world map\n\
+\n\
+**See also:** [WorldMap_GetDestinationArea](WorldMap_GetDestinationArea.md)\n\
+");
+
+static PyObject* GemRB_GetTravelDestination(PyObject* /*self*/, PyObject* args)
+{
+	PyObject* area = nullptr;
+	int eval = 0;
+	PARSE_ARGS(args, "O|i", &area, &eval);
+
+	const WMPAreaEntry* target = core->GetWorldMap()->GetArea(ResRefFromPy(area));
+	if (!target) {
+		Py_RETURN_NONE;
+	}
+	return GetTravelDestination(target, eval);
 }
 
 PyDoc_STRVAR(GemRB_Button_SetHotKey__doc,
@@ -15039,6 +15107,7 @@ static PyMethodDef GemRBMethods[] = {
 	METHOD(CreateCreature, METH_VARARGS),
 	METHOD(CreateItem, METH_VARARGS),
 	METHOD(CreateMovement, METH_VARARGS),
+	METHOD(DelayTravel, METH_NOARGS),
 	METHOD(CreatePlayer, METH_VARARGS),
 	METHOD(CreateString, METH_VARARGS),
 	METHOD(CreateView, METH_VARARGS),
@@ -15165,6 +15234,7 @@ static PyMethodDef GemRBMethods[] = {
 	METHOD(GetSystemVariable, METH_VARARGS),
 	METHOD(GetToken, METH_VARARGS),
 	METHOD(GetTooltipState, METH_NOARGS),
+	METHOD(GetTravelDestination, METH_VARARGS),
 	METHOD(GetVar, METH_VARARGS),
 	METHOD(GetView, METH_VARARGS),
 	METHOD(HardEndPL, METH_NOARGS),

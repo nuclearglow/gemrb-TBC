@@ -23,13 +23,17 @@ import GameCheck
 import GUICommonWindows
 from GUIDefines import STR_AREANAME, LOG_MESSAGE, ColorWhite
 
+# the area on the world map that the player selected, for StartTravel
+Travel = None
+
 def MoveToNewArea ():
+	global Travel
+
 	import GUIMA
-	travel = GUIMA.WorldMapControl.GetDestinationArea (not GameCheck.IsPST()) # no random encounters in pst, AFAIR
+	travel = GUIMA.WorldMapControl.GetDestinationArea ()
 	if not travel:
 		return
 
-	hours = travel["Distance"]
 	GUICommonWindows.CloseTopWindow ()
 	if GemRB.GetView ("WIN_PSTWMAP"):
 		GemRB.GetView ("WIN_PSTWMAP").Close ()
@@ -37,9 +41,24 @@ def MoveToNewArea ():
 
 	if travel["Destination"].lower() == GemRB.GetGameString(STR_AREANAME).lower():
 		return
-	elif hours == -1:
+	elif travel["Distance"] == -1:
 		print ("Invalid target", travel)
 		return
+
+	Travel = travel["Target"]
+	# in a turn, the enemies make their free attacks first. Then the engine calls StartTravel
+	if not GemRB.DelayTravel ():
+		StartTravel ()
+
+def StartTravel ():
+	global Travel
+
+	# decide on a random encounter only when the party leaves
+	travel = GemRB.GetTravelDestination (Travel, not GameCheck.IsPST()) # no random encounters in pst, AFAIR
+	Travel = None
+	if not travel or travel["Distance"] == -1:
+		return
+	hours = travel["Distance"]
 
 	# pst drops you off in the center
 	entrance = travel["Entrance"]

@@ -820,6 +820,11 @@ void Interface::HandleEvents()
 		}
 	}
 
+	if (EventFlag & EF_TRAVEL) {
+		EventFlag &= ~EF_TRAVEL;
+		guiscript->RunFunction("GUIMACommon", "StartTravel");
+	}
+
 	if (EventFlag & EF_CONTROL) {
 		// handle this before clearing EF_CONTROL
 		// otherwise we do this every frame
