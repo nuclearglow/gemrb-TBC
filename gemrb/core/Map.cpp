@@ -2385,6 +2385,11 @@ void Map::PurgeArea(bool items)
 		ac->SetMap(nullptr);
 
 		if (ac->Modified[IE_STATE_ID] & STATE_NOSAVE) {
+			// a statue is not a corpse: only Stone to Flesh or an attack ends it
+			if (ac->Modified[IE_STATE_ID] & STATE_PETRIFIED && ac->ValidTarget(GA_NO_DEAD)) {
+				continue;
+			}
+
 			if (ac->Modified[IE_MC_FLAGS] & MC_KEEP_CORPSE) {
 				continue;
 			}
