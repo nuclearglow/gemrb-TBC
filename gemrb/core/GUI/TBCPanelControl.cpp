@@ -176,7 +176,8 @@ namespace {
 		// F88: the icon of the spell is the last icon, next to the casting icon
 		Holder<Sprite2D> spellIcon;
 		size_t casting = icons.find(CASTING_ICON_CHR);
-		if (casting != String::npos) {
+		// the party does not know which spell another creature casts (B359)
+		if (actor->InParty && casting != String::npos) {
 			spellIcon = TBCPanelControl::CastingSpellIcon(actor);
 		}
 		if (spellIcon) {
