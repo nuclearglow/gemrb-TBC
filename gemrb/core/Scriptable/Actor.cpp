@@ -12021,7 +12021,8 @@ Actor* Actor::CopySelf(bool mislead, bool effects) const
 
 	//the creature importer does this too
 	newActor->Modified = newActor->BaseStats;
-	// a save writes the base of ToHit, not the stat
+	// AC and ToHit keep their own base values, and a save writes these values
+	newActor->AC.SetNatural(AC.GetNatural());
 	newActor->ToHit.SetBase(ToHit.GetBase());
 
 	//copy the inventory, but only if it is not the Mislead illusion
@@ -12049,7 +12050,21 @@ Actor* Actor::CopySelf(bool mislead, bool effects) const
 
 	//copy the running effects
 	if (effects) {
-		newActor->AddEffects(EffectQueue(fxqueue));
+		// the items of the copy added their effects more than one time, and the master has these effects too
+		newActor->fxqueue = EffectQueue();
+		newActor->fxqueue.SetOwner(newActor);
+
+		EffectQueue running(fxqueue);
+		auto f = running.GetFirstEffect();
+		while (Effect* fx = running.GetNextEffect(f)) {
+			// an effect with no target stops the copy of all the later effects
+			fx->Target = FX_TARGET_SELF;
+			// the Mislead illusion has no items: a save must keep the effects of the items
+			if (mislead && fx->TimingMode == FX_DURATION_INSTANT_WHILE_EQUIPPED) {
+				fx->TimingMode = FX_DURATION_INSTANT_PERMANENT_AFTER_BONUSES;
+			}
+		}
+		newActor->AddEffects(std::move(running));
 	}
 	return newActor;
 }
