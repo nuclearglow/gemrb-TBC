@@ -3802,7 +3802,11 @@ int fx_create_magic_item(Scriptable* /*Owner*/, Actor* target, Effect* fx)
 	if (!fx->Parameter3) fx->Parameter3 = fx->Parameter1;
 	if (!fx->Parameter4) fx->Parameter4 = fx->Parameter1;
 	int slot = Inventory::GetMagicSlot();
-	target->inventory.SetSlotItemRes(fx->Resource, slot, fx->Parameter1, fx->Parameter3, fx->Parameter4);
+	// An effect file runs this opcode again at each refresh. The creature keeps the weapon that it holds:
+	// a new weapon starts the animation again, and then an attack does not end (B296).
+	const CREItem* held = target->inventory.GetSlotItem(slot);
+	bool keep = !fx->FirstApply && held && held->ItemResRef == fx->Resource && target->inventory.GetEquippedSlot() == slot;
+	if (!keep) target->inventory.SetSlotItemRes(fx->Resource, slot, fx->Parameter1, fx->Parameter3, fx->Parameter4);
 	//IWD doesn't let you create two handed weapons (actually only decastave) if shield slot is filled
 	//modders can still force two handed weapons with Parameter2
 	if (!fx->Parameter2) {
@@ -3814,6 +3818,8 @@ int fx_create_magic_item(Scriptable* /*Owner*/, Actor* target, Effect* fx)
 			}
 		}
 	}
+
+	if (keep) return MaybeTransformTo(fx_remove_item_ref, fx);
 
 	//equip the weapon
 	// but don't add new effects if there are none, which is an ugly workaround
