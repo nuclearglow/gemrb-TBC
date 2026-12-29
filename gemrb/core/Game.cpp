@@ -2013,10 +2013,12 @@ bool Game::RestParty(RestChecks checks, int dream, int hp)
 	} else if (!interrupted) { // someone still needs healing
 		// skip further checks and avoid repeated movie play in areas with day/night movies
 		core->GetDictionary().Set("Heal Party on Rest", 99);
-		int hours2 = 8;
-		while (RestPartyInternal(RestChecks::NoCheck, hp, hours2, true)) {
-			hours += 8;
-			hours2 = 8;
+		// count each rest, also the last one (B366)
+		bool repeat = true;
+		while (repeat) {
+			int hours2 = 8;
+			repeat = RestPartyInternal(RestChecks::NoCheck, hp, hours2, true);
+			hours += hours2;
 		}
 		core->GetDictionary().Set("Heal Party on Rest", restUntilHealed);
 		// fake a proper time transition to trigger any day/night changes without wasting more time
