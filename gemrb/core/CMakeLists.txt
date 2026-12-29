@@ -88,6 +88,7 @@ FILE(GLOB gemrb_core_LIB_SRCS
 	Tactics/SpellFacts.cpp
 	Tactics/SpellOptions.cpp
 	TurnBasedCombatManager.cpp
+	TurnRules.cpp
 	VEFObject.cpp
 	WorldMap.cpp
 	GameScript/Actions.cpp

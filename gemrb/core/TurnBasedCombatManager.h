@@ -21,6 +21,7 @@
 #include "Holder.h"
 #include "PathFinder.h"
 #include "Sprite2D.h"
+#include "TurnRules.h"
 
 #include <map>
 #include <set>
@@ -105,6 +106,7 @@ public:
 	int currentTurnBasedList = 0; // Current attack list (0-9)
 	int currentTurnBasedListOld = 0; // Saved list for opportunity attacks
 	int roundTurnBased = 0; // Current round number
+	TurnRules rules; // the options of the player for the turn that runs
 
 	// -------------------------------------------------------------------------
 	// Current Actor
@@ -423,6 +425,9 @@ public:
 
 	// Check if attacker can make an opportunity attack against target in this round
 	bool CanMakeOpportunityAttack(const Actor* attacker, const Actor* target) const;
+
+	// A spell, a shot, a wand or a scroll gives the enemies in reach a free attack (docs/RULES.md, B85, B115)
+	bool ActionsProvoke() const { return rules.freeAttacks == TurnRules::FreeAttacks::All; }
 
 	// Check if enemy is a hostile creature that can make an opportunity attack against target now.
 	// This does not examine the reach.

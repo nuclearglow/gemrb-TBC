@@ -160,7 +160,12 @@ def Sections ():
 		_Loot ("Valuables from", "Loot Valuables Ratio", "Take Valuables takes items with this value for each pound, or more.", 5, 1, 50, 1, "gp/lb"),
 		Box ("Loot preview", "Loot Distribution Preview", "Faint pictures show which backpack slots get the items.", 1),
 	]
-	fight = _Group ("View", [
+	fight = _Group ("Rules", [
+		Choice ("Opportunity attacks", "TB Opportunity Attacks", "A free attack of an enemy in reach. Walking: only if you walk away. All: also if you cast, shoot or use a wand or a scroll. For both sides.", 2,
+			((0, "Off"), (1, "Walking"), (2, "All"))),
+		Choice ("Turn order", "TB Turn Order", "One roll: the order stays for the full fight. Each round: all creatures roll again at the start of a round.", 0,
+			((0, "One roll"), (1, "Each round"))),
+	]) + _Group ("View", [
 		Choice ("Camera follows turn", "Camera Follows Turn", "The camera moves to the creature that has the turn. Enemies: only for the turns of enemies.", 1,
 			((0, "Off"), (2, "Enemies"), (1, "All"))),
 		Choice ("Camera speed", "TB Camera Speed", "How fast the camera moves to the next creature.", 1,

@@ -374,7 +374,7 @@ static int OpportunityAttackLimit(const Actor* actor)
 
 bool TurnBasedCombatManager::CanMakeOpportunityAttack(const Actor* attacker, const Actor* target) const
 {
-	if (attacker->AuraCooldown) {
+	if (rules.freeAttacks == TurnRules::FreeAttacks::Off || attacker->AuraCooldown) {
 		return false;
 	}
 	// The attack ends Sanctuary, Invisibility and Hide in Shadows. A protected party member does not
@@ -441,7 +441,7 @@ bool TurnBasedCombatManager::ReadyForOpportunityAttack(Actor* enemy, Actor* targ
 
 bool TurnBasedCombatManager::ProvokeByAction(Actor* actor)
 {
-	if (!actor || actor != currentTurnBasedActor || FreeAttackRuns() || opportunity) {
+	if (!ActionsProvoke() || !actor || actor != currentTurnBasedActor || FreeAttackRuns() || opportunity) {
 		return false;
 	}
 	std::vector<ieDword> enemies = EnemiesInReach(actor);
@@ -760,6 +760,7 @@ void TurnBasedCombatManager::InitTurnBasedSlot()
 {
 	ReleaseSearch();
 	searchOrdered = false;
+	rules = TurnRules::Read(core->GetDictionary());
 	InitiativeSlot* slot = GetCurrentTurnBasedSlot();
 	currentTurnBasedActor = slot ? slot->actor : nullptr;
 	lastTurnBasedTarget = 0;
@@ -871,6 +872,12 @@ void TurnBasedCombatManager::FirstRoundStart()
 		// timeTurnBased counts GameTime ticks, so the delta baseline must start here
 		// or the first update would add the whole elapsed game time in one step.
 		lastRealTime = timeTurnBased;
+	}
+	// The option "Turn order": all creatures roll again. Round 1 also starts when turn-based mode goes off and on:
+	// the rolls stay.
+	rules = TurnRules::Read(core->GetDictionary());
+	if (rules.order == TurnRules::Order::EachRound && roundTurnBased > 1) {
+		initiativeRolls.clear();
 	}
 	// No new roll: only Haste and Slow change the number (docs/RULES.md, F218)
 	for (InitiativeSlot& slot : initiatives[0]) {

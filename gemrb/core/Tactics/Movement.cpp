@@ -48,9 +48,9 @@ namespace {
 	// True if a shot or a spell gives a free attack (docs/RULES.md, B85, B115). The test of the engine.
 	bool Provoked(const Context& context)
 	{
-		return std::any_of(context.foes.begin(), context.foes.end(), [&](Actor* foe) {
-			return core->tbcManager.ReadyForOpportunityAttack(foe, context.actor) && WithinPersonalRange(foe, context.actor, foe->GetWeaponRange(false));
-		});
+		return core->tbcManager.ActionsProvoke() && std::any_of(context.foes.begin(), context.foes.end(), [&](Actor* foe) {
+			       return core->tbcManager.ReadyForOpportunityAttack(foe, context.actor) && WithinPersonalRange(foe, context.actor, foe->GetWeaponRange(false));
+		       });
 	}
 
 	bool HasMeleeWeapon(const Actor* actor)
