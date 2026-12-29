@@ -1517,7 +1517,7 @@ def IdentifyPressed (Window):
 	return
 
 def InfoIdentifyWindow ():
-	Index = GemRB.GetVar ("Index")
+	Index = GemRB.GetVar ("Index") + GemRB.GetVar ("TopIndex")
 	pc = GemRB.GameGetSelectedPCSingle ()
 	Count = len(inventory_slots)
 	if Index >= Count:
