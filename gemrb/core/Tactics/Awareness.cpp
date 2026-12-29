@@ -242,8 +242,8 @@ bool Detects(const Actor* enemy)
 {
 	if (provoked.count(enemy->GetGlobalID())) return true;
 	const Map* area = enemy->GetCurrentArea();
-	// A held or stunned enemy cannot look. The party that sees it starts the fight.
-	const bool held = enemy->Immobile();
+	// A held, stunned or sleeping enemy cannot look. The party that sees it starts the fight.
+	const bool held = enemy->Immobile() || (enemy->GetStat(IE_STATE_ID) & STATE_SLEEP);
 	if (!area || (!held && !CanLook(enemy))) return false;
 	for (const Actor* other : area->GetAllActors()) {
 		if (!IsPartySide(other)) continue;

@@ -1639,6 +1639,11 @@ void TurnBasedCombatManager::UpdateTurnBased()
 	// An enemy that the party can see starts the combat. Do not wait until it attacks.
 	AddVisibleEnemies();
 	Tactics::UpdateAwareness();
+	if (roundTurnBased > 0) {
+		for (const auto& slot : initiatives[0]) {
+			if (slot.actor && !(slot.actor->GetStat(IE_STATE_ID) & STATE_SLEEP)) awakeInFight.insert(slot.actor->GetGlobalID());
+		}
+	}
 
 	if (initiatives[0].size()) {
 		if (pause_before_fight) {
@@ -2210,6 +2215,10 @@ void TurnBasedCombatManager::NoteAttack(const Actor* attacker, const Actor* targ
 bool TurnBasedCombatManager::IsIdleUnconscious(const Actor* actor) const
 {
 	if (!(actor->GetStat(IE_STATE_ID) & STATE_SLEEP)) {
+		return false;
+	}
+	// The party found the enemy asleep: it starts the fight, as a held enemy does (ticket B267)
+	if (!awakeInFight.count(actor->GetGlobalID())) {
 		return false;
 	}
 	// In a fight, an enemy that a spell keeps unconscious is not idle (docs/RULES.md, B142).

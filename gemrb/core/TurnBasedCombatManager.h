@@ -211,6 +211,8 @@ public:
 	// The enemy is unconscious and no party member attacked it in this round or in the round before.
 	// In a fight, an enemy that a spell keeps unconscious is not idle (B142).
 	bool IsIdleUnconscious(const Actor* actor) const;
+	// Enemies that were awake in a fight. One of them that sleeps was knocked out (docs/RULES.md, B25).
+	std::set<ieDword> awakeInFight;
 
 	// -------------------------------------------------------------------------
 	// Search for the party (docs/RULES.md, B109)
