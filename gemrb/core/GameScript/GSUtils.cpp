@@ -2788,12 +2788,14 @@ void SpellCore(Scriptable* Sender, Action* parameters, int flags)
 	}
 
 	Actor* target = Scriptable::As<Actor>(tar);
+	// a neutral target joins the fight only when the cast starts (B370)
+	const bool neutralTarget = target && target->Modified[IE_EA] > EA_GOODCUTOFF && target->Modified[IE_EA] < EA_EVILCUTOFF;
 	if (act && tar) {
 		bool hostile = target && (act->IsPC() || target->IsPC()) && EARelation(act, target) == EAR_HOSTILE;
 		bool inInitiative = act->InInitiativeList() || (target && target->InInitiativeList());
 		if (hostile || inInitiative) {
 			act->MoveToInitiativeList();
-			if (target) {
+			if (target && !neutralTarget) {
 				target->MoveToInitiativeList();
 			}
 		}
@@ -2929,6 +2931,9 @@ void SpellCore(Scriptable* Sender, Action* parameters, int flags)
 		duration = ProvokeFreeAttacks(Sender, flags, duration);
 	}
 	if (Sender->Type == ST_DOOR) duration = 0;
+	if (duration != -1 && neutralTarget && act && act->InInitiativeList()) {
+		target->MoveToInitiativeList();
+	}
 	if (duration == -1) {
 		// some kind of error
 		parameters->int2Parameter = 0;
