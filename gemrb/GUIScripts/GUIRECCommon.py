@@ -661,7 +661,8 @@ def ExportEditChanged():
 	if "/" in ExportFileName or ":" in ExportFileName:
 		ExportFileName = ExportFileName.replace ("/", "").replace (":", "")
 		NameField.SetText (ExportFileName)
-	if ExportFileName == "":
+	# only spaces: the list of characters shows an empty row
+	if ExportFileName.strip () == "":
 		ExportDoneButton.SetState (IE_GUI_BUTTON_DISABLED)
 	else:
 		ExportDoneButton.SetState (IE_GUI_BUTTON_ENABLED)
