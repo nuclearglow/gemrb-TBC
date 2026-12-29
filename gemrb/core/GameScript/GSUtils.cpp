@@ -1693,13 +1693,20 @@ void AttackCore(Scriptable* Sender, Scriptable* target, int flags)
 		}
 		// TBC: the turn limit is for an order of the player. A confused or berserk actor walks as far as possible.
 		bool actsAlone = attacker->GetStat(IE_STATE_ID) & STATE_CONFUSED || attacker->IsBerserkInFight();
+		// TBC: the order stays after its attack. The character does not follow an enemy that leaves the reach (B361).
+		const TurnBasedCombatManager& tbc = core->tbcManager;
+		if (core->IsTurnBased() && attacker->IsPC() && !actsAlone && attacker == tbc.currentTurnBasedActor &&
+		    !tbc.WaitsForFreeAttack() && !tbc.HasMainAction() && !tbc.VolleyRuns(attacker)) {
+			Sender->ReleaseCurrentAction();
+			return;
+		}
 		// TBC: a character does not walk for a shot (docs/RULES.md, B183)
 		if (tar && attacker->IsPC() && !actsAlone && attacker->ShootsInFight() && attacker->GetCurrentArea() == tar->GetCurrentArea()) {
 			ShowTurnBasedMessage(attacker, u"No clear shot");
 			Sender->ReleaseCurrentAction();
 			return;
 		}
-		MNT limit = actsAlone ? MNT::None : MNT::TurnLimit;
+		MNT limit = actsAlone ? MNT::None : MNT::TurnLimit | MNT::WalkPart;
 		// TBC: walk to a point from which the attack is possible. Else each new route can end out of reach, and the
 		// attacker walks to and fro until its turn ends (B169).
 		GoalRange range = core->IsTurnBased() && tar ? GetAttackGoalRange(weaponRange, attacker, tar) : GoalRange();
@@ -1712,6 +1719,12 @@ void AttackCore(Scriptable* Sender, Scriptable* target, int flags)
 			lockMount->TryBashLock(attacker);
 		}
 		Sender->ReleaseCurrentAction();
+		return;
+	}
+	// TBC: the walk of an order that only walks can end in reach. The player saw the red line: no attack (B361).
+	const Action* order = Sender->GetCurrentAction();
+	if (order && order->flags & ACF_ONLY_WALKS) {
+		if (!attacker->InMove()) Sender->ReleaseCurrentAction();
 		return;
 	}
 	//action performed
@@ -1943,8 +1956,11 @@ MNT MoveNearerTo(Scriptable* Sender, const Point& p, int distance, MNT flags, co
 	// TBC: pre-validate path and movement points before attempting to move
 	if (core->IsTurnBased() && actor->InInitiativeList()) {
 		const InitiativeSlot* slot = core->GetTurnBasedSlot(actor);
+		Action* order = actor->GetCurrentAction();
+		// The player knows that this order only walks: no second message at the end of the walk
+		const bool onlyWalks = order && order->flags & ACF_ONLY_WALKS;
 		if (slot && slot->movesleft <= 0) {
-			ShowTurnBasedMessage(actor, u"Can't reach!");
+			if (!onlyWalks) ShowTurnBasedMessage(actor, u"Can't reach!");
 			Sender->ReleaseCurrentAction();
 			return (static_cast<int>(flags) & 1) ? flags : MNT::None;
 		}
@@ -1956,16 +1972,24 @@ MNT MoveNearerTo(Scriptable* Sender, const Point& p, int distance, MNT flags, co
 				Sender->ReleaseCurrentAction();
 				return (static_cast<int>(flags) & 1) ? flags : MNT::None;
 			}
-			// An attack order or a cast order: a party member does not start a route that it cannot walk in this turn.
-			// The other orders walk as far as possible.
-			if (bool(flags & MNT::TurnLimit) && actor->IsPC() && actor == core->tbcManager.currentTurnBasedActor &&
-			    !core->tbcManager.MeasureRoute(actor, testPath).complete) {
-				ShowTurnBasedMessage(actor, u"Can't reach!");
-				if (actor->GetStance() == IE_ANI_CAST) {
-					actor->SetStance(IE_ANI_READY);
+			// A cast order: a party member does not start a route that it cannot walk in this turn.
+			// An attack order only walks to the end of the green line (B361). The other orders walk as far as possible.
+			if (bool(flags & MNT::TurnLimit) && actor->IsPC() && actor == core->tbcManager.currentTurnBasedActor) {
+				const TurnBasedRoute route = core->tbcManager.MeasureRoute(actor, testPath);
+				const bool walks = bool(flags & MNT::WalkPart) && route.stop != actor->Pos;
+				if (!route.complete && !walks) {
+					if (!onlyWalks) ShowTurnBasedMessage(actor, u"Can't reach!");
+					if (actor->GetStance() == IE_ANI_CAST) {
+						actor->SetStance(IE_ANI_READY);
+					}
+					Sender->ReleaseCurrentAction();
+					return (static_cast<int>(flags) & 1) ? flags : MNT::None;
 				}
-				Sender->ReleaseCurrentAction();
-				return (static_cast<int>(flags) & 1) ? flags : MNT::None;
+				// The order continues after an opportunity attack: one message for each order
+				if (!route.complete && !onlyWalks) {
+					ShowTurnBasedMessage(actor, u"Too far to attack in this round: only walks", false);
+					if (order && order->flags & ACF_PLAYER) order->flags |= ACF_ONLY_WALKS;
+				}
 			}
 			// Without this, the order waits for a walk that never starts (B258).
 			// An order with NoRelease tries again from the same place: see UseContainer.

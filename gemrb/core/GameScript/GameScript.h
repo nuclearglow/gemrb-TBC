@@ -88,6 +88,7 @@ enum class EscapeArea {
 #define ACF_PRECOMPILED     0x4000 // whether it came from a bcs
 #define ACF_EFFECT_CAST     0x8000 // turn-based mode: an effect casts this spell, so it costs no action
 #define ACF_PLAYER          0x10000 // turn-based mode: the player gave this order
+#define ACF_ONLY_WALKS      0x20000 // turn-based mode: the target of this attack order of the player is too far for this turn
 #define ACF_FOLLOW_DONE     0x10000000 // Bubb: written during CGameSprite::Follow(), I believe it means the MoveToPoint() ended with ACTION_DONE
 // NOTE: if it ever becomes useful, this is where it came into play
 // CGameSprite::Follow() is used in the Follow action, as well as when Leader() is used in
