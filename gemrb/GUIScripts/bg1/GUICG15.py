@@ -89,8 +89,9 @@ def OnLoad():
 	TopIndex = 0
 	GemRB.SetVar("TopIndex",0)
 	ScrollBarControl = RaceWindow.GetControl(1)
-	ScrollBarControl.SetVarAssoc("TopIndex",RaceCount)
+	ScrollBarControl.SetVarAssoc ("TopIndex", 0, 0, RaceCount)
 	ScrollBarControl.OnChange (DisplayRaces)
+	RaceWindow.SetEventProxy (ScrollBarControl)
 
 	DoneButton.OnPress (NextPress)
 	BackButton.OnPress (lambda: CharGenCommon.back(RaceWindow))
