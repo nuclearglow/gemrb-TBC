@@ -1884,11 +1884,9 @@ def DonateGold ():
 	UpdateStoreDonateWindow (Window)
 	return
 
-def InfoHealWindow ():
-	Window = GemRB.GetView('WINHEAL')
-
-	UpdateStoreHealWindow (Window)
-	Index = GemRB.GetVar ("Index") + GemRB.GetVar ("TopIndex")
+# A right click does not select the spell, so "Index" can be a different row.
+def InfoHealWindow (btn):
+	Index = btn.Value + GemRB.GetVar ("TopIndex")
 	Cure = GemRB.GetStoreCure (Index)
 	Spell = GemRB.GetSpell (Cure['CureResRef'])
 
