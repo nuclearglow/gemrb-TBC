@@ -1612,9 +1612,18 @@ def InfoWindow (Slot, Item):
 	Window.ShowModal (MODAL_SHADOW_GRAY)
 	return
 
+# The buttons know only the visible rows. The item keeps its selection when the list scrolls.
+def GetSelectedStoreItem (pc):
+	for i in range (Store['StoreItemCount']):
+		if GemRB.IsValidStoreItem (pc, i, ITEM_STORE) & SHOP_SELECT:
+			return i
+	return None
+
 def StealPressed (btn):
-	LeftIndex = GemRB.GetVar("LeftIndex")
 	pc = GemRB.GameGetSelectedPCSingle ()
+	LeftIndex = GetSelectedStoreItem (pc)
+	if LeftIndex is None:
+		return
 	#percentage skill check, if fails, trigger StealFailed
 	#if difficulty = 0 and skill=100, automatic success
 	#if difficulty = 0 and skill=50, 50% success
@@ -1660,7 +1669,7 @@ def RedrawStoreStealWindow (Window):
 			Button.SetState (IE_GUI_BUTTON_LOCKED)
 
 	# also disable the button if the inventory is full
-	if GemRB.GetVar("LeftIndex") is not None and free_slots:
+	if GetSelectedStoreItem (pc) is not None and free_slots:
 		LeftButton.SetState (IE_GUI_BUTTON_ENABLED)
 	else:
 		LeftButton.SetState (IE_GUI_BUTTON_DISABLED)
