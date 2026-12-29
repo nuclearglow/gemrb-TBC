@@ -2510,6 +2510,7 @@ bool GameControl::MoveViewportBy(const Point& distance)
 void GameControl::TryToAttack(Actor* source, const Actor* tgt) const
 {
 	if (source->GetStat(IE_SEX) == SEX_ILLUSION) return;
+	if (RefuseAttack(source)) return;
 	source->CommandActor(GenerateActionDirect("NIDSpecial3()", tgt));
 }
 
@@ -2718,6 +2719,24 @@ bool GameControl::RefuseThieving(const Actor* source)
 	} else {
 		return false;
 	}
+	displaymsg->DisplayString(std::move(msg), GUIColors::WHITE, nullptr);
+	return true;
+}
+
+// An attack costs the main action of the turn. Refuse the order if the character has no action left, and tell the
+// player why. Without this, nothing happens next to the enemy, and a far enemy gives a wrong message (B360).
+bool GameControl::RefuseAttack(const Actor* source)
+{
+	const TurnBasedCombatManager& tbc = core->tbcManager;
+	// RefuseOrder has the message for a character that does not have the turn
+	if (!core->IsTurnBased() || !source->InInitiativeList() || source != tbc.currentTurnBasedActor) {
+		return false;
+	}
+	// An order does not change a free attack or the missiles of the round (see CommandActor)
+	if (tbc.HasMainAction() || tbc.FreeAttackRuns() || tbc.VolleyRuns(source)) {
+		return false;
+	}
+	String msg = fmt::format(u"{} has no action left to attack.", source->GetShortName());
 	displaymsg->DisplayString(std::move(msg), GUIColors::WHITE, nullptr);
 	return true;
 }

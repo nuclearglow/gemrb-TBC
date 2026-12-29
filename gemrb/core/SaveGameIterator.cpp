@@ -193,19 +193,8 @@ static path_t SaveDir()
 	return MBStringFromString(core->GetToken("SaveDir", u"save"));
 }
 
-/*
- * Returns the first 0 bit position of an integer
- */
-static int GetHole(int n)
-{
-	int mask = 1;
-	int value = 0;
-	while (n & mask) {
-		mask <<= 1;
-		value++;
-	}
-	return value;
-}
+// the number of quick saves in each quick slot with MultipleQuickSaves
+static constexpr size_t MaxQuickSaves = 3;
 
 /*
  * Returns the age of a quickslot entry. Returns 0 if it isn't a quickslot
@@ -356,7 +345,8 @@ Holder<SaveGame> SaveGameIterator::BuildSaveGame(std::string slotname)
 void SaveGameIterator::PruneQuickSave(StringView folder) const
 {
 	auto FormatQuickSavePath = [folder](int i) {
-		return fmt::format(FMT_STRING("{}{}{}{:09d}-{}"), core->config.SavePath, SaveDir(), SPathDelimiter, i, folder);
+		path_t dir = fmt::format("{:09d}-{}", i, folder);
+		return PathJoin(core->config.SavePath, SaveDir(), dir);
 	};
 
 	//storing the quicksave ages in an array
@@ -369,27 +359,17 @@ void SaveGameIterator::PruneQuickSave(StringView folder) const
 			myslots.insert(myslots.begin() + pos + 1, tmp);
 		}
 	}
-	//now we got an integer array in myslots
-	size_t size = myslots.size();
-
-	if (!size) {
-		return;
-	}
-
-	int n = myslots[size - 1];
-	size_t hole = GetHole(n);
-	if (hole < size) {
-		//prune second path
-		std::string from = FormatQuickSavePath(myslots[hole]);
-		myslots.erase(myslots.begin() + hole);
+	// remove the oldest quick saves, so that there is space for the new one
+	while (myslots.size() >= MaxQuickSaves) {
+		std::string from = FormatQuickSavePath(myslots.back());
+		myslots.pop_back();
 		DelTree(from, false);
 		rmdir(from.c_str());
 	}
 	//shift paths, always do this, because they are aging
-	size = myslots.size();
-	for (size_t i = size; i > 0; i--) {
-		std::string from = FormatQuickSavePath(myslots[i]);
-		std::string to = FormatQuickSavePath(myslots[i] + 1);
+	for (size_t i = myslots.size(); i > 0; i--) {
+		std::string from = FormatQuickSavePath(myslots[i - 1]);
+		std::string to = FormatQuickSavePath(myslots[i - 1] + 1);
 		int errnum = rename(from.c_str(), to.c_str());
 		if (errnum) {
 			error("SaveGameIterator", "Rename error {} when pruning quicksaves!", errnum);
@@ -536,7 +516,8 @@ static int CanSave()
 			displaymsg->DisplayMsgCentered(HCStrings::CantSave, FT_ANY, GUIColors::XPCHANGE);
 			return 6;
 		}
-		if (map->AnyEnemyNearPoint(actor->Pos)) {
+		// TBC: a petrified enemy does not prevent a save (B368)
+		if (map->AnyEnemyNearPoint(actor->Pos, true)) {
 			displaymsg->DisplayMsgCentered(HCStrings::CantSaveMonsters, FT_ANY, GUIColors::XPCHANGE);
 			return 7;
 		}
@@ -585,7 +566,7 @@ static bool CreateSavePath(path_t& path, int index, StringView slotname)
 	return true;
 }
 
-int SaveGameIterator::CreateSaveGame(int index, bool mqs) const
+int SaveGameIterator::CreateSaveGame(int index, bool mqs)
 {
 	AutoTable tab = gamedata->LoadTable("savegame");
 	StringView slotname;
@@ -596,18 +577,23 @@ int SaveGameIterator::CreateSaveGame(int index, bool mqs) const
 		qsave = tab->QueryFieldSigned<int>(index, 1);
 	}
 
-	if (mqs) {
-		assert(qsave);
-		PruneQuickSave(slotname);
-	}
-
+	// a refused save must not change the older quick saves
 	if (int cansave = CanSave())
 		return cansave;
+
+	if (mqs) {
+		assert(qsave);
+		// the list does not have the quick saves since the last scan
+		RescanSaveGames();
+		PruneQuickSave(slotname);
+	}
 
 	bool overrideRunning = false;
 	//if index is not an existing savegame, we create a unique slotname
 	for (const auto& save : save_slots) {
 		if (save->GetSaveID() != index) continue;
+		// an old quick save can have the number of a different slot
+		if (index && core->config.MultipleQuickSaves && !IsQuickSaveSlot(slotname, save->GetSlotName())) continue;
 
 		if (core->saveGameAREExtractor.isRunningSaveGame(*save)) {
 			overrideRunning = true;

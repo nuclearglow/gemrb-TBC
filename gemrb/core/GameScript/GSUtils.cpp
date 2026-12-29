@@ -1668,7 +1668,9 @@ void AttackCore(Scriptable* Sender, Scriptable* target, int flags)
 	    (((attacker->IsPC() || tar->IsPC()) && EARelation(attacker, tar) == EAR_HOSTILE) || // attack or attacked PC
 	     attacker->InInitiativeList() || tar->InInitiativeList())) { // for neutrals
 		attacker->MoveToInitiativeList();
-		tar->MoveToInitiativeList();
+		// a neutral target joins the fight only when the attack occurs (B369)
+		const ieDword ea = tar->Modified[IE_EA];
+		if (ea <= EA_GOODCUTOFF || ea >= EA_EVILCUTOFF) tar->MoveToInitiativeList();
 	}
 
 	if (!core->IsTurnBased() && !(flags & AC_NO_SOUND) && !Sender->CurrentActionTicks && !core->GetGameControl()->InDialog()) {
@@ -1693,13 +1695,20 @@ void AttackCore(Scriptable* Sender, Scriptable* target, int flags)
 		}
 		// TBC: the turn limit is for an order of the player. A confused or berserk actor walks as far as possible.
 		bool actsAlone = attacker->GetStat(IE_STATE_ID) & STATE_CONFUSED || attacker->IsBerserkInFight();
+		// TBC: the order stays after its attack. The character does not follow an enemy that leaves the reach (B361).
+		const TurnBasedCombatManager& tbc = core->tbcManager;
+		if (core->IsTurnBased() && attacker->IsPC() && !actsAlone && attacker == tbc.currentTurnBasedActor &&
+		    !tbc.WaitsForFreeAttack() && !tbc.HasMainAction() && !tbc.VolleyRuns(attacker)) {
+			Sender->ReleaseCurrentAction();
+			return;
+		}
 		// TBC: a character does not walk for a shot (docs/RULES.md, B183)
 		if (tar && attacker->IsPC() && !actsAlone && attacker->ShootsInFight() && attacker->GetCurrentArea() == tar->GetCurrentArea()) {
 			ShowTurnBasedMessage(attacker, u"No clear shot");
 			Sender->ReleaseCurrentAction();
 			return;
 		}
-		MNT limit = actsAlone ? MNT::None : MNT::TurnLimit;
+		MNT limit = actsAlone ? MNT::None : MNT::TurnLimit | MNT::WalkPart;
 		// TBC: walk to a point from which the attack is possible. Else each new route can end out of reach, and the
 		// attacker walks to and fro until its turn ends (B169).
 		GoalRange range = core->IsTurnBased() && tar ? GetAttackGoalRange(weaponRange, attacker, tar) : GoalRange();
@@ -1714,6 +1723,14 @@ void AttackCore(Scriptable* Sender, Scriptable* target, int flags)
 		Sender->ReleaseCurrentAction();
 		return;
 	}
+	// TBC: the walk of an order that only walks can end in reach. The player saw the red line: no attack (B361).
+	const Action* order = Sender->GetCurrentAction();
+	if (order && order->flags & ACF_ONLY_WALKS) {
+		if (!attacker->InMove()) Sender->ReleaseCurrentAction();
+		return;
+	}
+	if (tar && attacker->InInitiativeList()) tar->MoveToInitiativeList();
+
 	//action performed
 	attacker->FaceTarget(target);
 
@@ -1943,8 +1960,11 @@ MNT MoveNearerTo(Scriptable* Sender, const Point& p, int distance, MNT flags, co
 	// TBC: pre-validate path and movement points before attempting to move
 	if (core->IsTurnBased() && actor->InInitiativeList()) {
 		const InitiativeSlot* slot = core->GetTurnBasedSlot(actor);
+		Action* order = actor->GetCurrentAction();
+		// The player knows that this order only walks: no second message at the end of the walk
+		const bool onlyWalks = order && order->flags & ACF_ONLY_WALKS;
 		if (slot && slot->movesleft <= 0) {
-			ShowTurnBasedMessage(actor, u"Can't reach!");
+			if (!onlyWalks) ShowTurnBasedMessage(actor, u"Can't reach!");
 			Sender->ReleaseCurrentAction();
 			return (static_cast<int>(flags) & 1) ? flags : MNT::None;
 		}
@@ -1956,16 +1976,24 @@ MNT MoveNearerTo(Scriptable* Sender, const Point& p, int distance, MNT flags, co
 				Sender->ReleaseCurrentAction();
 				return (static_cast<int>(flags) & 1) ? flags : MNT::None;
 			}
-			// An attack order or a cast order: a party member does not start a route that it cannot walk in this turn.
-			// The other orders walk as far as possible.
-			if (bool(flags & MNT::TurnLimit) && actor->IsPC() && actor == core->tbcManager.currentTurnBasedActor &&
-			    !core->tbcManager.MeasureRoute(actor, testPath).complete) {
-				ShowTurnBasedMessage(actor, u"Can't reach!");
-				if (actor->GetStance() == IE_ANI_CAST) {
-					actor->SetStance(IE_ANI_READY);
+			// A cast order: a party member does not start a route that it cannot walk in this turn.
+			// An attack order only walks to the end of the green line (B361). The other orders walk as far as possible.
+			if (bool(flags & MNT::TurnLimit) && actor->IsPC() && actor == core->tbcManager.currentTurnBasedActor) {
+				const TurnBasedRoute route = core->tbcManager.MeasureRoute(actor, testPath);
+				const bool walks = bool(flags & MNT::WalkPart) && route.stop != actor->Pos;
+				if (!route.complete && !walks) {
+					if (!onlyWalks) ShowTurnBasedMessage(actor, u"Can't reach!");
+					if (actor->GetStance() == IE_ANI_CAST) {
+						actor->SetStance(IE_ANI_READY);
+					}
+					Sender->ReleaseCurrentAction();
+					return (static_cast<int>(flags) & 1) ? flags : MNT::None;
 				}
-				Sender->ReleaseCurrentAction();
-				return (static_cast<int>(flags) & 1) ? flags : MNT::None;
+				// The order continues after an opportunity attack: one message for each order
+				if (!route.complete && !onlyWalks) {
+					ShowTurnBasedMessage(actor, u"Too far to attack in this round: only walks", false);
+					if (order && order->flags & ACF_PLAYER) order->flags |= ACF_ONLY_WALKS;
+				}
 			}
 			// Without this, the order waits for a walk that never starts (B258).
 			// An order with NoRelease tries again from the same place: see UseContainer.
@@ -2585,6 +2613,12 @@ static bool UsesCastingRule(Scriptable* Sender, int flags)
 	return wizardOrPriest && castingTime >= 9;
 }
 
+// A spell that started before a turn-based fight waits for a later turn. The target can go away before it takes effect (B358).
+static bool ChecksRange(const Scriptable* Sender, int flags)
+{
+	return (flags & SC_RANGE_CHECK) && !Sender->SpellBeforeFight;
+}
+
 // The countdown of a spell starts
 static void StartSpellCountdown(Scriptable* Sender, int flags, int duration)
 {
@@ -2754,12 +2788,14 @@ void SpellCore(Scriptable* Sender, Action* parameters, int flags)
 	}
 
 	Actor* target = Scriptable::As<Actor>(tar);
+	// a neutral target joins the fight only when the cast starts (B370)
+	const bool neutralTarget = target && target->Modified[IE_EA] > EA_GOODCUTOFF && target->Modified[IE_EA] < EA_EVILCUTOFF;
 	if (act && tar) {
 		bool hostile = target && (act->IsPC() || target->IsPC()) && EARelation(act, target) == EAR_HOSTILE;
 		bool inInitiative = act->InInitiativeList() || (target && target->InInitiativeList());
 		if (hostile || inInitiative) {
 			act->MoveToInitiativeList();
-			if (target) {
+			if (target && !neutralTarget) {
 				target->MoveToInitiativeList();
 			}
 		}
@@ -2796,7 +2832,7 @@ void SpellCore(Scriptable* Sender, Action* parameters, int flags)
 		}
 
 		//move near to target
-		if ((flags & SC_RANGE_CHECK) && dist != 0x7fffffff) {
+		if (ChecksRange(Sender, flags) && dist != 0x7fffffff) {
 			if (PersonalDistance(tar, Sender) > dist) {
 				if (WalkInsteadOfCast(act, tar->Pos, dist, SpellTakesRound(spellResRef, act), GetSpellGoalRange(spellResRef, Sender, tar))) {
 					gamedata->FreeSpell(spl, Sender->SpellResRef, false);
@@ -2895,6 +2931,9 @@ void SpellCore(Scriptable* Sender, Action* parameters, int flags)
 		duration = ProvokeFreeAttacks(Sender, flags, duration);
 	}
 	if (Sender->Type == ST_DOOR) duration = 0;
+	if (duration != -1 && neutralTarget && act && act->InInitiativeList()) {
+		target->MoveToInitiativeList();
+	}
 	if (duration == -1) {
 		// some kind of error
 		parameters->int2Parameter = 0;
@@ -2987,7 +3026,7 @@ void SpellPointCore(Scriptable* Sender, Action* parameters, int flags)
 		}
 
 		//move near to target
-		if (flags & SC_RANGE_CHECK) {
+		if (ChecksRange(Sender, flags)) {
 			unsigned int dist = GetSpellDistance(spellResRef, Sender, parameters->pointParameter);
 			if (PersonalDistance(parameters->pointParameter, Sender) > dist) {
 				if (WalkInsteadOfCast(act, parameters->pointParameter, dist, SpellTakesRound(spellResRef, act))) return;

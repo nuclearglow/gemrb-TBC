@@ -563,6 +563,7 @@ void Scriptable::ReleaseCurrentAction()
 	SpellCountdown = false;
 	TurnBasedSpell = false;
 	RoundSpell = false;
+	SpellBeforeFight = false;
 	CurrentActionTarget = 0;
 	CurrentActionInterruptible = true;
 	CastingSpell = false;

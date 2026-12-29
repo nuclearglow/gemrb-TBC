@@ -81,6 +81,7 @@ enum class MNT {
 	NoRelease = 1,
 	FinalDistance = 2,
 	TurnLimit = 4, // TBC: a party member does not start a route that it cannot walk in this turn
+	WalkPart = 8, // TBC: with TurnLimit, the party member walks as far as this turn allows
 };
 
 GEM_EXPORT int GetReaction(const Actor* target, const Scriptable* Sender);

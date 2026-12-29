@@ -2663,7 +2663,8 @@ bool Actor::SetBaseBit(unsigned int StatIndex, stat_t Value, bool setreset)
 
 void Actor::AddPortraitIcon(ieByte icon)
 {
-	if (!InParty && applyingEffect && KnowsEffect(*applyingEffect)) {
+	// B359: the party sees each creature that casts a spell
+	if (!InParty && (icon == PI_CASTING || (applyingEffect && KnowsEffect(*applyingEffect)))) {
 		PCStatsStruct::state_t state = icon;
 		if (std::find(knownStates.begin(), knownStates.end(), state) == knownStates.end() && knownStates.size() < MAX_PORTRAIT_ICONS) {
 			knownStates.push_back(state);
@@ -7412,8 +7413,8 @@ void Actor::MoveToInitiativeList()
 	if (!core->IsTurnBasedEnabled() || core->InCutSceneMode() || InInitiativeList() || !core->tbcManager.IsFightArea(currentArea) || !GetCurrentStanceAnim().size() || !GetCurrentStanceAnim()[0].first->GetFrame(0)) {
 		return;
 	}
-	// An imprisoned creature is not in the fight. A mazed creature comes back: it stays in the turn order.
-	if (fxqueue.HasEffect(fx_imprisonment_ref)) {
+	// An imprisoned or petrified creature is not in the fight. A mazed creature comes back: it stays in the turn order.
+	if (fxqueue.HasEffect(fx_imprisonment_ref) || (GetBase(IE_STATE_ID) & STATE_PETRIFIED)) {
 		return;
 	}
 

@@ -32,7 +32,7 @@ def OnLoad():
 
 	# make sure we have a correct table
 	if TableName == "*":
-		GemRB.SetNextScript("GUICG6")
+		GemRB.SetNextScript("GUICG7Memorize")
 		return
 
 	# get our kit index

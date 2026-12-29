@@ -918,13 +918,25 @@ void TurnBasedCombatManager::FirstRoundStart()
 		if (roundTurnBased == 1) {
 			Actor* actor = initiatives[0][idx].actor;
 			actor->ClearPath(true);
-			// A long spell that a party member started before the fight stays. It gets the status "Casting"
-			// and uses the action of round 1 (docs/RULES.md, B313).
-			if (actor->InParty && actor->RoundSpell && !actor->TurnBasedSpell) {
+			// A spell that started before the fight stays and uses the action of round 1 (docs/RULES.md, B313, B358).
+			// A long spell gets the status "Casting". A short spell takes effect in the turn of the caster.
+			if (actor->SpellCountdown && !actor->TurnBasedSpell) {
+				// only the spell stays, not the orders after it
+				actor->CurrentActionInterruptible = false;
+				actor->ClearActions(3);
 				actor->TurnBasedSpell = true;
-				actor->CastingSpell = true;
-				actor->HoldCastingGlow(true);
-				initiatives[0][idx].haveaction = false;
+				actor->SpellBeforeFight = true;
+				// an object like [PC] is empty when the caster does not see the target now
+				if (core->GetGame()->GetActorByGlobalID(actor->objects.LastSpellTarget)) {
+					actor->CurrentActionTarget = actor->objects.LastSpellTarget;
+				}
+				if (actor->RoundSpell) {
+					actor->CastingSpell = true;
+					actor->HoldCastingGlow(true);
+				}
+				if (!SpellNeedsNoAction(actor->SpellResRef, actor)) {
+					initiatives[0][idx].haveaction = false;
+				}
 			}
 			// A spell of the fight stays when turn-based mode goes off and on (B213)
 			if (!actor->TurnBasedSpell) {
@@ -1487,7 +1499,8 @@ bool TurnBasedCombatManager::IsHidden(const Actor* actor)
 
 bool TurnBasedCombatManager::EnemyInView(const Actor* actor) const
 {
-	if (!actor || IsDead(actor) || actor->Modified[IE_EA] < EA_EVILCUTOFF) {
+	// A petrified enemy is not in the fight (docs/RULES.md, B364)
+	if (!actor || IsDead(actor) || actor->Modified[IE_EA] < EA_EVILCUTOFF || (actor->GetBase(IE_STATE_ID) & STATE_PETRIFIED)) {
 		return false;
 	}
 	const Map* area = actor->GetCurrentArea();

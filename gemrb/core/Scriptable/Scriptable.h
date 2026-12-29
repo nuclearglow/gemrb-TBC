@@ -323,6 +323,8 @@ public:
 	bool TurnBasedSpell = false;
 	// The spell gets the status "Casting" in a turn-based fight, also if it started before the fight
 	bool RoundSpell = false;
+	// The spell started before the turn-based fight and stays
+	bool SpellBeforeFight = false;
 
 public:
 	template<class RETURN, class PARAM>

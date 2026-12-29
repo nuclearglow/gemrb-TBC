@@ -41,6 +41,9 @@ SECTION_PLATE = ("GUIGENC4", 0, 0, 1, 2, 3, 146, 21)
 KEY_PLATE = ("GUIGENC8", 0, 0, 1, 1, 2, 104, 24)
 DONE_PLATE = ("GUBOTC", 0, 0, 1, 1, 1, 144, 36)
 CANCEL_PLATE = ("GUBOTC", 2, 0, 1, 1, 1, 147, 36)
+# bgturn: a tab of the windows Settings and Assign Keys. The highlighted tab has one picture for all states.
+TAB_PLATE = ("TBTAB", 0, 0, 1, 1, 1, 150, 28)
+OPEN_TAB_PLATE = ("TBTAB", 0, 2, 2, 2, 2, 150, 28)
 
 def _Color (r, g, b, a = 255):
 	return { "r": r, "g": g, "b": b, "a": a }
@@ -84,9 +87,19 @@ def _Short (key):
 			text = text.replace (name, short)
 	return text
 
+def CreateTabs (window, plate, selected):
+	"""The tabs stand on the lower edge of the title band. plate: a function that makes a button.
+	Returns the buttons."""
+	tabs = []
+	for i, text in enumerate (("Settings", "Assign Keys")):
+		tab = plate (230 + i, 167 + i * 156, 11, OPEN_TAB_PLATE if i == selected else TAB_PLATE, "STONEBIG", text)
+		tab.SetColor (LIGHT if i == selected else TEXT)
+		tabs.append (tab)
+	return tabs
+
 class KeyWindow:
-	def __init__ (self, onClose = None):
-		self.onClose = onClose
+	def __init__ (self, openSettings = None):
+		self.openSettings = openSettings
 		# the player can change the files while the game runs
 		KeyActions.Reload ()
 		self.keys = KeyActions.Copy (KeyActions.Keys)
@@ -107,7 +120,7 @@ class KeyWindow:
 		self.window.AddAlias ("KEYWIN")
 		self.window.SetFlags (WF_BORDERLESS, OP_OR)
 		self.Create ()
-		self.window.OnClose (lambda: self.Closed ())
+		self.window.OnClose (lambda: KeyActions.Listen (None))
 		KeyActions.Listen (self.OnKey)
 		self.Update ()
 		self.window.ShowModal (MODAL_SHADOW_GRAY)
@@ -186,11 +199,11 @@ class KeyWindow:
 		self.done.OnPress (lambda: self.Done ())
 		self.cancel = self.Plate (221, 331, 441, CANCEL_PLATE, "STONEBIG", "Cancel")
 		self.cancel.OnPress (lambda: self.Cancel ())
-		self.back = None
-		if self.onClose:
-			# the way back to the window that opened this one. It asks about changed keys, as "Cancel".
-			self.back = self.Plate (222, 268, 413, KEY_PLATE, "STONESML", "Settings")
-			self.back.OnPress (lambda: self.Cancel ())
+		self.tabs = []
+		if self.openSettings:
+			self.tabs = CreateTabs (window, self.Plate, 1)
+			self.tabs[0].OnPress (lambda: self.ToSettings ())
+			self.tabs[1].OnPress (lambda: self.Stop ())
 
 		# a click on an empty place
 		window.CreateButton (1, 0, 0, 640, 480).OnPress (lambda: self.Stop ())
@@ -213,6 +226,10 @@ class KeyWindow:
 		"""Shows the state of the window."""
 		reset = self.state == RESET
 		self.title.SetText ("reset the keys" if reset else "assign keys")
+		# the question about the reset has the title in place of the tabs
+		self.title.SetVisible (reset or not self.tabs)
+		for tab in self.tabs:
+			tab.SetVisible (not reset)
 		for head, text in zip (self.heads, ("Action", "Your key", "Default") if reset else ("Action", "Key 1", "Key 2")):
 			head.SetText (text)
 			head.SetColor (GOLD)
@@ -326,9 +343,7 @@ class KeyWindow:
 			button.SetState (IE_GUI_BUTTON_UNPRESSED if self.handlers[i] else IE_GUI_BUTTON_DISABLED)
 		for button in (self.done, self.cancel):
 			button.SetState (IE_GUI_BUTTON_UNPRESSED if self.state == NORMAL else IE_GUI_BUTTON_DISABLED)
-		if self.back:
-			self.back.SetVisible (self.state == NORMAL)
-		for button in filter (None, (*self.tools, self.back, self.done, self.cancel)):
+		for button in (*self.tools, *self.tabs, self.done, self.cancel):
 			button.SetBorder (0, CURSOR, button == self.button, 0)
 
 	canSwap = canUse = None
@@ -434,9 +449,7 @@ class KeyWindow:
 	def Buttons (self):
 		"""The buttons that the player can press now. None is the list."""
 		buttons = [button for button, handler in zip (self.tools, self.handlers) if handler]
-		if self.back:
-			buttons.append (self.back)
-		return [None] + buttons + [self.done, self.cancel] if self.state == NORMAL else buttons
+		return [None] + buttons + self.tabs[:1] + [self.done, self.cancel] if self.state == NORMAL else buttons
 
 	def NextButton (self, step):
 		buttons = self.Buttons ()
@@ -452,8 +465,10 @@ class KeyWindow:
 			self.OnTool (self.tools.index (self.button))
 		elif self.button == self.done:
 			self.Done ()
-		else: # "Settings" and "Cancel"
+		elif self.button == self.cancel:
 			self.Cancel ()
+		else:
+			self.ToSettings ()
 
 	def TakeKey (self, code, mod, down, repeat):
 		"""A key while the window waits for a new key, or for a key to find."""
@@ -658,13 +673,22 @@ class KeyWindow:
 		self.first = self.row = self.field = 0
 		self.Answer (NORMAL, _Gold (text) + "\nDone saves this. Cancel brings your keys back.")
 
-	def Done (self):
-		"""Saves the keys. They work at once."""
+	def Save (self):
+		"""Saves the keys. They work at once. Returns False if that is not possible."""
 		error = KeyActions.Save (self.keys) if self.Changes () else None
 		if error:
 			self.Answer (NORMAL, _Gold ("The game cannot write the file with your keys.") + "\n%s\nYour changes are still in this window." % error)
-		else:
+		return not error
+
+	def Done (self):
+		if self.Save ():
 			self.Close ()
+
+	def ToSettings (self):
+		"""The other tab. It keeps the changes, as "Done"."""
+		if self.Save ():
+			self.Close ()
+			self.openSettings ()
 
 	def Cancel (self):
 		changes = len (self.Changes ())
@@ -676,17 +700,12 @@ class KeyWindow:
 	def Close (self):
 		self.window.Close ()
 
-	def Closed (self):
-		KeyActions.Listen (None)
-		if self.onClose:
-			self.onClose ()
-
 def _Count (number):
 	return "1 key" if number == 1 else "%d keys" % number
 
 Window = None
 
-def OpenKeyWindow (onClose = None):
-	"""onClose: the settings window opened this one. It gets the keys again."""
+def OpenKeyWindow (openSettings = None):
+	"""openSettings: a function for the tab "Settings". Without it, the window has no tabs."""
 	global Window
-	Window = KeyWindow (onClose)
+	Window = KeyWindow (openSettings)
