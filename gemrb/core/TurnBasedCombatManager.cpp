@@ -2346,7 +2346,8 @@ bool TurnBasedCombatManager::SpendFreeAction(Actor* actor)
 bool TurnBasedCombatManager::CanChangeEquipment(Actor* actor) const
 {
 	if (!core->IsTurnBased() || !actor->InInitiativeList()) return true;
-	if (actor != currentTurnBasedActor || FreeAttackRuns()) return false;
+	// A free attack and a later phase are an attack only (docs/RULES.md, B63, B70)
+	if (actor != currentTurnBasedActor || FreeAttackRuns() || currentTurnBasedList != 0) return false;
 	return equipmentPaidBy == actor || HasMainAction();
 }
 

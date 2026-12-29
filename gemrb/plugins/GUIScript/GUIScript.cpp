@@ -10971,10 +10971,8 @@ static bool TBCCanChangeEquipment(Actor* actor, bool armour)
 	String msg;
 	if (armour) {
 		msg = fmt::format(u"{} cannot put on or remove body armour in a fight.", actor->GetShortName());
-	} else if (actor != core->tbcManager.currentTurnBasedActor) {
-		msg = fmt::format(u"{} can change equipment only in its own turn.", actor->GetShortName());
 	} else if (!core->tbcManager.CanChangeEquipment(actor)) {
-		msg = fmt::format(u"{} has no action left to change equipment.", actor->GetShortName());
+		msg = TBCNoActionMessage(actor, u"change equipment");
 	} else {
 		return true;
 	}
