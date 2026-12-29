@@ -1,20 +1,6 @@
-# GemRB - Infinity Engine Emulator
-# Copyright (C) 2003-2009 The GemRB Project
+# SPDX-FileCopyrightText: 2003 Contributors to the GemRB project <https://gemrb.org>
 #
-# This program is free software; you can redistribute it and/or
-# modify it under the terms of the GNU General Public License
-# as published by the Free Software Foundation; either version 2
-# of the License, or (at your option) any later version.
-#
-# This program is distributed in the hope that it will be useful,
-# but WITHOUT ANY WARRANTY; without even the implied warranty of
-# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
-# GNU General Public License for more details.
-#
-# You should have received a copy of the GNU General Public License
-# along with this program; if not, write to the Free Software
-# Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.
-#
+# SPDX-License-Identifier: GPL-2.0-or-later
 
 
 # GUIREC.py - scripts to control stats/records windows from the GUIREC winpack
@@ -40,11 +26,14 @@ ColorTable = None
 ColorIndex = None
 ScriptTextArea = None
 SelectedTextArea = None
+LastPC = None
 
 ###################################################
 
 def InitRecordsWindow (Window):
 	"""Open Records Window"""
+
+	global LastPC
 
 	# dual class
 	Button = Window.GetControl (0)
@@ -76,6 +65,12 @@ def InitRecordsWindow (Window):
 	Button.SetText (13956)
 	Button.OnPress (GUIRECCommon.OpenExportWindow)
 
+	# help, info textarea
+	Text = Window.GetControl (45)
+	Text.SetColor (ColorWhitish, TA_COLOR_INITIALS)
+	UpdateActorDescription (Window)
+	LastPC = GemRB.GameGetSelectedPCSingle ()
+
 	# kit info
 	if GameCheck.IsBG2OrEE ():
 		Button = Window.GetControl (52)
@@ -84,13 +79,17 @@ def InitRecordsWindow (Window):
 
 	return
 
-def UpdateRecordsWindow (Window):
-	global alignment_help
-
+def UpdateActorDescription (Window):
 	pc = GemRB.GameGetSelectedPCSingle ()
 	GUICommon.UpdateMageSchool (pc)
+	Text = Window.GetControl (45)
+	Text.SetText (GetStatOverview (pc))
+
+def UpdateRecordsWindow (Window):
+	global alignment_help, LastPC
 
 	# exportable
+	pc = GemRB.GameGetSelectedPCSingle ()
 	Button = Window.GetControl (36)
 	if Exportable (pc):
 		Button.SetState (IE_GUI_BUTTON_ENABLED)
@@ -198,7 +197,7 @@ def UpdateRecordsWindow (Window):
 	Label.SetText (ClassTitle)
 
 	# race
-	text = CommonTables.Races.GetValue (CommonTables.Races.FindValue (3, GemRB.GetPlayerStat (pc, IE_RACE)) , 0)
+	text = CommonTables.Races.GetValue (GUICommon.GetRaceRowName (pc) , "NAME")
 
 	Label = Window.GetControl (0x1000000f)
 	Label.SetText (text)
@@ -216,10 +215,10 @@ def UpdateRecordsWindow (Window):
 	else:
 		Label.SetText (7199)
 
-	# help, info textarea
-	Text = Window.GetControl (45)
-	Text.SetColor (ColorWhitish, TA_COLOR_INITIALS)
-	Text.SetText (GetStatOverview (pc))
+	if LastPC != pc:
+		LastPC = pc
+		UpdateActorDescription (Window)
+
 	#TODO: making window visible/shaded depending on the pc's state
 
 	return
@@ -267,7 +266,8 @@ def GetStatOverview (pc, LevelDiff=[0,0,0]):
 
 	outputtext = GetClassTitles (pc,LevelDiff)
 	outputtext+= GetEffectIcons (pc,LevelDiff)
-	outputtext+= GetProficiencies (pc, cdet)
+	if cdet:
+		outputtext += GetProficiencies (pc, cdet)
 	outputtext+= GetLore (pc)
 	outputtext+= GetMagicResistance (pc)
 	outputtext+= GetPartyReputation (pc)
@@ -279,7 +279,8 @@ def GetStatOverview (pc, LevelDiff=[0,0,0]):
 	outputtext+= GUIRECCommon.GetAbilityBonuses (pc)
 	outputtext+= GUIRECCommon.GetBonusSpells (pc)
 	outputtext+= GetResistances (pc)
-	outputtext+= GetWeaponStyleBonuses (pc, cdet)
+	if cdet:
+		outputtext += GetWeaponStyleBonuses (pc, cdet)
 
 	return outputtext
 
@@ -297,7 +298,7 @@ def GetClassTitles (pc,LevelDiff):
 	ClassTitle = GUICommon.GetActorClassTitle (pc)
 	GemRB.SetToken ("CLASS", ClassTitle)
 	Class = GUICommon.GetClassRowName (pc)
-	Dual = GUICommon.IsDualClassed (pc, 1)
+	Dual = GUICommon.IsDualClassedDetailed (pc)
 	Multi = GUICommon.IsMultiClassed (pc, 1)
 	XP = GemRB.GetPlayerStat (pc, IE_XP)
 	LevelDrain = GS (pc, IE_LEVELDRAIN)
@@ -319,7 +320,7 @@ def GetClassTitles (pc,LevelDiff):
 			if Kit and KitClass == Multi[i+1]:
 				ClassTitle = CommonTables.KitList.GetValue (str(Kit), "MIXED", GTV_REF)
 			else:
-				ClassTitle = CommonTables.Classes.GetValue (Class, "CAP_REF", GTV_REF)
+				ClassTitle = CommonTables.ClassText.GetValue (Class, "MIXED", GTV_REF)
 			GemRB.SetToken ("CLASS", ClassTitle)
 			GemRB.SetToken ("LEVEL", str (Levels[i] + LevelDiff[i] - LevelDrain // Multi[0]))
 			GemRB.SetToken ("EXPERIENCE", str (XP // Multi[0]) )
@@ -345,13 +346,11 @@ def GetClassTitles (pc,LevelDiff):
 
 		Levels[0] += LevelDiff[0]
 
+		Class = Dual[2]
 		if Dual[0] == 3:
-			ClassID = CommonTables.KitList.GetValue (Dual[2], 7)
-			Class = GUICommon.GetClassRowName (ClassID, "class")
-			ClassTitle = CommonTables.KitList.GetValue (Dual[2], 2, GTV_REF)
+			ClassTitle = CommonTables.KitList.GetValue (Dual[5], "MIXED", GTV_REF)
 		else:
-			Class = GUICommon.GetClassRowName (Dual[2], "index")
-			ClassTitle = CommonTables.Classes.GetValue (Class, "CAP_REF", GTV_REF)
+			ClassTitle = CommonTables.ClassText.GetValue (Class, "MIXED", GTV_REF)
 		GemRB.SetToken ("CLASS", ClassTitle)
 		GemRB.SetToken ("LEVEL", str (Levels[0]-LevelDrain))
 		XP2 = GemRB.GetPlayerStat (pc, IE_XP)
@@ -366,24 +365,18 @@ def GetClassTitles (pc,LevelDiff):
 
 		# the first class (shown second)
 		if Dual[0] == 1:
-			ClassTitle = CommonTables.KitList.GetValue (Dual[1], 2, GTV_REF)
+			ClassTitle = CommonTables.KitList.GetValue (Dual[5], "MIXED", GTV_REF)
 		else:
-			Class = GUICommon.GetClassRowName (Dual[1], "index")
-			ClassTitle = CommonTables.Classes.GetValue (Class, "CAP_REF", GTV_REF)
+			Class = Dual[1]
+			ClassTitle = CommonTables.ClassText.GetValue (Class, "MIXED", GTV_REF)
 		GemRB.SetToken ("CLASS", ClassTitle)
 		GemRB.SetToken ("LEVEL", str (Levels[1]) )
 
-		# the xp table contains only classes, so we have to determine the base class for kits
-		if Dual[0] > 1:
-			BaseClass = CommonTables.Classes.GetRowName (Dual[1])
-		else:
-			BaseClass = GUICommon.GetKitIndex (pc)
-			BaseClass = CommonTables.KitList.GetValue (BaseClass, 7)
-			BaseClass = GUICommon.GetClassRowName (BaseClass, "class")
+		# the xp table contains only classes, so we have to use the base class for kits
 		# the first class' XP is discarded and set to the minimum level
 		# requirement, so if you don't dual class right after a levelup,
 		# the game would eat some of your XP
-		XP1 = CommonTables.NextLevel.GetValue (BaseClass, str (Levels[1]))
+		XP1 = CommonTables.NextLevel.GetValue (Dual[1], str (Levels[1]))
 		GemRB.SetToken ("EXPERIENCE", str (XP1) )
 
 		# inactive until the new class SURPASSES the former
@@ -496,11 +489,10 @@ def GetPartyReputation(pc):
 
 def GetSkills(pc):
 	stats = []
-	className = GUICommon.GetClassRowName (pc)
-	stats.append ( (9460, GUIRECCommon.GetValidSkill (pc, className, IE_LOCKPICKING), '') )
-	stats.append ( (9462, GUIRECCommon.GetValidSkill (pc, className, IE_TRAPS), '') )
-	stats.append ( (9463, GUIRECCommon.GetValidSkill (pc, className, IE_PICKPOCKET), '') )
-	stats.append ( (9461, GUIRECCommon.GetValidSkill (pc, className, IE_STEALTH), '') )
+	stats.append ( (9460, GUIRECCommon.GetValidSkill (pc, IE_LOCKPICKING), '') )
+	stats.append ( (9462, GUIRECCommon.GetValidSkill (pc, IE_TRAPS), '') )
+	stats.append ( (9463, GUIRECCommon.GetValidSkill (pc, IE_PICKPOCKET), '') )
+	stats.append ( (9461, GUIRECCommon.GetValidSkill (pc, IE_STEALTH), '') )
 	HatedRace = GS (pc, IE_HATEDRACE)
 	if HatedRace:
 		HateTable = GemRB.LoadTable ("haterace")
@@ -511,9 +503,9 @@ def GetSkills(pc):
 
 	# these skills were new in bg2
 	if GameCheck.IsBG2OrEE () or GameCheck.IsIWD1():
-		stats.append ( (34120, GUIRECCommon.GetValidSkill (pc, className, IE_HIDEINSHADOWS), '') )
-		stats.append ( (34121, GUIRECCommon.GetValidSkill (pc, className, IE_DETECTILLUSIONS), '') )
-		stats.append ( (34122, GUIRECCommon.GetValidSkill (pc, className, IE_SETTRAPS), '') )
+		stats.append ( (34120, GUIRECCommon.GetValidSkill (pc, IE_HIDEINSHADOWS), '') )
+		stats.append ( (34121, GUIRECCommon.GetValidSkill (pc, IE_DETECTILLUSIONS), '') )
+		stats.append ( (34122, GUIRECCommon.GetValidSkill (pc, IE_SETTRAPS), '') )
 	stats.append ( (12128, GS (pc, IE_BACKSTABDAMAGEMULTIPLIER), 'x') )
 	stats.append ( (12126, GS (pc, IE_TURNUNDEADLEVEL), '') )
 
@@ -668,12 +660,13 @@ def GetWeaponStyleBonuses(pc, cdet):
 		wstyle = cdet["Style"] # equipped weapon style + 1000 * proficiency level
 		profcount = wstyle // 1000
 		if profcount:
-			wstyletables = { IE_PROFICIENCY2WEAPON:"wstwowpn", IE_PROFICIENCY2HANDED:"wstwohnd", IE_PROFICIENCYSINGLEWEAPON:"wssingle", IE_PROFICIENCYSWORDANDSHIELD:"wsshield" }
-			bonusrefs = { "THAC0BONUSRIGHT":56911, "THAC0BONUSLEFT":56910, "DAMAGEBONUS":10336, "CRITICALHITBONUS":32140, "PHYSICALSPEED":32141, "AC":10339, "ACVSMISSLE":10340 }
-			WStyleTable = GemRB.LoadTable (wstyletables[wstyle % 1000])
+			wStyles = { IE_PROFICIENCY2WEAPON:"TWOWEAPON", IE_PROFICIENCY2HANDED:"TWOHANDED", IE_PROFICIENCYSINGLEWEAPON:"SINGLEWEAPON", IE_PROFICIENCYSWORDANDSHIELD:"SWORDANDSHIELD" }
+			bonusrefs = { "THAC0_RIGHT":56911, "THAC0_LEFT":56910, "DAMAGE_RIGHT":10336, "DAMAGE_LEFT":10336, "CRITICALROLL":32140, "SPEED":32141, "AC_BASE":10339, "AC_MISSILE":10340 }
+			WStyleTable = GemRB.LoadTable ("stylbonu", False, True)
 			for col in range(WStyleTable.GetColumnCount()):
 				colName = WStyleTable.GetColumnName (col);
-				value = WStyleTable.GetValue (str(profcount), colName, GTV_INT)
+				stat = cdet["Style"] % 1000
+				value = WStyleTable.GetValue ("%s-%s" % (wStyles[stat], profcount), colName, GTV_INT)
 				stats.append ((bonusrefs[colName], value, ''))
 		stats.append ("\n")
 	return GUIRECCommon.TypeSetStats (stats, pc)
@@ -811,31 +804,31 @@ def OpenKitInfoWindow ():
 	pc = GemRB.GameGetSelectedPCSingle ()
 	ClassName = GUICommon.GetClassRowName (pc)
 	Multi = GUICommon.HasMultiClassBits (pc)
-	Dual = GUICommon.IsDualClassed (pc, 1)
+	Dual = GUICommon.IsDualClassedDetailed (pc)
 	text = ""
 	if Multi and Dual[0] == 0: # true multi class
-		text = CommonTables.Classes.GetValue (ClassName, "DESC_REF")
+		text = CommonTables.ClassText.GetValue (ClassName, "DESCSTR")
 	else:
 		KitIndex = GUICommon.GetKitIndex (pc)
 
 		if Dual[0]: # dual class
 			# first (previous) kit or class of the dual class
 			if Dual[0] == 1:
-				text = CommonTables.KitList.GetValue (Dual[1], 3, GTV_REF)
+				text = CommonTables.KitList.GetValue (Dual[5], "HELP", GTV_REF)
 			else:
-				text = CommonTables.Classes.GetValue (GUICommon.GetClassRowName(Dual[1], "index"), "DESC_REF", GTV_REF)
+				text = CommonTables.ClassText.GetValue (Dual[1], "DESCSTR", GTV_REF)
 	
 			text += "\n\n"
 			if Dual[0] == 3:
-				text += CommonTables.KitList.GetValue (Dual[2], 3, GTV_REF)
+				text += CommonTables.KitList.GetValue (Dual[5], "HELP", GTV_REF)
 			else:
-				text += CommonTables.Classes.GetValue (GUICommon.GetClassRowName(Dual[2], "index"), "DESC_REF", GTV_REF)
+				text += CommonTables.ClassText.GetValue (Dual[2], "DESCSTR", GTV_REF)
 	
 		else: # ordinary class or kit
 			if KitIndex:
 				text = CommonTables.KitList.GetValue (KitIndex, 3)
 			else:
-				text = CommonTables.Classes.GetValue (ClassName, "DESC_REF")
+				text = CommonTables.ClassText.GetValue (ClassName, "DESCSTR")
 
 	TextArea.SetText (text)
 

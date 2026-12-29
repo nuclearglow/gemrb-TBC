@@ -1,22 +1,6 @@
-/* GemRB - Infinity Engine Emulator
- * Copyright (C) 2003 The GemRB Project
- *
- * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
- * of the License, or (at your option) any later version.
- *
- * This program is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
- *
- * You should have received a copy of the GNU General Public License
- * along with this program; if not, write to the Free Software
- * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.
- *
- *
- */
+// SPDX-FileCopyrightText: 2003 Contributors to the GemRB project <https://gemrb.org>
+//
+// SPDX-License-Identifier: GPL-2.0-or-later
 
 #include "GUIScript.h"
 
@@ -89,10 +73,12 @@ GUIScript* GemRB::gs = nullptr;
 	}
 
 //Check removal/equip/swap of item based on item name and actor's scriptname
-#define CRI_REMOVE        0
-#define CRI_EQUIP         1
-#define CRI_SWAP          2
-#define CRI_REMOVEFORSWAP 3
+enum class CRI {
+	Remove = 0,
+	Equip = 1,
+	Swap = 2,
+	RemoveForSwap = 3,
+};
 
 //bit used in SetCreatureStat to access some fields
 #define EXTRASETTINGS 0x1000
@@ -105,25 +91,21 @@ struct UsedItemType {
 	ieStrRef GetFeedback() const { return feedback[RAND<size_t>(0, feedback.size() - 1)]; }
 };
 
-using EventNameType = FixedSizeString<16>;
 using stat_t = Actor::stat_t;
 #define IS_DROP        0
 #define IS_GET         1
 #define IS_SWINGOFFSET 2 // offset to the swing sound columns
 
-#define UNINIT_IEDWORD 0xcccccccc
-
 static std::vector<SpellDescType> SpecialItems;
-static std::vector<SpellDescType> StoreSpells;
-
 static std::vector<UsedItemType> UsedItems;
 
 //4 action button indices are packed on a single ieDword, there are 32 actions max.
 //there are additional fake action buttons
-static ieDword GUIAction[MAX_ACT_COUNT] = { UNINIT_IEDWORD };
-static ieStrRef GUITooltip[MAX_ACT_COUNT] = { ieStrRef::INVALID };
-static ResRef GUIResRef[MAX_ACT_COUNT];
-static EventNameType GUIEvent[MAX_ACT_COUNT] {};
+using EventNameType = FixedSizeString<16>;
+static std::array<ieDword, 100> GUIAction { ~0U };
+static std::array<ieStrRef, GUIAction.size()> GUITooltip;
+static std::array<ResRef, GUIAction.size()> GUIResRef;
+static std::array<EventNameType, GUIAction.size()> GUIEvent;
 static Store* rhstore = nullptr;
 
 static EffectRef fx_learn_spell_ref = { "Spell:Learn", -1 };
@@ -532,10 +514,8 @@ PyDoc_STRVAR(GemRB_LoadWindow__doc,
 \n\
 **Prototype:** GemRB.LoadWindow (WindowID, windowPack[, position])\n\
 \n\
-**Description:** Returns a Window. You must call LoadWindowPack before using \n\
-this command. The window won't be displayed. If LoadWindowPack() set nonzero \n\
-natural screen size with Width and Height parameters, the loaded window is \n\
-then moved by (screen size - winpack size) / 2\n\
+**Description:** Returns a Window from the specified window pack.\n\
+The window won't be displayed.\n\
 \n\
 **Parameters:**\n\
   * a window ID, see the .chu file specification\n\
@@ -544,7 +524,7 @@ then moved by (screen size - winpack size) / 2\n\
 \n\
 **Return value:** GWindow\n\
 \n\
-**See also:** [LoadWindowPack](LoadWindowPack.md), [Window_GetControl](Window_GetControl.md), [Window_ShowModal](Window_ShowModal.md)");
+**See also:** [Window_GetControl](Window_GetControl.md), [Window_ShowModal](Window_ShowModal.md)");
 
 static PyObject* GemRB_LoadWindow(PyObject* /*self*/, PyObject* args)
 {
@@ -639,7 +619,14 @@ of the same type, unless Type is specified and different.\n\
     * GTV_STAT 2 - stat symbol (translated to numeric - value of stat)\n\
     * GTV_REF 3 - string reference (expanded to string)\n\
 \n\
-**Return value:** numeric or string, based on the indices or type\n\
+**Return value:** numeric or string, based on the indices or Type. If\n\
+both the row and column parameters are None, the default table value.\n\
+\n\
+**Examples:**\n\
+\n\
+RumourTable = GemRB.LoadTable ('donarumr')\n\
+RumourFactor = RumourTable.GetValue ('RUMORRATE', 'VALUE', GTV_INT)\n\
+RumourDefault = RumourTable.GetValue (None, None)\n\
 \n\
 **See also:** [GetSymbolValue](GetSymbolValue.md), [Table_FindValue](Table_FindValue.md), [LoadTable](LoadTable.md)");
 
@@ -1637,15 +1624,17 @@ static PyObject* GemRB_Window_ShowModal(PyObject* self, PyObject* args)
 PyDoc_STRVAR(GemRB_SetTimedEvent__doc,
 	     "===== SetTimedEvent =====\n\
 \n\
-**Prototype:** GemRB.SetTimedEvent (FunctionName, rounds)\n\
+**Prototype:** GemRB.SetTimedEvent (FunctionName, rounds[, keep])\n\
 \n\
 **Description:** Sets a timed event to be called by the Game object. If \n\
 there is no game loaded, this command is ignored. If the game is unloaded, \n\
-the event won't be called.\n\
+the event won't be called. There is only one timed event: a new one replaces \n\
+the pending one, unless that one was set with keep.\n\
 \n\
 **Parameters:** \n\
   * FunctionName - a python function object\n\
   * rounds       - the delay with which the function should be called\n\
+  * keep         - if set, later calls are ignored until this event has run\n\
 \n\
 **Return value:** N/A\n\
 \n\
@@ -1656,7 +1645,8 @@ static PyObject* GemRB_SetTimedEvent(PyObject* /*self*/, PyObject* args)
 {
 	PyObject* function;
 	int rounds;
-	PARSE_ARGS(args, "Oi", &function, &rounds);
+	int keep = 0;
+	PARSE_ARGS(args, "Oi|i", &function, &rounds, &keep);
 
 	EventHandler handler = nullptr;
 	if (PyCallable_Check(function)) {
@@ -1666,7 +1656,7 @@ static PyObject* GemRB_SetTimedEvent(PyObject* /*self*/, PyObject* args)
 	}
 	Game* game = core->GetGame();
 	if (game) {
-		game->SetTimedEvent(std::move(handler), rounds);
+		game->SetTimedEvent(std::move(handler), rounds, keep);
 	}
 	Py_RETURN_NONE;
 }
@@ -1876,7 +1866,7 @@ static PyObject* GemRB_Control_SetStatus(PyObject* self, PyObject* args)
 		case IE_GUI_WORLDMAP:
 			break;
 		default:
-			ctrl->SetValue(status);
+			ctrl->SetValue(static_cast<Control::value_t>(status));
 			break;
 	}
 
@@ -2545,7 +2535,7 @@ static PyObject* GemRB_Button_SetSprites(PyObject* self, PyObject* args)
 PyDoc_STRVAR(GemRB_Button_SetOverlay__doc,
 	     "===== Button_SetOverlay =====\n\
 \n\
-**Metaclass Prototype:** SetOverlay (ratio, r1,g1,b1,a1, r2,g2,b2,a2)\n\
+**Metaclass Prototype:** SetOverlay (ratio, rgba1, rgba2)\n\
 \n\
 **Description:** Sets ratio (0-1.0) of height to which button picture will \n\
 be overlaid in a different colour. The colour will fade from the first rgba \n\
@@ -3314,12 +3304,12 @@ works only after a LoadGame().\n\
 
 static PyObject* GemRB_GameSetProtagonistMode(PyObject* /*self*/, PyObject* args)
 {
-	int Flags;
-	PARSE_ARGS(args, "i", &Flags);
+	ProtagonistMode mode = ProtagonistMode::Yes;
+	PARSE_ARGS(args, "B", &mode);
 
 	GET_GAME();
 
-	game->SetProtagonistMode(Flags);
+	game->SetProtagonistMode(mode);
 
 	Py_RETURN_NONE;
 }
@@ -4151,7 +4141,9 @@ static PyObject* GemRB_Button_SetPicture(PyObject* self, PyObject* args)
 			pic = SpriteFromPy(pydefaultPic);
 		}
 		if (!pic) {
-			return RuntimeError("Picture resource not found!\n");
+			btn->SetPicture(nullptr);
+			Log(ERROR, "GUIScript", "Neither picture resource found!\n");
+			Py_RETURN_NONE;
 		}
 
 		btn->SetPicture(std::move(pic));
@@ -4167,7 +4159,7 @@ PyDoc_STRVAR(GemRB_Button_SetPLT__doc,
 \n\
 **Description:** Sets the Picture of a Button Control from a PLT file. \n\
 Sets up the palette based on the colors contained in ColorDict, where \n\
-the key is the stat coresponding to the color.\n\
+the key is the stat corresponding to the color.\n\
 \n\
 **Parameters:**\n\
   * PLTResRef - the name of the picture (a .plt resref)\n\
@@ -4367,7 +4359,7 @@ static PyObject* GemRB_Button_SetAnimation(PyObject* self, PyObject* args)
 		const ResRef& ref = ResRefFromPy(pyAnim);
 		auto af = gamedata->GetFactoryResourceAs<AnimationFactory>(ref, IE_BAM_CLASS_ID);
 		ABORT_IF_NULL(af);
-		anim.reset(af->GetCycle(cycle));
+		anim = af->GetCycle(cycle);
 	} else if (PyList_Check(pyAnim)) {
 		std::vector<Holder<Sprite2D>> frames;
 		for (Py_ssize_t i = 0; i < PyList_Size(pyAnim); ++i) {
@@ -4401,7 +4393,7 @@ static PyObject* GemRB_Button_SetAnimation(PyObject* self, PyObject* args)
 	anim->gameAnimation = bool(animFlags & GAMEANIM);
 	anim->gameClock = anim->gameAnimation;
 
-	btn->SetAnimation(new SpriteAnimation(std::move(anim)));
+	btn->SetAnimation(MakeHolder<SpriteAnimation>(std::move(anim)));
 
 	Py_RETURN_NONE;
 }
@@ -4658,7 +4650,7 @@ be avoided. The hardcoded token list:\n\
 \n\
 **Examples:**\n\
 \n\
-    ClassTitle = CommonTables.Classes.GetValue (Class, 'CAP_REF', GTV_REF)\n\
+    ClassTitle = CommonTables.ClassText.GetValue (Class, 'MIXED', GTV_REF)\n\
     GemRB.SetToken ('CLASS', ClassTitle)\n\
     # force an update of the string by refetching it\n\
     TextArea.SetText (GemRB.GetString (16480))\n\
@@ -4866,7 +4858,7 @@ static PyObject* GemRB_CheckVar(PyObject* /*self*/, PyObject* args)
 	}
 	ResRef context = ResRefFromPy(pyctx);
 	long value = CheckVariable(Sender, StringParam(Variable), context);
-	Log(DEBUG, "GUISCript", "{} {}={}", context, Variable, value);
+	Log(DEBUG, "GUIScript", "{} {}={}", context, Variable, value);
 	return PyLong_FromLong(value);
 }
 
@@ -5059,11 +5051,25 @@ static PyObject* GemRB_SaveConfig(PyObject* /*self*/, PyObject* /*args*/)
 	return PyBool_FromLong(core->SaveConfig());
 }
 
+PyDoc_STRVAR(GemRB_CanSave__doc,
+	     "===== CanSave =====\n\
+\n\
+**Prototype:** GemRB.CanSave ()\n\
+\n\
+**Description:** Tests whether the game can be saved non-forcibly.\n\
+\n\
+**Return value:** true if possible");
+
+static PyObject* GemRB_CanSave(PyObject* /*self*/, PyObject* /*args*/)
+{
+	return PyBool_FromLong(SaveGameIterator::CanSave() == 0);
+}
+
 PyDoc_STRVAR(GemRB_SaveGame__doc,
 	     "===== SaveGame =====\n\
 \n\
-**Prototype:** GemRB.SaveGame (savegame, description[, version])\n\
-**Prototype:** GemRB.SaveGame (position[, version])\n\
+**Prototype:** GemRB.SaveGame (savegame, description[, version, preview])\n\
+**Prototype:** GemRB.SaveGame (position[, version, preview])\n\
 \n\
 **Description:** Saves the current game. If version is given, it will save \n\
 to a specific SAV version.\n\
@@ -5073,6 +5079,7 @@ to a specific SAV version.\n\
   * savegame - a save game python object (GetSaveGames)\n\
   * description - the string that will also appear in the filename\n\
   * version - an optional SAV version override\n\
+  * preview - an optional GSprite2D with an area screenshot\n\
 \n\
 **Return value:** 0 on success\n\
 \n\
@@ -5080,7 +5087,7 @@ to a specific SAV version.\n\
 \n\
     GemRB.SaveGame (10, 'After meeting Dhall')\n\
 \n\
-**See also:** [LoadGame](LoadGame.md), [SaveCharacter](SaveCharacter.md)");
+**See also:** [LoadGame](LoadGame.md), [SaveCharacter](SaveCharacter.md), [GetGamePreview](GetGamePreview.md)");
 
 static PyObject* GemRB_SaveGame(PyObject* /*self*/, PyObject* args)
 {
@@ -5088,18 +5095,27 @@ static PyObject* GemRB_SaveGame(PyObject* /*self*/, PyObject* args)
 	int slot = -1;
 	int Version = -1;
 	PyObject* folder = nullptr;
+	PyObject* preview = Py_None;
 
-	if (!PyArg_ParseTuple(args, "OO|i", &obj, &folder, &Version)) {
+	if (!PyArg_ParseTuple(args, "OO|iO", &obj, &folder, &Version, &preview)) {
 		PyErr_Clear();
-		PARSE_ARGS(args, "i|i", &slot, &Version);
+		PARSE_ARGS(args, "i|iO", &slot, &Version, &preview);
 	}
 
 	GET_GAME();
 
-	const SaveGameIterator* sgip = core->GetSaveGameIterator();
+	const auto& sgip = core->GetSaveGameIterator();
 	if (!sgip) {
 		return RuntimeError("No savegame iterator");
 	}
+
+	Holder<Sprite2D> areaPic;
+	if (preview != Py_None) {
+		areaPic = SpriteFromPy(preview);
+	}
+
+	// close any container first, so empty piles don't cause problems
+	core->CloseCurrentContainer();
 
 	if (Version > 0) {
 		game->version = static_cast<GAMVersion>(Version);
@@ -5107,9 +5123,9 @@ static PyObject* GemRB_SaveGame(PyObject* /*self*/, PyObject* args)
 	if (slot == -1) {
 		CObject<SaveGame> save(obj);
 
-		return PyLong_FromLong(sgip->CreateSaveGame(save, PyString_AsStringObj(folder)));
+		return PyLong_FromLong(sgip->CreateSaveGame(save, PyString_AsStringObj(folder), std::move(areaPic)));
 	} else {
-		return PyLong_FromLong(sgip->CreateSaveGame(slot, core->config.MultipleQuickSaves));
+		return PyLong_FromLong(sgip->CreateSaveGame(slot, core->config.MultipleQuickSaves, std::move(areaPic)));
 	}
 }
 
@@ -5212,7 +5228,7 @@ static PyObject* GemRB_SaveGame_GetGameDate(PyObject* /*self*/, PyObject* args)
 
 	Holder<SaveGame> save = CObject<SaveGame>(Slot);
 	const std::string& date = save->GetGameDate();
-	return PyUnicode_Decode(date.c_str(), date.length(), core->config.SystemEncoding.c_str(), "strict");
+	return PyUnicode_Decode(date.c_str(), date.length(), core->TLKEncoding.encoding.c_str(), "strict");
 }
 
 PyDoc_STRVAR(GemRB_SaveGame_GetSaveID__doc,
@@ -5291,10 +5307,15 @@ PyDoc_STRVAR(GemRB_GetGamePreview__doc,
 
 static PyObject* GemRB_GetGamePreview(PyObject* /*self*/, PyObject* /*args*/)
 {
-	// FIXME: this method should be removed
-	// A SaveGame object should be created prior to this (not the *actual* save files)
-	// from that SaveGame we have methods for SaveGame_GetPortrait and SaveGame_GetPreview
-	Py_RETURN_NONE;
+	// we need this also for new saves, where the preview has not been generated yet
+	// it's done as part of the saving process and results in a file, so creating a temporary
+	// save just to grab its screenshot is overkill
+	WindowManager* wm = core->GetWindowManager();
+	if (!wm) Py_RETURN_NONE;
+
+	// scale down to get more of the screen and reduce the size
+	Holder<Sprite2D> preview = wm->GetScreenshotPreview();
+	return PyObject_FromHolder<Sprite2D>(std::move(preview));
 }
 
 PyDoc_STRVAR(GemRB_Roll__doc,
@@ -5466,8 +5487,6 @@ static PyObject* GemRB_TextArea_SetOptions(PyObject* self, PyObject* args)
 	TextArea* ta = GetView<TextArea>(self);
 	ABORT_IF_NULL(ta);
 
-	// FIXME: should we have an option to sort the list?
-	// PyList_Sort(list);
 	std::vector<SelectOption> TAOptions;
 	PyObject* item = nullptr;
 	for (int i = 0; i < PyList_Size(list); i++) {
@@ -9222,8 +9241,7 @@ static PyObject* GemRB_GetStoreItem(PyObject* /*self*/, PyObject* args)
 	PyDict_SetItemString(dict, "ItemDesc", DecRef(PyLong_FromStrRef, item->GetItemDesc(identified)));
 
 	int price = item->Price * store->SellMarkup / 100;
-	//calculate depreciation too
-	//store->DepreciationRate, mount
+	// depreciation is handled on the GUISTORE side
 
 	price *= si->Usages[0];
 
@@ -9317,24 +9335,11 @@ static void ReadSpecialItems()
 
 static ieStrRef GetSpellDesc(const ResRef& CureResRef)
 {
-	if (StoreSpells.empty()) {
-		AutoTable tab = gamedata->LoadTable("speldesc");
-		if (tab) {
-			TableMgr::index_t StoreSpellsCount = tab->GetRowCount();
-			StoreSpells.resize(StoreSpellsCount);
-			for (TableMgr::index_t i = 0; i < StoreSpellsCount; i++) {
-				StoreSpells[i].resref = tab->GetRowName(i);
-				StoreSpells[i].value = tab->QueryFieldAsStrRef(i, 0);
-			}
-		}
+	AutoTable tab = gamedata->LoadTable("speldesc");
+	if (!tab) {
+		return ieStrRef::INVALID;
 	}
-
-	for (const auto& spell : StoreSpells) {
-		if (spell.resref == CureResRef) {
-			return spell.value;
-		}
-	}
-	return ieStrRef::INVALID;
+	return tab->QueryFieldAsStrRef(CureResRef, "DESCRIPTION");
 }
 
 PyDoc_STRVAR(GemRB_GetStoreCure__doc,
@@ -9762,7 +9767,7 @@ static PyObject* GemRB_GetKnownSpell(PyObject* /*self*/, PyObject* args)
 	GET_GAME();
 	GET_ACTOR_GLOBAL();
 
-	const CREKnownSpell* ks = actor->spellbook.GetKnownSpell(SpellType, Level, Index);
+	auto ks = actor->spellbook.GetKnownSpell(SpellType, Level, Index);
 	if (!ks) {
 		return RuntimeError("Spell not found!");
 	}
@@ -9930,7 +9935,12 @@ PyDoc_STRVAR(GemRB_CheckSpecialSpell__doc,
   * SP_IDENTIFY - any spell that cannot be cast from the menu\n\
   * SP_SILENCE  - any spell that can be cast in silence\n\
   * SP_SURGE    - any spell that cannot be cast during a wild surge\n\
-  * SP_REST     - any spell that is cast upon rest if memorized");
+  * SP_REST     - any spell that is cast upon rest if memorized\n\
+  * SP_HEAL_ALL - any healing spell that is cast upon rest at more than one target (healing circle, mass cure)\n\
+  * SP_AREA     - any spell that requires their ability header targets changed to area (knock)\n\
+  * SP_DEAD     - any spell that can target dead actors despite its target type being 1 (pst)\n\
+  * SP_NOCLONE  - any spell that should not be copied to simulacra"
+);
 
 static PyObject* GemRB_CheckSpecialSpell(PyObject* /*self*/, PyObject* args)
 {
@@ -9996,7 +10006,7 @@ static PyObject* GemRB_GetSpelldataIndex(PyObject* /*self*/, PyObject* args)
 	GET_ACTOR_GLOBAL();
 
 	SpellExtHeader spelldata {};
-	int ret = actor->spellbook.FindSpellInfo(&spelldata, ResRefFromPy(spellResRef), type);
+	int ret = actor->spellbook.FindSpellInfo(spelldata, ResRefFromPy(spellResRef), type);
 	return PyLong_FromLong(ret - 1);
 }
 
@@ -10027,7 +10037,7 @@ static PyObject* GemRB_GetSpelldata(PyObject* /*self*/, PyObject* args)
 	int count = actor->spellbook.GetSpellInfoSize(type);
 	PyObject* spell_list = PyTuple_New(count);
 	for (int i = 0; i < count; i++) {
-		actor->spellbook.GetSpellInfo(&spelldata, type, i, 1);
+		actor->spellbook.GetSpellInfo(spelldata, type, i);
 		StringToUpper(spelldata.spellName);
 		PyTuple_SetItem(spell_list, i, PyString_FromResRef(spelldata.spellName));
 	}
@@ -10181,12 +10191,12 @@ static PyObject* GemRB_RemoveSpell(PyObject* /*self*/, PyObject* args)
 	PARSE_ARGS(args, "iiii", &globalID, &SpellType, &Level, &Index);
 
 	GET_ACTOR_GLOBAL();
-	const CREKnownSpell* ks = actor->spellbook.GetKnownSpell(SpellType, Level, Index);
+	auto ks = actor->spellbook.GetKnownSpell(SpellType, Level, Index);
 	if (!ks) {
 		return RuntimeError("Spell not known!");
 	}
 
-	return PyLong_FromLong(actor->spellbook.RemoveSpell(ks));
+	return PyLong_FromLong(actor->spellbook.RemoveSpell(ks.get()));
 }
 
 PyDoc_STRVAR(GemRB_RemoveItem__doc,
@@ -10255,7 +10265,7 @@ static PyObject* GemRB_MemorizeSpell(PyObject* /*self*/, PyObject* args)
 	GET_GAME();
 	GET_ACTOR_GLOBAL();
 
-	const CREKnownSpell* ks = actor->spellbook.GetKnownSpell(SpellType, Level, Index);
+	auto ks = actor->spellbook.GetKnownSpell(SpellType, Level, Index);
 	if (!ks) {
 		return RuntimeError("Spell not found!");
 	}
@@ -10267,7 +10277,7 @@ static PyObject* GemRB_MemorizeSpell(PyObject* /*self*/, PyObject* args)
 		if (SpellType == IE_SPELL_TYPE_INNATE) enabled = 1;
 	}
 
-	return PyLong_FromLong(actor->spellbook.MemorizeSpell(ks, enabled));
+	return PyLong_FromLong(actor->spellbook.MemorizeSpell(std::move(ks), enabled));
 }
 
 
@@ -10321,7 +10331,7 @@ PyDoc_STRVAR(GemRB_GetInventoryInfo__doc,
 \n\
 **Return value:** dictionary\n\
   * 'FistSlot'\n\
-  * 'MagicSlot' - The magic slot if a magic weapon was spawned, None othewise.\n\
+  * 'MagicSlot' - The magic slot if a magic weapon was spawned, None otherwise.\n\
   * 'WeaponSlot' - The first melee slot.\n\
   * 'UsedSlot' - The equipped slot, the fist slot if nothing is equipped.\n\
   * 'HasEquippedAbilities' - Whether any inventory item is granting a usable ability\n\
@@ -10659,10 +10669,12 @@ PyDoc_STRVAR(GemRB_GetItem__doc,
 \n\
 **See also:** [GetSlotItem](GetSlotItem.md), [GetSpell](GetSpell.md), [Button_SetItemIcon](Button_SetItemIcon.md)");
 
-#define CAN_DRINK  1 //potions
-#define CAN_READ   2 //scrolls
-#define CAN_STUFF  4 //containers
-#define CAN_SELECT 8 //items with more abilities
+enum ITMActions {
+	CAN_DRINK = 1, // potions
+	CAN_READ = 2, // scrolls
+	CAN_STUFF = 4, // containers
+	CAN_SELECT = 8, // items with more abilities
+};
 
 static PyObject* GemRB_GetItem(PyObject* /*self*/, PyObject* args)
 {
@@ -10698,13 +10710,13 @@ static PyObject* GemRB_GetItem(PyObject* /*self*/, PyObject* args)
 	PyDict_SetItemString(dict, "UsabilityBitmask", DecRef(PyLong_FromLong, item->UsabilityBitmask));
 	PyDict_SetItemString(dict, "KitUsability", DecRef(PyLong_FromLong, item->KitUsability));
 
-	size_t ehc = item->ext_headers.size();
+	size_t ehc = item->extHeaders.size();
 
 	PyObject* tooltiptuple = PyTuple_New(ehc);
 	PyObject* locationtuple = PyTuple_New(ehc);
 	PyObject* attacktuple = PyTuple_New(ehc);
 	for (size_t i = 0; i < ehc; ++i) {
-		const ITMExtHeader* eh = &item->ext_headers[i];
+		const ITMExtHeader* eh = &item->extHeaders[i];
 		PyTuple_SetItem(tooltiptuple, i, PyLong_FromStrRef(eh->Tooltip));
 		PyTuple_SetItem(locationtuple, i, PyLong_FromLong(eh->Location));
 		PyTuple_SetItem(attacktuple, i, PyLong_FromLong(eh->AttackType));
@@ -10722,18 +10734,18 @@ static PyObject* GemRB_GetItem(PyObject* /*self*/, PyObject* args)
 	int function = 0;
 
 	if (core->CheckItemType(item, SLOT_POTION)) {
-		function |= CAN_DRINK;
+		function |= ITMActions::CAN_DRINK;
 	}
 	if (core->CheckItemType(item, SLOT_SCROLL)) {
 		//determining if this is a copyable scroll
 		if (ehc < 2) {
 			goto not_a_scroll;
 		}
-		const ITMExtHeader* eh = &item->ext_headers[1];
+		const ITMExtHeader* eh = &item->extHeaders[1];
 		if (eh->features.size() < 1) {
 			goto not_a_scroll;
 		}
-		const Effect* f = eh->features[0];
+		const Effect* f = eh->features[0].get();
 
 		//normally the learn spell opcode is 147
 		EffectQueue::ResolveEffect(fx_learn_spell_ref);
@@ -10742,10 +10754,10 @@ static PyObject* GemRB_GetItem(PyObject* /*self*/, PyObject* args)
 		}
 		//maybe further checks for school exclusion?
 		//no, those were done by CanUseItemType
-		function |= CAN_READ;
+		function |= ITMActions::CAN_READ;
 		PyDict_SetItemString(dict, "Spell", DecRef(PyString_FromResRef, f->Resource));
 	} else if (ehc > 1) {
-		function |= CAN_SELECT;
+		function |= ITMActions::CAN_SELECT;
 	}
 not_a_scroll:
 	if (core->CheckItemType(item, SLOT_BAG) && gamedata->Exists(resref, IE_STO_CLASS_ID)) {
@@ -10755,7 +10767,7 @@ not_a_scroll:
 		//while this isn't required anymore, as bag itemtypes are customisable
 		//we still better check for the existence of the store, or we
 		//get a crash somewhere.
-		function |= CAN_STUFF;
+		function |= ITMActions::CAN_STUFF;
 	}
 	PyDict_SetItemString(dict, "Function", DecRef(PyLong_FromLong, function));
 	gamedata->FreeItem(item, resref, false);
@@ -10775,7 +10787,7 @@ static void DragItem(CREItem* si)
 	gamedata->FreeItem(item, si->ItemResRef, false);
 }
 
-static int CheckRemoveItem(const Actor* actor, const CREItem* si, int action)
+static int CheckRemoveItem(const Actor* actor, const CREItem* si, CRI action)
 {
 	///check if item is undroppable because the actor likes it
 	if (UsedItems.empty()) {
@@ -10791,21 +10803,21 @@ static int CheckRemoveItem(const Actor* actor, const CREItem* si, int action)
 
 		switch (action) {
 			//the named actor cannot remove it
-			case CRI_REMOVE:
+			case CRI::Remove:
 				if (usedItem.flags & 1) {
 					if (nomatch) continue;
 				} else
 					continue;
 				break;
 			//the named actor can equip it
-			case CRI_EQUIP:
+			case CRI::Equip:
 				if (usedItem.flags & 2) {
 					if (!nomatch) continue;
 				} else
 					continue;
 				break;
 			//the named actor can swap it
-			case CRI_SWAP:
+			case CRI::Swap:
 				if (usedItem.flags & 4) {
 					if (!nomatch) continue;
 				} else
@@ -10813,7 +10825,7 @@ static int CheckRemoveItem(const Actor* actor, const CREItem* si, int action)
 				break;
 			//the named actor cannot remove it except when initiating a swap (used for plain inventory slots)
 			// and make sure not to treat earrings improperly
-			case CRI_REMOVEFORSWAP:
+			case CRI::RemoveForSwap:
 				if (!(usedItem.flags & 1) || usedItem.flags & 4) {
 					continue;
 				}
@@ -10865,11 +10877,11 @@ static CREItem* TryToUnequip(Actor* actor, unsigned int Slot, unsigned int Count
 	// however in pst, we need to ensure immovable swappables are swappable
 	bool isdragging = core->GetDraggedItem() != nullptr;
 	if (core->QuerySlotType(Slot) & SLOT_INVENTORY) {
-		if (CheckRemoveItem(actor, si, CRI_REMOVEFORSWAP)) {
+		if (CheckRemoveItem(actor, si, CRI::RemoveForSwap)) {
 			return nullptr;
 		}
 	} else {
-		if (CheckRemoveItem(actor, si, isdragging ? CRI_SWAP : CRI_REMOVE)) {
+		if (CheckRemoveItem(actor, si, isdragging ? CRI::Swap : CRI::Remove)) {
 			return nullptr;
 		}
 	}
@@ -11354,8 +11366,8 @@ static PyObject* GemRB_DropDraggedItem(PyObject* /*self*/, PyObject* args)
 
 	Label* l = core->GetMessageLabel();
 	if (l) {
-		// this is how BG2 behaves, not sure about others
-		l->SetText(u""); // clear previous message
+		// clear the temporary contents, not the whole MSGWIN history
+		l->SetText(u"");
 	}
 
 	GET_GAME();
@@ -11449,7 +11461,7 @@ static PyObject* GemRB_DropDraggedItem(PyObject* /*self*/, PyObject* args)
 	}
 
 	// too far away?
-	constexpr unsigned int maxPassingDistance = 500; // verified in game
+	unsigned int maxPassingDistance = gamedata->GetMiscRule("MAX_DRAGGING_DISTANCE");
 	const Actor* current = game->FindPC(game->GetSelectedPCSingle());
 	if (current && current != actor && !Force &&
 	    (actor->GetCurrentArea() != current->GetCurrentArea() ||
@@ -11514,7 +11526,7 @@ static PyObject* GemRB_DropDraggedItem(PyObject* /*self*/, PyObject* args)
 
 	//it is always possible to put these items into the inventory
 	if (!(Slottype & SLOT_INVENTORY)) {
-		if (CheckRemoveItem(actor, slotitem, CRI_EQUIP)) {
+		if (CheckRemoveItem(actor, slotitem, CRI::Equip)) {
 			gamedata->FreeItem(item, slotitem->ItemResRef, false);
 			return PyLong_FromLong(ASI_FAILED);
 		}
@@ -11633,6 +11645,8 @@ PyDoc_STRVAR(GemRB_GetSystemVariable__doc,
     * SV_GAMEPATH = 3 - game path\n\
     * SV_TOUCH = 4 - are we using touch input mode?\n\
     * SV_SAVEPATH = 5 - path to the parent of save/mpsave/bpsave dir\n\
+    * SV_INICONF = 6 - path to our copy of the game ini file\n\
+    * SV_UNHARDCODEDPATH = 7 - path to our unhardcoded/ dir\n\
 \n\
 **Return value:** -1 if the index is invalid, otherwise the requested value.\n\
 \n\
@@ -11662,6 +11676,12 @@ static PyObject* GemRB_GetSystemVariable(PyObject* /*self*/, PyObject* args)
 			break;
 		case SV_SAVEPATH:
 			path = core->config.SavePath;
+			break;
+		case SV_INICONF:
+			path = core->INIConfig;
+			break;
+		case SV_UNHARDCODEDPATH:
+			path = core->config.GemRBUnhardcodedPath;
 			break;
 		default:
 			value = -1;
@@ -11797,7 +11817,7 @@ static PyObject* GemRB_SetMapAnimation(PyObject* /*self*/, PyObject* args)
 	anim.flags = AreaAnimation::Flags(Flags);
 	anim.sequence = static_cast<AreaAnimation::index_t>(Cycle);
 	anim.height = Height;
-	map->AddAnimation(std::move(anim));
+	map->AddAnimation(anim);
 	Py_RETURN_NONE;
 }
 
@@ -11834,7 +11854,8 @@ static PyObject* GemRB_SetMapnote(PyObject* /*self*/, PyObject* args)
 	}
 
 	if (text.length() > 0) {
-		map->AddMapNote(point, MapNote(std::move(text), color, false));
+		std::array<ieDword, 5> garbage {};
+		map->AddMapNote(point, MapNote(std::move(text), color, false, garbage));
 	} else {
 		map->RemoveMapNote(point);
 	}
@@ -12444,11 +12465,13 @@ typedef union pack {
 
 static void ReadActionButtons()
 {
-	memset(GUIAction, -1, sizeof(GUIAction));
-	memset(GUITooltip, -1, sizeof(GUITooltip));
+	GUIAction.fill(~0U);
+	GUITooltip.fill(ieStrRef::INVALID);
+	GUIResRef.fill("");
+	GUIEvent.fill("");
 	auto tab = gamedata->LoadTable("guibtact");
 	assert(tab);
-	for (unsigned int i = 0; i < MAX_ACT_COUNT; i++) {
+	for (size_t i = 0; i < GUIAction.size(); i++) {
 		packtype row;
 
 		row.bytes[0] = tab->QueryFieldUnsigned<ieByte>(i, 0);
@@ -12488,7 +12511,7 @@ image, the tooltip and the push button event handler.\n\
 
 static PyObject* SetActionIcon(Button* btn, PyObject* dict, int Index, int Function)
 {
-	if (Index >= MAX_ACT_COUNT) {
+	if (Index >= static_cast<int>(GUIAction.size())) {
 		return nullptr;
 	}
 	ABORT_IF_NULL(btn);
@@ -12512,7 +12535,7 @@ static PyObject* SetActionIcon(Button* btn, PyObject* dict, int Index, int Funct
 		return Py_None;
 	}
 
-	if (GUIAction[0] == 0xcccccccc) {
+	if (GUIAction[0] == ~0U) {
 		ReadActionButtons();
 	}
 
@@ -12667,7 +12690,7 @@ static PyObject* GemRB_Window_SetupEquipmentIcons(PyObject* self, PyObject* args
 		}
 
 		if (!Picture) {
-			btn->SetState(Button::DISABLED);
+			btn->SetState(Button::State::DISABLED);
 			btn->SetFlags(IE_GUI_BUTTON_NO_IMAGE, BitOp::SET);
 			btn->SetTooltip(u"");
 		} else {
@@ -12677,7 +12700,7 @@ static PyObject* GemRB_Window_SetupEquipmentIcons(PyObject* self, PyObject* args
 			SetButtonCycle(bam, btn, 2, ButtonImage::Selected);
 			SetButtonCycle(bam, btn, 3, ButtonImage::Disabled);
 			btn->SetPicture(std::move(Picture));
-			btn->SetState(Button::UNPRESSED);
+			btn->SetState(Button::State::UNPRESSED);
 			btn->SetFlags(IE_GUI_BUTTON_PICTURE | IE_GUI_BUTTON_ALIGN_BOTTOM | IE_GUI_BUTTON_ALIGN_RIGHT, BitOp::SET);
 
 			SetViewTooltipFromRef(btn, item.Tooltip);
@@ -12685,7 +12708,7 @@ static PyObject* GemRB_Window_SetupEquipmentIcons(PyObject* self, PyObject* args
 			if (item.Charges && item.Charges != 0xffff) {
 				SetItemText(btn, item.Charges, false);
 			} else if (!item.Charges && item.ChargeDepletion == CHG_NONE) {
-				btn->SetState(Button::DISABLED);
+				btn->SetState(Button::State::DISABLED);
 			}
 		}
 	}
@@ -12733,7 +12756,9 @@ static PyObject* GemRB_ClearActions(PyObject* /*self*/, PyObject* args)
 	if (core->tbcManager.MakesFreeAttack(actor)) {
 		Py_RETURN_NONE;
 	}
-	if (!actor->GetPath() && !actor->Modal.State && !actor->objects.LastTarget && actor->objects.LastTargetPos.IsInvalid() && !actor->objects.LastSpellTarget) {
+	// The movement state, not path emptiness: an actor awaiting a path holds none yet and would
+	// otherwise look idle here. See Scriptable::InMove.
+	if (!actor->HasMovementInProgress() && !actor->Modal.State && !actor->objects.LastTarget && actor->objects.LastTargetPos.IsInvalid() && !actor->objects.LastSpellTarget) {
 		Log(MESSAGE, "GuiScript", "No breakable action!");
 		Py_RETURN_NONE;
 	}
@@ -12808,7 +12833,7 @@ static PyObject* GemRB_SetupQuickSpell(PyObject* /*self*/, PyObject* args)
 		Py_RETURN_NONE;
 	}
 
-	actor->spellbook.GetSpellInfo(&spelldata, type, which, 1);
+	actor->spellbook.GetSpellInfo(spelldata, type, which);
 	if (spelldata.spellName.IsEmpty()) {
 		return RuntimeError("Invalid parameter! Spell not found!\n");
 	}
@@ -13248,7 +13273,7 @@ static PyObject* GemRB_PrepareSpontaneousCast(PyObject* /*self*/, PyObject* args
 	std::vector<ResRef> data;
 	actor->spellbook.SetCustomSpellInfo(data, ResRef(), 1 << type);
 	SpellExtHeader spelldata {};
-	int idx = actor->spellbook.FindSpellInfo(&spelldata, replacementSpell, 1 << type);
+	int idx = actor->spellbook.FindSpellInfo(spelldata, replacementSpell, 1 << type);
 
 	return PyLong_FromLong(idx - 1);
 }
@@ -13316,7 +13341,7 @@ static PyObject* GemRB_SpellCast(PyObject* /*self*/, PyObject* args)
 	if (type == -3) {
 		data.push_back(ResRef(resRef));
 		actor->spellbook.SetCustomSpellInfo(data, ResRef(), 0);
-		actor->spellbook.GetSpellInfo(&spelldata, 255, 0, 1);
+		actor->spellbook.GetSpellInfo(spelldata, 255, 0);
 	} else if (type == -2) {
 		//resolve quick spell slot
 		if (!actor->PCStats) {
@@ -13324,7 +13349,7 @@ static PyObject* GemRB_SpellCast(PyObject* /*self*/, PyObject* args)
 			//return RuntimeError( "Actor has no quickslots!\n" );
 			Py_RETURN_NONE;
 		}
-		actor->spellbook.FindSpellInfo(&spelldata, actor->PCStats->QuickSpells[spell], actor->PCStats->QuickSpellBookType[spell]);
+		actor->spellbook.FindSpellInfo(spelldata, actor->PCStats->QuickSpells[spell], actor->PCStats->QuickSpellBookType[spell]);
 		if (spelldata.Target == TARGET_INVALID) {
 			// empty quickspell slot, don't complain
 			Py_RETURN_NONE;
@@ -13335,7 +13360,7 @@ static PyObject* GemRB_SpellCast(PyObject* /*self*/, PyObject* args)
 			// get the right spell, since the lookup below only checks the memorized list
 			actor->spellbook.SetCustomSpellInfo(data, ResRef(), type);
 		}
-		actor->spellbook.GetSpellInfo(&spelldata, type, spell, 1);
+		actor->spellbook.GetSpellInfo(spelldata, type, spell);
 	}
 
 	Log(MESSAGE, "GUIScript", "Cast spell: {}", spelldata.spellName);
@@ -13499,10 +13524,6 @@ static PyObject* GemRB_UseItem(PyObject* /*self*/, PyObject* args)
 		case -2:
 			//quickslot
 			actor->GetItemSlotInfo(&itemdata, header, -1);
-			if (!itemdata.Charges) {
-				Log(MESSAGE, "GUIScript", "QuickItem has no charges.");
-				Py_RETURN_NONE;
-			}
 			break;
 		default:
 			//any normal slot
@@ -13666,13 +13687,18 @@ PyDoc_STRVAR(GemRB_RunRestScripts__doc,
 \n\
 **Description:** Executes the party pre-rest scripts if any.\n\
 \n\
-**Return value:** bool, true if a dream script ran Rest or RestParty.\n\
+**Return value:** bool, true if a dream script ran Rest or RestParty, or if \n\
+no rest may start, because a kept timed event (the death window) is pending.\n\
 ");
 
 static PyObject* GemRB_RunRestScripts(PyObject* /*self*/, PyObject* /*args*/)
 {
 	int dreamed = 0;
 	GET_GAME();
+
+	if (game->TimedEventKept()) {
+		return PyLong_FromLong(1);
+	}
 
 	// check if anyone wants to banter first (bg2)
 	static int dreamer = -2;
@@ -13699,12 +13725,11 @@ static PyObject* GemRB_RunRestScripts(PyObject* /*self*/, PyObject* /*args*/)
 			} else {
 				resRef = pdtable->QueryField(scriptname, "DREAM_SCRIPT_FILE");
 			}
-			GameScript* restscript = new GameScript(resRef, tar, 0, false);
+			auto restscript = MakeHolder<GameScript>(resRef, tar, 0, false);
 			if (restscript->Update()) {
 				// there could be several steps involved, so we can't reliably check tar->Timers.lastRested
 				dreamed = 1;
 			}
-			delete restscript;
 		}
 	}
 
@@ -13953,7 +13978,7 @@ static PyObject* GemRB_ApplyEffect(PyObject* /*self*/, PyObject* args)
 
 	work_ref.Name = opcodename;
 	work_ref.opcode = -1;
-	Effect* fx = EffectQueue::CreateEffect(work_ref, param1, param2, timing);
+	auto fx = EffectQueue::CreateEffect(work_ref, param1, param2, timing);
 	if (!fx) {
 		//invalid effect name didn't resolve to opcode
 		return RuntimeError("Invalid effect name!\n");
@@ -13967,7 +13992,7 @@ static PyObject* GemRB_ApplyEffect(PyObject* /*self*/, PyObject* args)
 	fx->Parameter3 = 1;
 
 	//fx is not freed by this function
-	core->ApplyEffect(fx, actor, actor);
+	core->ApplyEffect(std::move(fx), actor, actor);
 
 	Py_RETURN_NONE;
 }
@@ -14250,9 +14275,13 @@ static PyObject* GemRB_GetCombatDetails(PyObject* /*self*/, PyObject* args)
 	int style = 0;
 
 	PyObject* dict = PyDict_New();
+	if (actor->GetStat(IE_STATE_ID) & STATE_DEAD) {
+		// equipment was dropped, just simplify and not report fists
+		return dict;
+	}
 	if (!actor->GetCombatDetails(tohit, leftorright, DamageBonus, speed, CriticalBonus, style, nullptr)) {
-		Py_DecRef(dict);
-		return RuntimeError("Serious problem in GetCombatDetails: could not find the hitting header!");
+		Log(ERROR, "GUIScript", "Serious problem in GetCombatDetails: could not find the hitting header!");
+		return dict;
 	}
 	PyDict_SetItemString(dict, "Slot", DecRef(PyLong_FromLong, wi.slot));
 	PyDict_SetItemString(dict, "Flags", DecRef(PyLong_FromLong, wi.wflags));
@@ -14590,13 +14619,13 @@ static PyObject* GemRB_SetMazeEntry(PyObject* /*self*/, PyObject* args)
 	maze_entry* m = reinterpret_cast<maze_entry*>(game->mazedata + entry * MAZE_ENTRY_SIZE);
 	maze_entry* m2;
 	switch (index) {
-		case ME_OVERRIDE:
-			m->me_override = value;
-			break;
 		default:
 		case ME_VALID:
 		case ME_ACCESSIBLE:
 			return nullptr;
+		case ME_OVERRIDE:
+			m->me_override = value;
+			break;
 		case ME_TRAP: //trapped/traptype
 			if (value == -1) {
 				m->trapped = 0;
@@ -15198,6 +15227,7 @@ static PyMethodDef GemRBMethods[] = {
 	METHOD(RunRestScripts, METH_NOARGS),
 	METHOD(SaveCharacter, METH_VARARGS),
 	METHOD(SaveConfig, METH_NOARGS),
+	METHOD(CanSave, METH_NOARGS),
 	METHOD(SaveGame, METH_VARARGS),
 	METHOD(SetDefaultActions, METH_VARARGS),
 	METHOD(SetEquippedAmmunition, METH_VARARGS),
@@ -15347,7 +15377,7 @@ GUIScript::~GUIScript(void)
 		Py_Finalize();
 	}
 
-	GUIAction[0] = UNINIT_IEDWORD;
+	GUIAction[0] = -1; // recache when running multiple gametype tests
 
 	// free the memory from the global scrollbar template
 	auto view = ScriptingRefCast<View>(ScriptEngine::GetScriptingRef("SBGLOB", 0));
@@ -15435,7 +15465,7 @@ bool GUIScript::Init(void)
 
 	// Add generic script path early, so GameType detection works
 	PyObject* pyPath = PyString_FromStringObj(path);
-	PyList_Append(sysPath, pyPath);
+	PyList_Insert(sysPath, 0, pyPath);
 	Py_DecRef(pyPath);
 
 	PyModule_AddStringConstant(pGemRB, "GEMRB_VERSION", GEMRB_STRING);
@@ -15467,7 +15497,12 @@ bool GUIScript::Init(void)
 
 	// GameType-specific import path must have a higher priority than
 	// the generic one, so insert it before it
-	PyList_Insert(sysPath, -1, PyString_FromStringObj(path2));
+	PyList_Insert(sysPath, 0, PyString_FromStringObj(path2));
+	// also add python/ as a game path subdir for mod provided python overrides
+	path2 = PathJoin(core->config.GamePath, "python");
+	PyList_Insert(sysPath, 0, PyString_FromStringObj(path2));
+	// the final python search path order is: mod, game, shared, system
+
 	PyModule_AddStringConstant(pGemRB, "GameType", core->config.GameType.c_str());
 
 	PyObject* pClassesMod = PyImport_AddModule("GUIClasses");
@@ -15496,15 +15531,8 @@ bool GUIScript::Autodetect(void)
 	iter.SetFlags(DirectoryIterator::Directories);
 	do {
 		const path_t& dirent = iter.GetName();
-
-		// NOTE: these methods subtly differ in sys.path content, need for __init__.py files ...
-		// Method1:
 		path_t moduleName = PathJoin(core->config.GUIScriptsPath, "GUIScripts", dirent, "Autodetect.py");
 		ExecFile(moduleName.c_str());
-		// Method2:
-		//strcpy( module, dirent );
-		//strcat( module, ".Autodetect");
-		//LoadScript(module);
 	} while (++iter);
 
 	if (!gameTypeHint.empty()) {
@@ -15745,7 +15773,7 @@ void GUIScript::AssignViewAttributes(PyObject* obj, View* view) const
 
 	PyObject_SetAttrString(obj, "Flags", DecRef(PyLong_FromLong, view->Flags()));
 	Window* win = view->GetWindow();
-	if (win) {
+	if (win && win->GetScriptingRef()) {
 		PyObject* pywin = ConstructObjectForScriptable(win->GetScriptingRef());
 		PyObject_SetAttrString(obj, "Window", pywin);
 		Py_DecRef(pywin);

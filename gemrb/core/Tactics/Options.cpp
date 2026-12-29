@@ -68,7 +68,7 @@ Context MakeContext(Actor* actor)
 	if (!context.area) return context;
 
 	const InitiativeSlot* slot = core->tbcManager.GetCurrentTurnBasedSlot();
-	const float cost = core->tbcManager.StepCost(actor, Point(0, 0), Point(100, 0));
+	const float cost = core->tbcManager.StepCost(actor, 100, 0);
 	if (slot && cost > 0) context.movement = slot->movesleft * 100 / cost;
 
 	std::vector<Actor*> hostiles;

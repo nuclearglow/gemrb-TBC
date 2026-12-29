@@ -1,20 +1,6 @@
-# GemRB - Infinity Engine Emulator
-# Copyright (C) 2003-2005 The GemRB Project
+# SPDX-FileCopyrightText: 2003 Contributors to the GemRB project <https://gemrb.org>
 #
-# This program is free software; you can redistribute it and/or
-# modify it under the terms of the GNU General Public License
-# as published by the Free Software Foundation; either version 2
-# of the License, or (at your option) any later version.
-#
-# This program is distributed in the hope that it will be useful,
-# but WITHOUT ANY WARRANTY; without even the implied warranty of
-# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
-# GNU General Public License for more details.
-#
-# You should have received a copy of the GNU General Public License
-# along with this program; if not, write to the Free Software
-# Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.
-#
+# SPDX-License-Identifier: GPL-2.0-or-later
 
 # MessageWindow.py - scripts and GUI for the main (walk) window
 
@@ -24,7 +10,7 @@ import GemRB
 import ActionsWindow as ActionsWindowModule
 import GameCheck
 import GUICommon
-import GUICommonWindows
+import MenuWindow
 import PortraitWindow
 
 from ie_restype import RES_MOS
@@ -71,7 +57,7 @@ def OnLoad():
 	OptionsWindow.AddAlias("HIDE_CUT", 2)
 	OptionsWindow.AddAlias("NOT_DLG", 1)
 	
-	GUICommonWindows.SetupMenuWindowControls (OptionsWindow, 1, None)
+	MenuWindow.SetupMenuWindowControls (OptionsWindow, True)
 	# the side panels start at the top edge of the screen
 	PortraitWin = PortraitWindow.OpenPortraitWindow(1, WINDOW_RIGHT|WINDOW_TOP)
 	PortraitWin.AddAlias("HIDE_CUT", 3)
@@ -79,7 +65,7 @@ def OnLoad():
 
 	Button = ActionsWindow.GetControl (60)
 	if Button:
-		Button.OnPress (lambda: ToggleWindowMinimize(OptionsWindow, GS_OPTIONPANE))
+		Button.OnPress (ToggleMenuWindow)
 		Button.SetKeyAction ("LEFT_PANEL")
 		Button = ActionsWindow.GetControl (61)
 		Button.OnPress (lambda: ToggleWindowMinimize(PortraitWin, GS_PORTRAITPANE))
@@ -88,13 +74,17 @@ def OnLoad():
 	# 1280 and higher don't have this control
 	Button = OptionsWindow.GetControl (10)
 	if Button:
-		Button.OnPress (lambda: ToggleWindowMinimize(OptionsWindow, GS_OPTIONPANE))
+		Button.OnPress (ToggleMenuWindow)
 		Button = PortraitWin.GetControl (8)
 		Button.OnPress (lambda: ToggleWindowMinimize(PortraitWin, GS_PORTRAITPANE))
 
 	# the windows are new and have their full size: ignore the state of the previous game
 	MinimizedWindows.clear()
 	UpdateControlStatus(True)
+
+# also used by keybindings
+def ToggleMenuWindow():
+	ToggleWindowMinimize (GemRB.GetView ("OPTWIN"), GS_OPTIONPANE)
 
 tries = 0
 def MWinBG(size, pack = None):

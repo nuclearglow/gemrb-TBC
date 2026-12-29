@@ -1,21 +1,6 @@
-/* GemRB - Infinity Engine Emulator
- * Copyright (C) 2003-2005 The GemRB Project
- *
- * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
- * of the License, or (at your option) any later version.
-
- * This program is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
-
- * You should have received a copy of the GNU General Public License
- * along with this program; if not, write to the Free Software
- * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.
- *
- */
+// SPDX-FileCopyrightText: 2003 Contributors to the GemRB project <https://gemrb.org>
+//
+// SPDX-License-Identifier: GPL-2.0-or-later
 
 #include "Scriptable/Scriptable.h"
 
@@ -85,9 +70,6 @@ Scriptable::~Scriptable(void)
 		ReleaseCurrentAction();
 	}
 	ClearActions(4);
-	for (auto& script : Scripts) {
-		delete script;
-	}
 }
 
 int Scriptable::DecreaseActionState()
@@ -132,7 +114,7 @@ const ieVariable& Scriptable::GetScriptName(void) const
 
 void Scriptable::SetDialog(const ResRef& resref)
 {
-	if (!resref.IsEmpty() && gamedata->Exists(resref, IE_DLG_CLASS_ID, true)) {
+	if (!resref.IsEmpty()) {
 		Dialog = resref;
 	}
 }
@@ -163,14 +145,15 @@ void Scriptable::SetScript(const ResRef& aScript, int idx, bool ai, bool silent)
 	if (Scripts[idx] && Scripts[idx]->running) {
 		Scripts[idx]->dead = true;
 	} else {
-		delete Scripts[idx];
+		Scripts[idx].reset();
 	}
-	Scripts[idx] = NULL;
+
 	// NONE is an 'invalid' script name, seldom used to reset the slot, which we do above
 	// This check is to prevent flooding of the console
-	if (!aScript.IsEmpty() && aScript != "NONE") {
+	// it's also present in some files, which we ignore unless comparing saves
+	if (!aScript.IsEmpty() && (core->config.UseAsLibrary || aScript != "NONE")) {
 		if (idx != AI_SCRIPT_LEVEL) ai = false;
-		Scripts[idx] = new GameScript(aScript, this, idx, ai, silent);
+		Scripts[idx] = MakeHolder<GameScript>(aScript, this, idx, ai, silent);
 	}
 }
 
@@ -242,8 +225,9 @@ void Scriptable::TickScripting()
 	}
 
 	ieDword actorState = 0;
-	if (Type == ST_ACTOR) {
-		actorState = static_cast<Actor*>(this)->Modified[IE_STATE_ID];
+	Actor* actor = As<Actor>(this);
+	if (actor) {
+		actorState = actor->Modified[IE_STATE_ID];
 	}
 
 	// Dead actors only get one chance to run a new script.
@@ -264,9 +248,39 @@ void Scriptable::TickScripting()
 		InternalFlags &= ~IF_FORCEUPDATE;
 	}
 	// also force it for on-screen actors
+	// but only if the place was already explored, so scrolling over the black void does not activate
 	Region vp = core->GetGameControl()->RulesViewport();
-	if (!needsUpdate && vp.PointInside(Pos)) {
+	bool explored = [&actor](const Map* map, const Point& pos) {
+		if (!map) return true;
+		if (!actor) return map->IsExplored(pos); // limit also by circle size?
+		// check all four corners, since actors can be bigger than a fog cell
+		Region rgn = actor->DrawingRegion();
+		Point vert = rgn.Maximum();
+		if (map->IsExplored(vert)) return true;
+		vert.y = rgn.y;
+		if (map->IsExplored(vert)) return true;
+		vert.x = rgn.x;
+		if (map->IsExplored(vert)) return true;
+		vert.y = rgn.y + rgn.h;
+		if (map->IsExplored(vert)) return true;
+		return false;
+	}(area, Pos);
+	if (!needsUpdate && vp.PointInside(Pos) && explored) {
 		needsUpdate = true;
+	}
+
+	// a ~neutral actor that is hidden or scrolled off-screen skips full AI this tick
+	// this was lifted from iwd2 for bg1 (Drizzt and gnolls in ar4200 should remain calm until encountered)
+	// bg2 on the other hand doesn't seem to use this (RE + ar0602 lesser flesh golems should activate on alarm even if unexplored)
+	if (actor && !onTurn && !core->HasFeature(GFFlags::START_ACTIVE)) {
+		// checking the inhibitor stats may be redundant due to Actor::HibernateIfAble, but let's be explicit
+		bool forced = actor->GetSafeStat(IE_MC_FLAGS) & MC_IGNORE_INHIBIT_AI || actor->GetSafeStat(IE_ENABLEOFFSCREENAI);
+		if (!forced) {
+			Actor::stat_t ea = actor->GetSafeStat(IE_EA);
+			if (ea > EA_CONTROLLABLE && ea < EA_EVILCUTOFF && (!explored || !actor->DrawingRegion().IntersectsRegion(vp))) {
+				return;
+			}
+		}
 	}
 
 	if (onTurn) {
@@ -395,15 +409,14 @@ void Scriptable::ExecuteScript(int scriptCount)
 
 void Scriptable::RunScripts(int scriptCount)
 {
-	Actor* act = Scriptable::As<Actor>(this);
 	bool changed = false;
 	bool continuing = false, done = false;
 	for (scriptLevel = 0; scriptLevel < scriptCount; scriptLevel++) {
-		GameScript* script = Scripts[scriptLevel];
+		auto script = Scripts[scriptLevel];
 		if (script) {
 			changed |= script->Update(&continuing, &done);
 			if (script->dead) {
-				delete script;
+				script.reset();
 			}
 		}
 
@@ -418,11 +431,11 @@ void Scriptable::RunScripts(int scriptCount)
 
 void Scriptable::AddAction(std::string actStr)
 {
-	Action* aC = GenerateAction(std::move(actStr));
-	AddAction(aC);
+	Holder<Action> aC = GenerateAction(std::move(actStr));
+	AddAction(std::move(aC));
 }
 
-void Scriptable::AddAction(Action* aC)
+void Scriptable::AddAction(Holder<Action> aC)
 {
 	if (!aC) {
 		Log(WARNING, "Scriptable", "AA: NULL action encountered for {}!", scriptName);
@@ -430,10 +443,7 @@ void Scriptable::AddAction(Action* aC)
 	}
 	core->tbcManager.cutsceneWaiters.erase(globalID);
 
-	if (Tactics::DropsAction(this, aC)) {
-		// take and give back the reference: this deletes an action that nothing else holds
-		aC->IncRef();
-		aC->Release();
+	if (Tactics::DropsAction(this, aC.get())) {
 		return;
 	}
 
@@ -441,7 +451,6 @@ void Scriptable::AddAction(Action* aC)
 	if (startActive) {
 		InternalFlags &= ~IF_IDLE;
 	}
-	aC->IncRef();
 	if (actionflags[aC->actionID] & AF_SCRIPTLEVEL) {
 		aC->int0Parameter = scriptLevel;
 	}
@@ -450,7 +459,7 @@ void Scriptable::AddAction(Action* aC)
 	// when added if the action queue is empty, even on actors which are Held/etc
 	// but try to ignore iwd2 ActionOverride for 41pstail.bcs
 	// FIXME: area check hack until fuzzie fixes scripts here
-	const Action* nextAction = GetNextAction();
+	auto nextAction = GetNextAction();
 	bool ignoreQueue = !nextAction || (third && nextAction->objects[0]);
 	if (!CurrentAction && ignoreQueue && area) {
 		int instant = AF_SCR_INSTANT;
@@ -458,16 +467,16 @@ void Scriptable::AddAction(Action* aC)
 			instant = AF_DLG_INSTANT;
 		}
 		if (actionflags[aC->actionID] & instant) {
-			CurrentAction = aC;
+			CurrentAction = std::move(aC);
 			GameScript::ExecuteAction(this, CurrentAction);
 			return;
 		}
 	}
 
-	actionQueue.push_back(aC);
+	actionQueue.push_back(std::move(aC));
 }
 
-void Scriptable::AddActionInFront(Action* aC)
+void Scriptable::AddActionInFront(Holder<Action> aC)
 {
 	if (!aC) {
 		Log(WARNING, "Scriptable", "AAIF: null action encountered for {}!", scriptName);
@@ -476,20 +485,19 @@ void Scriptable::AddActionInFront(Action* aC)
 	core->tbcManager.cutsceneWaiters.erase(globalID);
 	InternalFlags |= IF_ACTIVE;
 	actionQueue.push_front(aC);
-	aC->IncRef();
 }
 
-Action* Scriptable::GetNextAction() const
+Holder<Action> Scriptable::GetNextAction() const
 {
 	if (actionQueue.empty()) return nullptr;
 	return actionQueue.front();
 }
 
-Action* Scriptable::PopNextAction()
+Holder<Action> Scriptable::PopNextAction()
 {
 	if (actionQueue.empty()) return nullptr;
 
-	Action* aC = actionQueue.front();
+	Holder<Action> aC = actionQueue.front();
 	actionQueue.pop_front();
 	return aC;
 }
@@ -520,14 +528,13 @@ void Scriptable::ClearActions(int skipFlags)
 		}
 
 		for (unsigned int i = 0; i < actionQueue.size(); i++) {
-			Action* aC = actionQueue.front();
+			Holder<Action> aC = actionQueue.front();
 			if (skipFlags == 1 && aC->flags & ACF_OVERRIDE) continue;
 			if (skipFlags == 2 && actionflags[aC->actionID] & AF_IWD2_OVERRIDE) continue;
 			if (skipFlags == 3 && aC == CurrentAction && savedCurrentAction) continue;
 
 			actionQueue.pop_front();
 			i--;
-			aC->Release();
 		}
 	}
 	if (savedCurrentAction) return;
@@ -554,7 +561,6 @@ void Scriptable::Stop(int flags)
 void Scriptable::ReleaseCurrentAction()
 {
 	if (CurrentAction) {
-		CurrentAction->Release();
 		CurrentAction = NULL;
 	}
 
@@ -627,7 +633,10 @@ bool Scriptable::InMove() const
 	if (Type != ST_ACTOR) {
 		return false;
 	}
-	return !As<Movable>(this)->GetPath().Empty();
+	// Tests the movement state, not `path`: an actor whose path request is still in flight holds
+	// no path yet, and counts as in-move. Otherwise a caller could issue a second, conflicting
+	// order in the window before the result lands.
+	return As<Movable>(this)->HasMovementInProgress();
 }
 
 void Scriptable::SetWait(tick_t time)
@@ -759,7 +768,7 @@ const TriggerEntry* Scriptable::GetMatchingTrigger(unsigned short id, unsigned i
 }
 
 // handle wild surge projectile modifiers
-void Scriptable::ModifyProjectile(Projectile*& pro, Spell* spl, ieDword tgt, int level)
+void Scriptable::ModifyProjectile(std::unique_ptr<Projectile>& pro, Spell* spl, ieDword tgt, int level)
 {
 	Actor* caster = Scriptable::As<Actor>(this);
 	assert(caster);
@@ -776,7 +785,6 @@ void Scriptable::ModifyProjectile(Projectile*& pro, Spell* spl, ieDword tgt, int
 			}
 			// we need to fetch the projectile, so the effect queue is created
 			// (skipped above)
-			delete pro;
 			pro = spl->GetProjectile(this, SpellHeader, level, objects.LastTargetPos);
 			pro->SetCaster(GetGlobalID(), level);
 			break;
@@ -788,11 +796,10 @@ void Scriptable::ModifyProjectile(Projectile*& pro, Spell* spl, ieDword tgt, int
 					feature.Target = caster->wildSurgeMods.target_type;
 				} else {
 					// also apply to the caster
-					core->ApplyEffect(new Effect(feature), caster, caster);
+					core->ApplyEffect(std::make_unique<Effect>(feature), caster, caster);
 				}
 			}
 			// we need to refetch the projectile, so the effect queue is created
-			delete pro; // don't leak the original one
 			pro = spl->GetProjectile(this, SpellHeader, level, objects.LastTargetPos);
 			pro->SetCaster(GetGlobalID(), level);
 			break;
@@ -822,7 +829,6 @@ void Scriptable::ModifyProjectile(Projectile*& pro, Spell* spl, ieDword tgt, int
 			}
 			// we need to fetch the projectile, so the effect queue is created
 			// (skipped above)
-			delete pro;
 			pro = spl->GetProjectile(this, SpellHeader, level, objects.LastTargetPos);
 			pro->SetCaster(GetGlobalID(), level);
 			break;
@@ -850,7 +856,6 @@ void Scriptable::ModifyProjectile(Projectile*& pro, Spell* spl, ieDword tgt, int
 			}
 		}
 		// we need to refetch the projectile, so the new one is used
-		delete pro; // don't leak the original one
 		pro = spl->GetProjectile(this, SpellHeader, level, objects.LastTargetPos);
 		pro->SetCaster(GetGlobalID(), level);
 	}
@@ -866,19 +871,20 @@ void Scriptable::ModifyProjectile(Projectile*& pro, Spell* spl, ieDword tgt, int
 
 void Scriptable::CreateProjectile(const ResRef& spellResRef, ieDword tgt, int level, bool fake)
 {
-	Spell* spl = gamedata->GetSpell(spellResRef);
+	const Spell* splBase = gamedata->GetSpell(spellResRef);
+	Spell spl(*splBase);
 	Actor* caster = Scriptable::As<Actor>(this);
 
 	ieDword spellnum = ResolveSpellNumber(spellResRef);
-	const bool showCast = ShowsSpellCast(spl, spellnum);
+	const bool showCast = ShowsSpellCast(&spl, spellnum);
 	// F181: GetProjectile applies the effects on the caster before the message
-	if (showCast) loggedSpell = spl->Name;
+	if (showCast) loggedSpell = spl.Name;
 
 	//PST has a weird effect, called Enoll Eva's duplication
 	//it creates every projectile of the affected actor twice
 	int projectileCount = 1;
 	if (caster) {
-		if (spl->Flags & (SF_HOSTILE | SF_BREAK_SANCTUARY)) {
+		if (spl.Flags & (SF_HOSTILE | SF_BREAK_SANCTUARY)) {
 			caster->CureSanctuary();
 		}
 
@@ -894,7 +900,7 @@ void Scriptable::CreateProjectile(const ResRef& spellResRef, ieDword tgt, int le
 
 	std::vector<Projectile*> clouds;
 	while (projectileCount--) {
-		Projectile* pro = nullptr;
+		std::unique_ptr<Projectile> pro;
 		// jump through hoops to skip applying selftargeting spells to the caster
 		// if we'll be changing the target
 		int tct = 0;
@@ -902,7 +908,7 @@ void Scriptable::CreateProjectile(const ResRef& spellResRef, ieDword tgt, int le
 			tct = caster->wildSurgeMods.target_change_type;
 		}
 		if (!caster || !tct || tct == WSTC_ADDTYPE || !caster->wildSurgeMods.projectile_id) {
-			pro = spl->GetProjectile(this, SpellHeader, level, objects.LastTargetPos);
+			pro = spl.GetProjectile(this, SpellHeader, level, objects.LastTargetPos);
 			if (!pro) {
 				return;
 			}
@@ -918,22 +924,23 @@ void Scriptable::CreateProjectile(const ResRef& spellResRef, ieDword tgt, int le
 			origin = As<const Highlightable>(this)->TrapLaunch;
 		}
 
+		assert(pro);
 		if (caster) {
-			ModifyProjectile(pro, spl, tgt, level);
+			ModifyProjectile(pro, &spl, tgt, level);
 		}
 		// only one wall of the same type can be up at the same time
 		if (pro->ExtFlags & PEF_WALL && !area->IsProjectileUnique(pro->GetType())) {
 			// the games silently discarded the spell
-			delete pro;
 			continue;
 		}
 
+		Projectile* flying = nullptr;
 		if (tgt) {
-			area->AddProjectile(pro, origin, tgt, fake);
+			flying = area->AddProjectile(std::move(pro), origin, tgt, fake);
 		} else {
-			area->AddProjectile(pro, origin, objects.LastTargetPos);
+			flying = area->AddProjectile(std::move(pro), origin, objects.LastTargetPos);
 		}
-		if (pro->MakesCloud()) clouds.push_back(pro);
+		if (flying->MakesCloud()) clouds.push_back(flying);
 	}
 
 	if (TBXEnabled()) TBXLog(fmt::format("CAST-RELEASE {} res={}", TBXActor(this), spellResRef.c_str()));
@@ -941,17 +948,17 @@ void Scriptable::CreateProjectile(const ResRef& spellResRef, ieDword tgt, int le
 		area->SeeSpellCast(this, spellnum);
 	}
 	if (showCast) {
-		DisplaySpellCastMessage(tgt, spl);
+		DisplaySpellCastMessage(tgt, &spl);
 	}
-	if (!clouds.empty() && PartyIdentifiesSpell(spl)) {
+	if (!clouds.empty() && PartyIdentifiesSpell(&spl)) {
 		for (Projectile* cloud : clouds) cloud->SetKnownArea();
 	}
 	// only trigger the autopause when in combat or buffing gets very annoying
-	if (core->GetGame()->CombatCounter && caster && caster->IsPartyMember()) {
+	if (core->GetGame()->CombatCounter && caster && caster->IsInExtendedParty()) {
 		core->Autopause(AUTOPAUSE::SPELLCAST, this);
 	}
 
-	gamedata->FreeSpell(spl, spellResRef, false);
+	gamedata->FreeSpell(splBase, spellResRef, false);
 }
 
 // spellcasting feedback
@@ -1118,7 +1125,7 @@ void Scriptable::CastSpellPointEnd(int level, bool keepStance)
 
 	// a candidate for favourite spell? Not if we're forced cast (eg. from fx_cast_spell)
 	if (caster && caster->PCStats && !keepStance) {
-		caster->PCStats->RegisterFavourite(SpellResRef, FAV_SPELL);
+		caster->PCStats->RegisterFavourite(SpellResRef, Favourite::Spell);
 	}
 
 	if (!keepStance) {
@@ -1195,7 +1202,7 @@ void Scriptable::CastSpellEnd(int level, bool keepStance)
 	}
 
 	if (caster && caster->PCStats && !keepStance) {
-		caster->PCStats->RegisterFavourite(SpellResRef, FAV_SPELL);
+		caster->PCStats->RegisterFavourite(SpellResRef, Favourite::Spell);
 	}
 
 	if (!keepStance) {
@@ -1479,17 +1486,18 @@ static EffectRef fx_castingspeed_modifier_ref = { "CastingSpeedModifier", -1 };
 //start spellcasting (common part)
 int Scriptable::SpellCast(bool instant, Scriptable* target, int level)
 {
-	Spell* spl = gamedata->GetSpell(SpellResRef); // this was checked before we got here
+	const Spell* splBase = gamedata->GetSpell(SpellResRef); // this was checked before we got here
+	Spell spl(*splBase);
 	Actor* actor = Scriptable::As<Actor>(this);
 	if (actor) {
 		//The ext. index is here to calculate the casting time
-		if (!level) level = actor->GetCasterLevel(spl->SpellType);
-		SpellHeader = spl->GetHeaderIndexFromLevel(level);
+		if (!level) level = actor->GetCasterLevel(spl.SpellType);
+		SpellHeader = spl.GetHeaderIndexFromLevel(level);
 	} else {
 		SpellHeader = 0;
 	}
 
-	const SPLExtHeader* header = spl->GetExtHeader(SpellHeader);
+	const SPLExtHeader* header = spl.GetExtHeader(SpellHeader);
 	int casting_time = (int) header->CastingTime;
 	// how does this work for non-actors exactly?
 	if (actor) {
@@ -1520,12 +1528,12 @@ int Scriptable::SpellCast(bool instant, Scriptable* target, int level)
 		if (!(actor->Modified[IE_AVATARREMOVAL] || instant)) {
 			ieDword gender = actor->GetCGGender();
 			fxqueue.SetOwner(actor);
-			spl->AddCastingGlow(&fxqueue, duration, gender);
+			spl.AddCastingGlow(&fxqueue, duration, gender);
 			fxqueue.AddAllEffects(actor, Point());
 		}
 
 		// actual cfb
-		fxqueue = spl->GetEffectBlock(this, this->Pos, -1, level);
+		fxqueue = spl.GetEffectBlock(this, this->Pos, -1, level);
 		fxqueue.SetOwner(actor);
 		if (target && target->Type == ST_ACTOR) {
 			fxqueue.AddAllEffects((Actor*) target, target->Pos);
@@ -1541,7 +1549,7 @@ int Scriptable::SpellCast(bool instant, Scriptable* target, int level)
 		actor->ResetCommentTime();
 	}
 
-	gamedata->FreeSpell(spl, SpellResRef, false);
+	gamedata->FreeSpell(splBase, SpellResRef, false);
 	core->SetEventFlag(EF_ACTION); // in case it was cast from a quickspell slot, so we update the count
 	return duration;
 }
@@ -1709,7 +1717,7 @@ bool Scriptable::HandleHardcodedSurge(const ResRef& surgeSpell, const Spell* spl
 				unsigned int spellCount = caster->spellbook.GetKnownSpellsCount(i, lvl);
 				if (!spellCount) continue;
 				int id = core->Roll(1, spellCount, -1);
-				const CREKnownSpell* ck = caster->spellbook.GetKnownSpell(i, lvl, id);
+				auto ck = caster->spellbook.GetKnownSpell(i, lvl, id);
 				if (ck) {
 					SpellResRef = ck->SpellResRef;
 					break;

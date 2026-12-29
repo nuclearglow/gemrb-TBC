@@ -1,21 +1,6 @@
-/* GemRB - Infinity Engine Emulator
- * Copyright (C) 2003 The GemRB Project
- *
- * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
- * of the License, or (at your option) any later version.
-
- * This program is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
-
- * You should have received a copy of the GNU General Public License
- * along with this program; if not, write to the Free Software
- * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.
- *
- */
+// SPDX-FileCopyrightText: 2003 Contributors to the GemRB project <https://gemrb.org>
+//
+// SPDX-License-Identifier: GPL-2.0-or-later
 
 #include "GUI/WorldMapControl.h"
 
@@ -24,6 +9,7 @@
 
 #include "DisplayMessage.h"
 #include "Game.h"
+#include "Geometry.h"
 #include "Interface.h"
 #include "WorldMap.h"
 
@@ -101,7 +87,7 @@ void WorldMapControl::DrawSelf(const Region& rgn, const Region& /*clip*/)
 		if (!(m->GetAreaStatus() & WMP_ENTRY_VISIBLE)) continue;
 
 		Point offset = MapToScreen(m->pos);
-		Holder<Sprite2D> icon = m->GetMapIcon(worldmap->bam.get());
+		const Holder<Sprite2D> icon = m->GetMapIcon(worldmap->bam.get());
 		if (!icon) continue;
 
 		BlitFlags flags = BlitFlags::BLENDED;
@@ -219,6 +205,8 @@ bool WorldMapControl::OnMouseOver(const MouseEvent& me)
 	Area = nullptr;
 
 	unsigned int ec = worldmap->GetEntryCount();
+	WMPAreaEntry* closest = nullptr;
+	unsigned int closestDist = 0;
 	for (unsigned int i = 0; i < ec; i++) {
 		WMPAreaEntry* ae = worldmap->GetEntry(i);
 
@@ -237,23 +225,31 @@ bool WorldMapControl::OnMouseOver(const MouseEvent& me)
 		if (ftext) {
 			Size ts = ftext->StringSize(ae->GetCaption());
 			ts.w += 10;
-			if (rgn.h < ts.h)
-				rgn.h = ts.h;
-			if (rgn.w < ts.w)
+			if (ts.w > rgn.w) {
+				rgn.x -= (ts.w - rgn.w) / 2;
 				rgn.w = ts.w;
+			}
+			rgn.h += ts.h + ftext->LineHeight;
 		}
 		if (!rgn.PointInside(mapOff)) continue;
 
+		unsigned int dist = SquaredDistance(mapOff, ae->pos);
+		if (!closest || dist < closestDist) {
+			closest = ae;
+			closestDist = dist;
+		}
+	}
+
+	if (closest) {
 		SetCursor(core->Cursors[IE_CURSOR_NORMAL]);
-		Area = ae;
-		if (oldArea != ae) {
+		Area = closest;
+		if (oldArea != closest) {
 			const String str = core->GetString(HCStrings::TravelTime);
 			int hours = worldmap->GetDistance(Area->AreaName);
 			if (!str.empty() && hours >= 0) {
 				SetTooltip(fmt::format(u"{}: {}", str, hours));
 			}
 		}
-		break;
 	}
 	if (Area == nullptr) {
 		SetTooltip(u"");

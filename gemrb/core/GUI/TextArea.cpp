@@ -1,22 +1,6 @@
-/* GemRB - Infinity Engine Emulator
- * Copyright (C) 2003 The GemRB Project
- *
- * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
- * of the License, or (at your option) any later version.
- *
- * This program is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
- * GNU General Public License for more details.
- *
- * You should have received a copy of the GNU General Public License
- * along with this program; if not, write to the Free Software
- * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.
- *
- *
- */
+// SPDX-FileCopyrightText: 2003 Contributors to the GemRB project <https://gemrb.org>
+//
+// SPDX-License-Identifier: GPL-2.0-or-later
 
 #include "TextArea.h"
 
@@ -56,8 +40,8 @@ TextArea::SpanSelector::SpanSelector(TextArea& ta, const std::vector<const Strin
 		selOption->SetAutoResizeFlags(ResizeHorizontal, BitOp::SET);
 
 		if (numbered) {
-			// TODO: as per the original PALETTE_SELECTED should be updated to the PC color (same color their name is rendered in)
-			// but that should probably actually be done by the dialog handler, not here.
+			// as per the original PALETTE_SELECTED should be updated to the PC color (same color their name is rendered in)
+			// this is done by the dialog handler, not here.
 			auto ts = new TextSpan(fmt::format(u"{}. - ", i + 1), nullptr, selectedCol, &numFrame);
 			ts->Alignment = IE_FONT_ALIGN_RIGHT;
 			selOption->AppendContent(ts);
@@ -167,6 +151,14 @@ void TextArea::SpanSelector::MakeSelection(Option_t idx)
 	ta.UpdateStateWithSelection(idx);
 }
 
+void TextArea::SpanSelector::SetOptionTint(Option_t idx, const Color& tint)
+{
+	TextContainer* optspan = TextAtIndex(idx);
+	if (optspan) {
+		optspan->SetTint(tint);
+	}
+}
+
 TextContainer* TextArea::SpanSelector::TextAtPoint(const Point& p)
 {
 	// container only has text, so...
@@ -179,7 +171,7 @@ TextContainer* TextArea::SpanSelector::TextAtIndex(Option_t idx)
 		return NULL;
 	}
 
-	std::list<View*>::reverse_iterator it = subViews.rbegin();
+	auto it = subViews.rbegin();
 	std::advance(it, idx);
 	return static_cast<TextContainer*>(*it);
 }
@@ -206,7 +198,7 @@ bool TextArea::SpanSelector::OnMouseUp(const MouseEvent& me, unsigned short /*Mo
 	const TextContainer* span = TextAtPoint(p);
 
 	if (span) {
-		std::list<View*>::reverse_iterator it = subViews.rbegin();
+		auto it = subViews.rbegin();
 		unsigned int idx = 0;
 		while (*it++ != span) {
 			++idx;
@@ -268,7 +260,7 @@ void TextArea::DrawSelf(const Region& drawFrame, const Region& /*clip*/)
 void TextArea::SetSpeakerPicture(Holder<Sprite2D> pic)
 {
 	if (core->HasFeature(GFFlags::DIALOGUE_SCROLLS)) {
-		// FIXME: there isnt a specific reason why animatied dialog couldnt also use pics
+		// FIXME: there isn't a specific reason why animated dialog couldn't also use pics
 		// However, PST does not and the animation makes the picture spaz currently
 		return;
 	}
@@ -399,6 +391,9 @@ void TextArea::SetText(String text)
 {
 	ClearText();
 	AppendText(std::move(text));
+	if (flags & Editable) {
+		textContainer->CursorEnd();
+	}
 }
 
 void TextArea::SetColor(const Color& color, COLOR_TYPE idx)
@@ -694,7 +689,7 @@ void TextArea::SetSelectOptions(const std::vector<SelectOption>& opts, bool numb
 {
 	ClearSelectOptions(); // deletes previous options
 
-	ContentContainer::ContentList::const_reverse_iterator it = textContainer->Contents().rbegin();
+	auto it = textContainer->Contents().rbegin();
 	if (it != textContainer->Contents().rend()) {
 		dialogBeginNode = *it; // need to get the last node *before* we append anything
 	}
@@ -702,8 +697,8 @@ void TextArea::SetSelectOptions(const std::vector<SelectOption>& opts, bool numb
 	values.resize(opts.size());
 	std::vector<const String*> strings(opts.size());
 	for (size_t i = 0; i < opts.size(); i++) {
-		values[i] = opts[i].first;
-		strings[i] = &(opts[i].second);
+		values[i] = opts[i].value;
+		strings[i] = &(opts[i].text);
 	}
 
 	ContentContainer::Margin m;
@@ -721,6 +716,11 @@ void TextArea::SetSelectOptions(const std::vector<SelectOption>& opts, bool numb
 	}
 
 	selectOptions = new SpanSelector(*this, strings, numbered, m);
+	for (size_t i = 0; i < opts.size(); i++) {
+		if (opts[i].tint != ColorWhite) {
+			selectOptions->SetOptionTint(i, opts[i].tint);
+		}
+	}
 	scrollview.AddSubviewInFrontOfView(selectOptions);
 	selectOptions->MakeSelection(selectIdx);
 
@@ -742,6 +742,7 @@ void TextArea::TextChanged(const TextContainer& /*tc*/)
 void TextArea::ClearText()
 {
 	dialogScrollTarget = -1;
+	dialogBeginNode = nullptr; // it's part of the text we're deleting
 	delete scrollview.RemoveSubview(textContainer);
 
 	parser.Reset(); // reset in case any tags were left open from before

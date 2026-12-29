@@ -1,27 +1,13 @@
-# GemRB - Infinity Engine Emulator
-# Copyright (C) 2014 The GemRB Project
+# SPDX-FileCopyrightText: 2014 Contributors to the GemRB project <https://gemrb.org>
 #
-# This program is free software; you can redistribute it and/or
-# modify it under the terms of the GNU General Public License
-# as published by the Free Software Foundation; either version 2
-# of the License, or (at your option) any later version.
-#
-# This program is distributed in the hope that it will be useful,
-# but WITHOUT ANY WARRANTY; without even the implied warranty of
-# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-# GNU General Public License for more details.
-#
-# You should have received a copy of the GNU General Public License
-# along with this program; if not, write to the Free Software
-# Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.
-#
-#
+# SPDX-License-Identifier: GPL-2.0-or-later
+
 # GameCheck.py - functions to check GameType
 
 import os
 
 import GemRB
-from ie_restype import RES_WMP, RES_ARE, RES_2DA
+from ie_restype import RES_WMP, RES_ARE, RES_2DA, RES_ITM
 from GUIDefines import SV_GAMEPATH
 
 MAX_PARTY_SIZE = GemRB.GetVar ("MaxPartySize")
@@ -78,6 +64,9 @@ def IsBGT (mode):
 def IsTOB ():
 	return GemRB.HasResource ("worldm25", RES_WMP) and GemRB.GetVar("oldgame") == 0
 
+def UsesBG2GUI ():
+	return GemRB.GameType in ["bg2", "bg2ee", "bgee"] or IsBG2Demo ()
+
 def HasTOB ():
 	return not IsBGEE() and GemRB.HasResource ("worldm25", RES_WMP)
 
@@ -96,8 +85,11 @@ def HasTutu ():
 def HasTOTSC ():
 	return GemRB.HasResource ("toscst", RES_2DA)
 
+def HasCA ():
+	return GemRB.HasResource ("tclute01", RES_ITM)
+
 # there are no marker files, so check weidu.log
-def HasWideScreenMod ():
+def HasMod (modName):
 	gamePath = GemRB.GetSystemVariable (SV_GAMEPATH)
 	weiduLogPath = os.path.join (gamePath, "weidu.log")
 	try:
@@ -109,9 +101,16 @@ def HasWideScreenMod ():
 
 	ret = False
 	for line in weiduLog:
-		if "~WIDESCREEN/" in line and not "Uninstalled" in line:
+		if modName in line and not "Uninstalled" in line:
 			ret = True
 			break
 
 	weiduLog.close ()
 	return ret
+
+# there are no marker files, so check weidu.log
+def HasWideScreenMod ():
+	return HasMod ("~WIDESCREEN/")
+
+def HasTobEx ():
+	return HasMod ("~TOBEX/")

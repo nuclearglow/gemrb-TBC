@@ -1,22 +1,6 @@
-/* GemRB - Infinity Engine Emulator
- * Copyright (C) 2003 The GemRB Project
- *
- * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
- * of the License, or (at your option) any later version.
- *
- * This program is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
- * GNU General Public License for more details.
- *
- * You should have received a copy of the GNU General Public License
- * along with this program; if not, write to the Free Software
- * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.
- *
- *
- */
+// SPDX-FileCopyrightText: 2003 Contributors to the GemRB project <https://gemrb.org>
+//
+// SPDX-License-Identifier: GPL-2.0-or-later
 
 #ifndef GAMIMPORTER_H
 	#define GAMIMPORTER_H
@@ -46,6 +30,7 @@ private:
 	ieDword KillVarsOffset = 0;
 	ieDword KillVarsCount = 0;
 	ieDword FamiliarsOffset = 0;
+	ieDword FamiliarsOffset2 = 0;
 	ieDword SavedLocOffset = 0;
 	ieDword SavedLocCount = 0;
 	ieDword PPLocOffset = 0;
@@ -54,7 +39,7 @@ private:
 public:
 	GAMImporter() noexcept = default;
 
-	Game* LoadGame(Game* newGame, GAMVersion override = GAMVersion::GemRB) override;
+	std::unique_ptr<Game> LoadGame(std::unique_ptr<Game> newGame, GAMVersion forceVersion = GAMVersion::GemRB) override;
 
 	int GetStoredFileSize(const Game* game) override;
 	/* stores a gane in the savegame folder */
@@ -65,7 +50,7 @@ private:
 
 	Actor* GetActor(const std::shared_ptr<ActorMgr>& aM, bool is_in_party);
 	void GetPCStats(PCStatsStruct& ps, bool extended);
-	GAMJournalEntry* GetJournalEntry();
+	std::unique_ptr<GAMJournalEntry> GetJournalEntry();
 
 	int PutHeader(DataStream* stream, const Game* game) const;
 	int PutActor(DataStream* stream, const Actor* ac, ieDword CRESize, ieDword CREOffset, GAMVersion newVersion) const;

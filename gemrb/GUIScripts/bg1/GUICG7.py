@@ -1,25 +1,14 @@
-# GemRB - Infinity Engine Emulator
-# Copyright (C) 2003-2004 The GemRB Project
+# SPDX-FileCopyrightText: 2003 Contributors to the GemRB project <https://gemrb.org>
 #
-# This program is free software; you can redistribute it and/or
-# modify it under the terms of the GNU General Public License
-# as published by the Free Software Foundation; either version 2
-# of the License, or (at your option) any later version.
-#
-# This program is distributed in the hope that it will be useful,
-# but WITHOUT ANY WARRANTY; without even the implied warranty of
-# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-# GNU General Public License for more details.
-#
-# You should have received a copy of the GNU General Public License
-# along with this program; if not, write to the Free Software
-# Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.
-#
+# SPDX-License-Identifier: GPL-2.0-or-later
+
 # character generation, mage spells (GUICG7)
 
 import GemRB
-import GUICommon
+
+import CharGenCommon
 import CommonTables
+import GUICommon
 import LUSpellSelection
 import Spellbook
 from GUIDefines import *
@@ -33,6 +22,16 @@ def OnLoad():
 
 	# get our kit
 	KitValue = GemRB.GetPlayerStat (Slot, IE_KIT)
+
+	# for a divine caster we need to run the memorization picker
+	# but this file needs to work for cleric/mages as well, so only run once
+	if ("CLERIC" in ClassName or "DRUID" in ClassName) and CharGenCommon.CharGenMaster.step == 15:
+		TableName = CommonTables.ClassSkills.GetValue (ClassName, "CLERICSPELL")
+		if TableName == "*":
+			TableName = CommonTables.ClassSkills.GetValue (ClassName, "DRUIDSPELL")
+		TableName = Spellbook.GetPriestSpellTable (TableName)
+		LUSpellSelection.OpenSpellsWindow (Slot, TableName, 1, 1, KitValue, 1, False)
+		return
 
 	# open up the spell selection window
 	# remember, it is pc, table, level, diff, kit, chargen

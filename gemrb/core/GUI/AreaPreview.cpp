@@ -103,7 +103,7 @@ static const Effect& AsEffect(const Effect& fx)
 {
 	return fx;
 }
-static const Effect& AsEffect(const Effect* fx)
+static const Effect& AsEffect(const std::unique_ptr<Effect>& fx)
 {
 	return *fx;
 }

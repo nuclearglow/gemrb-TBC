@@ -1,32 +1,18 @@
-# GemRB - Infinity Engine Emulator
-# Copyright (C) 2003 The GemRB Project
+# SPDX-FileCopyrightText: 2003 Contributors to the GemRB project <https://gemrb.org>
 #
-# This program is free software; you can redistribute it and/or
-# modify it under the terms of the GNU General Public License
-# as published by the Free Software Foundation; either version 2
-# of the License, or (at your option) any later version.
-#
-# This program is distributed in the hope that it will be useful,
-# but WITHOUT ANY WARRANTY; without even the implied warranty of
-# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-# GNU General Public License for more details.
-#
-# You should have received a copy of the GNU General Public License
-# along with this program; if not, write to the Free Software
-# Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
-#
-#
+# SPDX-License-Identifier: GPL-2.0-or-later
+
 #character generation, ability (GUICG4)
 import GemRB
 from GUIDefines import *
 import CharOverview
 import CommonTables
+import GUICommon
 from ie_stats import IE_STR, IE_DEX, IE_CON, IE_INT, IE_WIS, IE_CHR
 
 AbilityWindow = 0
 TextAreaControl = 0
 DoneButton = 0
-AbilityTable = 0
 PointsLeft = 0
 Minimum = 0
 Maximum = 0
@@ -44,11 +30,6 @@ def CalcLimits(Abidx):
 		Maximum = 25
 		return
 
-	Abracead = GemRB.LoadTable("ABRACEAD")
-	RaceID = GemRB.GetVar("Race")
-	RowIndex = CommonTables.Races.FindValue(3, RaceID)
-	RaceName = CommonTables.Races.GetRowName(RowIndex)
-
 	Minimum = 3
 	Maximum = 18
 
@@ -57,18 +38,21 @@ def CalcLimits(Abidx):
 	if tmp > Minimum:
 		Minimum = tmp
 
+	MyChar = GemRB.GetVar ("Slot")
+	RaceName = GUICommon.GetRaceRowName (MyChar, GemRB.GetVar ("Race"))
 	Abracerq = GemRB.LoadTable("ABRACERQ")
-	Race = Abracerq.GetRowIndex(RaceName)
-	tmp = Abracerq.GetValue(Race, Abidx*2)
+	Race = Abracerq.GetRowIndex (RaceName)
+	tmp = Abracerq.GetValue (Race, Abidx * 2)
 	if tmp > Minimum:
 		Minimum = tmp
 
-	tmp = Abracerq.GetValue(Race, Abidx*2+1)
+	tmp = Abracerq.GetValue (Race, Abidx * 2 + 1)
 	if tmp > Maximum:
 		Maximum = tmp
 
-	Race = Abracead.GetRowIndex(RaceName)
-	Add = Abracead.GetValue(Race, Abidx)
+	Abracead = GemRB.LoadTable ("ABRACEAD")
+	Race = Abracead.GetRowIndex (RaceName)
+	Add = Abracead.GetValue (Race, Abidx)
 	Maximum = Maximum + Add
 	Minimum = Minimum + Add
 	if Minimum<1:
@@ -113,21 +97,14 @@ def OnLoad():
 def OpenAbilitiesWindow(chargen, points):
 	global AbilityWindow, TextAreaControl, DoneButton
 	global CharGen, PointsLeft
-	global AbilityTable
 	global KitIndex, Minimum, Maximum
 	
 	CharGen = chargen
 	PointsLeft = points
 
-	AbilityTable = GemRB.LoadTable ("ability")
 	if chargen:
 		Kit = GemRB.GetVar("Class Kit")
-		Class = GemRB.GetVar("Class")-1
-		if Kit == 0:
-			KitName = CommonTables.Classes.GetRowName(Class)
-		else:
-			#rowname is just a number, first value row what we need here
-			KitName = CommonTables.KitList.GetValue(Kit, 0)
+		KitName = GUICommon.GetKitRowName (GemRB.GetVar ("Slot"), True, Kit)
 
 		Abclasrq = GemRB.LoadTable("ABCLASRQ")
 		KitIndex = Abclasrq.GetRowIndex(KitName)
@@ -191,7 +168,7 @@ def RightPress(btn):
 	CalcLimits(Abidx)
 	GemRB.SetToken("MINIMUM",str(Minimum) )
 	GemRB.SetToken("MAXIMUM",str(Maximum) )
-	TextAreaControl.SetText(AbilityTable.GetValue(Abidx, 1) )
+	TextAreaControl.SetText (CommonTables.Ability.GetValue (Abidx, 1, GTV_REF))
 	if Ability<=Minimum:
 		return
 	Ability -= 1
@@ -214,7 +191,7 @@ def JustPress(btn):
 	CalcLimits(Abidx)
 	GemRB.SetToken("MINIMUM",str(Minimum) )
 	GemRB.SetToken("MAXIMUM",str(Maximum) )
-	TextAreaControl.SetText(AbilityTable.GetValue(Abidx, 1) )
+	TextAreaControl.SetText (CommonTables.Ability.GetValue (Abidx, 1, GTV_REF))
 	return
 
 def LeftPress(btn):
@@ -225,7 +202,7 @@ def LeftPress(btn):
 	GemRB.SetToken("MINIMUM",str(Minimum) )
 	GemRB.SetToken("MAXIMUM",str(Maximum) )
 	Ability = GemRB.GetVar("Ability "+str(Abidx) )
-	TextAreaControl.SetText(AbilityTable.GetValue(Abidx, 1) )
+	TextAreaControl.SetText (CommonTables.Ability.GetValue (Abidx, 1, GTV_REF))
 	if PointsLeft == 0:
 		return
 	if Ability>=Maximum:  #should be more elaborate

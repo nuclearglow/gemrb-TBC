@@ -1,21 +1,6 @@
-/* GemRB - Infinity Engine Emulator
- * Copyright (C) 2025 The GemRB Project
- *
- * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
- * of the License, or (at your option) any later version.
- *
- * This program is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
- * GNU General Public License for more details.
- *
- * You should have received a copy of the GNU General Public License
- * along with this program; if not, write to the Free Software
- * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.
- *
- */
+// SPDX-FileCopyrightText: 2025 Contributors to the GemRB project <https://gemrb.org>
+//
+// SPDX-License-Identifier: GPL-2.0-or-later
 
 #include "AudioSettings.h"
 
@@ -170,7 +155,7 @@ AudioPlaybackConfig AudioSettings::ConfigPresetPointAmbient(int gain, const Poin
 	AudioPlaybackConfig config;
 	config.masterVolume = GetVolumeBySetting("Volume Ambients");
 	config.channelVolume = ((std::max(45, gain) * channelVolume) / 100) * 2;
-	config.efx = true && UseEnvironmentalAudio();
+	config.efx = UseEnvironmentalAudio();
 	config.spatial = true;
 	config.muteDistance = range;
 	config.position = { p, GetChannelHeight(channel) };
@@ -198,7 +183,7 @@ AudioPlaybackConfig AudioSettings::ConfigPresetByChannel(SFXChannel channel, con
 	auto distance = std::min(screenSize.w, screenSize.h);
 
 	AudioPlaybackConfig config;
-	config.efx = true && UseEnvironmentalAudio();
+	config.efx = UseEnvironmentalAudio();
 	config.spatial = true;
 	config.muteDistance = distance;
 	config.position = { p, GetChannelHeight(channel) };
@@ -225,7 +210,7 @@ AudioPlaybackConfig AudioSettings::ConfigPresetScreenAction(SFXChannel channel) 
 AudioPlaybackConfig AudioSettings::ConfigPresetEnvVoice(SFXChannel channel) const
 {
 	AudioPlaybackConfig config;
-	config.efx = true && UseEnvironmentalAudio();
+	config.efx = UseEnvironmentalAudio();
 	config.channelVolume = GetVolumeByChannel(channel);
 	config.masterVolume = GetVolumeBySetting("Volume Voices");
 
@@ -238,7 +223,7 @@ AudioPlaybackConfig AudioSettings::ConfigPresetSpatialVoice(SFXChannel channel, 
 	auto distance = std::min(screenSize.w, screenSize.h);
 
 	AudioPlaybackConfig config;
-	config.efx = true && UseEnvironmentalAudio();
+	config.efx = UseEnvironmentalAudio();
 	config.spatial = true;
 	config.muteDistance = distance;
 	config.position = { p, GetChannelHeight(channel) };

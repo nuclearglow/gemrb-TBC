@@ -1,22 +1,6 @@
-/* GemRB - Infinity Engine Emulator
-* Copyright (C) 2003-2005 The GemRB Project
-*
-* This program is free software; you can redistribute it and/or
-* modify it under the terms of the GNU General Public License
-* as published by the Free Software Foundation; either version 2
-* of the License, or (at your option) any later version.
-
-* This program is distributed in the hope that it will be useful,
-* but WITHOUT ANY WARRANTY; without even the implied warranty of
-* MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
-* GNU General Public License for more details.
-
-* You should have received a copy of the GNU General Public License
-* along with this program; if not, write to the Free Software
-* Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.
-*
-*
-*/
+// SPDX-FileCopyrightText: 2003 Contributors to the GemRB project <https://gemrb.org>
+//
+// SPDX-License-Identifier: GPL-2.0-or-later
 
 #include "GameData.h"
 
@@ -55,7 +39,7 @@
 
 namespace GemRB {
 
-GEM_EXPORT GameData* gamedata;
+GEM_EXPORT std::unique_ptr<GameData> gamedata;
 
 GameData::~GameData()
 {
@@ -238,9 +222,9 @@ void GameData::SelectIconSet(bool improved)
 		item.ItemIcon = icons.ItemIcon;
 		item.GroundIcon = icons.GroundIcon;
 		item.DescriptionIcon = icons.DescriptionIcon;
-		size_t count = std::min(item.ext_headers.size(), icons.ext_headers.size());
+		size_t count = std::min(item.extHeaders.size(), icons.extHeaders.size());
 		for (size_t i = 0; i < count; ++i) {
-			item.ext_headers[i].UseIcon = icons.ext_headers[i].UseIcon;
+			item.extHeaders[i].UseIcon = icons.extHeaders[i].UseIcon;
 		}
 	});
 
@@ -303,7 +287,7 @@ void GameData::SelectAreaGraphics(bool enhanced)
 	core->SetEventFlag(EF_ACTION);
 }
 
-Spell* GameData::GetSpell(const ResRef& resname, bool silent)
+const Spell* GameData::GetSpell(const ResRef& resname, bool silent)
 {
 	if (resname.IsEmpty()) {
 		return nullptr;
@@ -335,11 +319,11 @@ void GameData::FreeSpell(const Spell* /*spl*/, const ResRef& name, bool free)
 	SpellCache.DecRef(name, free);
 }
 
-Effect* GameData::GetEffect(const ResRef& resname)
+std::unique_ptr<Effect> GameData::GetEffect(const ResRef& resname)
 {
-	const Effect* effect = EffectCache.GetResource(resname);
-	if (effect) {
-		return new Effect(*effect);
+	auto effect = EffectCache.find(resname);
+	if (effect != EffectCache.end()) {
+		return std::make_unique<Effect>(*effect->second);
 	}
 	DataStream* str = GetResourceStream(resname, IE_EFF_CLASS_ID);
 	PluginHolder<EffectMgr> em = MakePluginHolder<EffectMgr>(IE_EFF_CLASS_ID);
@@ -356,32 +340,24 @@ Effect* GameData::GetEffect(const ResRef& resname)
 		return nullptr;
 	}
 
-	EffectCache.SetAt(resname, *newEffect);
-
-	auto effectCopy = new Effect(std::move(*newEffect));
-	delete newEffect;
-
+	auto effectCopy = std::make_unique<Effect>(*newEffect);
+	EffectCache[resname] = std::move(newEffect);
 	return effectCopy;
-}
-
-void GameData::FreeEffect(const Effect* /*eff*/, const ResRef& name, bool free)
-{
-	EffectCache.DecRef(name, free);
 }
 
 //if the default setup doesn't fit for an animation
 //create a vvc for it!
-ScriptedAnimation* GameData::GetScriptedAnimation(const ResRef& effect, bool doublehint)
+std::unique_ptr<ScriptedAnimation> GameData::GetScriptedAnimation(const ResRef& effect, bool doublehint)
 {
-	ScriptedAnimation* ret = NULL;
+	std::unique_ptr<ScriptedAnimation> ret;
 
 	if (Exists(effect, IE_VVC_CLASS_ID, true)) {
 		DataStream* ds = GetResourceStream(effect, IE_VVC_CLASS_ID);
-		ret = new ScriptedAnimation(ds);
+		ret = std::make_unique<ScriptedAnimation>(ds);
 	} else {
 		auto af = GetFactoryResourceAs<AnimationFactory>(effect, IE_BAM_CLASS_ID);
 		if (af) {
-			ret = new ScriptedAnimation();
+			ret = std::make_unique<ScriptedAnimation>();
 			ret->LoadAnimationFactory(*af, doublehint ? 2 : 0);
 		}
 	}
@@ -391,23 +367,23 @@ ScriptedAnimation* GameData::GetScriptedAnimation(const ResRef& effect, bool dou
 	return ret;
 }
 
-VEFObject* GameData::GetVEFObject(const ResRef& vefRef, bool doublehint)
+std::unique_ptr<VEFObject> GameData::GetVEFObject(const ResRef& vefRef, bool doublehint)
 {
-	VEFObject* ret = nullptr;
+	std::unique_ptr<VEFObject> ret;
 
 	if (Exists(vefRef, IE_VEF_CLASS_ID, true)) {
 		DataStream* ds = GetResourceStream(vefRef, IE_VEF_CLASS_ID);
-		ret = new VEFObject();
+		ret = std::make_unique<VEFObject>();
 		ret->ResName = vefRef;
 		ret->LoadVEF(ds);
 	} else {
 		if (Exists(vefRef, IE_2DA_CLASS_ID, true)) {
-			ret = new VEFObject();
+			ret = std::make_unique<VEFObject>();
 			ret->Load2DA(vefRef);
 		} else {
-			ScriptedAnimation* sca = GetScriptedAnimation(vefRef, doublehint);
+			auto sca = GetScriptedAnimation(vefRef, doublehint);
 			if (sca) {
-				ret = new VEFObject(sca);
+				ret = std::make_unique<VEFObject>(std::move(sca));
 			}
 		}
 	}
@@ -617,10 +593,10 @@ int GameData::GetRacialTHAC0Bonus(ieDword proficiency, const std::string& raceNa
 
 bool GameData::HasInfravision(const std::string& raceName)
 {
-	AutoTable racialInfravision = LoadTable("racefeat", true);
+	AutoTable racialInfravision = LoadTable("racedata", true);
 
 	if (!racialInfravision) return false;
-	return racialInfravision->QueryFieldSigned<int>(raceName, "VALUE") & 1;
+	return racialInfravision->QueryFieldSigned<int>(raceName, "HASINFRA") & 1;
 }
 
 int GameData::GetSpellAbilityDie(const Actor* target, int which)
@@ -931,7 +907,13 @@ ResRef GameData::GetFist(int cls, int level)
 		return defaultFist;
 	}
 
-	AutoTable fistWeap = LoadTable("fistweap");
+	AutoTable fistWeap = LoadTable("fistweap", true);
+	// ees added their own table that is transposed and only for monks
+	if (!fistWeap && core->HasFeature(GFFlags::HAS_EE_EFFECTS)) {
+		if (cls != 20) return defaultFist;
+		fistWeap = LoadTable("monkfist", true);
+		return fistWeap->QueryField(fmt::to_string(level), "RESREF");
+	}
 	if (!fistWeap) {
 		ignore = true;
 		return defaultFist;
@@ -946,7 +928,7 @@ ResRef GameData::GetFist(int cls, int level)
 }
 
 // read from our unhardcoded monk bonus table
-int GameData::GetMonkBonus(int bonusType, int level)
+int GameData::GetMonkBonus(int bonusType, int level, const Actor* actor)
 {
 	// not a monk?
 	if (level == 0) return 0;
@@ -956,47 +938,51 @@ int GameData::GetMonkBonus(int bonusType, int level)
 		return 0;
 	}
 
-	AutoTable monkBon = LoadTable("monkbon");
+	AutoTable monkBon = LoadTable("monkbon", true); // our table
 	if (!monkBon) {
 		ignore = true;
 		return 0;
 	}
 
-	// extend the last level value to infinity
-	static int cols = monkBon->GetColumnCount();
-	if (level >= cols) level = cols;
+	// ees externalized just APR and in a linear manner, where bonus = class levels/value (rounded down)
+	if (bonusType == 0) {
+		AutoTable weaponMisc = LoadTable("clswpbon", true);
+		assert(weaponMisc);
+		const std::string& className = actor->GetClassName(actor->GetActiveClass());
+		const std::string& kitName = actor->GetKitName(actor->GetBase(IE_KIT));
+		// make this more generic if there's ever a need, now there's no partial
+		// disabling, plus it's being called with monk levels only
+		int bonus = weaponMisc->QueryFieldSigned<int>(className, "UNARMED_DIVISOR");
+		int bonus2 = weaponMisc->QueryFieldSigned<int>(kitName, "UNARMED_DIVISOR");
+		bonus += bonus2;
+		if (bonus == 0) return 0;
+		return std::min(6, level / bonus);
+	} else {
+		// extend the last level value to infinity
+		static int cols = monkBon->GetColumnCount();
+		if (level >= cols) level = cols;
 
-	return monkBon->QueryFieldSigned<int>(bonusType, level - 1);
+		return monkBon->QueryFieldSigned<int>(bonusType, level - 1);
+	}
 }
 
-// AC  CRITICALHITBONUS   DAMAGEBONUS   THAC0BONUSRIGHT   THAC0BONUSLEFT   PHYSICALSPEED   ACVSMISSLE
-int GameData::GetWeaponStyleBonus(int style, int stars, int bonusType)
+int GameData::GetWeaponStyleBonus(WS style, int stars, WSB bonusType)
 {
-	if (stars == 0) return 0;
-
-	static std::array<ResRef, 4> weaponStyles = { "wstwowpn", "wstwohnd", "wsshield", "wssingle" };
-	static std::array<short, 4> ignore = { 0 };
-	if (ignore[style] == 1) {
+	static uint8_t ignore = 0;
+	if (ignore == 1 || style == WS::None) {
 		return 0;
 	}
 
-	if (ignore[style] == 0) {
-		AutoTable styleTable = LoadTable(weaponStyles[style]);
-		if (!styleTable) {
-			ignore[style] = 1;
-			return 0;
-		}
-
-		TableMgr::index_t cols = styleTable->GetColumnCount();
-		for (int star = 0; star <= STYLE_STAR_MAX; star++) {
-			for (TableMgr::index_t bonus = 0; bonus < cols; bonus++) {
-				weaponStyleBoni[style][star][bonus] = styleTable->QueryFieldSigned<int>(star, bonus);
-			}
-		}
-		ignore[style] = 2;
+	AutoTable styleTable = LoadTable("stylbonu", true);
+	if (!styleTable) {
+		ignore = 1;
+		return 0;
 	}
 
-	return weaponStyleBoni[style][stars][bonusType];
+	EnumArray<WS, std::string> styleNames { "", "TWOHANDED", "SINGLEWEAPON", "SWORDANDSHIELD", "TWOWEAPON" };
+	EnumArray<WSB, std::string> bonusNames { "DAMAGE_RIGHT", "DAMAGE_LEFT", "THAC0_RIGHT", "THAC0_LEFT", "AC_BASE", "AC_MISSILE", "SPEED", "CRITICALROLL" };
+	std::string rowName = fmt::format("{}-{}", styleNames[style], stars);
+	return styleTable->QueryFieldSigned<int>(rowName, bonusNames[bonusType]);
 }
 
 int GameData::GetWSpecialBonus(int bonusType, int stars)
@@ -1045,7 +1031,11 @@ const std::vector<int>& GameData::GetBonusSpells(int ability)
 		bonusSpells.resize(maxStat); // wastes some memory, but makes addressing easier
 		for (TableMgr::index_t row = 0; row < mxSplBon->GetRowCount(); ++row) {
 			int statValue = atoi(mxSplBon->GetRowName(row).c_str()) - 1;
-			assert(statValue >= 0 && statValue < maxStat);
+			// mods (e.g. IWD2EE) extend the table past the engine's ability cap
+			if (statValue < 0 || statValue >= maxStat) {
+				Log(WARNING, "GameData", "Ignoring bonus spell row '{}': outside of the 1-{} ability range.", mxSplBon->GetRowName(row), maxStat);
+				continue;
+			}
 			std::vector<int> bonuses(splLevels);
 			for (TableMgr::index_t i = 0; i < splLevels; i++) {
 				bonuses[i] = mxSplBon->QueryFieldSigned<int>(row, i);
@@ -1168,6 +1158,72 @@ int GameData::GetVBData(const TableMgr::key_t& rowName)
 	assert(vbDetails);
 
 	return vbDetails->QueryFieldSigned<int>(rowName, "VALUE");
+}
+
+void Explore::Init() noexcept
+{
+	LargeFog = !core->HasFeature(GFFlags::SMALL_FOG);
+
+	// circle perimeter size for MaxVisibility
+	int x = MaxVisibility;
+	int y = 0;
+	int xc = 1 - 2 * MaxVisibility;
+	int yc = 1;
+	int re = 0;
+	while (x >= y) {
+		VisibilityPerimeter += 8;
+		y++;
+		re += yc;
+		yc += 2;
+		if ((2 * re + xc) > 0) {
+			x--;
+			re += xc;
+			xc += 2;
+		}
+	}
+
+	for (int i = 0; i < MaxVisibility; i++) {
+		VisibilityMasks[i].resize(VisibilityPerimeter);
+	}
+
+	x = MaxVisibility;
+	y = 0;
+	xc = 1 - 2 * MaxVisibility;
+	yc = 1;
+	re = 0;
+	VisibilityPerimeter = 0;
+	while (x >= y) {
+		AddLOS(x, y, VisibilityPerimeter++);
+		AddLOS(-x, y, VisibilityPerimeter++);
+		AddLOS(-x, -y, VisibilityPerimeter++);
+		AddLOS(x, -y, VisibilityPerimeter++);
+		AddLOS(y, x, VisibilityPerimeter++);
+		AddLOS(-y, x, VisibilityPerimeter++);
+		AddLOS(-y, -x, VisibilityPerimeter++);
+		AddLOS(y, -x, VisibilityPerimeter++);
+		y++;
+		re += yc;
+		yc += 2;
+		if ((2 * re + xc) > 0) {
+			x--;
+			re += xc;
+			xc += 2;
+		}
+	}
+}
+
+void Explore::AddLOS(int destx, int desty, int slot)
+{
+	for (int i = 0; i < MaxVisibility; i++) {
+		int x = (destx * i + MaxVisibility / 2) / MaxVisibility;
+		int y = (desty * i + MaxVisibility / 2) / MaxVisibility;
+		if (LargeFog) {
+			x++;
+			y++;
+		}
+		VisibilityMasks[i][slot].x = x;
+		VisibilityMasks[i][slot].y = y;
+	}
 }
 
 }

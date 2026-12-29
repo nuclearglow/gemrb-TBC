@@ -1,22 +1,6 @@
-/* GemRB - Infinity Engine Emulator
- * Copyright (C) 2006 The GemRB Project
- *
- * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
- * of the License, or (at your option) any later version.
- *
- * This program is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
- * GNU General Public License for more details.
- *
- * You should have received a copy of the GNU General Public License
- * along with this program; if not, write to the Free Software
- * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.
- *
- *
- */
+// SPDX-FileCopyrightText: 2006 Contributors to the GemRB project <https://gemrb.org>
+//
+// SPDX-License-Identifier: GPL-2.0-or-later
 
 #include "PROImporter.h"
 
@@ -49,7 +33,7 @@ bool PROImporter::Open(DataStream* stream)
 	return true;
 }
 
-Projectile* PROImporter::GetProjectile(Projectile* s)
+void PROImporter::GetProjectile(std::unique_ptr<Projectile>& s)
 {
 	ieWord AreaExtension;
 
@@ -58,7 +42,7 @@ Projectile* PROImporter::GetProjectile(Projectile* s)
 	str->ReadDword(s->SFlags); //spark, ignore center, looping sound etc
 	str->ReadResRef(s->FiringSound);
 	str->ReadResRef(s->ArrivalSound);
-	str->ReadResRef(s->TravelVVC); //no original game data uses this feature
+	str->ReadResRef(s->travelData.VVC); // no original game data uses this feature
 	str->ReadDword(s->SparkColor); //enabled by PSF_SPARK
 	// in the original bg2, there was just a 2 byte padding and 212 byte reserve left
 	str->ReadDword(s->ExtFlags); //gemrb extension flags
@@ -76,7 +60,7 @@ Projectile* PROImporter::GetProjectile(Projectile* s)
 	str->ReadResRef(s->successSpell); //gemrb extension implicit effect
 	str->Seek(172, GEM_CURRENT_POS); // skipping unused bytes
 	//we should stand at offset 0x100 now
-	str->ReadDword(s->TFlags); //other projectile flags
+	str->ReadDword(s->travelData.flags); //other projectile flags
 	str->ReadResRef(s->BAMRes1);
 	str->ReadResRef(s->BAMRes2);
 	str->Read(&s->Seq1, 1);
@@ -90,21 +74,21 @@ Projectile* PROImporter::GetProjectile(Projectile* s)
 	str->Read(s->SmokeGrad, 7);
 	str->Read(&s->Aim, 1);
 	str->ReadWord(s->SmokeAnimID);
-	str->ReadResRef(s->TrailBAM[0]);
-	str->ReadResRef(s->TrailBAM[1]);
-	str->ReadResRef(s->TrailBAM[2]);
-	str->ReadWord(s->TrailSpeed[0]);
-	str->ReadWord(s->TrailSpeed[1]);
-	str->ReadWord(s->TrailSpeed[2]);
+	for (auto& bam : s->travelData.trailBAM) {
+		str->ReadResRef(bam);
+	}
+	for (auto& speed : s->travelData.trailSpeed) {
+		str->ReadWord(speed);
+	}
 	// TODO: check if this was used
 	// IESDP: 0 - puff at target, 1 - puff at source
 	// original bg2: DWORD  m_dwPuffFlags and then just reserved space
 	str->Seek(172, GEM_CURRENT_POS);
 	if (AreaExtension != 3) {
-		return s;
+		return;
 	}
 	s->Extension = GetAreaExtension();
-	return s;
+	return;
 }
 
 Holder<ProjectileExtension> PROImporter::GetAreaExtension()

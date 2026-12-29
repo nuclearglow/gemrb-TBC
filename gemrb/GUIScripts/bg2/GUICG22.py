@@ -1,24 +1,13 @@
-# GemRB - Infinity Engine Emulator
-# Copyright (C) 2003-2007 The GemRB Project
+# SPDX-FileCopyrightText: 2003 Contributors to the GemRB project <https://gemrb.org>
 #
-# This program is free software; you can redistribute it and/or
-# modify it under the terms of the GNU General Public License
-# as published by the Free Software Foundation; either version 2
-# of the License, or (at your option) any later version.
-#
-# This program is distributed in the hope that it will be useful,
-# but WITHOUT ANY WARRANTY; without even the implied warranty of
-# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-# GNU General Public License for more details.
-#
-# You should have received a copy of the GNU General Public License
-# along with this program; if not, write to the Free Software
-# Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.
-#
+# SPDX-License-Identifier: GPL-2.0-or-later
+
 #character generation, class kit (GUICG22)
 
 import GemRB
 import CommonTables
+import GameCheck
+import GUICommon
 from ie_stats import *
 from GUIDefines import *
 
@@ -29,21 +18,22 @@ TextAreaControl = 0
 DoneButton = 0
 SchoolList = 0
 ClassName = 0
+RaceName = 0
 TopIndex = 0
 RowCount = 10
 KitTable = 0
 Init = 0
 MyChar = 0
 KitSelected = 0 #store clicked kit on redraw as number within RowCount
+ClassRaceTable = GemRB.LoadTable ("clsrcreq", False, True)
 
 def OnLoad():
 	global KitWindow, TextAreaControl, DoneButton
-	global SchoolList, ClassName
+	global SchoolList, ClassName, RaceName
 	global RowCount, TopIndex, KitTable, Init, MyChar
 
 	MyChar = GemRB.GetVar ("Slot")
-	Race = GemRB.GetPlayerStat (MyChar, IE_RACE)
-	RaceName = CommonTables.Races.GetRowName(CommonTables.Races.FindValue (3, Race) )
+	RaceName = GUICommon.GetRaceRowName (MyChar)
 
 	ClassName = CommonTables.Classes.GetRowName (GemRB.GetPlayerStat (MyChar, IE_HITPOINTS)) # barbarian hack
 
@@ -122,6 +112,14 @@ def OnLoad():
 	KitWindow.Focus()
 	return
 
+def RaceAllowsKit (KitName):
+	CRKindex = ClassRaceTable.GetRowIndex (KitName)
+	if CRKindex is None: # no kit entry, look at class
+		CRKitName = ClassName
+	else:
+		CRKitName = KitName
+	return ClassRaceTable.GetValue (CRKitName, RaceName, GTV_INT)
+
 def RedrawKits():
 	global TopIndex, Init, KitSelected
 
@@ -135,27 +133,27 @@ def RedrawKits():
 		Button.SetState(IE_GUI_BUTTON_DISABLED)
 		if not KitTable:
 			KitIndex = 0
-			KitName = CommonTables.Classes.GetValue (ClassName, "NAME_REF")
+			KitName = CommonTables.ClassText.GetValue (ClassName, "LOWER", GTV_REF)
 		else:
 			KitIndex = KitTable.GetValue (i + TopIndex, 0)
 			if ClassName == "MAGE":
-				KitName = SchoolList.GetValue (i+TopIndex, 0)
+				KitName = SchoolList.GetValue (i + TopIndex, 0, GTV_REF)
 				if KitIndex == 0:
-					KitName = SchoolList.GetValue ("GENERALIST", "NAME_REF")
+					KitName = SchoolList.GetValue ("GENERALIST", "NAME_REF", GTV_REF)
 					Button.SetState(IE_GUI_BUTTON_ENABLED)
 					if Init: #preselection of mage plain kit
 						Button.SetState(IE_GUI_BUTTON_SELECTED)
 						KitSelected = i+TopIndex
 						Init=0
-				if KitIndex != "*":
+				if KitIndex != "*" and RaceAllowsKit (KitName):
 					EnabledButtons.append (KitIndex - 21)
 			else:
 				if KitIndex and KitIndex != "*":
-					KitName = CommonTables.KitList.GetValue (KitIndex, 1)
+					KitName = CommonTables.KitList.GetValue (KitIndex, 1, GTV_REF)
 				else:
-					KitName = CommonTables.Classes.GetValue (ClassName, "NAME_REF")
+					KitName = CommonTables.ClassText.GetValue (ClassName, "LOWER", GTV_REF)
 		Button.SetText(KitName)
-		if not EnabledButtons or i+TopIndex in EnabledButtons:
+		if (not EnabledButtons and RaceAllowsKit (KitName)) or i+TopIndex in EnabledButtons:
 			Button.SetState(IE_GUI_BUTTON_ENABLED)
 			if Init and i+TopIndex>0:
 				Button.SetState(IE_GUI_BUTTON_SELECTED)
@@ -196,7 +194,7 @@ def KitPress():
 		GemRB.SetVar("MAGESCHOOL", 0) # so bards don't get schools
 
 	if KitIndex == 0:
-		KitDescription = CommonTables.Classes.GetValue (ClassName, "DESC_REF")
+		KitDescription = CommonTables.ClassText.GetValue (ClassName, "DESCSTR")
 	else:
 		KitDescription = CommonTables.KitList.GetValue (KitIndex, 3)
 
@@ -225,7 +223,13 @@ def NextPress():
 	if MageSchool and not KitIndex:
 		KitValue = SchoolList.GetValue (MageSchool, 3)
 	elif KitIndex:
-		KitValue = CommonTables.KitList.GetValue (KitIndex, 6)
+		# ees added another column, simplifying the mage mess
+		# all new kits rely on it
+		KitRowName = CommonTables.KitList.GetRowName (KitIndex)
+		if GameCheck.IsAnyEE ():
+			KitValue = CommonTables.KitList.GetValue (KitRowName, "KITIDS")
+		else:
+			KitValue = CommonTables.KitList.GetValue (KitRowName, "UNUSABLE")
 	else:
 		KitValue = 0
 

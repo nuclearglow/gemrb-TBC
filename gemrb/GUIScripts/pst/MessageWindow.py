@@ -1,20 +1,6 @@
-# GemRB - Infinity Engine Emulator
-# Copyright (C) 2003 The GemRB Project
+# SPDX-FileCopyrightText: 2003 Contributors to the GemRB project <https://gemrb.org>
 #
-# This program is free software; you can redistribute it and/or
-# modify it under the terms of the GNU General Public License
-# as published by the Free Software Foundation; either version 2
-# of the License, or (at your option) any later version.
-#
-# This program is distributed in the hope that it will be useful,
-# but WITHOUT ANY WARRANTY; without even the implied warranty of
-# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-# GNU General Public License for more details.
-#
-# You should have received a copy of the GNU General Public License
-# along with this program; if not, write to the Free Software
-# Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.
-#
+# SPDX-License-Identifier: GPL-2.0-or-later
 
 
 # MessageWindow.py - scripts and GUI for main (walk) window
@@ -29,6 +15,7 @@ import GUICommonWindows
 import CommonWindow
 import GUIWORLD
 import Clock
+import MenuWindow
 import PortraitWindow
 from GameCheck import MAX_PARTY_SIZE
 from GUIDefines import *
@@ -40,7 +27,7 @@ def OnLoad():
 
 	# TODO: we can uncomment the "HIDE_CUT" lines below to hide the windows for cutscenes
 	# the original doesn't hide them and it looks like there is a map drawing bug at the bottom of the screen due to the bottom
-	# row of tiles getting squished for not fitting perfectly on screen (tho I havent seen this in BG2, but maybe wasnt paying attention)
+	# row of tiles getting squished for not fitting perfectly on screen (though I havent seen this in BG2, but maybe wasn't paying attention)
 
 	ActionsWindow = GemRB.LoadWindow(0, GUICommon.GetWindowPack(), WINDOW_BOTTOM|WINDOW_LEFT)
 	ActionsWindow.AddAlias("ACTWIN")
@@ -81,10 +68,10 @@ def OnLoad():
 	CloseButton.MakeDefault()
 	
 	OpenButton = OptionsWindow.GetControl (10)
-	OpenButton.OnPress (MWindow.Focus)
+	OpenButton.OnPress (OpenBigMsgWin)
 
 	SetupClockWindowControls (ActionsWindow)
-	GUICommonWindows.SetupMenuWindowControls (OptionsWindow)
+	MenuWindow.SetupMenuWindowControls (OptionsWindow)
 
 	UpdateControlStatus ()
 	
@@ -125,3 +112,10 @@ def UpdateControlStatus ():
 	elif MWindow:
 		MWindow.Close()
 
+def OpenBigMsgWin ():
+	GUICommonWindows.CloseTopWindow ()
+	MWindow.Focus ()
+	return
+
+def ToggleMenuWindow():
+	pass

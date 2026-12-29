@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2016 Contributors to the GemRB project <https://gemrb.org>
+#
+# SPDX-License-Identifier: GPL-2.0-or-later
 
 from __future__ import print_function # so that print(blah) will work in console
 
@@ -70,10 +73,19 @@ def ex(cmd, runner = 0):
 def ev(trigger):
 	GemRB.EvaluateString(trigger)
 
+def strip_original_prefix(cmd):
+	cmd = cmd.lstrip()
+	prefixes = ("CLUAConsole:", "C:", "CHEATERSDOPROSPER:", "GETYOURCHEATON:", "ctrlaltdelete:")
+	for prefix in prefixes:
+		if cmd.lower().startswith(prefix.lower()):
+			return cmd[len(prefix):].lstrip()
+	return cmd
+
 # the actual function that the GemRB::Console calls
 def Exec(cmd):
 	import sys
-	
+
+	cmd = strip_original_prefix(cmd)
 	con = GemRB.GetView("CONSOLE", 1)
 	
 	class OutputCapture(object):
@@ -96,15 +108,15 @@ def Exec(cmd):
 		if con:
 			sys.stdout = OutputCapture(stdout)
 
-		locals = {} # we dont want to expose our locals
+		locals0 = {} # we dont want to expose our locals
 		modend = cmd.find('.')
 		paren = cmd.find('(')
 		if modend > -1 and (paren == -1 or modend < paren):
 			import importlib
 			importlib.invalidate_caches()
 			modname = cmd[0:modend]
-			locals[modname] = importlib.import_module(modname)
-		return eval(cmd, globals(), locals)
+			locals0[modname] = importlib.import_module(modname)
+		return eval(cmd, globals(), locals0)
 	except (SyntaxError, NameError, TypeError, ZeroDivisionError) as error:
 		if con:
 			con.Append("[color=ffffff]" + cmd + ": [/color][color=ff0000]" + str(error) + "[/color]\n")

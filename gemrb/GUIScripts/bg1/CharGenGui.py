@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2009 Contributors to the GemRB project <https://gemrb.org>
+#
+# SPDX-License-Identifier: GPL-2.0-or-later
+
 import BGCommon
 import GemRB
 from GUIDefines import *
@@ -51,9 +55,8 @@ def unsetRace():
 
 def getRace(area):
 	MyChar = GemRB.GetVar ("Slot")
-	RaceID = GemRB.GetPlayerStat (MyChar, IE_RACE)
-	RaceIndex = CommonTables.Races.FindValue(3,RaceID)
-	RaceCap = CommonTables.Races.GetValue(RaceIndex,2)
+	RaceName = GUICommon.GetRaceRowName (MyChar)
+	RaceCap = CommonTables.Races.GetValue (RaceName, "UPPERCASE", GTV_INT)
 	area.Append("\n")
 	area.Append(1048)
 	area.Append(": ")
@@ -102,23 +105,21 @@ def getAlignment(area):
 # Abilities
 def unsetAbilities():
 	MyChar = GemRB.GetVar ("Slot")
-	AbilityTable = GemRB.LoadTable ("ability")
-	AbilityCount = AbilityTable.GetRowCount ()
+	AbilityCount = CommonTables.Ability.GetRowCount ()
 	
-	# set all our abilites to zero
+	# set all our abilities to zero
 	GemRB.SetPlayerStat (MyChar, IE_STREXTRA, 0)
 	for i in range(AbilityCount):
-		StatID = AbilityTable.GetValue (i, 3)
+		StatID = CommonTables.Ability.GetValue (i, 3, GTV_INT)
 		GemRB.SetPlayerStat (MyChar, StatID, 0)
 
 def getAbilities(area):
 	MyChar = GemRB.GetVar ("Slot")
-	AbilityTable = GemRB.LoadTable ("ability")
-	AbilityCount = AbilityTable.GetRowCount ()
+	AbilityCount = CommonTables.Ability.GetRowCount ()
 	area.Append("\n")
 	for i in range(AbilityCount):
-		v = AbilityTable.GetValue(i,2)
-		stat = AbilityTable.GetValue (i, 3)
+		v = CommonTables.Ability.GetValue (i, 2, GTV_REF)
+		stat = CommonTables.Ability.GetValue (i, 3, GTV_INT)
 		area.Append(v)
 		area.Append (": " + str(GemRB.GetPlayerStat (MyChar, stat)) + "\n")
 	area.Append("\n")
@@ -173,20 +174,15 @@ def getMageSpells(TextAreaControl):
 		TextAreaControl.Append (info)
 
 def guardSkills():
-	SkillTable = GemRB.LoadTable("skills")
-	RowCount = SkillTable.GetRowCount()-2
+	SkillTable = GemRB.LoadTable ("thiefscl")
+	RowCount = SkillTable.GetRowCount()
 
 	MyChar = GemRB.GetVar ("Slot")
-	Kit = GUICommon.GetKitIndex(MyChar)
-
-	if Kit != 0 and not GUICommon.IsMultiClassed (MyChar, 0): # luckily the first row is a dummy
-		KitName = CommonTables.KitList.GetValue(Kit, 0) #rowname is just a number
-	else:
-		KitName = GUICommon.GetClassRowName (MyChar)
-
+	KitName = GUICommon.GetKitRowName (MyChar, not GUICommon.IsMultiClassed (MyChar, 0))
+	ClassName = GUICommon.GetClassRowName (MyChar)
 	for i in range(RowCount):
-		SkillName = SkillTable.GetRowName(i+2)
-		if SkillTable.GetValue(SkillName, KitName)==1:
+		SkillName = SkillTable.GetRowName(i)
+		if SkillTable.GetValue(SkillName, KitName) != 0 or SkillTable.GetValue(SkillName, ClassName) != 0:
 			return True
 
 	return False
@@ -201,22 +197,22 @@ def getSkills(TextAreaControl):
 	# thieving and other skills
 	info = ""
 	SkillTable = GemRB.LoadTable ("skills")
+	SkillPtsTable = GemRB.LoadTable ("thiefskl")
+	SkillMapTable = GemRB.LoadTable ("thiefscl")
 	ClassName = GUICommon.GetClassRowName (MyChar)
 	RangerSkills = CommonTables.ClassSkills.GetValue (ClassName, "RANGERSKILL")
 	BardSkills = CommonTables.ClassSkills.GetValue (ClassName, "BARDSKILL")
-	KitName = GUICommon.GetKitIndex (MyChar)
-	if KitName == 0:
-		KitName = ClassName
-	else:
-		KitName = CommonTables.KitList.GetValue (KitName, 0)
-		
-	if SkillTable.GetValue ("RATE", KitName) != -1 or BardSkills != "*" or RangerSkills != "*":
-		for skill in range(SkillTable.GetRowCount () - 2):
-			name = SkillTable.GetValue (skill+2, 1, GTV_REF)
-			stat = SkillTable.GetValue (skill + 2, 2)
-			available = SkillTable.GetValue (SkillTable.GetRowName (skill+2), KitName)
-			value = GemRB.GetPlayerStat (MyChar, stat)
-			if value >= 0 and available != -1:
+	KitName = GUICommon.GetKitRowName (MyChar)
+
+	if SkillPtsTable.GetValue (KitName, "LEVEL_POINTS") != 0 or BardSkills != "*" or RangerSkills != "*":
+		for skill in range(SkillTable.GetRowCount ()):
+			skillRow = SkillTable.GetRowName (skill)
+			name = SkillTable.GetValue (skillRow, "CAP_REF", GTV_REF)
+			available = SkillMapTable.GetValue (skillRow, KitName, GTV_INT)
+			available += SkillMapTable.GetValue (skillRow, ClassName, GTV_INT)
+			statID = SkillTable.GetValue (skillRow, "ID", GTV_INT)
+			value = GemRB.GetPlayerStat (MyChar, statID)
+			if value >= 0 and available != 0:
 				info += name + ": " + str(value) + "\n"
 				
 	if info != "":
@@ -292,6 +288,7 @@ def setDivineSpells():
 	if maxSlots[0] == 0: # rangers and paladins don't get spells right away
 		return False
 
+	learned = False
 	for tableName in (ClericTable, DruidTable):
 		if tableName == "*":
 			continue
@@ -299,8 +296,9 @@ def setDivineSpells():
 
 		Spellbook.SetupSpellLevels (MyChar, maxSlots[1], IE_SPELL_TYPE_PRIEST, 1)
 		Spellbook.LearnPriestSpells (MyChar, 1, classFlag)
+		learned = True
 
-	return False
+	return learned
 
 def unsetDivineSpells():
 	print("unsetDivineSpells")

@@ -47,9 +47,9 @@ namespace {
 
 void StopCombatOrder(Actor* actor)
 {
-	const Action* action = actor->GetCurrentAction();
+	Holder<Action> action = actor->GetCurrentAction();
 	if (!action) action = actor->GetNextAction();
-	if (action && !IsCombat(action)) return;
+	if (action && !IsCombat(action.get())) return;
 	actor->Stop();
 }
 

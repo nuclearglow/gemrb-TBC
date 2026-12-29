@@ -1,22 +1,6 @@
-/* GemRB - Infinity Engine Emulator
- * Copyright (C) 2003 The GemRB Project
- *
- * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
- * of the License, or (at your option) any later version.
- *
- * This program is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
- *
- * You should have received a copy of the GNU General Public License
- * along with this program; if not, write to the Free Software
- * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.
- *
- *
- */
+// SPDX-FileCopyrightText: 2003 Contributors to the GemRB project <https://gemrb.org>
+//
+// SPDX-License-Identifier: GPL-2.0-or-later
 
 #include "KEYImporter.h"
 
@@ -25,6 +9,7 @@
 
 #include "Logging/Logging.h"
 #include "Streams/FileStream.h"
+#include "System/FileFilters.h"
 
 using namespace GemRB;
 
@@ -131,6 +116,9 @@ bool KEYImporter::Open(const path_t& resfile, std::string desc)
 	    ResCount, ResOffset);
 	f->Seek(BifOffset, GEM_STREAM_START);
 
+	// search for bifs in a safe locale, so the lowercasing can't break it
+	// e.g. tr_TR data/GUIbam.bif lowercases to data/guIbam.bif
+	setlocale(LC_ALL, "C");
 	ieDword BifLen, ASCIIZOffset;
 	ieWord ASCIIZLen;
 	for (unsigned int i = 0; i < BifCount; i++) {
@@ -159,6 +147,7 @@ bool KEYImporter::Open(const path_t& resfile, std::string desc)
 		biffiles.push_back(std::move(be));
 	}
 	f->Seek(ResOffset, GEM_STREAM_START);
+	setlocale(LC_ALL, "");
 
 	MapKey key;
 	ieDword ResLocator;
@@ -180,6 +169,35 @@ bool KEYImporter::Open(const path_t& resfile, std::string desc)
 	return true;
 }
 
+// If we find BIFs with the same name in the given path, use
+// them instead. This allows language-aware overrides.
+void KEYImporter::MergeBifsFromPath(const path_t& path)
+{
+	DirectoryIterator dirIt { path };
+	dirIt.SetFilterPredicate(std::make_shared<ExtFilter>("bif"));
+
+	do {
+		BIFEntry bifEntry;
+		const path_t& name = dirIt.GetName();
+		bifEntry.found = true;
+		bifEntry.name = name;
+		bifEntry.path = PathJoin(path, name);
+
+		auto checkName = fmt::format("data/{}", name);
+		auto lookup =
+			std::find_if(biffiles.begin(), biffiles.end(), [&checkName](const BIFEntry& bif) {
+				// names in biffiles have a trailing NUL
+				auto bifName = bif.name;
+				bifName.resize(checkName.size());
+				return bifName == checkName;
+			});
+
+		if (lookup != biffiles.end()) {
+			*lookup = std::move(bifEntry);
+		}
+	} while (++dirIt);
+}
+
 bool KEYImporter::HasResource(StringView resname, SClass_ID type)
 {
 	return resources.find({ ResRef(resname), type }) != resources.cend();
@@ -193,7 +211,7 @@ bool KEYImporter::HasResource(StringView resname, const ResourceDesc& type)
 DataStream* KEYImporter::GetStream(const ResRef& resname, ieWord type)
 {
 	if (type == 0)
-		return NULL;
+		return nullptr;
 
 	const auto lookup = resources.find({ resname, type });
 	if (lookup == resources.cend())
@@ -210,13 +228,13 @@ DataStream* KEYImporter::GetStream(const ResRef& resname, ieWord type)
 	if (!biffiles[bifnum].found) {
 		Log(ERROR, "KEYImporter", "Cannot find {}... Resource unavailable.",
 		    biffiles[bifnum].name);
-		return NULL;
+		return nullptr;
 	}
 
 	PluginHolder<IndexedArchive> ai = MakePluginHolder<IndexedArchive>(IE_BIF_CLASS_ID);
 	if (ai->OpenArchive(biffiles[bifnum].path) == GEM_ERROR) {
 		Log(ERROR, "KEYImporter", "Cannot open archive {}", biffiles[bifnum].path);
-		return NULL;
+		return nullptr;
 	}
 
 	DataStream* ret = ai->GetStream(ResLocator, type);
@@ -226,7 +244,7 @@ DataStream* KEYImporter::GetStream(const ResRef& resname, ieWord type)
 		return ret;
 	}
 
-	return NULL;
+	return nullptr;
 }
 
 DataStream* KEYImporter::GetResource(StringView resname, SClass_ID type)

@@ -1,20 +1,7 @@
-# GemRB - Infinity Engine Emulator
-# Copyright (C) 2003-2004 The GemRB Project
+# SPDX-FileCopyrightText: 2003 Contributors to the GemRB project <https://gemrb.org>
 #
-# This program is free software; you can redistribute it and/or
-# modify it under the terms of the GNU General Public License
-# as published by the Free Software Foundation; either version 2
-# of the License, or (at your option) any later version.
-#
-# This program is distributed in the hope that it will be useful,
-# but WITHOUT ANY WARRANTY; without even the implied warranty of
-# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
-# GNU General Public License for more details.
-#
-# You should have received a copy of the GNU General Public License
-# along with this program; if not, write to the Free Software
-# Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.
-#
+# SPDX-License-Identifier: GPL-2.0-or-later
+
 # LUSkillSelection.py - selection of thief skills
 
 import GemRB
@@ -49,7 +36,8 @@ SkillsLabelIncrement = 1
 #internal variables
 SkillsIndices = []
 SkillPointsLeft = 0
-SkillsTable = 0
+SkillsTable = GemRB.LoadTable ("skills", True, True)
+SkillMapTable = GemRB.LoadTable ("thiefscl", True, True)
 SkillsOldPos = 0
 SkillsClickCount = 0
 SkillsOldDirection = 0
@@ -62,7 +50,7 @@ SkillsAssignable = 0
 def SetupSkillsWindow (pc, skilltype, window, callback, level1=[0,0,0], level2=[1,1,1], classid=0, scroll=True):
 	global SkillsWindow, SkillsCallback, SkillsOffsetPress, SkillsOffsetName
 	global SkillsOffsetPoints, SkillsOffsetSum, SkillsIndices, SkillPointsLeft
-	global SkillsTable, SkillsOldPos, SkillsClickCount, SkillsOldDirection, SkillsNumButtons
+	global SkillsOldPos, SkillsClickCount, SkillsOldDirection, SkillsNumButtons
 	global SkillsTextArea, SkillsKitName, SkillsAssignable, SkillsLabelIncrement
 
 	#reset some basic values
@@ -74,7 +62,6 @@ def SetupSkillsWindow (pc, skilltype, window, callback, level1=[0,0,0], level2=[
 	SkillsClickCount = 0
 	SkillsOldDirection = 0
 	SkillsAssignable = 0
-	SkillsTable = GemRB.LoadTable ("skills")
 	SkillPointsLeft = 0
 	GemRB.SetVar ("SkillPointsLeft", 0)
 	SkillsNullify ()
@@ -85,7 +72,7 @@ def SetupSkillsWindow (pc, skilltype, window, callback, level1=[0,0,0], level2=[
 		return
 
 	#setup the offsets
-	if skilltype == LUSKILLS_TYPE_LEVELUP and GameCheck.IsBG2OrEE ():
+	if skilltype == LUSKILLS_TYPE_LEVELUP and (GameCheck.IsBG2 () or GameCheck.IsAnyEE ()):
 		SkillsOffsetPress = 120
 		SkillsOffsetButton1 = 17
 		SkillsOffsetSum = 37
@@ -132,10 +119,10 @@ def SetupSkillsWindow (pc, skilltype, window, callback, level1=[0,0,0], level2=[
 	elif skilltype == LUSKILLS_TYPE_CHARGEN:
 		SkillsOffsetPress = 21
 		SkillsOffsetButton1 = 11
-		SkillsOffsetSum = 5
-		SkillsOffsetName = 6
+		SkillsOffsetSum = 7 if GameCheck.IsAnyEE () else 5
+		SkillsOffsetName = 8 if GameCheck.IsAnyEE () else 6
 		SkillsOffsetPoints = 1
-		SkillsNumButtons = 4
+		SkillsNumButtons = 6 if GameCheck.IsAnyEE () else 4
 		SkillsTextArea = SkillsWindow.GetControl (19)
 		if (scroll):
 			ScrollBar = SkillsWindow.GetControl (26)
@@ -143,38 +130,94 @@ def SetupSkillsWindow (pc, skilltype, window, callback, level1=[0,0,0], level2=[
 	else:
 		return
 
-	# yet another "what were they thinking?!"
-	if GameCheck.IsBG2EE () and skilltype == LUSKILLS_TYPE_DUALCLASS:
-		# remap 9,16,18,20 to 14,16,18,20 AND 10,17,19,21 to 15,17,19,21
-		# potentially also broken in chargen
-		SkillsWindow.AliasControls ({'PLUSBTN' + str(x[0]) : x[1] for x in enumerate([9, 16, 18, 20])})
-		SkillsWindow.AliasControls ({'MINUSBTN' + str(x[0]) : x[1] for x in enumerate([10, 17, 19, 21])})
+	if GameCheck.IsAnyEE () and skilltype != LUSKILLS_TYPE_LEVELUP:
+		# yet another "what were they thinking?!"
+		if skilltype == LUSKILLS_TYPE_DUALCLASS:
+			# remap 9,16,18,20 to 14,16,18,20 AND 10,17,19,21 to 15,17,19,21
+			SkillsWindow.AliasControls ({'PLUSBTN' + str(x[0]) : x[1] for x in enumerate([9, 16, 18, 20])})
+			SkillsWindow.AliasControls ({'MINUSBTN' + str(x[0]) : x[1] for x in enumerate([10, 17, 19, 21])})
+		elif skilltype == LUSKILLS_TYPE_CHARGEN:
+			# 11-12 - 17-18 + 27-30
+			SkillsWindow.AliasControls ({'PLUSBTN' + str(x[0]) : x[1] for x in enumerate([11, 13, 15, 17, 27, 29])})
+			SkillsWindow.AliasControls ({'MINUSBTN' + str(x[0]) : x[1] for x in enumerate([12, 14, 16, 18, 28, 30])})
 	else:
 		SkillsWindow.AliasControls ({'PLUSBTN' + str(x) : x * 2 + SkillsOffsetButton1 for x in range(4)})
 		SkillsWindow.AliasControls ({'MINUSBTN' + str(x) : x * 2 + SkillsOffsetButton1 + 1 for x in range(4)})
 
 	if ScrollBar:
 		ScrollBar.SetVarAssoc ("SkillsTopIndex", 0, 0, 0)
-	#get our class id and name
-	IsDual = GUICommon.IsDualClassed (pc, 1)
-	IsMulti = GUICommon.IsMultiClassed (pc, 1)
-	if classid: #used when dual-classing
-		Class = classid
-	elif IsDual[0] == 3:
-		Class = CommonTables.KitList.GetValue (IsDual[2], 7)
-	elif IsDual[0]: #only care about the current class
-		Class = GUICommon.GetClassRowName(IsDual[2], "index")
-		Class = CommonTables.Classes.GetValue (Class, "ID")
-	else:
-		Class = GemRB.GetPlayerStat (pc, IE_CLASS)
-	ClassName = GUICommon.GetClassRowName(Class, "class")
 
 	if GUICommon.IsNamelessOne(pc):
 		# sigh
 		level1 = [level1[2]]
 		level2 = [level2[2]]
 
-	#get the number of classes
+	GetAvailableSkillPoints (pc, classid, level1, level2, skilltype)
+
+	# we didn't find anything, so don't continue (will show as a return of 0)
+	# or don't display if we aren't leveling and have a bard/ranger
+	if not len (SkillsIndices) or (not SkillPointsLeft and skilltype != LUSKILLS_TYPE_LEVELUP):
+		SkillSumLabel = SkillsWindow.GetControl (0x10000000 + SkillsOffsetSum)
+		SkillSumLabel.SetText ("")
+		return
+
+	# the help text contains the number of points
+	if skilltype in (LUSKILLS_TYPE_CHARGEN, LUSKILLS_TYPE_DUALCLASS):
+		GemRB.SetToken ("number", str(SkillPointsLeft))
+		SkillsTextArea.SetText (17248)
+		# the proficiency text of BG1 uses the same token
+		GemRB.SetToken ("number", "")
+
+	# skills scrollbar
+	if len(SkillsIndices) > SkillsNumButtons:
+		ScrollBar.OnChange (lambda: SkillsRedraw())
+		# decrease it with the number of controls on screen (list size)
+		maxvalue = SkillsTable.GetRowCount() - SkillsNumButtons
+		ScrollBar.SetVarAssoc ("SkillsTopIndex", 0, 0, maxvalue)
+		Button = SkillsWindow.GetControl (SkillsOffsetPress)
+		AddScrollbarProxy (SkillsWindow, ScrollBar, Button)
+	else:
+		GemRB.SetVar ("SkillsTopIndex", 0)
+
+	# setup all the visible buttons
+	for i in range(len(SkillsIndices)):
+		if i == SkillsNumButtons:
+			break
+		if SkillsOffsetPress != -1:
+			Button = SkillsWindow.GetControl (i + SkillsOffsetPress)
+			Button.SetVarAssoc ("Skill", SkillsIndices[i])
+			Button.OnPress (SkillJustPress)
+
+		Button = SkillsWindow.GetControlAlias ("PLUSBTN" + str(i))
+		Button.SetVarAssoc ("Skill", SkillsIndices[i])
+		Button.OnPress (SkillLeftPress)
+		Button.SetActionInterval (20);
+
+		Button =  SkillsWindow.GetControlAlias ("MINUSBTN" + str(i))
+		Button.SetVarAssoc ("Skill", SkillsIndices[i])
+		Button.OnPress (SkillRightPress)
+		Button.SetActionInterval (20);
+
+	SkillsRedraw ()
+	return
+
+def GetAvailableSkillPoints (pc, classid, level1, level2, skillType):
+	global SkillsIndices, SkillPointsLeft
+	global SkillsKitName, SkillsAssignable
+
+	# get our class id and name
+	IsDual = GUICommon.IsDualClassedDetailed (pc)
+	IsMulti = GUICommon.IsMultiClassed (pc, 1)
+	if classid: # used when dual-classing
+		Class = classid
+		ClassName = GUICommon.GetClassRowName (Class, "class")
+	elif IsDual[0]: # only care about the current class
+		ClassName = IsDual[2]
+	else:
+		Class = GemRB.GetPlayerStat (pc, IE_CLASS)
+		ClassName = GUICommon.GetClassRowName (Class, "class")
+
+	# get the number of classes
 	if IsMulti[0]>1:
 		NumClasses = IsMulti[0]
 	else:
@@ -182,59 +225,67 @@ def SetupSkillsWindow (pc, skilltype, window, callback, level1=[0,0,0], level2=[
 	if NumClasses > len (level2):
 		return
 
-	#figure out the kitname if we need it
-	#protect against kitted multiclasses
+	# figure out the kitname if we need it
+	# protect against kitted multiclasses
 	Kit = GUICommon.GetKitIndex (pc)
-	if not Kit or skilltype == LUSKILLS_TYPE_DUALCLASS or IsDual[0] in [1, 2] or IsMulti[0]>1:
+	if not Kit or skillType == LUSKILLS_TYPE_DUALCLASS or IsDual[0] in [1, 2] or IsMulti[0] > 1:
 		SkillsKitName = ClassName
 	else:
-		SkillsKitName = CommonTables.KitList.GetValue (Kit, 0, GTV_STR)
+		SkillsKitName = GUICommon.GetKitRowName (pc, True, Kit)
 
-	# also treat most mod-introduced kits as kitless for skills.2da
-	# lookups - unless they add the required columns
-	if SkillsTable.GetValue ("OPEN_LOCKS", SkillsKitName) == -1:
+	# if a kit isn't listed (to reduce duplication or a mod doesn't care), look up the class value
+	# unfortunately the default value is the same as the disabling one
+	Cols = []
+	ColCount = SkillMapTable.GetColumnCount ()
+	for i in range(ColCount):
+		Cols.append(SkillMapTable.GetColumnName (i))
+	if Kit and not SkillsKitName in Cols:
 		SkillsKitName = ClassName
 
-	#figure out the correct skills table
+	# ees added this table of starting skills
+	# it duplicates the level 1 table entries for SpecialSkillsTable, but we overwrite it later
+	# it's not used for thieves either
+	# in effect, the only difference is that it allows per-kit granularity
+	# disabled until proven useful: GemRB.LoadTable ("clasiskl", True, True)
+
+	# figure out the correct skills table
 	SkillIndex = -1
 	for i in range (NumClasses):
-		TmpClass = Class
+		TmpClassName = ClassName
 		if NumClasses > 1:
-			TmpClass = IsMulti[i+1]
-		TmpClass = GUICommon.GetClassRowName (TmpClass, "class")
-		if (CommonTables.ClassSkills.GetValue (TmpClass, "THIEFSKILL", GTV_STR) != "*"):
+			TmpClassName = GUICommon.GetClassRowName (IsMulti[i + 1], "class")
+		if (CommonTables.ClassSkills.GetValue (TmpClassName, "THIEFSKILL", GTV_STR) != "*"):
 			SkillIndex = i
 			break
 
 	#see if we got a thief (or monk)
 	SkillsIndices = []
 	if SkillIndex >= 0:
-		#SkillsKitName should be fine as all multis are in classes.2da
-		#also allows for thief kits
+		# SkillsKitName should be fine as all multis are in classes.2da
+		# also allows for thief kits
 		SkillsAssignable = 1
-		for i in range(SkillsTable.GetRowCount()-2):
-			# -2/+2 to compensate for the special first_level and rate rows
-			SkillName = SkillsTable.GetRowName (i+2)
-			if SkillsTable.GetValue (SkillName, SkillsKitName) != -1:
+		for i in range(SkillsTable.GetRowCount()):
+			SkillName = SkillsTable.GetRowName (i)
+			if SkillMapTable.GetValue (SkillName, SkillsKitName) != 0:
 				SkillsIndices.append(i)
 
 		LevelDiff = []
 		for i in range (NumClasses):
 			LevelDiff.append (level2[i]-level1[i])
+		SkillPtsTable = GemRB.LoadTable ("thiefskl", False, True)
 		if level1[SkillIndex] == 0:
-			SkillPointsLeft = SkillsTable.GetValue ("FIRST_LEVEL", SkillsKitName, GTV_INT)
+			SkillPointsLeft = SkillPtsTable.GetValue (SkillsKitName, "START_POINTS", GTV_INT)
 			LevelDiff[SkillIndex] -= 1
-		SkillPointsLeft += LevelDiff[SkillIndex] * SkillsTable.GetValue("RATE", SkillsKitName, GTV_INT)
+		SkillPointsLeft += LevelDiff[SkillIndex] * SkillPtsTable.GetValue(SkillsKitName, "LEVEL_POINTS", GTV_INT)
 		TotalSkillsAssignable = 0
 
 		if SkillPointsLeft < 0:
 			#really don't have an entry
 			SkillPointsLeft = 0
 		else:
-			#get the skill values
-			for i in range(SkillsTable.GetRowCount()-2):
-				# -2/+2 to compensate for the special first_level and rate rows
-				SkillName = SkillsTable.GetRowName (i+2)
+			# get the skill values
+			for i in range(SkillsTable.GetRowCount()):
+				SkillName = SkillsTable.GetRowName (i)
 				SkillID = SkillsTable.GetValue (SkillName, "ID")
 				SkillValue = GemRB.GetPlayerStat (pc, SkillID)
 				BaseSkillValue = GemRB.GetPlayerStat (pc, SkillID, 1)
@@ -244,19 +295,18 @@ def SetupSkillsWindow (pc, skilltype, window, callback, level1=[0,0,0], level2=[
 				GemRB.SetVar("SkillDisplayMod "+str(i), SkillValue-BaseSkillValue)
 				TotalSkillsAssignable += LUSKILLS_MAX-SkillValue
 
-		#protect against having more skills than we can assign
+		# protect against having more skills than we can assign
 		if SkillPointsLeft > TotalSkillsAssignable:
 			SkillPointsLeft = TotalSkillsAssignable
 		GemRB.SetVar ("SkillPointsLeft", SkillPointsLeft)
 	else: 
-		#get ranger and bard skills
+		# get ranger and bard skills
 		SpecialSkillsMap = []
 		for i in range(NumClasses):
 			if IsMulti[0]>1:
-				classname = IsMulti[i+1]
+				classname = GUICommon.GetClassRowName (IsMulti[i + 1], "class")
 			else:
-				classname = Class
-			classname = GUICommon.GetClassRowName (classname, "class")
+				classname = ClassName
 			for table in "RANGERSKILL", "BARDSKILL":
 				SpecialSkillsTable = CommonTables.ClassSkills.GetValue (classname, table)
 				if SpecialSkillsTable != "*":
@@ -267,55 +317,10 @@ def SetupSkillsWindow (pc, skilltype, window, callback, level1=[0,0,0], level2=[
 			for skill in range(SpecialSkillsTable.GetColumnCount ()):
 				skillname = SpecialSkillsTable.GetColumnName (skill)
 				value = SpecialSkillsTable.GetValue (str(level2[skills[1]]), skillname)
-				skillindex = SkillsTable.GetRowIndex (skillname) - 2
+				skillindex = SkillsTable.GetRowIndex (skillname)
 				GemRB.SetVar ("Skill " + str(skillindex), value)
 				SkillsIndices.append(skillindex)
 
-	#we didn't find anything, so don't continue (will show as a return of 0)
-	#or don't display if we aren't leveling and have a bard/ranger
-	if not len (SkillsIndices) or (not SkillPointsLeft and skilltype != LUSKILLS_TYPE_LEVELUP):
-		SkillSumLabel = SkillsWindow.GetControl(0x10000000+SkillsOffsetSum)
-		SkillSumLabel.SetText("")
-		return
-
-	#the help text contains the number of points
-	if skilltype in (LUSKILLS_TYPE_CHARGEN, LUSKILLS_TYPE_DUALCLASS):
-		GemRB.SetToken ("number", str(SkillPointsLeft))
-		SkillsTextArea.SetText (17248)
-		#the proficiency text of BG1 uses the same token
-		GemRB.SetToken ("number", "")
-
-	#skills scrollbar
-	if len(SkillsIndices) > SkillsNumButtons:
-		ScrollBar.OnChange (lambda: SkillsRedraw())
-		#decrease it with the number of controls on screen (list size) and two unrelated rows
-		maxvalue = SkillsTable.GetRowCount() - SkillsNumButtons - 2
-		ScrollBar.SetVarAssoc ("SkillsTopIndex", 0, 0, maxvalue)
-		Button = SkillsWindow.GetControl(SkillsOffsetPress)
-		AddScrollbarProxy(SkillsWindow, ScrollBar, Button)
-	else:
-		GemRB.SetVar ("SkillsTopIndex", 0)
-
-	#setup all the visible buttons
-	for i in range(len(SkillsIndices)):
-		if i == SkillsNumButtons:
-			break
-		if SkillsOffsetPress != -1:
-			Button = SkillsWindow.GetControl(i+SkillsOffsetPress)
-			Button.SetVarAssoc("Skill",SkillsIndices[i])
-			Button.OnPress (SkillJustPress)
-
-		Button = SkillsWindow.GetControlAlias ("PLUSBTN" + str(i))
-		Button.SetVarAssoc("Skill",SkillsIndices[i])
-		Button.OnPress (SkillLeftPress)
-		Button.SetActionInterval(20);
-
-		Button =  SkillsWindow.GetControlAlias ("MINUSBTN" + str(i))
-		Button.SetVarAssoc("Skill",SkillsIndices[i])
-		Button.OnPress (SkillRightPress)
-		Button.SetActionInterval(20);
-	
-	SkillsRedraw ()
 	return
 
 def SkillsRedraw (direction=0):
@@ -332,13 +337,13 @@ def SkillsRedraw (direction=0):
 
 		#show the current skills name
 		Pos = SkillsIndices[GemRB.GetVar ("SkillsTopIndex") + i]
-		SkillName = SkillsTable.GetValue (SkillsTable.GetRowName (Pos+2), "CAP_REF")
+		SkillRowName = SkillsTable.GetRowName (Pos)
+		SkillName = SkillsTable.GetValue (SkillRowName, "CAP_REF")
 		Label = SkillsWindow.GetControl (0x10000000+SkillsOffsetName+(i*SkillsLabelIncrement))
 		Label.SetText (SkillName)
 
 		#enable/disable the button if we can(not) get the skills
-		SkillName = SkillsTable.GetRowName (Pos+2)
-		Ok = SkillsTable.GetValue (SkillName, SkillsKitName) and SkillsAssignable
+		Ok = SkillsTable.GetValue (SkillRowName, SkillsKitName) and SkillsAssignable
 		Button1 = SkillsWindow.GetControlAlias ("PLUSBTN" + str(i))
 		Button2 = SkillsWindow.GetControlAlias ("MINUSBTN" + str(i))
 		if not Ok:
@@ -368,14 +373,14 @@ def SkillsRedraw (direction=0):
 
 def SkillJustPress (btn):
 	Pos = btn.Value + GemRB.GetVar ("SkillsTopIndex")
-	SkillsTextArea.SetText (SkillsTable.GetValue (SkillsTable.GetRowName (Pos + 2), "DESC_REF", GTV_INT))
+	SkillsTextArea.SetText (SkillsTable.GetValue (SkillsTable.GetRowName (Pos), "DESC_REF", GTV_INT))
 	return
 
 def SkillDecreasePress (btn):
 	global SkillPointsLeft, SkillsClickCount, SkillsOldPos
 
 	Pos = btn.Value + GemRB.GetVar ("SkillsTopIndex")
-	SkillsTextArea.SetText (SkillsTable.GetValue (SkillsTable.GetRowName (Pos + 2), "DESC_REF", GTV_INT))
+	SkillsTextArea.SetText (SkillsTable.GetValue (SkillsTable.GetRowName (Pos), "DESC_REF", GTV_INT))
 	ActPoint = GemRB.GetVar("Skill " + str(Pos))
 	BasePoint = GemRB.GetVar("SkillBase "+str(Pos) )
 	if ActPoint <= 0 or ActPoint <= BasePoint:
@@ -395,8 +400,8 @@ def SkillIncreasePress (btn):
 	global SkillPointsLeft, SkillsClickCount, SkillsOldPos
 
 	Pos = btn.Value + GemRB.GetVar ("SkillsTopIndex")
-	Description = SkillsTable.GetValue (SkillsTable.GetRowName (Pos + 2), "DESC_REF", GTV_INT)
-	if Description != "-1":
+	Description = SkillsTable.GetValue (SkillsTable.GetRowName (Pos), "DESC_REF", GTV_INT)
+	if Description != -1:
 		SkillsTextArea.SetText (Description)
 	if SkillPointsLeft == 0:
 		return
@@ -416,28 +421,20 @@ def SkillIncreasePress (btn):
 
 # saves all the skills
 def SkillsSave (pc):
-	global SkillsTable
-	if not SkillsTable:
-		SkillsTable = GemRB.LoadTable ("skills")
-
-	for i in range(SkillsTable.GetRowCount() - 2):
-		SkillName = SkillsTable.GetRowName (i+2)
+	for i in range(SkillsTable.GetRowCount ()):
+		SkillName = SkillsTable.GetRowName (i)
 		SkillID = SkillsTable.GetValue (SkillName, "ID")
 		SkillValue = (GemRB.GetVar ("Skill " + str(i)) or 0) - (GemRB.GetVar("SkillDisplayMod " + str(i)) or 0)
 		if SkillValue > 0:
 			GemRB.SetPlayerStat (pc, SkillID, SkillValue)
 
 def SkillsNullify (pc = None):
-	global SkillsTable
-	if not SkillsTable:
-		SkillsTable = GemRB.LoadTable ("skills")
-
-	for i in range(SkillsTable.GetRowCount()-2):
+	for i in range(SkillsTable.GetRowCount()):
 		GemRB.SetVar ("Skill "+str(i), 0)
 		GemRB.SetVar ("SkillBase "+str(i), 0)
 		GemRB.SetVar ("SkillDisplayMod "+str(i), 0)
 		if pc:
-			SkillName = SkillsTable.GetRowName (i+2)
+			SkillName = SkillsTable.GetRowName (i)
 			SkillID = SkillsTable.GetValue (SkillName, "ID")
 			GemRB.SetPlayerStat (pc, SkillID, 0)
 

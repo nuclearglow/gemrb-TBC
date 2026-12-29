@@ -1,27 +1,13 @@
-/* GemRB - Infinity Engine Emulator
- * Copyright (C) 2023 The GemRB Project
- *
- * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
- * of the License, or (at your option) any later version.
- *
- * This program is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
- * GNU General Public License for more details.
- *
- * You should have received a copy of the GNU General Public License
- * along with this program; if not, write to the Free Software
- * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.
- *
- */
+// SPDX-FileCopyrightText: 2023 Contributors to the GemRB project <https://gemrb.org>
+//
+// SPDX-License-Identifier: GPL-2.0-or-later
 
 #include "ie_types.h"
 
 #include "Strings/CString.h"
 
 #include <gtest/gtest.h>
+#include <string>
 
 namespace GemRB {
 
@@ -38,6 +24,18 @@ TEST(CStringTest, IsASCII)
 
 	unit3 = FixedSizeString<3> { "ab\xFE" };
 	EXPECT_FALSE(unit3.IsASCII());
+}
+
+TEST(CStringTest, EmptyRangeAssign)
+{
+	auto unit = FixedSizeString<8> { "abc" };
+	std::string empty;
+	unit = empty;
+	EXPECT_TRUE(unit.empty());
+	EXPECT_STREQ("", unit.c_str());
+
+	auto fromEmpty = FixedSizeString<8> { "" };
+	EXPECT_TRUE(fromEmpty.empty());
 }
 
 TEST(CStringTest, Format)

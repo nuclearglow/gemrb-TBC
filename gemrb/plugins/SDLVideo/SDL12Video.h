@@ -1,22 +1,6 @@
-/* GemRB - Infinity Engine Emulator
- * Copyright (C) 2012 The GemRB Project
- *
- * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
- * of the License, or (at your option) any later version.
- *
- * This program is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
- *
- * You should have received a copy of the GNU General Public License
- * along with this program; if not, write to the Free Software
- * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.
- *
- *
- */
+// SPDX-FileCopyrightText: 2012 Contributors to the GemRB project <https://gemrb.org>
+//
+// SPDX-License-Identifier: GPL-2.0-or-later
 
 #ifndef SDL12VIDEODRIVER_H
 #define SDL12VIDEODRIVER_H
@@ -72,7 +56,7 @@ private:
 	SDLVideoDriver::vid_buf_t* CurrentRenderBuffer() const override;
 	SDLVideoDriver::vid_buf_t* CurrentStencilBuffer() const override;
 
-	IAlphaIterator* StencilIterator(BlitFlags flags, const Region& dst) const;
+	IAlphaIterator* StencilIterator(BlitFlags flags, Region dst) const;
 
 	int ProcessEvent(const SDL_Event& event) override;
 
@@ -84,7 +68,7 @@ private:
 	void BlitSpriteNativeClipped(const sprite_t* spr, const Region& src, const Region& dst, BlitFlags flags, Color tint);
 	void BlitSpriteNativeClipped(SDL_Surface* surf, SDL_Rect* src, SDL_Rect* dst, BlitFlags flags, Color tint);
 	void BlitWithPipeline(SDLPixelIterator& src, SDLPixelIterator& dst, IAlphaIterator* maskit, BlitFlags flags, Color tint);
-	void BlitVideoBufferFully(const VideoBufferPtr& buf, BlitFlags flags, Color tint = Color());
+	void BlitVideoBufferFully(const VideoBufferPtr& buf, BlitFlags flags, Color tint = Color()) override;
 
 	void DrawSDLPoints(const std::vector<SDL_Point>& points, const SDL_Color& color, BlitFlags flags) override;
 
@@ -153,7 +137,7 @@ public:
 			sprite = SDL_CreateRGBSurfaceFrom(const_cast<void*>(pixelBuf), bufDest.w, bufDest.h, 8, bufDest.w, 0, 0, 0, 0);
 			va_list args;
 			va_start(args, pitch);
-			Palette* pal = va_arg(args, Palette*);
+			const Palette* pal = va_arg(args, Palette*);
 			memcpy(sprite->format->palette->colors, pal->ColorData(), sprite->format->palette->ncolors * 4);
 			va_end(args);
 		}

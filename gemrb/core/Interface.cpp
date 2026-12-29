@@ -1,22 +1,6 @@
-/* GemRB - Infinity Engine Emulator
-* Copyright (C) 2003-2005 The GemRB Project
-*
-* This program is free software; you can redistribute it and/or
-* modify it under the terms of the GNU General Public License
-* as published by the Free Software Foundation; either version 2
-* of the License, or (at your option) any later version.
-
-* This program is distributed in the hope that it will be useful,
-* but WITHOUT ANY WARRANTY; without even the implied warranty of
-* MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
-* GNU General Public License for more details.
-
-* You should have received a copy of the GNU General Public License
-* along with this program; if not, write to the Free Software
-* Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.
-*
-*
-*/
+// SPDX-FileCopyrightText: 2003 Contributors to the GemRB project <https://gemrb.org>
+//
+// SPDX-License-Identifier: GPL-2.0-or-later
 
 #include "Interface.h"
 
@@ -38,7 +22,6 @@
 #include "EffectQueue.h"
 #include "Factory.h"
 #include "FontManager.h"
-#include "Game.h"
 #include "KeyActions.h"
 #include "KeyMap.h"
 #include "Map.h"
@@ -322,8 +305,8 @@ Interface::Interface(CoreSettings&& cfg)
 	config.SystemEncoding = nl_langinfo(CODESET);
 #endif
 
-	gamedata = new GameData();
-	sgiterator = new SaveGameIterator();
+	gamedata = std::make_unique<GameData>();
+	sgIterator = std::make_unique<SaveGameIterator>();
 
 	if (!MakeDirectories(config.CachePath)) {
 		ThrowException(fmt::format("Unable to create cache directory '{}'", config.CachePath));
@@ -428,6 +411,12 @@ Interface::Interface(CoreSettings&& cfg)
 		ThrowException("The path must point to a game directory with a readable chitin.key file.");
 	}
 
+	// Inject language specific data BIFs
+	auto languageDataPath = PathJoin(config.GamePath, config.GameLanguagePath, "data");
+	if (DirExists(languageDataPath)) {
+		gamedata->AddPathToSource(languageDataPath, "chitin.key");
+	}
+
 	// most of the old gemrb override files can be found here,
 	// so they have a lower priority than the game files and can more easily be modded
 	path = PathJoin(config.GemRBUnhardcodedPath, "unhardcoded", config.GameType);
@@ -523,7 +512,6 @@ Interface::Interface(CoreSettings&& cfg)
 	ieDword maxRefreshRate = vars.Get("Maximum Frame Rate", 30);
 	// the originals used double ticks for haste handling
 	Time.ticksPerSec = maxRefreshRate / 2;
-
 	ApplyTooltipDelay();
 
 	// restore the game config name if we read it from our version
@@ -542,7 +530,7 @@ Interface::Interface(CoreSettings&& cfg)
 	}
 
 	Log(MESSAGE, "Core", "Creating Projectile Server...");
-	projserv = new ProjectileServer();
+	projServer = std::make_unique<ProjectileServer>();
 
 	Log(MESSAGE, "Core", "Checking for Dialogue Manager...");
 	strings = MakePluginHolder<StringMgr>(IE_TLK_CLASS_ID);
@@ -599,7 +587,7 @@ Interface::Interface(CoreSettings&& cfg)
 	}
 
 	Log(MESSAGE, "Core", "Initializing string constants...");
-	displaymsg = new DisplayMessage();
+	displaymsg = std::make_unique<DisplayMessage>();
 
 	auto guifact = GetImporter<GUIFactory>(IE_CHU_CLASS_ID);
 	if (!guifact) {
@@ -608,7 +596,7 @@ Interface::Interface(CoreSettings&& cfg)
 
 	if (!config.UseAsLibrary) {
 		Log(MESSAGE, "Core", "Initializing Window Manager...");
-		winmgr = new WindowManager(VideoDriver, std::move(guifact));
+		winmgr = std::make_unique<WindowManager>(VideoDriver, std::move(guifact));
 		RegisterScriptableWindow(winmgr->GetGameWindow(), "GAMEWIN", 0);
 		winmgr->SetCursorFeedback(WindowManager::CursorFeedback(config.MouseFeedback));
 	}
@@ -623,8 +611,9 @@ Interface::Interface(CoreSettings&& cfg)
 		path_t tINIparty = PathJoin(config.GamePath, "Party.ini");
 		fs = FileStream::OpenFile(tINIparty);
 
-		if (!INIparty->Open(std::unique_ptr<DataStream> { fs })) {
-			Log(WARNING, "Core", "Failed to load precreated teams.");
+		if (!fs || !INIparty->Open(std::unique_ptr<DataStream> { fs })) {
+			Log(ERROR, "Core", "Failed to load precreated teams.");
+			Log(ERROR, "Core", "It seems you did not install iwd2 fully, expect problems!");
 		}
 	}
 
@@ -638,7 +627,7 @@ Interface::Interface(CoreSettings&& cfg)
 		path_t tINIbeasts = PathJoin(config.GamePath, "beast.ini");
 		fs = FileStream::OpenFile(tINIbeasts);
 
-		if (!INIbeasts->Open(std::unique_ptr<DataStream> { fs })) {
+		if (!fs || !INIbeasts->Open(std::unique_ptr<DataStream> { fs })) {
 			Log(WARNING, "Core", "Failed to load beast definitions.");
 		}
 
@@ -647,7 +636,7 @@ Interface::Interface(CoreSettings&& cfg)
 		path_t tINIquests = PathJoin(config.GamePath, "quests.ini");
 		FileStream* fs2 = FileStream::OpenFile(tINIquests);
 
-		if (!INIquests->Open(std::unique_ptr<DataStream> { fs2 })) {
+		if (!fs2 || !INIquests->Open(std::unique_ptr<DataStream> { fs2 })) {
 			Log(WARNING, "Core", "Failed to load quest definitions.");
 		}
 	}
@@ -680,8 +669,8 @@ Interface::Interface(CoreSettings&& cfg)
 
 	if (!config.UseAsLibrary) {
 		Log(MESSAGE, "Core", "Initializing keymap tables...");
-		keymap = new KeyMap();
-		ret = keymap->InitializeKeyMap("keymap.ini", "keymap");
+		keyMap = std::make_unique<KeyMap>();
+		ret = keyMap->InitializeKeyMap("keymap.ini", "keymap");
 		if (!ret) {
 			Log(WARNING, "Core", "Failed to initialize keymaps.");
 		}
@@ -702,13 +691,14 @@ Interface::Interface(CoreSettings&& cfg)
 	// dump the potentially changed unhardcoded path to a file that weidu looks at automatically to get our search paths
 	path_t pathString = fmt::format("GemRB_Data_Path = {}", unhardcodedTypePath);
 	strpath = PathJoin(config.GamePath, "gemrb_path.txt");
-	FileStream* pathFile = new FileStream();
+	FileStream pathFile;
 	// don't abort if something goes wrong, since it should never happen and it's not critical
-	if (pathFile->Create(strpath)) {
-		pathFile->Write(pathString.c_str(), pathString.length());
-		pathFile->Close();
+	if (pathFile.Create(strpath)) {
+		pathFile.Write(pathString.c_str(), pathString.length());
+		pathFile.Close();
 	}
-	delete pathFile;
+
+	PathFinderScheduler::Start(config.PathfinderThreadsCount, config.PathfinderMainThreadMode);
 
 	if (!config.UseAsLibrary && !config.KeymapFile.empty()) {
 		InitKeyActions();
@@ -740,29 +730,24 @@ void Interface::InitKeyActions()
 
 Interface::~Interface() noexcept
 {
+	PathFinderScheduler::Stop();
 	WindowManager::CursorMouseUp = nullptr;
 	WindowManager::CursorMouseDown = nullptr;
 
-	delete winmgr;
+	winmgr.reset();
 
 	//destroy the highest objects in the hierarchy first!
 	// here gamectrl is either null (no game) or already taken out by its window (game loaded)
 	assert(game == nullptr);
-	delete calendar;
-	delete worldmap;
-	delete keymap;
-	delete sgiterator;
-	delete projserv;
-	delete displaymsg;
-	delete TooltipBG;
+	worldmap.reset();
 
-	delete audioPlayback;
-	delete ambientManager;
-	delete musicLoop;
+	audioSpatialMonitor.reset();
+	audioPlayback.reset();
+	ambientManager.reset();
+	musicLoop.reset();
 
-	// delete and nullify this global data as well
-	delete gamedata;
-	gamedata = nullptr;
+	Spellbook::ReleaseMemory(); // reset for tests, so globals can get regenerated
+	gamedata.reset();
 
 	// Removing all stuff from Cache, except bifs
 	if (!config.KeepCache) DelTree(config.CachePath, true);
@@ -922,8 +907,8 @@ void Interface::HandleFlags() noexcept
 	if (QuitFlag & QF_LOADGAME) {
 		QuitFlag &= ~QF_LOADGAME;
 
-		LoadGame(LoadGameIndex, VersionOverride);
-		LoadGameIndex.reset();
+		LoadGame(gameToLoad.save, gameToLoad.versionOverride);
+		gameToLoad.save.reset();
 		//after loading a game, always check if the game needs to be upgraded
 	}
 
@@ -990,6 +975,7 @@ bool Interface::ReadGameTimeTable()
 	Time.day_size = Time.day_sec * Time.defaultTicksPerSec;
 	Time.fade_reset = table->QueryFieldUnsigned<unsigned int>("FADE_RESET", "DURATION");
 	Time.fade_default = table->QueryFieldUnsigned<unsigned int>("FADE_DEFAULT", "DURATION");
+	Time.startingTime = table->QueryFieldUnsigned<unsigned int>("STARTING_TIME", "DURATION");
 
 	return true;
 }
@@ -1233,7 +1219,7 @@ void Interface::InitAudio()
 		StringView sv(resdata ? "resdata" : "sounds");
 		DataStream* ds = gamedata->GetResourceStream(sv, IE_INI_CLASS_ID);
 
-		if (!INIresdata->Open(std::unique_ptr<DataStream> { ds })) {
+		if (!ds || !INIresdata->Open(std::unique_ptr<DataStream> { ds })) {
 			Log(WARNING, "Core", "Failed to load resource data.");
 		}
 	}
@@ -1246,9 +1232,10 @@ void Interface::InitAudio()
 
 	audioSettings.SetScreenSize({ config.Width, config.Height });
 
-	ambientManager = new AmbientMgr {};
-	audioPlayback = new AudioPlayback { gamedata->defaultSounds };
-	musicLoop = new MusicLoop {};
+	ambientManager = std::make_unique<AmbientMgr>();
+	audioPlayback = std::make_unique<AudioPlayback>(gamedata->defaultSounds);
+	audioSpatialMonitor = std::make_unique<SpatialMonitor>();
+	musicLoop = std::make_unique<MusicLoop>();
 }
 
 void Interface::LoadPlugins() const
@@ -1326,20 +1313,21 @@ void Interface::LoadSprites()
 	// Load ground circle bitmaps (PST only)
 	Log(MESSAGE, "Core", "Loading Ground circle bitmaps...");
 	for (int size = 0; size < MAX_CIRCLE_SIZE; size++) {
-		if (!GroundCircleBam[size].IsEmpty()) {
-			anim = gamedata->GetFactoryResourceAs<const AnimationFactory>(GroundCircleBam[size], IE_BAM_CLASS_ID);
-			if (!anim || anim->GetCycleCount() != 6) {
-				// unknown type of circle anim
-				ThrowException("Failed Loading Ground circle bitmaps...");
-			}
+		if (GroundCircleBam[size].IsEmpty()) {
+			continue;
+		}
+		anim = gamedata->GetFactoryResourceAs<const AnimationFactory>(GroundCircleBam[size], IE_BAM_CLASS_ID);
+		if (!anim || anim->GetCycleCount() != 6) {
+			// unknown type of circle anim
+			ThrowException("Failed Loading Ground circle bitmaps...");
+		}
 
-			for (int i = 0; i < 6; i++) {
-				Holder<Sprite2D> sprite = anim->GetFrame(0, (ieByte) i);
-				if (GroundCircleScale[size]) {
-					sprite = VideoDriver->SpriteScaleDown(sprite, GroundCircleScale[size]);
-				}
-				GroundCircles[size][i] = std::move(sprite);
+		for (int i = 0; i < 6; i++) {
+			Holder<Sprite2D> sprite = anim->GetFrame(0, (ieByte) i);
+			if (GroundCircleScale[size]) {
+				sprite = VideoDriver->SpriteScaleDown(sprite, GroundCircleScale[size]);
 			}
+			GroundCircles[size][i] = std::move(sprite);
 		}
 	}
 }
@@ -1370,7 +1358,7 @@ void Interface::LoadFonts()
 
 		Holder<Font> fnt;
 		ResourceHolder<FontManager> fntMgr;
-		fntMgr = gamedata->GetResourceHolder<FontManager>(font_name, true, preferBAM ? IE_BAM_CLASS_ID : 0);
+		fntMgr = gamedata->GetResourceHolder<FontManager>(font_name, true, preferBAM ? IE_BAM_CLASS_ID : IE_TTF_CLASS_ID);
 		if (fntMgr) fnt = fntMgr->GetFont(font_size, font_style, background);
 
 		if (!fnt) {
@@ -1392,8 +1380,7 @@ bool Interface::IsAvailable(SClass_ID filetype) const
 
 WorldMap* Interface::GetWorldMap() const
 {
-	size_t index = worldmap->FindAndSetCurrentMap(game->CurrentArea);
-	return worldmap->GetWorldMap(index);
+	return GetWorldMap(game->CurrentArea);
 }
 
 WorldMap* Interface::GetWorldMap(const ResRef& area) const
@@ -1402,9 +1389,9 @@ WorldMap* Interface::GetWorldMap(const ResRef& area) const
 	return worldmap->GetWorldMap(index);
 }
 
-ProjectileServer* Interface::GetProjectileServer() const noexcept
+const std::unique_ptr<ProjectileServer>& Interface::GetProjectileServer() const noexcept
 {
-	return projserv;
+	return projServer;
 }
 
 FogRenderer& Interface::GetFogRenderer()
@@ -1430,6 +1417,11 @@ const AudioSettings& Interface::GetAudioSettings() const
 AudioPlayback& Interface::GetAudioPlayback()
 {
 	return *audioPlayback;
+}
+
+SpatialMonitor& Interface::GetAudioSpatialMonitor()
+{
+	return *audioSpatialMonitor;
 }
 
 MusicLoop& Interface::GetMusicLoop()
@@ -1586,6 +1578,7 @@ static const EnumArray<GFFlags, StringView> game_flags {
 	"BetterOfHearing", // GFFlags::BETTER_OF_HEARING
 	"GreyDisabledControls", // GFFlags::GREY_DISABLED_CONTROLS
 	"NameEveryoneOnTab", // GFFlags::NAME_EVERYONE_ON_TAB
+	"OrderedKnownSpells", // GFFlags::ORDERED_KNOWN_SPELLS
 };
 
 /** Loads gemrb.ini */
@@ -1624,15 +1617,15 @@ void Interface::LoadGemRBINI()
 	//which stat determines the fist weapon (defaults to class)
 	Actor::SetFistStat(ini->GetKeyAsInt("resources", "FistStat", IE_CLASS));
 
-	int ttMargin = ini->GetKeyAsInt("resources", "TooltipMargin", 10);
-
 	if (!tooltipBG.IsEmpty() && !config.UseAsLibrary) {
 		auto anim = gamedata->GetFactoryResourceAs<const AnimationFactory>(tooltipBG, IE_BAM_CLASS_ID, true);
 		Log(MESSAGE, "Core", "Initializing Tooltips...");
 		if (anim) {
-			TooltipBG = new TooltipBackground(anim->GetFrame(0, 0), anim->GetFrame(0, 1), anim->GetFrame(0, 2));
-			// FIXME: this is an arbitrary heuristic and speed
-			TooltipBG->SetAnimationSpeed((ttMargin == 5) ? 10 : 0);
+			int ttMargin = ini->GetKeyAsInt("resources", "TooltipMargin", 10);
+			int ttSpeed = ini->GetKeyAsInt("resources", "TooltipSpeed", 0);
+
+			TooltipBG = std::make_unique<TooltipBackground>(anim->GetFrame(0, 0), anim->GetFrame(0, 1), anim->GetFrame(0, 2));
+			TooltipBG->SetAnimationSpeed(ttSpeed);
 			TooltipBG->SetMargin(ttMargin);
 		}
 	}
@@ -1701,6 +1694,13 @@ void Interface::LoadGemRBINI()
 /** Load the encoding table selected in gemrb.cfg */
 bool Interface::LoadEncoding()
 {
+	// EEs come with UTF-8 thankfully
+	if (config.GameType.substr(config.GameType.size() - 2, 2) == "ee") {
+		TLKEncoding.encoding = "UTF-8";
+		TLKEncoding.multibyte = true;
+		return true;
+	}
+
 	DataStream* inifile = gamedata->GetResourceStream(config.Encoding, IE_INI_CLASS_ID, true);
 	if (!inifile) {
 		return false;
@@ -1776,7 +1776,7 @@ PluginHolder<ScriptEngine> Interface::GetGUIScriptEngine() const
 }
 
 //NOTE: if there were more summoned creatures, it will return only the last
-Actor* Interface::SummonCreature(const ResRef& resource, const ResRef& animRes, Scriptable* Owner, const Actor* target, const Point& position, int eamod, int level, Effect* fx, bool sexmod)
+Actor* Interface::SummonCreature(const ResRef& resource, const ResRef& animRes, Scriptable* Owner, const Actor* target, const Point& position, int eamod, int level, std::unique_ptr<Effect> fx, bool sexmod)
 {
 	static EffectRef fx_summon_disable_ref = { "AvatarRemovalModifier", -1 };
 	//maximum number of monsters summoned
@@ -1793,7 +1793,6 @@ Actor* Interface::SummonCreature(const ResRef& resource, const ResRef& animRes, 
 		map = game->GetCurrentArea();
 	}
 	if (!map) {
-		delete fx;
 		return nullptr;
 	}
 
@@ -1884,23 +1883,24 @@ Actor* Interface::SummonCreature(const ResRef& resource, const ResRef& animRes, 
 			Owner->AddTrigger(TriggerEntry(trigger_summoned, ab->GetGlobalID()));
 		}
 
-		ScriptedAnimation* vvc = gamedata->GetScriptedAnimation(animRes, false);
+		auto vvc = gamedata->GetScriptedAnimation(animRes, false);
 		if (vvc) {
 			// This is the final position of the summoned creature
 			// not the original target point
 			vvc->SetPos(ab->Pos);
 			// force vvc to play only once
 			vvc->PlayOnce();
-			map->AddVVCell(vvc);
+			// Duration is in the GetGameTime() domain (EffectQueue compares it against that
+			// clock), so it must not be built on the raw clock.
+			ieDword newDuration = vvc->GetSequenceDuration(Time.defaultTicksPerSec) * 9 / 10 + core->GetGame()->GetGameTime();
+			map->AddVVCell(std::move(vvc));
 
 			// set up the summon disable effect
 			// Turn-based mode: the game time stops in a turn, so the effect does not expire. Show the creature at once.
-			Effect* newfx = IsTurnBased() ? nullptr : EffectQueue::CreateEffect(fx_summon_disable_ref, 0, 1, FX_DURATION_ABSOLUTE);
+			auto newfx = IsTurnBased() ? nullptr : EffectQueue::CreateEffect(fx_summon_disable_ref, 0, 1, FX_DURATION_ABSOLUTE);
 			if (newfx) {
-				// Duration is in the GetGameTime() domain (EffectQueue compares it against that
-				// clock), so it must not be built on the raw clock.
-				newfx->Duration = vvc->GetSequenceDuration(Time.defaultTicksPerSec) * 9 / 10 + core->GetGame()->GetGameTime();
-				ApplyEffect(newfx, ab, ab);
+				newfx->Duration = newDuration;
+				ApplyEffect(std::move(newfx), ab, ab);
 			}
 		}
 
@@ -1909,7 +1909,7 @@ Actor* Interface::SummonCreature(const ResRef& resource, const ResRef& animRes, 
 			ab->SetBase(IE_XPVALUE, 0);
 		}
 		if (fx) {
-			ApplyEffect(new Effect(*fx), ab, Owner);
+			ApplyEffect(std::make_unique<Effect>(*fx), ab, Owner);
 		}
 
 		//this check should happen after the fact
@@ -1920,15 +1920,12 @@ Actor* Interface::SummonCreature(const ResRef& resource, const ResRef& animRes, 
 		}
 	}
 
-	delete fx;
 	return ab;
 }
 
 inline void SetGroupViewFlags(const std::vector<View*>& views, unsigned int flags, BitOp op)
 {
-	std::vector<View*>::const_iterator it = views.begin();
-	for (; it != views.end(); ++it) {
-		View* view = *it;
+	for (auto view : views) {
 		view->SetFlags(flags, op);
 	}
 }
@@ -2075,23 +2072,19 @@ void Interface::HandleGUIBehaviour(GameControl* gc)
 	//end of gui hacks
 }
 
-Tooltip Interface::CreateTooltip() const
+Tooltip Interface::CreateTooltip()
 {
 	Font::PrintColors colors;
 	colors.fg = displaymsg->GetColor(GUIColors::TOOLTIP);
 	colors.bg = displaymsg->GetColor(GUIColors::TOOLTIPBG);
 
-	TooltipBackground* bg = nullptr;
-	if (TooltipBG) {
-		bg = new TooltipBackground(*TooltipBG);
-	}
-	return Tooltip(u"", GetFont(TooltipFontResRef), colors, bg);
+	return Tooltip(u"", GetFont(TooltipFontResRef), colors, std::move(TooltipBG));
 }
 
 /** Get the Save game manager */
-SaveGameIterator* Interface::GetSaveGameIterator() const
+const std::unique_ptr<SaveGameIterator>& Interface::GetSaveGameIterator() const
 {
-	return sgiterator;
+	return sgIterator;
 }
 
 void Interface::AskAndExit()
@@ -2309,9 +2302,9 @@ int Interface::PlayMovie(const ResRef& movieRef)
 		int b = sttable->QueryFieldSigned<int>("blue", "frame");
 
 		if (r || g || b) {
-			moviePlayer->SetSubtitles(new IESubtitles(std::move(font), sttable, Color(r, g, b, 0xff)));
+			moviePlayer->SetSubtitles(std::make_unique<IESubtitles>(std::move(font), sttable, Color(r, g, b, 0xff)));
 		} else {
-			moviePlayer->SetSubtitles(new IESubtitles(std::move(font), sttable));
+			moviePlayer->SetSubtitles(std::make_unique<IESubtitles>(std::move(font), sttable));
 		}
 	}
 
@@ -2600,28 +2593,23 @@ void Interface::QuitGame(int BackToMain)
 		musicLoop->Stop(); // also kill sounds
 	}
 	//delete game, worldmap
-	if (game) {
-		delete game;
-		game = nullptr;
-	}
-	if (worldmap) {
-		delete worldmap;
-		worldmap = nullptr;
-	}
+	game.reset();
+	worldmap.reset();
+
 	if (BackToMain) {
 		SetNextScript("Start");
 	}
 	GSUpdate(true);
 }
 
-void Interface::SetupLoadGame(Holder<SaveGame> sg, GAMVersion override)
+void Interface::SetupLoadGame(Holder<SaveGame> sg, GAMVersion verOverride)
 {
-	LoadGameIndex = std::move(sg);
-	VersionOverride = override;
+	gameToLoad.save = std::move(sg);
+	gameToLoad.versionOverride = verOverride;
 	QuitFlag |= QF_LOADGAME;
 }
 
-void Interface::LoadGame(Holder<SaveGame> sg, GAMVersion override)
+void Interface::LoadGame(Holder<SaveGame> sg, GAMVersion verOverride)
 {
 	// This function has rather painful error handling,
 	// as it should swap all the objects or none at all
@@ -2642,16 +2630,15 @@ void Interface::LoadGame(Holder<SaveGame> sg, GAMVersion override)
 	strings->CloseAux();
 	tokens.clear(); //clearing the token dictionary
 
-	delete calendar;
-	calendar = new Calendar;
+	calendar = std::make_unique<Calendar>();
 
 	DataStream* gamStr = nullptr;
 	DataStream* savStr = nullptr;
 	DataStream* wmpStr1 = nullptr;
 	DataStream* wmpStr2 = nullptr;
 
-	Game* newGame = nullptr;
-	WorldMapArray* newWorldmap = nullptr;
+	std::unique_ptr<Game> newGame;
+	std::unique_ptr<WorldMapArray> newWorldmap;
 
 	LoadProgress(10);
 	if (!config.KeepCache) DelTree(config.CachePath, true);
@@ -2705,7 +2692,7 @@ void Interface::LoadGame(Holder<SaveGame> sg, GAMVersion override)
 	gamMgr = GetImporter<SaveGameMgr>(IE_GAM_CLASS_ID, gamStr);
 	if (!gamMgr) goto cleanup;
 
-	newGame = gamMgr->LoadGame(new Game(), override);
+	newGame = gamMgr->LoadGame(std::make_unique<Game>(), verOverride);
 	if (!newGame) goto cleanup;
 	UpdateActorConfig(); // so things that require Game can properly rerun
 
@@ -2732,19 +2719,14 @@ void Interface::LoadGame(Holder<SaveGame> sg, GAMVersion override)
 	ambientManager->Reset();
 
 	// Let's assume that now is everything loaded OK and swap the objects
-	delete game;
-	delete worldmap;
-
-	game = newGame;
-	worldmap = newWorldmap;
+	game = std::move(newGame);
+	worldmap = std::move(newWorldmap);
 
 	strings->OpenAux();
 	LoadProgress(70);
 	return;
 cleanup:
 	// Something went wrong, so try to clean after itself
-	delete newGame;
-	delete newWorldmap;
 	delete wmpStr1;
 	delete wmpStr2;
 	delete savStr;
@@ -2763,7 +2745,7 @@ void Interface::UpdateWorldMap(const ResRef& wmResRef)
 		return;
 	}
 
-	WorldMapArray* new_worldmap = wmp_mgr->GetWorldMapArray();
+	std::unique_ptr<WorldMapArray> new_worldmap = wmp_mgr->GetWorldMapArray();
 	WorldMap* wm = worldmap->GetWorldMap(0);
 	WorldMap* nwm = new_worldmap->GetWorldMap(0);
 
@@ -2777,8 +2759,7 @@ void Interface::UpdateWorldMap(const ResRef& wmResRef)
 		}
 	}
 
-	delete worldmap;
-	worldmap = new_worldmap;
+	worldmap = std::move(new_worldmap);
 	WorldMapName[0] = wmResRef;
 }
 
@@ -2802,7 +2783,6 @@ void Interface::UpdateMasterScript()
 			delete wmp_str2;
 		}
 
-		delete worldmap;
 		worldmap = wmp_mgr->GetWorldMapArray();
 	}
 }
@@ -2875,13 +2855,12 @@ void Interface::InitItemTypes()
 		bool alias;
 		ieDword i = strtounsigned<ieDword>(st->GetRowName(row).c_str());
 		if (i >= SlotTypes) continue;
-		if (slotTypes[i].slotEffects != 100) { // SLOT_EFFECT_ALIAS
-			slotTypes[row].slot = i;
+		slotTypes[row].slot = i;
+		if (slotTypes[i].slotEffects == 100) { // default value of slotEffects - SLOT_EFFECT_ALIAS
+			alias = false;
+		} else {
 			i = row;
 			alias = true;
-		} else {
-			slotTypes[row].slot = i;
-			alias = false;
 		}
 		slotTypes[i].slotType = st->QueryFieldUnsigned<ieDword>(row, 0);
 		slotTypes[i].slotID = st->QueryFieldUnsigned<ieDword>(row, 1);
@@ -3177,7 +3156,7 @@ bool Interface::HasFeedback(int type) const
 	return FeedbackLevel & type;
 }
 
-static const char* const saved_extensions[] = { ".are", ".sto", ".blb", nullptr };
+static const char* const saved_extensions[] = { ".are", ".sto", ".wmp", ".blb", nullptr };
 static const char* const saved_extensions_last[] = { ".tot", ".toh", nullptr };
 
 //returns the priority of the file to be saved
@@ -3230,10 +3209,7 @@ bool Interface::StupidityDetector(const path_t& path) const
 		const path_t& name = dir.GetName();
 		if (dir.IsDirectory()) {
 			// since we can't use DirectoryIterator::Hidden, exclude the special dirs manually
-			if (name[0] == '.' && name[1] == '\0') {
-				continue;
-			}
-			if (name[0] == '.' && name[1] == '.' && name[2] == '\0') {
+			if (name == "." || name == "..") {
 				continue;
 			}
 			Log(ERROR, "Interface", "**contains another dir**");
@@ -3365,20 +3341,65 @@ CREItem* Interface::ReadItem(DataStream* str, CREItem* itm) const
 {
 	str->ReadResRef(itm->ItemResRef);
 	str->ReadWord(itm->Expired);
-	if (itm->Expired != 0 && itm->Expired <= 255) {
-		// convert to absolute time, including forcing a 255 delay
-		itm->Expired = (GetGame()->GameTime / Time.hour_size) + itm->Expired * 24 + 255;
+	// if the party is read from the GAM while the Game isn't installed yet,
+	// later call to Game::ResolveItemExpiry will handle that
+	const Game* curGame = GetGame();
+	if (curGame) {
+		itm->ResolveExpiry(curGame->GameTime / Time.hour_size);
 	}
 
 	str->ReadWord(itm->Usages[0]);
 	str->ReadWord(itm->Usages[1]);
 	str->ReadWord(itm->Usages[2]);
 	str->ReadDword(itm->Flags);
+
+	// iwds used the second gold charge for extra loot randomisation
+	if (itm->Usages[1] > 0 && !core->config.UseAsLibrary && itm->ItemResRef == core->GoldResRef) {
+		itm->Usages[0] += core->Roll(1, itm->Usages[1], -1);
+		itm->Usages[1] = 0;
+	}
+
 	if (ResolveRandomItem(itm)) {
 		SanitizeItem(itm);
 		return itm;
 	}
 	return nullptr;
+}
+
+// set charge counters for non-rechargeable items if their charge is zero
+// set charge counters for items not using charges to one
+static void SanitizeCharges(CREItem* item, const Item* itm)
+{
+	if (core->config.UseAsLibrary) return;
+
+	for (size_t i = 0; i < item->Usages.size(); i++) {
+		const ITMExtHeader* h = itm->GetExtHeader(i);
+		// skip for example bg1 scrl2k with an empty extended header
+		// skip for example bg1 hamm03 with just a regular melee extended header
+		if (!h || h->features.empty() || h->AttackType != ITEM_AT_MAGIC) {
+			// there's a bg1 dagg01 in one of the mpsave inventories with 8 charges
+			// skip clearing when testing, so the savegame diff is smaller
+			item->Usages[i] = 0;
+			continue;
+		}
+
+		if (item->Usages[i] != 0 && h->Charges == 0) {
+			item->Usages[i] = 1;
+			continue;
+		}
+
+		// ignore rechargeable items depleted for today
+		// bg1 clck08 in the mpsave is an example
+		int usedUp = itm->UseCharge(item->Usages, i, false);
+		if (usedUp == CHG_NONE || usedUp == CHG_DAY) {
+			continue;
+		}
+
+		if (item->Usages[i] == 0 && !(h->RechargeFlags & IE_ITEM_RECHARGE)) {
+			// HACK: the original (bg2) allows for 0 charged gems
+			item->Usages[i] = std::max<ieWord>(1, h->Charges);
+		}
+	}
 }
 
 //Make sure the item attributes are valid
@@ -3394,7 +3415,7 @@ void Interface::SanitizeItem(CREItem* item) const
 
 	//this is for converting IWD items magic flag
 	if ((item->Flags & IE_INV_ITEM_UNDROPPABLE) && HasFeature(GFFlags::MAGICBIT)) {
-		item->Flags |= IE_INV_ITEM_MAGICAL;
+		item->Flags |= IE_INV_ITEM_MAGICAL | IE_INV_ITEM_MAGICBIT;
 		item->Flags &= ~IE_INV_ITEM_UNDROPPABLE;
 	}
 	if (core->HasFeature(GFFlags::NO_UNDROPPABLE)) {
@@ -3416,25 +3437,7 @@ void Interface::SanitizeItem(CREItem* item) const
 			item->Usages[0] = 1;
 		}
 	} else {
-		//set charge counters for non-rechargeable items if their charge is zero
-		//set charge counters for items not using charges to one
-		for (size_t i = 0; i < item->Usages.size(); i++) {
-			const ITMExtHeader* h = itm->GetExtHeader(i);
-			if (!h) {
-				item->Usages[i] = 0;
-				continue;
-			}
-
-			if (item->Usages[i] != 0 && h->Charges == 0) {
-				item->Usages[i] = 1;
-				continue;
-			}
-
-			if (item->Usages[i] == 0 && !(h->RechargeFlags & IE_ITEM_RECHARGE)) {
-				// HACK: the original (bg2) allows for 0 charged gems
-				item->Usages[i] = std::max<ieWord>(1, h->Charges);
-			}
-		}
+		SanitizeCharges(item, itm);
 	}
 
 	// simply adding the item flags to the slot
@@ -3510,7 +3513,7 @@ static ResRef UpgradeRandomItem(const ResRef& pickedItem, const ResRef& workResR
 // - "UP", which causes a pick from one of the next rows (RT01_L -> RT01_M -> RT01_R -> RT01_V)
 bool Interface::ResolveRandomItem(CREItem* itm) const
 {
-	if (RtRows.empty()) return true;
+	if (RtRows.empty() || core->config.UseAsLibrary) return true;
 
 	auto pickFromRow = [this](const ResRef& itemRef) {
 		const ItemList& itemList = RtRows.at(itemRef);
@@ -3533,7 +3536,7 @@ bool Interface::ResolveRandomItem(CREItem* itm) const
 			}
 			// try detecting malformed / placeholder items, present in iwd2
 			gamedata->FreeItem(item, itm->ItemResRef, false);
-			return item->ItemName != ieStrRef::INVALID || item->ItemNameIdentified != ieStrRef::INVALID || item->ItemType || item->GetExtHeader(0);
+			return item->ItemName != ieStrRef::INVALID || item->ItemNameIdentified != ieStrRef::INVALID || item->ItemType || item->GetExtHeader(0) || !item->equipping_features.empty();
 		}
 
 		ResRef pickedItem = pickFromRow(itm->ItemResRef);
@@ -3761,40 +3764,43 @@ int Interface::CanMoveItem(const CREItem* item) const
 // dealing with applying effects
 void Interface::ApplySpell(const ResRef& spellRef, Actor* actor, Scriptable* caster, int level) const
 {
-	Spell* spell = gamedata->GetSpell(spellRef);
-	if (!spell) {
+	const Spell* spellBase = gamedata->GetSpell(spellRef);
+	if (!spellBase) {
 		return;
 	}
 
-	int header = spell->GetHeaderIndexFromLevel(level);
+	Spell spell(*spellBase);
+	int header = spell.GetHeaderIndexFromLevel(level);
 
-	auto block = spell->GetEffectBlock(caster, actor->Pos, header, level);
+	auto block = spell.GetEffectBlock(caster, actor->Pos, header, level);
 	ApplyEffectQueue(&block, actor, caster, actor->Pos);
 }
 
 void Interface::ApplySpellPoint(const ResRef& spellRef, Map* area, const Point& pos, Scriptable* caster, int level) const
 {
-	Spell* spell = gamedata->GetSpell(spellRef);
-	if (!spell) {
+	const Spell* spellBase = gamedata->GetSpell(spellRef);
+	if (!spellBase) {
 		return;
 	}
-	int header = spell->GetHeaderIndexFromLevel(level);
-	Projectile* pro = spell->GetProjectile(caster, header, level, pos);
+
+	Spell spell(*spellBase);
+	int header = spell.GetHeaderIndexFromLevel(level);
+	auto pro = spell.GetProjectile(caster, header, level, pos);
 	pro->SetCaster(caster->GetGlobalID(), level);
-	area->AddProjectile(pro, caster->Pos, pos);
+	area->AddProjectile(std::move(pro), caster->Pos, pos);
 }
 
 //-1 means the effect was reflected back to the caster
 //0 means the effect was resisted and should be removed
 //1 means the effect was applied
-int Interface::ApplyEffect(Effect* effect, Actor* actor, Scriptable* caster) const
+int Interface::ApplyEffect(std::unique_ptr<Effect> effect, Actor* actor, Scriptable* caster) const
 {
 	if (!effect) {
 		return 0;
 	}
 
 	EffectQueue fxqueue;
-	fxqueue.AddEffect(effect);
+	fxqueue.AddEffect(std::move(effect));
 	int res = ApplyEffectQueue(&fxqueue, actor, caster);
 	return res;
 }
@@ -3829,10 +3835,10 @@ int Interface::ApplyEffectQueue(EffectQueue* fxqueue, Actor* actor, Scriptable* 
 	return res;
 }
 
-Effect* Interface::GetEffect(const ResRef& resname, int level, const Point& p)
+std::unique_ptr<Effect> Interface::GetEffect(const ResRef& resname, int level, const Point& p)
 {
 	//Don't free this reference, it is cached!
-	Effect* effect = gamedata->GetEffect(resname);
+	auto effect = gamedata->GetEffect(resname);
 	if (!effect) {
 		return nullptr;
 	}
@@ -3874,7 +3880,7 @@ int Interface::SwapoutArea(Map* map) const
 
 		str.Create(map->GetScriptName().c_str(), IE_ARE_CLASS_ID);
 		int ret = mm->PutArea(&str, map);
-		if (ret < 0) {
+		if (ret != GEM_OK) {
 			Log(WARNING, "Core", "Area removed: {}",
 			    map->GetScriptName());
 			RemoveFromCache(map->GetScriptRef(), IE_ARE_CLASS_ID);
@@ -3936,14 +3942,14 @@ int Interface::WriteGame(const path_t& folder)
 		return -1;
 	}
 
-	int size = gm->GetStoredFileSize(game);
+	int size = gm->GetStoredFileSize(game.get());
 	if (size > 0) {
 		//created streams are always autofree (close file on destruct)
 		//this one will be destructed when we return from here
 		FileStream str;
 
 		str.Create(folder, GameNameResRef.c_str(), IE_GAM_CLASS_ID);
-		int ret = gm->PutGame(&str, game);
+		int ret = gm->PutGame(&str, game.get());
 		if (ret < 0) {
 			Log(WARNING, "Core", "Game cannot be saved: {}", folder);
 			return -1;
@@ -3966,12 +3972,12 @@ int Interface::WriteWorldMap(const path_t& folder)
 		worldmap->SetSingle(false);
 	}
 
-	int size1 = wmm->GetStoredFileSize(worldmap, 0);
+	int size1 = wmm->GetStoredFileSize(worldmap.get(), 0);
 	int size2 = 1; //just a dummy value
 
 	//if size is 0 for the first worldmap, then there is a problem
 	if (!worldmap->IsSingle() && (size1 > 0)) {
-		size2 = wmm->GetStoredFileSize(worldmap, 1);
+		size2 = wmm->GetStoredFileSize(worldmap.get(), 1);
 	}
 
 	int ret = 0;
@@ -3987,7 +3993,7 @@ int Interface::WriteWorldMap(const path_t& folder)
 		if (!worldmap->IsSingle()) {
 			str2.Create(folder, WorldMapName[1].c_str(), IE_WMP_CLASS_ID);
 		}
-		ret = wmm->PutWorldMap(&str1, &str2, worldmap);
+		ret = wmm->PutWorldMap(&str1, &str2, worldmap.get());
 	}
 	if (ret < 0) {
 		Log(WARNING, "Core", "Internal error, worldmap cannot be saved: {}", folder);

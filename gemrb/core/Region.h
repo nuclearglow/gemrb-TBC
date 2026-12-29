@@ -1,22 +1,6 @@
-/* GemRB - Infinity Engine Emulator
- * Copyright (C) 2003 The GemRB Project
- *
- * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
- * of the License, or (at your option) any later version.
-
- * This program is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
- * GNU General Public License for more details.
-
- * You should have received a copy of the GNU General Public License
- * along with this program; if not, write to the Free Software
- * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.
- *
- *
- */
+// SPDX-FileCopyrightText: 2003 Contributors to the GemRB project <https://gemrb.org>
+//
+// SPDX-License-Identifier: GPL-2.0-or-later
 
 /**
  * @file Region.h
@@ -45,17 +29,19 @@ namespace GemRB {
 class GEM_EXPORT BasePoint {
 public:
 	BasePoint() noexcept = default;
-	BasePoint(int x, int y) noexcept;
+	// All members below inlined here on purpose, to avoid symbol interposition and allow inlining
+	BasePoint(int x, int y) noexcept
+		: x(x), y(y) {}
 
-	BasePoint operator+(const BasePoint& p) const noexcept;
-	BasePoint operator-(const BasePoint& p) const noexcept;
+	BasePoint operator+(const BasePoint& p) const noexcept { return BasePoint(x + p.x, y + p.y); }
+	BasePoint operator-(const BasePoint& p) const noexcept { return BasePoint(x - p.x, y - p.y); }
 
-	bool operator==(const BasePoint& pnt) const noexcept;
-	bool operator!=(const BasePoint& pnt) const noexcept;
+	bool operator==(const BasePoint& pnt) const noexcept { return x == pnt.x && y == pnt.y; }
+	bool operator!=(const BasePoint& pnt) const noexcept { return !operator==(pnt); }
 	bool operator<(const BasePoint& pnt) const noexcept;
 
-	bool IsZero() const noexcept; // (0, 0)
-	bool IsInvalid() const noexcept; // (-1, -1)
+	bool IsZero() const noexcept { return x == 0 && y == 0; } // (0, 0)
+	bool IsInvalid() const noexcept { return x == -1 && y == -1; } // (-1, -1)
 
 	inline void reset() noexcept
 	{
@@ -73,6 +59,16 @@ public:
 
 	int x = 0;
 	int y = 0;
+
+	/**
+	 *  Comparator functor for use with std::map and std::set.
+	 */
+	struct Cmp {
+		bool operator()(const BasePoint& P1, const BasePoint& P2) const
+		{
+			return P1.x < P2.x || (P1.x == P2.x && P1.y < P2.y);
+		}
+	};
 };
 
 class GEM_EXPORT Point : public BasePoint {
@@ -88,19 +84,36 @@ public:
 	Point& operator/(int div) noexcept;
 };
 
+// The searchmap tile in navmap pixels
+constexpr int SEARCHMAP_TILE_WIDTH = 16;
+constexpr int SEARCHMAP_TILE_HEIGHT = 12;
+constexpr int SEARCHMAP_TILE_DIAGONAL = 20; // sqrt(16 * 16 + 12 * 12)
+
 class GEM_EXPORT SearchmapPoint : public BasePoint {
 public:
 	using BasePoint::BasePoint;
 	SearchmapPoint() noexcept = default;
 	explicit SearchmapPoint(const Point& p) noexcept
 	{
-		x = p.x / 16;
-		y = p.y / 12;
+		x = p.x / SEARCHMAP_TILE_WIDTH;
+		y = p.y / SEARCHMAP_TILE_HEIGHT;
 	}
 
 	SearchmapPoint operator+(const SearchmapPoint& p) const noexcept;
 	SearchmapPoint operator*(int n) const noexcept;
-	Point ToNavmapPoint() const { return Point(x * 16, y * 12); };
+
+	/** The navmap pixel at the tile's top left corner. */
+	Point ToNavmapOrigin() const noexcept
+	{
+		return Point(x * SEARCHMAP_TILE_WIDTH, y * SEARCHMAP_TILE_HEIGHT);
+	}
+
+	/** The navmap pixel at the tile's centre, which is where the search places its nodes. */
+	Point ToNavmapCenter() const noexcept
+	{
+		return Point(x * SEARCHMAP_TILE_WIDTH + SEARCHMAP_TILE_WIDTH / 2,
+			     y * SEARCHMAP_TILE_HEIGHT + SEARCHMAP_TILE_HEIGHT / 2);
+	}
 };
 
 class GEM_EXPORT Size {
@@ -220,7 +233,7 @@ using Regions = std::vector<Region>;
 namespace fmt {
 
 template<>
-struct formatter<GemRB::Point> {
+struct formatter<GemRB::BasePoint> {
 	char presentation = 'd';
 
 	auto parse(const format_parse_context& ctx) const -> decltype(ctx.begin())
@@ -243,9 +256,25 @@ struct formatter<GemRB::Point> {
 	}
 
 	template<typename FormatContext>
-	auto format(const GemRB::Point& p, FormatContext& ctx) const -> decltype(ctx.out())
+	auto format(const GemRB::BasePoint& p, FormatContext& ctx) const -> decltype(ctx.out())
 	{
 		return format_to(ctx.out(), "({:d}, {:d})", p.x, p.y);
+	}
+};
+
+template<>
+struct formatter<GemRB::Point> : formatter<GemRB::BasePoint> {
+	auto format(const GemRB::Point& value, format_context& ctx) const
+	{
+		return formatter<GemRB::BasePoint>::format(value, ctx);
+	}
+};
+
+template<>
+struct formatter<GemRB::SearchmapPoint> : formatter<GemRB::BasePoint> {
+	auto format(const GemRB::SearchmapPoint& value, format_context& ctx) const
+	{
+		return formatter<GemRB::BasePoint>::format(value, ctx);
 	}
 };
 

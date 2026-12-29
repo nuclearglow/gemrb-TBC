@@ -1,20 +1,6 @@
-/* GemRB - Infinity Engine Emulator
- * Copyright (C) 2003 The GemRB Project
- *
- * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
- * of the License, or (at your option) any later version.
-
- * This program is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
- * GNU General Public License for more details.
-
- * You should have received a copy of the GNU General Public License
- * along with this program; if not, write to the Free Software
- * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.
- */
+// SPDX-FileCopyrightText: 2003 Contributors to the GemRB project <https://gemrb.org>
+//
+// SPDX-License-Identifier: GPL-2.0-or-later
 
 #include "PluginLoader.h"
 
@@ -130,8 +116,7 @@ static bool LoadPlugin(const char* pluginpath)
 	Description_t Description = (Description_t) (void*) GET_PLUGIN_SYMBOL(hMod, "GemRBPlugin_Description");
 	ID_t ID = (ID_t) (void*) GET_PLUGIN_SYMBOL(hMod, "GemRBPlugin_ID");
 	Register_t Register = (Register_t) (void*) GET_PLUGIN_SYMBOL(hMod, "GemRBPlugin_Register");
-
-	static std::set<PluginID> libs;
+	auto libs = PluginMgr::Get()->GetLibs();
 	PluginDesc desc = { hMod, ID(), Description(), Register };
 
 	if (libs.find(desc.ID) != libs.end()) {
@@ -198,9 +183,8 @@ void LoadPlugins(const path_t& pluginpath, const plugin_flags_t& pluginFlags)
 		LoadPlugin(PathJoin(pluginpath, name).c_str());
 	} while (++dirIt);
 
-	PathSet::iterator it = delayedPlugins.begin();
-	for (; it != delayedPlugins.end(); ++it) {
-		LoadPlugin(it->c_str());
+	for (const auto& plugin : delayedPlugins) {
+		LoadPlugin(plugin.c_str());
 	}
 }
 

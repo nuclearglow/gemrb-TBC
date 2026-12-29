@@ -1,25 +1,10 @@
-# GemRB - Infinity Engine Emulator
-# Copyright (C) 2003 The GemRB Project
+# SPDX-FileCopyrightText: 2003 Contributors to the GemRB project <https://gemrb.org>
 #
-# This program is free software; you can redistribute it and/or
-# modify it under the terms of the GNU General Public License
-# as published by the Free Software Foundation; either version 2
-# of the License, or (at your option) any later version.
-#
-# This program is distributed in the hope that it will be useful,
-# but WITHOUT ANY WARRANTY; without even the implied warranty of
-# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-# GNU General Public License for more details.
-#
-# You should have received a copy of the GNU General Public License
-# along with this program; if not, write to the Free Software
-# Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
-#
-#
+# SPDX-License-Identifier: GPL-2.0-or-later
+
 #ToB start window, precedes the SoA window
 import GemRB
 import GameCheck
-from GUIDefines import SV_SAVEPATH
 
 skipVideos = False
 
@@ -139,9 +124,6 @@ def RunStartBG1EE():
 def OnLoad():
 	global skipVideos
 
-	# migrate mpsave saves if possible and needed
-	MigrateSaveDir ()
-
 	skipVideos = GemRB.GetVar ("SkipIntroVideos") or 0
 	if not skipVideos and not GemRB.GetVar ("SeenIntroVideos"):
 		# There may be differences between OS-native versions
@@ -191,32 +173,3 @@ def OnLoad():
 	StartWindow.Focus()
 	GemRB.LoadMusicPL("ThemeT.mus")
 	return
-
-def MigrateSaveDir():
-	try:
-		import os
-		savePath = GemRB.GetSystemVariable (SV_SAVEPATH) # this is the parent dir already
-		mpSaveDir = os.path.join (savePath, "mpsave")
-		saveDir = os.path.join (savePath, "save")
-
-		if not os.path.isdir (mpSaveDir) or not os.access (saveDir, os.W_OK):
-			return
-
-		saves = os.listdir (mpSaveDir)
-		if len(saves) == 0:
-			return
-
-		print("Migrating saves from old location ...")
-		if not os.path.isdir (saveDir):
-			os.mkdir (saveDir)
-
-		for save in saves:
-			# make sure not to overwrite any saves, which is most likely with auto and quicksaves
-			newSave = os.path.join (saveDir, save)
-			if os.path.isdir (newSave):
-				newSave = os.path.join (saveDir, save + "- moved from ToB")
-			os.rename (os.path.join (mpSaveDir, save), newSave)
-
-		print("done.")
-	except ImportError:
-		print("No os module, cannot migrate save dir")

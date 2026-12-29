@@ -1,22 +1,6 @@
-/* GemRB - Infinity Engine Emulator
- * Copyright (C) 2003 The GemRB Project
- *
- * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
- * of the License, or (at your option) any later version.
-
- * This program is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
- * GNU General Public License for more details.
-
- * You should have received a copy of the GNU General Public License
- * along with this program; if not, write to the Free Software
- * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.
- *
- *
- */
+// SPDX-FileCopyrightText: 2003 Contributors to the GemRB project <https://gemrb.org>
+//
+// SPDX-License-Identifier: GPL-2.0-or-later
 
 #include "GUI/Control.h"
 
@@ -96,7 +80,8 @@ bool Control::PerformAction(const ActionKey& key)
 
 	const auto& it = actions.find(key);
 	if (it != actions.end()) {
-		if (!window) {
+		// if a ScrollBar is created by a Window's ScrollView, it won't have `window` set, something we rely on elsewhere
+		if (!window && ControlType != IE_GUI_SCROLLBAR) {
 			Log(WARNING, "Control", "Executing event handler for a control with no window. This most likely indicates a programming or scripting error.");
 		}
 
@@ -113,7 +98,7 @@ void Control::FlagsChanged(unsigned int /*oldflags*/)
 	}
 }
 
-void Control::UpdateState(const varname_t& varname, value_t val)
+void Control::UpdateStateForVar(const varname_t& varname, value_t val)
 {
 	if (VarName == varname) {
 		UpdateState(val);
@@ -187,7 +172,7 @@ void Control::UpdateDictValue() noexcept
 	if (win) {
 		win->RedrawControls(VarName);
 	} else {
-		UpdateState(VarName, newVal);
+		UpdateStateForVar(VarName, newVal);
 	}
 }
 
@@ -209,7 +194,7 @@ void Control::BindDictVariable(const varname_t& var, value_t val, ValueRange val
 		const auto& vars = core->GetDictionary();
 		const auto lookup = vars.Get(VarName);
 		if (lookup != nullptr) {
-			UpdateState(VarName, *lookup);
+			UpdateStateForVar(VarName, *lookup);
 		}
 	}
 }
@@ -229,6 +214,8 @@ void Control::ClearActionTimer()
 
 void Control::StartActionTimer(const ControlEventHandler& action, tick_t delay)
 {
+	// a second touch before the first long-press timer fired would otherwise leave that timer running
+	ClearActionTimer();
 	EventHandler h = [this, action]() {
 		// update the timer to use the actual repeatDelay
 		SetActionInterval(repeatDelay);
@@ -350,7 +337,9 @@ bool Control::OnKeyPress(const KeyboardEvent& key, unsigned short mod)
 
 void Control::HandleTouchActionTimer()
 {
-	assert(actionTimer);
+	if (!actionTimer) {
+		return;
+	}
 
 	ClearActionTimer();
 

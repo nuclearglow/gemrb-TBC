@@ -1,21 +1,6 @@
-/* GemRB - Infinity Engine Emulator
- * Copyright (C) 2023 The GemRB Project
- *
- * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
- * of the License, or (at your option) any later version.
- *
- * This program is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
- * GNU General Public License for more details.
- *
- * You should have received a copy of the GNU General Public License
- * along with this program; if not, write to the Free Software
- * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.
- *
- */
+// SPDX-FileCopyrightText: 2023 Contributors to the GemRB project <https://gemrb.org>
+//
+// SPDX-License-Identifier: GPL-2.0-or-later
 
 #include "../../core/Streams/FileStream.h"
 #include "../../plugins/2DAImporter/2DAImporter.h"
@@ -35,10 +20,10 @@ protected:
 public:
 	void SetUp() override
 	{
-		auto stream = new FileStream {};
+		auto stream = std::make_unique<FileStream>();
 
 		assert(stream->Open(GetParam()));
-		assert(unit.Open(std::unique_ptr<DataStream> { stream }));
+		assert(unit.Open(std::unique_ptr<DataStream> { std::move(stream) }));
 	}
 };
 
@@ -132,9 +117,9 @@ INSTANTIATE_TEST_SUITE_P(
 TEST(p2DAImporterTest, GetColumnCount2)
 {
 	p2DAImporter unit;
-	auto stream = new FileStream {};
+	auto stream = std::make_unique<FileStream>();
 	stream->Open(SAMPLE_FILE2);
-	unit.Open(std::unique_ptr<DataStream> { stream });
+	unit.Open(std::unique_ptr<DataStream> { std::move(stream) });
 	EXPECT_EQ(unit.GetColumnCount(), TableMgr::index_t(1));
 	EXPECT_EQ(unit.GetColumnCount(0), TableMgr::index_t(1));
 }

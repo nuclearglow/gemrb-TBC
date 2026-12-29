@@ -1,21 +1,7 @@
-# GemRB - Infinity Engine Emulator
-# Copyright (C) 2003 The GemRB Project
+# SPDX-FileCopyrightText: 2003 Contributors to the GemRB project <https://gemrb.org>
 #
-# This program is free software; you can redistribute it and/or
-# modify it under the terms of the GNU General Public License
-# as published by the Free Software Foundation; either version 2
-# of the License, or (at your option) any later version.
-#
-# This program is distributed in the hope that it will be useful,
-# but WITHOUT ANY WARRANTY; without even the implied warranty of
-# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-# GNU General Public License for more details.
-#
-# You should have received a copy of the GNU General Public License
-# along with this program; if not, write to the Free Software
-# Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
-#
-#
+# SPDX-License-Identifier: GPL-2.0-or-later
+
 # common character generation display code
 import GemRB
 from ie_stats import *
@@ -136,8 +122,6 @@ def DisplayOverview(step):
 	###
 	# Stat overview
 	###
-	AbilityTable = GemRB.LoadTable ("ability")
-
 	MyChar = GemRB.GetVar ("Slot")
 	TextAreaControl= CharGenWindow.GetControl (9)
 	TextAreaControl.SetText ("")
@@ -158,9 +142,8 @@ def DisplayOverview(step):
 				gender = GemRB.GetString (1051)
 			TextAreaControl.Append (GemRB.GetString(12135) + ": " + gender + "\n")
 		elif part == 3:
-			stat = GemRB.GetPlayerStat(MyChar, IE_RACE)
-			v = CommonTables.Races.FindValue (3, stat)
-			TextAreaControl.Append (GemRB.GetString (1048) + ": " + CommonTables.Races.GetValue (v, 2, GTV_REF) + "\n")
+			RaceName = GUICommon.GetRaceRowName (MyChar)
+			TextAreaControl.Append (GemRB.GetString (1048) + ": " + CommonTables.Races.GetValue (RaceName, "UPPERCASE", GTV_REF) + "\n")
 		elif part == 4:
 			ClassTitle = GUICommon.GetActorClassTitle (MyChar)
 			TextAreaControl.Append (GemRB.GetString(12136) + ": " + ClassTitle + "\n")
@@ -170,11 +153,10 @@ def DisplayOverview(step):
 			TextAreaControl.Append (GemRB.GetString(1049) + ": " + CommonTables.Aligns.GetValue (v, 2, GTV_REF) + "\n")
 		elif part == 6:
 			TextAreaControl.Append ("\n")
-			ClassName = GUICommon.GetClassRowName (MyChar)
 			strextra = GemRB.GetPlayerStat (MyChar, IE_STREXTRA)
 			for i in range(6):
-				v = AbilityTable.GetValue (i, 2, GTV_REF)
-				StatID = AbilityTable.GetValue (i, 3)
+				v = CommonTables.Ability.GetValue (i, 2, GTV_REF)
+				StatID = CommonTables.Ability.GetValue (i, 3, GTV_INT)
 				stat = GemRB.GetPlayerStat (MyChar, StatID)
 				if (i == 0) and (strextra > 0) and (stat==18):
 					TextAreaControl.Append (v + ": " + str(stat) + "/" + str(strextra) + "\n")
@@ -184,28 +166,22 @@ def DisplayOverview(step):
 			# thieving and other skills
 			info = ""
 			SkillTable = GemRB.LoadTable ("skills")
+			SkillPtsTable = GemRB.LoadTable ("thiefskl")
+			SkillMapTable = GemRB.LoadTable ("thiefscl")
+			ClassName = GUICommon.GetClassRowName (MyChar)
 			RangerSkills = CommonTables.ClassSkills.GetValue (ClassName, "RANGERSKILL")
 			BardSkills = CommonTables.ClassSkills.GetValue (ClassName, "BARDSKILL")
-			KitName = GUICommon.GetKitIndex (MyChar)
-			if KitName == 0:
-				KitName = ClassName
-			else:
-				KitName = CommonTables.KitList.GetValue (KitName, 0)
+			KitName = GUICommon.GetKitRowName (MyChar)
 
-			if SkillTable.GetValue ("RATE", KitName) != -1:
-				for skill in range(SkillTable.GetRowCount () - 2):
-					name = SkillTable.GetValue (skill+2, 1, GTV_REF)
-					available = SkillTable.GetValue (SkillTable.GetRowName (skill+2), KitName)
-					statID = SkillTable.GetValue (skill+2, 2)
+			if SkillPtsTable.GetValue (KitName, "LEVEL_POINTS", GTV_INT) != 0 or BardSkills != "*" or RangerSkills != "*":
+				for skill in range(SkillTable.GetRowCount ()):
+					skillRow = SkillTable.GetRowName (skill)
+					name = SkillTable.GetValue (skillRow, "CAP_REF", GTV_REF)
+					available = SkillMapTable.GetValue (skillRow, KitName, GTV_INT)
+					available += SkillMapTable.GetValue (skillRow, ClassName, GTV_INT)
+					statID = SkillTable.GetValue (skillRow, "ID", GTV_INT)
 					value = GemRB.GetPlayerStat (MyChar, statID, 1)
-					if value >= 0 and available != -1:
-						info += name + ": " + str(value) + "\n"
-			elif BardSkills != "*" or RangerSkills != "*":
-				for skill in range(SkillTable.GetRowCount () - 2):
-					name = SkillTable.GetValue (skill+2, 1, GTV_REF)
-					StatID = SkillTable.GetValue (skill+2, 2)
-					value = GemRB.GetPlayerStat (MyChar, StatID, 1)
-					if value > 0:
+					if value >= 0 and available != 0:
 						info += name + ": " + str(value) + "\n"
 			if info != "":
 				TextAreaControl.Append ("\n" + GemRB.GetString(8442) + "\n" + info)

@@ -1,22 +1,6 @@
-/* GemRB - Infinity Engine Emulator
- * Copyright (C) 2003 The GemRB Project
- *
- * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
- * of the License, or (at your option) any later version.
-
- * This program is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
- * GNU General Public License for more details.
-
- * You should have received a copy of the GNU General Public License
- * along with this program; if not, write to the Free Software
- * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.
- *
- *
- */
+// SPDX-FileCopyrightText: 2003 Contributors to the GemRB project <https://gemrb.org>
+//
+// SPDX-License-Identifier: GPL-2.0-or-later
 #ifndef SCRIPTEDANIMATION_H
 #define SCRIPTEDANIMATION_H
 
@@ -112,7 +96,7 @@ public:
 	//it will usually cycle in the 2. phase
 	//the anims could also be used 'orientation based' if NumOrientations is
 	//set to 5, 9, 16
-	Animation* anims[3 * MAX_ORIENT] {};
+	std::array<Holder<Animation>, 3 * MAX_ORIENT> anims;
 	//there is only one palette
 	Holder<Palette> palette;
 	ResRef sounds[3];
@@ -122,6 +106,7 @@ public:
 	ieDword SequenceFlags = 0;
 	int Dither = 0;
 	Point Pos; // position of the effect in game coordinates
+	Point soundPos;
 	int XOffset = 0, YOffset = 0, ZOffset = 0; // orientation relative to Pos
 	ieDword LightX = 0, LightY = 0, LightZ = 0;
 	Holder<Sprite2D> light = nullptr; // this is just a round/halftrans sprite, has no animation
@@ -135,7 +120,7 @@ public:
 	ResRef ResName;
 	int Phase = P_NOTINITED;
 	int SoundPhase = P_NOTINITED;
-	ScriptedAnimation* twin = nullptr;
+	std::unique_ptr<ScriptedAnimation> twin;
 	bool active = true;
 	bool effect_owned = false;
 	Holder<PlaybackHandle> soundHandle;
@@ -179,10 +164,10 @@ public:
 	/* alters palette with rgb factor */
 	void AlterPalette(const RGBModifier& rgb);
 	/* returns possible twin after altering it to become underlay */
-	ScriptedAnimation* DetachTwin();
+	std::unique_ptr<ScriptedAnimation> DetachTwin();
 
 private:
-	Animation* PrepareAnimation(const AnimationFactory& af, Animation::index_t cycle, Animation::index_t i, bool loop = false) const;
+	Holder<Animation> PrepareAnimation(const AnimationFactory& af, Animation::index_t cycle, Animation::index_t i, bool loop = false) const;
 	bool UpdatePhase();
 	static bool InTurnBasedTimeStop();
 	/* a time stop holds the animation */

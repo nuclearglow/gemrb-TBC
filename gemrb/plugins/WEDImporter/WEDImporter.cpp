@@ -1,22 +1,6 @@
-/* GemRB - Infinity Engine Emulator
- * Copyright (C) 2003 The GemRB Project
- *
- * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
- * of the License, or (at your option) any later version.
- *
- * This program is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
- * GNU General Public License for more details.
- *
- * You should have received a copy of the GNU General Public License
- * along with this program; if not, write to the Free Software
- * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.
- *
- *
- */
+// SPDX-FileCopyrightText: 2003 Contributors to the GemRB project <https://gemrb.org>
+//
+// SPDX-License-Identifier: GPL-2.0-or-later
 
 #include "WEDImporter.h"
 
@@ -214,13 +198,17 @@ int WEDImporter::AddOverlay(TileMap* tm, const Overlay* newOverlays, bool rain) 
 			str->ReadWord(secondary);
 			str->Read(&overlaymask, 1); // bFlags in the original
 			str->Read(&animspeed, 1);
-			// WORD    wFlags in the original (currently unused)
+			// WORD    wFlags used at runtime in the original for door open/close switching (redundant)
 			if (animspeed == 0) {
 				animspeed = ANI_DEFAULT_FRAMERATE;
 			}
 			str->Seek(newOverlays->TILOffset + startindex * 2, GEM_STREAM_START);
 			std::vector<ieWord> indices(count);
-			str->ReadArray(indices);
+			// WED stores these words little-endian. ReadArray is a raw byte copy,
+			// which turns tile 19 into 4864 on big-endian m68k.
+			for (auto& index : indices) {
+				str->ReadWord(index);
+			}
 
 			Tile* tile;
 			if (secondary == 0xffff) {
@@ -354,7 +342,10 @@ std::vector<ieWord> WEDImporter::GetDoorIndices(const ResRef& resref, bool& Base
 	//Reading Door Tile Cells
 	str->Seek(DoorTilesOffset + (DoorTileStart * 2), GEM_STREAM_START);
 	auto DoorTiles = std::vector<ieWord>(DoorTileCount);
-	str->ReadArray(DoorTiles);
+	// not using ReadArray to get correct values on big-endian machines
+	for (auto& tile : DoorTiles) {
+		str->ReadWord(tile);
+	}
 
 	BaseClosed = DoorClosed != 0;
 	return DoorTiles;

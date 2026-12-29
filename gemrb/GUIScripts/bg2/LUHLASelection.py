@@ -1,20 +1,6 @@
-# GemRB - Infinity Engine Emulator
-# Copyright (C) 2003-2004 The GemRB Project
+# SPDX-FileCopyrightText: 2003 Contributors to the GemRB project <https://gemrb.org>
 #
-# This program is free software; you can redistribute it and/or
-# modify it under the terms of the GNU General Public License
-# as published by the Free Software Foundation; either version 2
-# of the License, or (at your option) any later version.
-#
-# This program is distributed in the hope that it will be useful,
-# but WITHOUT ANY WARRANTY; without even the implied warranty of
-# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
-# GNU General Public License for more details.
-#
-# You should have received a copy of the GNU General Public License
-# along with this program; if not, write to the Free Software
-# Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.
-#
+# SPDX-License-Identifier: GPL-2.0-or-later
 
 import GemRB
 from GUIDefines import *
@@ -28,7 +14,7 @@ import CommonTables
 # HLA selection
 HLAWindow = 0		# << HLA selection window
 HLAAbilities = []	# << all learnable HLA abilities
-HLANewAbilities = []	# << selected HLA abilites
+HLANewAbilities = []	# << selected HLA abilities
 HLADoneButton = 0	# << done button
 HLATextArea = 0		# << HLA ability description area
 HLACount = 0		# << number of HLA selections left
@@ -176,9 +162,9 @@ def HLAShowAbilities ():
 
 	j = ( GemRB.GetVar("HLATopIndex") + 1 ) * 5 - 5
 
-	# we have a grid of 24+1 abilites
+	# we have a grid of 24+1 abilities
 	for i in range (25):
-		# ensure we can learn this many abilites
+		# ensure we can learn this many abilities
 		if len (HLAAbilities) < 25 and i == 24: #break if we don't need extra 25th button
 			break
 		SpellButton = HLAWindow.GetControl (i)
@@ -315,7 +301,7 @@ def HLAMarkButton (i, select):
 	return
 
 def GetHLAs ():
-	"""Updates HLAAbilites with all the choosable class HLAs.
+	"""Updates HLAAbilities with all the choosable class HLAs.
 
 	HLAAbilities[x][0] is the given HLAs spell reference.
 	HLAAbilities[x][1] is true if the HLAs prerequisites have been met."""
@@ -324,8 +310,7 @@ def GetHLAs ():
 
 	# get some needed values
 	Kit = GUICommon.GetKitIndex (pc)
-	IsDual = GUICommon.IsDualClassed (pc, 0)
-	IsDual = IsDual[0] > 0
+	IsDual = GUICommon.IsDualClassed (pc)
 	MaxHLACount = 0
 	Morality = GemRB.GetPlayerStat (pc, IE_ALIGNMENT) % 16 # 1 good, 2 neutral, 3 evil
 
@@ -338,15 +323,13 @@ def GetHLAs ():
 
 	# get all the HLAs for each class
 	for i in range (NumClasses):
-		ClassName = GUICommon.GetClassRowName (Classes[i], "class")
 		CurrentLevel = Level[i]
+		ClassName = GUICommon.GetClassRowName (Classes[i], "class")
+		KitName = GUICommon.GetKitRowName (pc, NumClasses == 1 and not IsDual, Kit)
 
-		if Kit != 0 and NumClasses == 1 and not IsDual: # kitted single-class
-			KitName = CommonTables.KitList.GetValue (Kit, 0)
-			HLAClassTable = "lu" + HLAAbbrTable.GetValue (KitName, "ABBREV")
+		if KitName != ClassName: # kitted single-class
 			ClassName = KitName
-		else: # everyone else
-			HLAClassTable = "lu" + HLAAbbrTable.GetValue (ClassName, "ABBREV")
+		HLAClassTable = "lu" + HLAAbbrTable.GetValue (ClassName, "ABBREV")
 
 		# actually load the table
 		HLAClassTable = GemRB.LoadTable (HLAClassTable)

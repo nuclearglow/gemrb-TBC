@@ -1,22 +1,6 @@
-/* GemRB - Infinity Engine Emulator
- * Copyright (C) 2003 The GemRB Project
- *
- * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
- * of the License, or (at your option) any later version.
-
- * This program is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
- * GNU General Public License for more details.
-
- * You should have received a copy of the GNU General Public License
- * along with this program; if not, write to the Free Software
- * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.
- *
- *
- */
+// SPDX-FileCopyrightText: 2003 Contributors to the GemRB project <https://gemrb.org>
+//
+// SPDX-License-Identifier: GPL-2.0-or-later
 
 #ifndef RESOURCEMANGER_H
 #define RESOURCEMANGER_H
@@ -53,6 +37,7 @@ public:
 	bool AddSource(const path_t& path, const std::string& description, PluginID type, int flags = 0);
 	/** Returns the first source with this description, or nullptr */
 	ResourceSource* GetSource(const std::string& description) const;
+	void AddPathToSource(const path_t& path, const std::string& description);
 
 	/** returns true if resource exists */
 	bool Exists(const String& resRef, SClass_ID type, bool silent = false) const;
@@ -62,14 +47,14 @@ public:
 	DataStream* GetResourceStream(StringView resname, SClass_ID type, bool silent = false) const;
 
 	template<class T>
-	inline ResourceHolder<T> GetResourceHolder(StringView resname, bool silent = false, ieWord prefferedType = 0) const
+	inline ResourceHolder<T> GetResourceHolder(StringView resname, bool silent = false, ieWord preferredType = 0) const
 	{
-		return std::static_pointer_cast<T>(GetResource(resname, &T::ID, silent, prefferedType));
+		return std::static_pointer_cast<T>(GetResource(resname, &T::ID, silent, preferredType));
 	}
 
 private:
 	/** Returns Resource object associated to given resource */
-	ResourceHolder<Resource> GetResource(StringView resname, const TypeID* type, bool silent = false, ieWord prefferedType = 0) const;
+	ResourceHolder<Resource> GetResource(StringView resname, const TypeID* type, bool silent = false, ieWord preferredType = 0) const;
 
 	std::vector<PluginHolder<ResourceSource>> searchPath;
 };

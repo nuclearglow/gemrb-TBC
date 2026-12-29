@@ -1,21 +1,7 @@
-# GemRB - Infinity Engine Emulator
-# Copyright (C) 2003 The GemRB Project
+# SPDX-FileCopyrightText: 2003 Contributors to the GemRB project <https://gemrb.org>
 #
-# This program is free software; you can redistribute it and/or
-# modify it under the terms of the GNU General Public License
-# as published by the Free Software Foundation; either version 2
-# of the License, or (at your option) any later version.
-#
-# This program is distributed in the hope that it will be useful,
-# but WITHOUT ANY WARRANTY; without even the implied warranty of
-# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-# GNU General Public License for more details.
-#
-# You should have received a copy of the GNU General Public License
-# along with this program; if not, write to the Free Software
-# Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
-#
-#
+# SPDX-License-Identifier: GPL-2.0-or-later
+
 # character generation, feats (GUICG6)
 import GemRB
 import GUICommon
@@ -213,16 +199,14 @@ def OpenFeatsWindow(chargen=0):
 
 	if chargen:
 		pc = GemRB.GetVar ("Slot")
-		Race = GemRB.GetVar ("Race")
-		RaceIndex = CommonTables.Races.FindValue (3, Race)
+		RaceName = GUICommon.GetRaceRowName (pc, GemRB.GetVar ("Race"))
 		ClassIndex = GemRB.GetVar ("Class") - 1
 		Level = LevelDiff = 1
 		ButtonCount = 10
 		LUStat = 0
 	else:
 		pc = GemRB.GameGetSelectedPCSingle ()
-		Race = IDLUCommon.GetRace (pc)
-		RaceIndex = Race
+		RaceName = GUICommon.GetRaceRowName (pc)
 		# instead of the base class, lookup its kit if any
 		# luckily you can only have one kit per class
 		ClassIndex = GemRB.GetVar ("LUClass") or 0
@@ -230,7 +214,7 @@ def OpenFeatsWindow(chargen=0):
 		# for faking having leveled up already, so the level checks work
 		LUStat = IDLUCommon.Levels[ClassIndex]
 		if KitID != 0:
-			KitIndex = CommonTables.Classes.FindValue ("ID", KitID)
+			KitIndex = CommonTables.ClassText.FindValue ("CLASSID", KitID)
 			ClassIndex = KitIndex
 		Level = GemRB.GetPlayerStat (pc, IE_CLASSLEVELSUM) + 1
 		LevelDiff = GemRB.GetVar ("LevelDiff") or 0
@@ -242,9 +226,8 @@ def OpenFeatsWindow(chargen=0):
 			if Level <= 9 and Level+LevelDiff >= 9:
 				GemRB.SetFeat (pc, FEAT_IMPROVED_EVASION, 1)
 
-	RaceName = CommonTables.Races.GetRowName (RaceIndex)
 	# could use column ID as well, but they tend to change :)
-	RaceColumn = CommonTables.Races.GetValue(RaceName, "SKILL_COLUMN")
+	RaceColumn = CommonTables.RaceData.GetValue (RaceName, "SKILL_COLUMN")
 
 	ClassName = KitName = GUICommon.GetClassRowName (ClassIndex, "index")
 	# classcolumn is base class or 0 if it is not a kit
@@ -252,7 +235,7 @@ def OpenFeatsWindow(chargen=0):
 	if ClassColumn < 0:  #it was already a base class
 		ClassColumn = ClassIndex
 		# feats.2da is transposed, but has the same ordering
-		FeatsClassColumn = ClassIndex + 3 # CommonTables.Classes.GetValue (ClassName, "ID") + 2
+		FeatsClassColumn = ClassIndex + 3 # CommonTables.ClassText.GetValue (ClassName, "CLASSID") + 2
 	else:
 		FeatsClassColumn = ClassColumn + 3
 
@@ -276,7 +259,7 @@ def OpenFeatsWindow(chargen=0):
 	#this one exists only for clerics
 	# Although it should be made extendable to all kits
 	# A FEAT_COLUMN is needed in classes.2da or better yet, a whole new 2da
-	if CommonTables.Classes.GetValue (ClassName, "CLASS") == CommonTables.Classes.GetValue ("CLERIC", "ID"):
+	if CommonTables.Classes.GetValue (ClassName, "CLASS") == CommonTables.ClassText.GetValue ("CLERIC", "CLASSID"):
 		if KitColumn:
 			# 3 to get to the class columns (feats.2da) and 11 to get to these cleric kit columns
 			KitColumn = 3 + KitColumn + 11
@@ -289,7 +272,7 @@ def OpenFeatsWindow(chargen=0):
 	#racial abilities which seem to be hardcoded in the IWD2 engine
 	#are implemented in races.2da
 	if chargen:
-		PointsLeft += CommonTables.Races.GetValue(RaceName,'FEATBONUS')
+		PointsLeft += CommonTables.RaceData.GetValue (RaceName, 'FEATBONUS')
 	###
 
 	if PointsLeft == 0:
@@ -342,7 +325,7 @@ def OpenFeatsWindow(chargen=0):
 	#decrease it with the number of controls on screen (list size)
 	TopIndex = 0
 	GemRB.SetVar("TopIndex",0)
-	ScrollBarControl.SetVarAssoc("TopIndex",RowCount-10)
+	ScrollBarControl.SetVarAssoc ("TopIndex", 0, 0, RowCount - 10)
 	FeatWindow.SetEventProxy(ScrollBarControl)
 
 	DoneButton.OnPress (NextPress)
@@ -454,9 +437,10 @@ def Check_AllOfThreeGE(pl, ass, a, bs, b, cs, c, *garbage):
 	return True
 
 def Check_IsCaster(pl, *garbage):
+	# paladins and rangers get immediate casting feat access, despite getting spells only later
 	# CLASSLEVELMAGE is IE_LEVEL2 (pst)
 	possible_casters = { IE_LEVEL2:1, IE_LEVELCLERIC:1, IE_LEVELDRUID:1,
-		IE_LEVELSORCERER:1, IE_LEVELPALADIN:4, IE_LEVELRANGER:4, IE_LEVELBARD:2 }
+		IE_LEVELSORCERER:1, IE_LEVELPALADIN:1, IE_LEVELRANGER:1, IE_LEVELBARD:1 }
 	Caster = False
 
 	for stat in possible_casters:

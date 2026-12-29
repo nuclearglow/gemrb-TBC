@@ -124,8 +124,8 @@ SECTIONS = (
 	)),
 	("Real time with pause", (
 		Action ("PAUSE", "R", PRESS, "engine", "Pause, continue", "the game stops or continues.", ["Space"]),
-		Action ("PARTY_AI", "R", PRESS, "GUICommonWindows.AIPress", "Party AI on, off", "with the AI, the characters also act without an order.", []),
-		Action ("REST", "R", PRESS, "GUICommonWindows.RestPress", "Rest", "the party rests.", ["R"]),
+		Action ("PARTY_AI", "R", PRESS, "MenuWindow.AIPress", "Party AI on, off", "with the AI, the characters also act without an order.", []),
+		Action ("REST", "R", PRESS, "MenuWindow.RestPress", "Rest", "the party rests.", ["R"]),
 	)),
 	("Turn Based Combat", (
 		Action ("TB_MODE", "RF", RELEASE, "engine", "Turn based mode on, off", "fights run in turns or in real time.", ["Enter"], NEEDED),

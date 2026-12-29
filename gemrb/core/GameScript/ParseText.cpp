@@ -1,20 +1,6 @@
-/* GemRB - Infinity Engine Emulator
- * Copyright (C) 2024 The GemRB Project
- *
- * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
- * of the License, or (at your option) any later version.
- *
- * This program is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
- *
- * You should have received a copy of the GNU General Public License
- * along with this program; if not, write to the Free Software
- * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.
- */
+// SPDX-FileCopyrightText: 2024 Contributors to the GemRB project <https://gemrb.org>
+//
+// SPDX-License-Identifier: GPL-2.0-or-later
 
 // Parser of plain text scripts as found in dialogs or used internally
 
@@ -75,7 +61,7 @@ static int ParseIntParam(const char*& src, const char*& str)
 	if (*str == '*') { // there may be an IDS table
 		str++;
 		ResRef idsTabName;
-		char* cur = idsTabName.begin();
+		auto cur = idsTabName.begin();
 		const char* end = idsTabName.bufend();
 		while (cur != end && *str != ',' && *str != ')') {
 			*cur = *str;
@@ -91,7 +77,7 @@ static int ParseIntParam(const char*& src, const char*& str)
 	return strtosigned<int>(src, const_cast<char**>(&src));
 }
 
-static void ParseIdsTarget(const char*& src, Object*& object)
+static void ParseIdsTarget(const char*& src, Holder<Object> object)
 {
 	for (int i = 0; i < DialogObjectIDSCount; i++) {
 		int fieldIndex = DialogObjectIDSOrder[i];
@@ -108,10 +94,10 @@ static void ParseIdsTarget(const char*& src, Object*& object)
 #define SKIP_ARGUMENT() \
 	while (*str && (*str != ',') && (*str != ')')) str++
 
-static void ParseObject(const char*& str, const char*& src, Object*& object)
+static Holder<Object> ParseObject(const char*& str, const char*& src)
 {
 	SKIP_ARGUMENT();
-	object = new Object();
+	auto object = MakeHolder<Object>();
 	switch (*src) {
 		case ')':
 			// missing parameter
@@ -156,6 +142,7 @@ static void ParseObject(const char*& str, const char*& src, Object*& object)
 			}
 			src += Nesting; // skipping )
 	}
+	return object;
 }
 
 // some iwd2 dialogs use # instead of " for delimiting parameters (11phaen, 30gobpon, 11oswald)
@@ -168,10 +155,27 @@ inline bool IsParamDelimiter(const char* src)
 	return *(src - 1) == '(' || *(src - 1) == ',' || *(src + 1) == ')';
 }
 
-// this function was lifted from GenerateAction, to make it clearer
-Action* GenerateActionCore(const char* src, const char* str, unsigned short actionID)
+// end of an action parameter: a top-level ',' or ')', or the end of the string
+static const char* FindActionParamEnd(const char* src)
 {
-	Action* newAction = new Action(true);
+	int openParenthesisCount = 0;
+	for (; *src; src++) {
+		if (*src == '(') {
+			openParenthesisCount++;
+		} else if (*src == ')') {
+			if (!openParenthesisCount) break;
+			openParenthesisCount--;
+		} else if (*src == ',' && !openParenthesisCount) {
+			break;
+		}
+	}
+	return src;
+}
+
+// this function was lifted from GenerateAction, to make it clearer
+Holder<Action> GenerateActionCore(const char* src, const char* str, unsigned short actionID)
+{
+	auto newAction = Action::MakeAction();
 	newAction->actionID = actionID;
 	// this flag tells us to merge 2 consecutive strings together to get
 	// a variable (context+variablename)
@@ -180,9 +184,9 @@ Action* GenerateActionCore(const char* src, const char* str, unsigned short acti
 	int stringsCount = 0;
 	int intCount = 0;
 	if (actionflags[newAction->actionID] & AF_DIRECT) {
-		Object* tmp = new Object();
+		auto tmp = MakeHolder<Object>();
 		tmp->objectFields[0] = -1;
-		newAction->objects[objectCount++] = tmp;
+		newAction->objects[objectCount++] = std::move(tmp);
 	}
 	// here is the Action; now we need to evaluate the parameters, if any
 	if (*str != ')')
@@ -193,7 +197,6 @@ Action* GenerateActionCore(const char* src, const char* str, unsigned short acti
 			switch (*str) {
 				default:
 					Log(WARNING, "GSUtils", "Invalid type: {}", str);
-					delete newAction;
 					return nullptr;
 
 				case 'p': // Point
@@ -223,47 +226,23 @@ Action* GenerateActionCore(const char* src, const char* str, unsigned short acti
 					// Action - only ActionOverride takes such a parameter
 					{
 						SKIP_ARGUMENT();
-						std::string action(257, '\0');
-						int i = 0;
-						int openParenthesisCount = 0;
-						while (true) {
-							if (*src == ')') {
-								if (!openParenthesisCount) {
-									break;
-								}
-								openParenthesisCount--;
-							} else {
-								if (*src == '(') {
-									openParenthesisCount++;
-								} else {
-									if ((*src == ',') && !openParenthesisCount) {
-										break;
-									}
-								}
-							}
-							action[i] = *src;
-							i++;
-							src++;
-						}
-						Action* act = GenerateAction(std::move(action));
+						const char* actionStart = src;
+						src = FindActionParamEnd(src);
+						Holder<Action> act = GenerateAction(std::string(actionStart, src));
 						if (!act) {
-							delete newAction;
 							return nullptr;
 						}
-						act->objects[0] = newAction->objects[0];
-						newAction->objects[0] = nullptr; // avoid freeing of object
-						delete newAction; // freeing action
-						newAction = act;
+						act->objects[0] = std::move(newAction->objects[0]);
+						newAction = std::move(act);
 					}
 					break;
 
 				case 'o': // Object
 					if (objectCount == 3) {
 						Log(ERROR, "GSUtils", "Invalid object count!");
-						delete newAction;
 						return nullptr;
 					}
-					ParseObject(str, src, newAction->objects[objectCount++]);
+					newAction->objects[objectCount++] = ParseObject(str, src);
 					break;
 
 				case 's': // String
@@ -296,7 +275,6 @@ Action* GenerateActionCore(const char* src, const char* str, unsigned short acti
 						// NOTE: if strings ever need a ',' inside, this is will need to change
 						while (*src != ',' && !IsParamDelimiter(src)) {
 							if (*src == 0) {
-								delete newAction;
 								return nullptr;
 							}
 							// sizeof(context+name) = 40
@@ -315,7 +293,6 @@ Action* GenerateActionCore(const char* src, const char* str, unsigned short acti
 							str++;
 							if (*str != 's') {
 								Log(ERROR, "GSUtils", "Invalid mergestrings: {}", str);
-								delete newAction;
 								return nullptr;
 							}
 							SKIP_ARGUMENT();
@@ -326,14 +303,13 @@ Action* GenerateActionCore(const char* src, const char* str, unsigned short acti
 							}
 
 							// this works only if there are no spaces
-							if (*src++ != ',' || *src++ != '"') {
-								break;
-							}
+							if (*src++ != ',') break;
+							if (*src++ != '"') break;
+
 							// reading the context string
 							i = 0;
 							while (*src != '"') {
 								if (*src == 0) {
-									delete newAction;
 									return nullptr;
 								}
 								if (i++ < 6) {
@@ -356,9 +332,9 @@ Action* GenerateActionCore(const char* src, const char* str, unsigned short acti
 }
 
 
-Trigger* GenerateTriggerCore(const char* src, const char* str, int trIndex, int negate)
+Holder<Trigger> GenerateTriggerCore(const char* src, const char* str, int trIndex, int negate)
 {
-	Trigger* newTrigger = new Trigger();
+	Holder<Trigger> newTrigger = MakeHolder<Trigger>();
 	newTrigger->triggerID = (unsigned short) triggersTable->GetValueIndex(trIndex) & 0x3fff;
 	newTrigger->flags = (unsigned short) negate;
 	int mergeStrings = triggerflags[newTrigger->triggerID] & TF_MERGESTRINGS;
@@ -373,7 +349,6 @@ Trigger* GenerateTriggerCore(const char* src, const char* str, int trIndex, int 
 			switch (*str) {
 				default:
 					Log(ERROR, "GSUtils", "Invalid type: {}", str);
-					delete newTrigger;
 					return nullptr;
 
 				case 'p': // Point
@@ -400,7 +375,7 @@ Trigger* GenerateTriggerCore(const char* src, const char* str, int trIndex, int 
 					break;
 
 				case 'o': // Object
-					ParseObject(str, src, newTrigger->objectParameter);
+					newTrigger->objectParameter = ParseObject(str, src);
 					break;
 
 				case 's': // String
@@ -427,7 +402,6 @@ Trigger* GenerateTriggerCore(const char* src, const char* str, int trIndex, int 
 						// BUT at the same time, some bg2 mod prefixes use it too (eg. Tashia)
 						while (!IsParamDelimiter(src)) {
 							if (*src == 0) {
-								delete newTrigger;
 								return nullptr;
 							}
 
@@ -444,7 +418,6 @@ Trigger* GenerateTriggerCore(const char* src, const char* str, int trIndex, int 
 							str++;
 							if (*str != 's') {
 								Log(ERROR, "GSUtils", "Invalid mergestrings 2: {}", str);
-								delete newTrigger;
 								return nullptr;
 							}
 							SKIP_ARGUMENT();
@@ -455,14 +428,14 @@ Trigger* GenerateTriggerCore(const char* src, const char* str, int trIndex, int 
 							}
 
 							// this works only if there are no spaces
-							if (*src++ != '"' || *src++ != ',' || *src++ != '"') {
-								break;
-							}
+							if (*src++ != '"') break;
+							if (*src++ != ',') break;
+							if (*src++ != '"') break;
+
 							// reading the context string
 							i = 0;
 							while (*src != '"' && (*src != '#' || (*(src - 1) != '(' && *(src - 1) != ','))) {
 								if (*src == 0) {
-									delete newTrigger;
 									return nullptr;
 								}
 
@@ -485,7 +458,7 @@ Trigger* GenerateTriggerCore(const char* src, const char* str, int trIndex, int 
 	return newTrigger;
 }
 
-Trigger* GenerateTrigger(std::string string)
+Holder<Trigger> GenerateTrigger(std::string string)
 {
 	StringToLower(string);
 	ScriptDebugLog(DebugMode::TRIGGERS, "Compiling: '{}'", string);
@@ -496,15 +469,21 @@ Trigger* GenerateTrigger(std::string string)
 		++start;
 		negate = TF_NEGATE;
 	}
-	strpos_t len = string.find_first_of('(', start) + 1 - start; // including (
-	int i = triggersTable->FindString(StringView(string.c_str() + start, len));
+	strpos_t paren = string.find_first_of('(', start);
+	strpos_t len = paren + 1 - start; // including (
+	int i = paren == std::string::npos ? -1 : triggersTable->FindString(StringView(string.c_str() + start, len));
 	if (i < 0) {
 		Log(ERROR, "GameScript", "Invalid scripting trigger: '{}'", string);
 		return nullptr;
 	}
+	// InitializeIEScript skipped too high ids, but they are still in the table
+	if ((triggersTable->GetValueIndex(i) & 0x3fff) >= MAX_TRIGGERS) {
+		Log(ERROR, "GameScript", "Unsupported (too high) scripting trigger: '{}'", string);
+		return nullptr;
+	}
 	const char* src = string.c_str() + start + len;
 	const char* str = triggersTable->GetStringIndex(i).c_str() + len;
-	Trigger* trigger = GenerateTriggerCore(src, str, i, negate);
+	Holder<Trigger> trigger = GenerateTriggerCore(src, str, i, negate);
 	if (!trigger) {
 		Log(ERROR, "GameScript", "Malformed scripting trigger: '{}'", string);
 		return nullptr;
@@ -513,15 +492,19 @@ Trigger* GenerateTrigger(std::string string)
 	return trigger;
 }
 
-Action* GenerateAction(std::string actionString, bool silent)
+Holder<Action> GenerateAction(std::string actionString, bool silent)
 {
-	Action* action = nullptr;
+	Holder<Action> action = nullptr;
 
 	StringToLower(actionString);
 	ScriptDebugLog(DebugMode::ACTIONS, "Compiling: '{}'", actionString);
 
-	auto len = actionString.find_first_of('(') + 1; //including (
-	assert(len != std::string::npos);
+	auto paren = actionString.find_first_of('(');
+	if (paren == std::string::npos) {
+		Log(ERROR, "GameScript", "Invalid scripting action: '{}'; actions require parentheses after the name", actionString);
+		return action;
+	}
+	auto len = paren + 1; //including (
 	const char* src = &actionString[len];
 	int i = -1;
 	const char* str;
@@ -557,11 +540,11 @@ Action* GenerateAction(std::string actionString, bool silent)
 	return action;
 }
 
-Action* GenerateActionDirect(std::string string, const Scriptable* object)
+Holder<Action> GenerateActionDirect(std::string string, const Scriptable* object)
 {
-	Action* action = GenerateAction(std::move(string));
+	Holder<Action> action = GenerateAction(std::move(string));
 	if (!action) return nullptr;
-	Object* tmp = action->objects[1];
+	Holder<Object> tmp = action->objects[1];
 	if (tmp && tmp->objectFields[0] == -1) {
 		tmp->objectFields[1] = object->GetGlobalID();
 	}

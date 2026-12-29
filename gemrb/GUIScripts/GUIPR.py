@@ -1,20 +1,6 @@
-# GemRB - Infinity Engine Emulator
-# Copyright (C) 2003-2004 The GemRB Project
+# SPDX-FileCopyrightText: 2003 Contributors to the GemRB project <https://gemrb.org>
 #
-# This program is free software; you can redistribute it and/or
-# modify it under the terms of the GNU General Public License
-# as published by the Free Software Foundation; either version 2
-# of the License, or (at your option) any later version.
-#
-# This program is distributed in the hope that it will be useful,
-# but WITHOUT ANY WARRANTY; without even the implied warranty of
-# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-# GNU General Public License for more details.
-#
-# You should have received a copy of the GNU General Public License
-# along with this program; if not, write to the Free Software
-# Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.
-#
+# SPDX-License-Identifier: GPL-2.0-or-later
 
 
 # GUIPR.py - scripts to control the priest spells windows from the GUIPR winpack
@@ -142,11 +128,19 @@ def UpdatePriestWindow (Window):
 			Button.EnableBorder (0, 0)
 
 	known_cnt = GemRB.GetKnownSpellsCount (pc, spelltype, level)
+	# bg2 sorted the spells
+	knownSpells = []
+	for i in range (known_cnt):
+		ks = GemRB.GetKnownSpell (pc, spelltype, level, i)
+		knownSpells.append ((ks, i))
+	if GameCheck.IsBG2OrEE () or GameCheck.IsBGEE ():
+		knownSpells.sort (key = lambda tpl: GemRB.GetString (GemRB.GetSpell (tpl[0]["SpellResRef"])["SpellName"]))
+
 	btncount = GUICommon.GetGUISpellButtonCount()
 	i = 0
 	for i in range (known_cnt):
 		Button = Window.GetControl (27 + i)
-		ks = GemRB.GetKnownSpell (pc, spelltype, level, i)
+		ks = knownSpells[i][0]
 		Button.SetSpellIcon (ks['SpellResRef'], 0)
 		if not GameCheck.IsBG2EE ():
 			Button.SetFlags (IE_GUI_BUTTON_NO_IMAGE, OP_NAND)
@@ -154,9 +148,10 @@ def UpdatePriestWindow (Window):
 		spell = GemRB.GetSpell (ks['SpellResRef'])
 		Button.OnRightPress (BindControlCallbackParams(OpenPriestSpellInfoWindow, spell))
 		Button.SetTooltip (spell['SpellName'])
-		Button.SetVarAssoc ("Memorized", i)
+		Button.SetVarAssoc ("Memorized", knownSpells[i][1])
 
-	if known_cnt == 0: i = -1
+	if known_cnt == 0:
+		i = -1
 	for i in range (i + 1, btncount):
 		Button = Window.GetControl (27 + i)
 		
@@ -241,9 +236,8 @@ def OnPriestMemorizeSpell (btn):
 	index = btn.Value
 	if GemRB.MemorizeSpell (pc, spelltype, level, index):
 		GemRB.PlaySound ("GAM_24")
-		Button = PriestSpellWindow.GetControl(index + 27)
-		Button.SetAnimation (FlashResRef, 0, A_ANI_PLAYONCE | A_ANI_BLEND)
-		Button.OnAnimEnd(Complete)
+		btn.SetAnimation (FlashResRef, 0, A_ANI_PLAYONCE | A_ANI_BLEND)
+		btn.OnAnimEnd(Complete)
 
 	return
 

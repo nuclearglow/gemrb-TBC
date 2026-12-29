@@ -1,22 +1,6 @@
-/* GemRB - Infinity Engine Emulator
- * Copyright (C) 2003 The GemRB Project
- *
- * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
- * of the License, or (at your option) any later version.
-
- * This program is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
-
- * You should have received a copy of the GNU General Public License
- * along with this program; if not, write to the Free Software
- * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.
- *
- *
- */
+// SPDX-FileCopyrightText: 2003 Contributors to the GemRB project <https://gemrb.org>
+//
+// SPDX-License-Identifier: GPL-2.0-or-later
 
 #ifndef SCRIPTABLE_H
 #define SCRIPTABLE_H
@@ -24,8 +8,8 @@
 #include "exports.h"
 #include "ie_types.h"
 
+#include "Holder.h"
 #include "OverHeadText.h"
-#include "PathFinder.h"
 
 #include <list>
 #include <map>
@@ -117,6 +101,7 @@ class Spell;
 #define XP_PICKPOCKET 3 // gemrb extension
 
 using ScriptID = ieDword;
+using NavmapPoint = Point;
 
 using ScriptableType = enum ScriptableType { ST_ACTOR = 0,
 					     ST_PROXIMITY = 1,
@@ -269,8 +254,8 @@ protected: //let Actor access this
 	ieVariable scriptName;
 	ieDword InternalFlags = 0; // for triggers
 	ResRef Dialog;
-	std::list<Action*> actionQueue;
-	Action* CurrentAction = nullptr;
+	std::list<Holder<Action>> actionQueue;
+	Holder<Action> CurrentAction = nullptr;
 
 public:
 	ScriptableType Type = ST_ACTOR;
@@ -286,7 +271,7 @@ public:
 	bool CurrentActionInterruptible = true;
 	ieDword CurrentActionTicks = 0;
 
-	std::array<GameScript*, MAX_SCRIPTS> Scripts {};
+	std::array<Holder<GameScript>, MAX_SCRIPTS> Scripts {};
 	int scriptLevel = 0; // currently running script slot
 
 	// The number of times this was updated.
@@ -367,7 +352,7 @@ public:
 	void SetInternalFlag(unsigned int value, BitOp mode);
 	const ieVariable& GetScriptName() const;
 	Map* GetCurrentArea() const;
-	void SetMap(Map* map);
+	virtual void SetMap(Map* map);
 	void SetScriptName(const ieVariable& text);
 	//call this to enable script running as soon as possible
 	void ImmediateEvent();
@@ -377,11 +362,11 @@ public:
 	virtual void ExecuteScript(int scriptCount);
 	void RunScripts(int scriptCount);
 	void AddAction(std::string actStr);
-	void AddAction(Action* aC);
-	void AddActionInFront(Action* aC);
-	Action* GetCurrentAction() const { return CurrentAction; }
-	Action* GetNextAction() const;
-	Action* PopNextAction();
+	void AddAction(Holder<Action> aC);
+	void AddActionInFront(Holder<Action> aC);
+	Holder<Action> GetCurrentAction() const { return CurrentAction; }
+	Holder<Action> GetNextAction() const;
+	Holder<Action> PopNextAction();
 	void ClearActions(int skipFlags = 0);
 	virtual void Stop(int flags = 0);
 	virtual void ReleaseCurrentAction();
@@ -432,7 +417,7 @@ private:
 	void CreateProjectile(const ResRef& spellResRef, ieDword tgt, int level, bool fake);
 	/* do some magic for the weird/awesome wild surges */
 	bool HandleHardcodedSurge(const ResRef& surgeSpell, const Spell* spl, Actor* caster);
-	void ModifyProjectile(Projectile*& pro, Spell* spl, ieDword tgt, int level);
+	void ModifyProjectile(std::unique_ptr<Projectile>& pro, Spell* spl, ieDword tgt, int level);
 	void ResetCastingState(Actor* caster);
 	bool ShowsSpellCast(const Spell* spl, ieDword spellnum) const;
 	void DisplaySpellCastMessage(ieDword tgt, const Spell* spl);

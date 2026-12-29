@@ -1,26 +1,13 @@
-# GemRB - Infinity Engine Emulator
-# Copyright (C) 2003 The GemRB Project
+# SPDX-FileCopyrightText: 2003 Contributors to the GemRB project <https://gemrb.org>
 #
-# This program is free software; you can redistribute it and/or
-# modify it under the terms of the GNU General Public License
-# as published by the Free Software Foundation; either version 2
-# of the License, or (at your option) any later version.
-#
-# This program is distributed in the hope that it will be useful,
-# but WITHOUT ANY WARRANTY; without even the implied warranty of
-# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-# GNU General Public License for more details.
-#
-# You should have received a copy of the GNU General Public License
-# along with this program; if not, write to the Free Software
-# Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
-#
-#
+# SPDX-License-Identifier: GPL-2.0-or-later
+
 #character generation, SubRaces (GUICG54)
 import GemRB
 from GUIDefines import *
 import CharOverview
 import CommonTables
+import GUICommon
 
 RaceWindow = 0
 TextAreaControl = 0
@@ -39,13 +26,11 @@ def OnLoad():
 	for i in range(1, 5):
 		Button = RaceWindow.GetControl(i)
 		Button.SetFlags(IE_GUI_BUTTON_RADIOBUTTON,OP_OR)
-		
-	Race = GemRB.GetVar("BaseRace")
-	RaceName = CommonTables.Races.GetRowName(CommonTables.Races.FindValue(3, Race) )
 
+	RaceName = GUICommon.GetRaceRowName (GemRB.GetVar ("Slot"), GemRB.GetVar("BaseRace"))
 	PureRace = SubRacesTable.GetValue(RaceName , "PURE_RACE")
 	Button = RaceWindow.GetControl(1)
-	RaceStrRef = CommonTables.Races.GetValue(PureRace, "CAP_REF")
+	RaceStrRef = CommonTables.Races.GetValue (PureRace, "UPPERCASE")
 	Button.SetText(RaceStrRef )
 	Button.SetState(IE_GUI_BUTTON_ENABLED)
 	Button.OnPress (SubRacePress)
@@ -64,7 +49,7 @@ def OnLoad():
 			Button.SetText("")
 		else:
 			HasSubRace = PureRace+"_"+HasSubRace
-			RaceStrRef = CommonTables.Races.GetValue(HasSubRace, "CAP_REF")
+			RaceStrRef = CommonTables.Races.GetValue (HasSubRace, "UPPERCASE")
 			Button.SetText(RaceStrRef )
 			Button.SetState(IE_GUI_BUTTON_ENABLED)
 			Button.OnPress (SubRacePress)
@@ -81,7 +66,7 @@ def OnLoad():
 	DoneButton.MakeDefault()
 
 	TextAreaControl = RaceWindow.GetControl(6)
-	TextAreaControl.SetText(CommonTables.Races.GetValue(RaceName, "DESC_REF"))
+	TextAreaControl.SetText(CommonTables.Races.GetValue(RaceName, "DESCSTR"))
 	RaceWindow.SetEventProxy (TextAreaControl)
 
 	DoneButton.OnPress (NextPress)
@@ -91,8 +76,8 @@ def OnLoad():
 
 def SubRacePress():
 	global RaceWindow, TextAreaControl
-	Race = CommonTables.Races.FindValue(3, GemRB.GetVar("Race") )
-	TextAreaControl.SetText(CommonTables.Races.GetValue(Race, 1))
+	RaceName = GUICommon.GetRaceRowName (GemRB.GetVar ("Slot"), GemRB.GetVar("Race"))
+	TextAreaControl.SetText (CommonTables.Races.GetValue (RaceName, "DESCSTR"))
 	return
 
 def BackPress():

@@ -1,42 +1,29 @@
-# GemRB - Infinity Engine Emulator
-# Copyright (C) 2003 The GemRB Project
+# SPDX-FileCopyrightText: 2003 Contributors to the GemRB project <https://gemrb.org>
 #
-# This program is free software; you can redistribute it and/or
-# modify it under the terms of the GNU General Public License
-# as published by the Free Software Foundation; either version 2
-# of the License, or (at your option) any later version.
-#
-# This program is distributed in the hope that it will be useful,
-# but WITHOUT ANY WARRANTY; without even the implied warranty of
-# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-# GNU General Public License for more details.
-#
-# You should have received a copy of the GNU General Public License
-# along with this program; if not, write to the Free Software
-# Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.
-#
+# SPDX-License-Identifier: GPL-2.0-or-later
 
 import random
 
 import GemRB
 import GUICommonWindows
+import MenuWindow
 from GUICommon import BindControlCallbackParams
 from GUIDefines import *
 from ie_stats import *
 
 def GetPortraitButtons(Window, *args):
-	list = []
+	portraitList = []
 	for i in range(6):
 		btn = Window.GetControl(i)
 		btn.SetVarAssoc("portrait", i + 1)
-		list.append(btn)
-	return list
+		portraitList.append(btn)
+	return portraitList
 
 def PortraitButtonHPOnPress (btn):
-	id = btn.ControlID - 6
+	btnID = btn.ControlID - 6
 	hbs = GemRB.GetVar('Health Bar Settings')
-	GemRB.SetVar('Health Bar Settings', hbs ^ (1 << id))
-	UpdatePortraitButton(btn.Window.GetControl(id))
+	GemRB.SetVar ('Health Bar Settings', hbs ^ (1 << btnID))
+	UpdatePortraitButton (btn.Window.GetControl (btnID))
 	return
 
 def SetupButtonBorders (Button):
@@ -53,7 +40,7 @@ def OpenPortraitWindow (pos=WINDOW_RIGHT|WINDOW_VCENTER):
 	# Rest
 	Button = Window.GetControl (6)
 	Button.SetTooltip (11942)
-	Button.OnPress (GUICommonWindows.RestPress)
+	Button.OnPress (MenuWindow.RestPress)
 
 	PortraitButtons = GetPortraitButtons (Window)
 	for Button in PortraitButtons:

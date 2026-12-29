@@ -1,22 +1,6 @@
-/* GemRB - Infinity Engine Emulator
- * Copyright (C) 2003 The GemRB Project
- *
- * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
- * of the License, or (at your option) any later version.
-
- * This program is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
-
- * You should have received a copy of the GNU General Public License
- * along with this program; if not, write to the Free Software
- * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.
- *
- *
- */
+// SPDX-FileCopyrightText: 2003 Contributors to the GemRB project <https://gemrb.org>
+//
+// SPDX-License-Identifier: GPL-2.0-or-later
 
 #include "SaveGameIterator.h"
 
@@ -66,7 +50,7 @@ static std::string ParseGameDate(DataStream* ds)
 	}
 	// bg1 displays 7 hours less in game, sigh
 	if (core->HasFeature(GFFlags::BREAKABLE_WEAPONS)) {
-		GameTime -= 2100;
+		GameTime -= core->Time.startingTime;
 
 		// also read the Chapter global, since bg1 displays it
 		// we don't want to parse the whole dictionary, so just estimate it by
@@ -259,6 +243,8 @@ static bool IsSaveGameSlot(const path_t& Path, const path_t& slotname)
 
 	ftmp = PathJoinExt(dtmp, core->WorldMapName[0], "wmp");
 	if (!FileExists(ftmp)) {
+		// deliberately not logging to not confuse users of games with expansions
+		// e.g. soa/tob saves are stored in the same folder and we need to display one type
 		return false;
 	}
 
@@ -398,7 +384,7 @@ void SaveGameIterator::PruneQuickSave(StringView folder) const
 }
 
 /** Save game to given directory */
-static bool DoSaveGame(const path_t& Path, bool overrideRunning)
+static bool DoSaveGame(const path_t& Path, bool overrideRunning, Holder<Sprite2D> preview)
 {
 	const Game* game = core->GetGame();
 	//saving areas to cache currently in memory
@@ -412,6 +398,16 @@ static bool DoSaveGame(const path_t& Path, bool overrideRunning)
 
 	gamedata->SaveAllStores();
 
+	// Create .wmp file from WorldMap() object
+	path_t wmpPath = Path;
+	if (core->HasFeature(GFFlags::HAS_EE_EFFECTS)) {
+		// create it inside the SAV instead
+		wmpPath = core->config.CachePath;
+	}
+	if (core->WriteWorldMap(wmpPath)) {
+		return false;
+	}
+
 	//compress files in cache named: .STO and .ARE
 	//no .CRE would be saved in cache
 	if (core->CompressSave(Path, overrideRunning)) {
@@ -420,11 +416,6 @@ static bool DoSaveGame(const path_t& Path, bool overrideRunning)
 
 	//Create .gam file from Game() object
 	if (core->WriteGame(Path)) {
-		return false;
-	}
-
-	//Create .wmp file from WorldMap() object
-	if (core->WriteWorldMap(Path)) {
 		return false;
 	}
 
@@ -450,14 +441,7 @@ static bool DoSaveGame(const path_t& Path, bool overrideRunning)
 		}
 	}
 
-	// Create area preview
-	// FIXME: the preview should be passed in by the caller!
-
-	WindowManager* wm = core->GetWindowManager();
-	Holder<Sprite2D> preview = wm->GetScreenshot(wm->GetGameWindow());
-
-	// scale down to get more of the screen and reduce the size
-	preview = VideoDriver->SpriteScaleDown(preview, 5);
+	// Write the area preview image
 	FileStream outfile;
 	outfile.Create(Path, core->GameNameResRef.c_str(), IE_BMP_CLASS_ID);
 	im->PutImage(&outfile, std::move(preview));
@@ -466,7 +450,7 @@ static bool DoSaveGame(const path_t& Path, bool overrideRunning)
 }
 
 static EffectRef fx_disable_rest_ref = { "DisableRest", -1 };
-static int CanSave()
+int SaveGameIterator::CanSave()
 {
 	//some of these restrictions might not be needed
 	// NOTE: can't save  during a rest, chapter information or movie (ref CantSaveMovie)
@@ -524,6 +508,7 @@ static int CanSave()
 	int i = game->GetPartySize(true);
 	while (i--) {
 		const Actor* actor = game->GetPC(i, true);
+		if (!actor) continue;
 		// can't save while (party) actors are in helpless or dead states
 		// STATE_NOSAVE tracks actors not to be stored in GAM, not game saveability
 		if (actor->GetStat(IE_STATE_ID) & (STATE_NOSAVE | STATE_MINDLESS) || actor->GetStat(IE_CHECKFORBERSERK)) {
@@ -549,10 +534,15 @@ static int CanSave()
 		}
 	}
 
-	Point pc1 = game->GetPC(0, true)->Pos;
+	const Actor* leader = game->GetPC(0, true);
+	if (!leader) {
+		displaymsg->DisplayMsgCentered(HCStrings::CantSave, FT_ANY, GUIColors::XPCHANGE);
+		return -1;
+	}
+	Point pc1 = leader->Pos;
 	std::vector<Actor*> nearActors = map->GetAllActorsInRadius(pc1, GA_NO_DEAD | GA_NO_UNSCHEDULED, 15);
 	for (const auto& neighbour : nearActors) {
-		const Action* action = neighbour->GetCurrentAction();
+		auto action = neighbour->GetCurrentAction();
 		if (action && action->flags & AF_DIALOG) {
 			// dialog about to start or similar
 			displaymsg->DisplayMsgCentered(HCStrings::CantSaveDialog2, FT_ANY, GUIColors::XPCHANGE);
@@ -585,7 +575,7 @@ static bool CreateSavePath(path_t& path, int index, StringView slotname)
 	return true;
 }
 
-int SaveGameIterator::CreateSaveGame(int index, bool mqs) const
+int SaveGameIterator::CreateSaveGame(int index, bool mqs, Holder<Sprite2D> preview) const
 {
 	AutoTable tab = gamedata->LoadTable("savegame");
 	StringView slotname;
@@ -625,7 +615,7 @@ int SaveGameIterator::CreateSaveGame(int index, bool mqs) const
 		return GEM_ERROR;
 	}
 
-	if (!DoSaveGame(Path, overrideRunning)) {
+	if (!DoSaveGame(Path, overrideRunning, std::move(preview))) {
 		displaymsg->DisplayMsgCentered(HCStrings::CantSave, FT_ANY, GUIColors::XPCHANGE);
 		return GEM_ERROR;
 	}
@@ -639,13 +629,13 @@ int SaveGameIterator::CreateSaveGame(int index, bool mqs) const
 	return GEM_OK;
 }
 
-int SaveGameIterator::CreateSaveGame(Holder<SaveGame> save, const String& slotname, bool force) const
+int SaveGameIterator::CreateSaveGame(Holder<SaveGame> save, const String& slotname, Holder<Sprite2D> preview, bool force) const
 {
 	auto mbSlotName = MBStringFromString(slotname);
-	return CreateSaveGame(std::move(save), StringView { mbSlotName }, force);
+	return CreateSaveGame(std::move(save), StringView { mbSlotName }, std::move(preview), force);
 }
 
-int SaveGameIterator::CreateSaveGame(Holder<SaveGame> save, StringView slotname, bool force) const
+int SaveGameIterator::CreateSaveGame(Holder<SaveGame> save, StringView slotname, Holder<Sprite2D> preview, bool force) const
 {
 	if (!slotname) {
 		return GEM_ERROR;
@@ -676,6 +666,8 @@ int SaveGameIterator::CreateSaveGame(Holder<SaveGame> save, StringView slotname,
 		//probably the hardcoded slot names should be read by this object
 		//in that case 7 == size of hardcoded slot names array (savegame.2da)
 		index = 7;
+		AutoTable tab = gamedata->LoadTable("savegame", true);
+		if (tab) index = tab->GetRowCount() + 1;
 		for (const auto& save2 : save_slots) {
 			if (save2->GetSaveID() >= index) {
 				index = save2->GetSaveID() + 1;
@@ -704,7 +696,7 @@ int SaveGameIterator::CreateSaveGame(Holder<SaveGame> save, StringView slotname,
 		return GEM_ERROR;
 	}
 
-	if (!DoSaveGame(Path, overrideRunning)) {
+	if (!DoSaveGame(Path, overrideRunning, std::move(preview))) {
 		displaymsg->DisplayMsgCentered(HCStrings::CantSave, FT_ANY, GUIColors::XPCHANGE);
 		return GEM_ERROR;
 	}

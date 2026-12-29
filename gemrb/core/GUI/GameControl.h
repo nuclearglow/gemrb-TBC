@@ -1,21 +1,6 @@
-/* GemRB - Infinity Engine Emulator
- * Copyright (C) 2003 The GemRB Project
- *
- * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
- * of the License, or (at your option) any later version.
-
- * This program is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
- * GNU General Public License for more details.
-
- * You should have received a copy of the GNU General Public License
- * along with this program; if not, write to the Free Software
- * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.
- *
- */
+// SPDX-FileCopyrightText: 2003 Contributors to the GemRB project <https://gemrb.org>
+//
+// SPDX-License-Identifier: GPL-2.0-or-later
 
 /**
  * @file GameControl.h
@@ -74,6 +59,7 @@ private:
 	// mouse coordinates represented in game coordinates
 	Point gameClickPoint;
 	Point screenMousePos;
+	Point touchDownPos;
 	ZoomView zoomView; // the camera
 	Region viewport; // the part of the map to draw. At 100% it is the part on the screen.
 	bool updateVPTimer = true;
@@ -156,7 +142,7 @@ public:
 	static uint32_t DebugFlags;
 	static uint8_t DebugPropVal;
 
-	DialogHandler* dialoghandler = nullptr;
+	std::unique_ptr<DialogHandler> dialoghandler;
 	//the name of the spell to cast
 	ResRef spellName;
 	//using spell or item
@@ -185,6 +171,7 @@ private:
 	void HandleContainer(Container* container, Actor* actor);
 	void HandleDoor(Door* door, Actor* actor);
 
+	void HoverAtTouch(const TouchEvent& te);
 	bool IsDisabledCursor() const override;
 
 	void PerformSelectedAction(const Point& p);
@@ -292,7 +279,6 @@ public:
 	//static void MultipleQuickSaves(int arg);
 	void SetTracker(const Actor* actor, ieDword dist);
 
-	void DrawTooltip(const Point& p) const;
 	String TooltipText() const override;
 	// The tooltip of a creature on the map: what the party knows. Empty if the creature has no tooltip.
 	static String ActorTooltipText(const Actor* actor);

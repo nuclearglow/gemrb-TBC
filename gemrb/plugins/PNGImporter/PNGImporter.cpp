@@ -1,22 +1,6 @@
-/* GemRB - Infinity Engine Emulator
- * Copyright (C) 2003 The GemRB Project
- *
- * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
- * of the License, or (at your option) any later version.
-
- * This program is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
- * GNU General Public License for more details.
-
- * You should have received a copy of the GNU General Public License
- * along with this program; if not, write to the Free Software
- * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.
- *
- *
- */
+// SPDX-FileCopyrightText: 2003 Contributors to the GemRB project <https://gemrb.org>
+//
+// SPDX-License-Identifier: GPL-2.0-or-later
 
 #include "PNGImporter.h"
 
@@ -45,7 +29,7 @@ struct GemRB::PNGInternal {
 
 PNGImporter::PNGImporter(void)
 {
-	inf = new PNGInternal();
+	inf = std::make_unique<PNGInternal>();
 	inf->png_ptr = 0;
 	inf->info_ptr = 0;
 	inf->end_info = 0;
@@ -54,7 +38,6 @@ PNGImporter::PNGImporter(void)
 PNGImporter::~PNGImporter(void)
 {
 	Close();
-	delete inf;
 }
 
 void PNGImporter::Close()
@@ -80,21 +63,21 @@ bool PNGImporter::Import(DataStream* stream)
 		return false;
 	}
 	inf->png_ptr = png_create_read_struct(
-		PNG_LIBPNG_VER_STRING, NULL, NULL, NULL);
+		PNG_LIBPNG_VER_STRING, nullptr, nullptr, nullptr);
 	if (!inf->png_ptr)
 		return false;
 
 	inf->info_ptr = png_create_info_struct(inf->png_ptr);
 	if (!inf->info_ptr) {
-		png_destroy_read_struct(&inf->png_ptr, (png_infopp) NULL,
-					(png_infopp) NULL);
+		png_destroy_read_struct(&inf->png_ptr, (png_infopp) nullptr,
+					(png_infopp) nullptr);
 		return false;
 	}
 
 	inf->end_info = png_create_info_struct(inf->png_ptr);
 	if (!inf->end_info) {
 		png_destroy_read_struct(&inf->png_ptr, &inf->info_ptr,
-					(png_infopp) NULL);
+					(png_infopp) nullptr);
 		return false;
 	}
 
@@ -149,7 +132,7 @@ Holder<Sprite2D> PNGImporter::GetSprite2D()
 		delete[] row_pointers;
 		free(buffer);
 		png_destroy_read_struct(&inf->png_ptr, &inf->info_ptr, &inf->end_info);
-		return NULL;
+		return nullptr;
 	}
 
 	png_read_image(inf->png_ptr, row_pointers);
@@ -207,7 +190,7 @@ int PNGImporter::GetPalette(int colors, Palette& pal)
 		}
 	}
 
-	pal.CopyColors(0, buffer.cbegin(), buffer.cend());
+	pal.CopyColors(buffer);
 
 	return (num_alpha == 1) ? 0 : -1;
 }

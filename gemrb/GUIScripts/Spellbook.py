@@ -1,20 +1,7 @@
-# GemRB - Infinity Engine Emulator
-# Copyright (C) 2011 The GemRB Project
+# SPDX-FileCopyrightText: 2011 Contributors to the GemRB project <https://gemrb.org>
 #
-# This program is free software; you can redistribute it and/or
-# modify it under the terms of the GNU General Public License
-# as published by the Free Software Foundation; either version 2
-# of the License, or (at your option) any later version.
-#
-# This program is distributed in the hope that it will be useful,
-# but WITHOUT ANY WARRANTY; without even the implied warranty of
-# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-# GNU General Public License for more details.
-#
-# You should have received a copy of the GNU General Public License
-# along with this program; if not, write to the Free Software
-# Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.
-#
+# SPDX-License-Identifier: GPL-2.0-or-later
+
 # a library of any functions for spell(book) management
 
 import GemRB
@@ -45,14 +32,17 @@ def itemgetter(*items):
 def GetUsableMemorizedSpells(actor, BookType):
 	memorizedSpells = []
 	spellResRefs = []
+	spellOrder = {}
 	for level in range (20): # Saradas NPC teaches you a level 14 special ...
 		spellCount = GemRB.GetMemorizedSpellsCount (actor, BookType, level, False)
 		for i in range (spellCount):
 			Spell0 = GemRB.GetMemorizedSpell (actor, BookType, level, i)
+			resref = Spell0["SpellResRef"].lower()
+			# Keep the first slot as the sort position even after that copy is depleted.
+			spellOrder.setdefault(resref, len(spellOrder))
 			if not Spell0["Flags"]:
 				# depleted, so skip
 				continue
-			resref = Spell0["SpellResRef"].lower()
 			if resref in spellResRefs:
 				# add another one, so we can get the count more cheaply later
 				spellResRefs.append (resref)
@@ -83,7 +73,7 @@ def GetUsableMemorizedSpells(actor, BookType):
 				spellResRefs.remove(resref)
 			memorizedSpells2.append(spell)
 
-	return memorizedSpells2
+	return sorted(memorizedSpells2, key=lambda spell: spellOrder[spell["SpellResRef"]])
 
 def GetKnownSpells(actor, BookType):
 	knownSpells = []
@@ -205,6 +195,17 @@ def SortUsableSpells(memorizedSpells):
 def SetupSpellIcons(Window, BookType, Start=0, Offset=0):
 	import GUICommon
 	actor = GemRB.GameGetFirstSelectedActor ()
+	actionLevel = GemRB.GetVar ("ActionLevel")
+
+	# prepare for iwd2 modal feats like expertise
+	modalFeats = {}
+	if GameCheck.IsIWD2 () and actionLevel == UAW_INNATES:
+		table = GemRB.LoadTable ("mdfeats", False, True)
+		for idx in range(table.GetRowCount()):
+			rowName = table.GetRowName (idx)
+			spellName = table.GetValue (rowName, "SPELL", GTV_STR)
+			if spellName != "*":
+				modalFeats[spellName] = idx
 
 	# bardsongs weren't saved in iwd1, so learn them now if needed
 	if GameCheck.IsIWD1 () and BookType == (1 << IE_SPELL_TYPE_SONG) and HasSpell (actor, IE_SPELL_TYPE_SONG, 0, "SPIN151") == -1:
@@ -212,7 +213,6 @@ def SetupSpellIcons(Window, BookType, Start=0, Offset=0):
 		GUICommon.AddClassAbilities (actor, "clabbard", level, level)
 
 	classRowName = GUICommon.GetClassRowName (actor)
-	actionLevel = GemRB.GetVar ("ActionLevel")
 	extraActionButton = not (GameCheck.IsIWD2() or GameCheck.IsPST()) and classRowName == "CLERIC_THIEF" and actionLevel == UAW_INNATES
 
 	# check if we're dealing with a temporary spellbook
@@ -332,7 +332,8 @@ def SetupSpellIcons(Window, BookType, Start=0, Offset=0):
 			Button.OnShiftPress (ActionsWindow.SpellShiftPressed)
 
 		if Spell['SpellResRef']:
-			Button.SetSprites ("guibtbut", 0, 0,1,2,3)
+			if not GameCheck.IsIWD2 (): # who else doesn't need it?
+				Button.SetSprites ("guibtbut", 0, 0, 1, 2, 3)
 			Button.SetSpellIcon (Spell['SpellResRef'], 1)
 			Button.SetFlags (IE_GUI_BUTTON_PICTURE|IE_GUI_BUTTON_ALIGN_BOTTOM|IE_GUI_BUTTON_ALIGN_RIGHT, OP_SET)
 			Button.SetTooltip (Spell['SpellName'])
@@ -342,6 +343,11 @@ def SetupSpellIcons(Window, BookType, Start=0, Offset=0):
 				Button.SetText (str(Spell['MemoCount']))
 			else:
 				Button.SetText ("")
+
+		# handle iwd2 modal feats, presented as spells
+		spellRef = Spell['SpellResRef'].upper()
+		if actionLevel == UAW_INNATES and spellRef in modalFeats:
+			HandleModalFeatButton (Button, actor, modalFeats[spellRef], spellRef)
 
 	# scroll right button
 	if More:
@@ -354,6 +360,101 @@ def SetupSpellIcons(Window, BookType, Start=0, Offset=0):
 		else:
 			Button.SetState (IE_GUI_BUTTON_DISABLED)
 			Button.SetFlags (IE_GUI_BUTTON_NO_IMAGE, OP_SET)
+
+def HandleModalFeatButton (Button, actor, modalFeat, spellRef):
+	Button.SetText ("")
+	Button.OnRightPress (None)
+	Button.OnShiftPress (None)
+
+	featStat = modalFeat | EXTRASETTINGS
+	def onPress():
+		if GemRB.GetPlayerStat (actor, featStat):
+			GemRB.SetPlayerStat (actor, featStat, 0)
+		elif featStat not in [ IE_EXPERTISE, IE_POWERATTACK ]:
+			GemRB.SetPlayerStat (actor, featStat, 1)
+			# the other two are handled below
+		import ActionsWindow
+		ActionsWindow.SpellPressed ()
+	Button.OnPress (onPress)
+
+	# mark as selected if enabled
+	featLevel = GemRB.GetPlayerStat (actor, featStat)
+	if featLevel:
+		Button.SetState (IE_GUI_BUTTON_SELECTED)
+	else:
+		Button.SetState (IE_GUI_BUTTON_UNPRESSED)
+	spell = GemRB.GetSpell (spellRef, True)
+	if featLevel > 1:
+		Button.SetText (str(featLevel))
+		Button.SetTooltip (GemRB.GetString (spell['SpellName']) + GemRB.GetString (39831 + featLevel))
+	else:
+		Button.SetTooltip (GemRB.GetString (spell['SpellName']))
+
+	# expertise and power attack have levels; 0 for disabling, 1-5 for amount
+	# we need to present a subspell selection menu
+	def onPress2():
+		import ActionsWindow
+		ActionsWindow.SetActionLevel (UAW_MODALFEATS)
+		ActionsWindow.UpdateActionsWindow ()
+	if featStat == IE_EXPERTISE or featStat == IE_POWERATTACK:
+		GemRB.SetVar ("ModalFeatStat", featStat)
+		Button.OnPress (onPress2)
+
+# Sets up all the action buttons for a player character with a configurable modal feat.
+# This is how expertise and power attack level can be configured.
+def SetupModalFeats (Window, Offset = 0):
+	import GUICommon
+	actor = GemRB.GameGetFirstSelectedActor ()
+
+	# which feat are we dealing with?
+	featStat = GemRB.GetVar ("ModalFeatStat")
+	table = GemRB.LoadTable ("mdfeats", False, True)
+	spellName = table.GetValue (featStat - EXTRASETTINGS, 0, GTV_STR)
+	spell = GemRB.GetSpell (spellName, True)
+
+	# maximum level depends on base attack bonus, since it can't go below zero
+	dets = GemRB.GetCombatDetails (actor, 0)
+	if dets:
+		maxLevel = min(5, dets["ToHitStats"]["Base"])
+	else:
+		maxLevel = 0
+
+	# create the "spell" icon buttons
+	for i in range (12): # GUIBT_COUNT in PCStatsStruct
+		Button = Window.GetControl (i + Offset)
+		Button.OnRightPress (None)
+		Button.OnShiftPress (None)
+		Button.SetText ("")
+		Button.SetVarAssoc ("ModalFeat", i)
+
+		# 1 button to disable plus 5 levels
+		if i > maxLevel:
+			Button.SetState (IE_GUI_BUTTON_DISABLED)
+			Button.SetFlags (IE_GUI_BUTTON_NO_IMAGE, OP_SET)
+			continue
+
+		Button.SetSpellIcon (spell['SpellResRef'], 1)
+		Button.SetFlags (IE_GUI_BUTTON_PICTURE | IE_GUI_BUTTON_ALIGN_BOTTOM | IE_GUI_BUTTON_ALIGN_RIGHT, OP_SET)
+		GUICommon.SetButtonAnchor (Button)
+		# power attack: off / 1-5
+		Button.SetTooltip (GemRB.GetString (spell['SpellName']) + GemRB.GetString (39831 + i))
+		Button.OnPress (SelectModalFeat)
+		if i > 0:
+			Button.SetText (str(i))
+		if i > 0 and GemRB.GetPlayerStat (actor, featStat) == i:
+			Button.SetState (IE_GUI_BUTTON_SELECTED)
+		else:
+			Button.SetState (IE_GUI_BUTTON_UNPRESSED)
+
+def SelectModalFeat ():
+	actor = GemRB.GameGetFirstSelectedActor ()
+	featStat = GemRB.GetVar ("ModalFeatStat")
+	featLevel = GemRB.GetVar ("ModalFeat")
+	GemRB.SetPlayerStat (actor, featStat, featLevel)
+
+	import ActionsWindow
+	ActionsWindow.SetActionLevel (UAW_STANDARD)
+	ActionsWindow.UpdateActionsWindow ()
 
 #################################################################
 # routines used during character generation and levelup
@@ -462,6 +563,16 @@ def GetLearnableMageSpells (Kit, Alignment, Level):
 			Learnable.append (Spell[0])
 	return Learnable
 
+def GetKnownPriestSpells (pc, level, bookType):
+	spells = GetKnownSpellsLevel(pc, bookType, level)
+	outSpells = []
+
+	# maintain output compatibility with GetMageSpells
+	for spell in spells:
+		outSpells.append ([spell["SpellResRef"], 0])
+
+	return outSpells
+
 def GetLearnableDomainSpells (pc, Level, baseClassName = -1):
 	import GUICommon
 	import GUICommonWindows
@@ -500,7 +611,7 @@ def GetLearnablePriestSpells (Class, Alignment, Level, booktype=0):
 	if GameCheck.IsIWD2():
 		row = CommonTables.ClassSkills.FindValue ("SPLTYPE", booktype)
 		rowName = CommonTables.ClassSkills.GetRowName (row)
-		Class = CommonTables.Classes.GetValue (rowName, "ID", GTV_INT)
+		Class = CommonTables.ClassText.GetValue (rowName, "CLASSID", GTV_INT)
 		spells = GetIWD2Spells (0, Usability, Level, Class)
 		spells = [e[0] for e in filter(lambda s: s[1], spells)] # skip disallowed spells
 		return spells
@@ -550,8 +661,9 @@ def SetupSpellLevels (pc, TableName, Type, Level):
 		# do a string lookup since some tables don't have entries for all levels
 		value = Table.GetValue (str(Level), str(i+1), GTV_INT)
 		# specialist mages get an extra spell if they already know that level
+		# same for sorcerer kits in the ees
 		# FIXME: get a general routine to find specialists
-		school = GemRB.GetVar ("MAGESCHOOL") or 0
+		school = GemRB.GetVar ("MAGESCHOOL") or int(IsSorcererKit (pc))
 		if (Type == IE_SPELL_TYPE_WIZARD and school != 0) or \
 			(GameCheck.IsIWD2() and Type == IE_IWD2_SPELL_WIZARD and not (kit&0x4000)):
 			if value > 0:
@@ -818,6 +930,15 @@ def GetSpellLearningTable (tableName):
 	# ... which is also important for mages during chargen and then never again
 	elif tableName == "MXSPLWIZ":
 		tableName = "SPLWIZKN"
+	elif tableName == "MXSPLCLR" or tableName == "MXSPLDRD" or tableName == "MXSPLDRU" or tableName == "MXSPLPRS":
+		return tableName
 	else:
 		print("GetSpellLearningTable: unhandled spell learning type encountered, falling back to memo table:", tableName)
 	return tableName
+
+def IsSorcererKit (pc):
+	if not GameCheck.IsAnyEE ():
+		return False
+	import GUICommon
+	ClassName = GUICommon.GetClassRowName (pc)
+	return ClassName == "SORCERER" and GUICommon.GetKitIndex (pc)

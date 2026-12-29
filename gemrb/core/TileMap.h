@@ -1,22 +1,6 @@
-/* GemRB - Infinity Engine Emulator
- * Copyright (C) 2003 The GemRB Project
- *
- * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
- * of the License, or (at your option) any later version.
- *
- * This program is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
- *
- * You should have received a copy of the GNU General Public License
- * along with this program; if not, write to the Free Software
- * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.
- *
- *
- */
+// SPDX-FileCopyrightText: 2003 Contributors to the GemRB project <https://gemrb.org>
+//
+// SPDX-License-Identifier: GPL-2.0-or-later
 
 #ifndef TILEMAP_H
 #define TILEMAP_H
@@ -46,8 +30,8 @@ public:
 	~TileMap();
 	TileMap& operator=(const TileMap&) = delete;
 
-	Door* AddDoor(const ResRef& ID, const ieVariable& Name, unsigned int Flags,
-		      int ClosedIndex, std::vector<ieWord> indices, DoorTrigger&& dt);
+	Holder<Door> AddDoor(const ResRef& ID, const ieVariable& Name, unsigned int Flags,
+			     int ClosedIndex, std::vector<ieWord> indices, DoorTrigger&& dt);
 	//gets door by active region (click target)
 	Door* GetDoor(const Point& position) const;
 	//gets door by activation position (spell target)
@@ -61,7 +45,7 @@ public:
 	void AutoLockDoors() const;
 
 	/* type is an optional filter for container type*/
-	void AddContainer(Container* c);
+	void AddContainer(Holder<Container> c);
 	//gets container by active region (click target)
 	Container* GetContainer(const Point& position, int type = -1) const;
 	//gets container by activation position (spell target)
@@ -73,17 +57,17 @@ public:
 	int CleanupContainer(Container* container);
 	size_t GetContainerCount() const { return containers.size(); }
 
-	InfoPoint* AddInfoPoint(const ieVariable& Name, unsigned short Type, const std::shared_ptr<Gem_Polygon>& outline);
+	Holder<InfoPoint> AddInfoPoint(const ieVariable& Name, unsigned short Type, const std::shared_ptr<Gem_Polygon>& outline);
 	InfoPoint* GetInfoPoint(const Point& position, bool detectable) const;
 	InfoPoint* GetInfoPoint(const ieVariable& Name) const;
 	InfoPoint* GetInfoPoint(size_t idx) const;
 	const auto& GetInfoPoints() const { return infoPoints; }
 	InfoPoint* GetTravelTo(const ResRef& Destination) const;
-	InfoPoint* AdjustNearestTravel(Point& p) const;
+	Holder<InfoPoint> AdjustNearestTravel(Point& p) const;
 	size_t GetInfoPointCount() const { return infoPoints.size(); }
 
-	TileObject* AddTile(const ResRef& ID, const ieVariable& Name, unsigned int Flags,
-			    unsigned short* openindices, int opencount, unsigned short* closeindices, int closecount);
+	Holder<TileObject> AddTile(const ResRef& ID, const ieVariable& Name, unsigned int Flags,
+				   unsigned short* openindices, int opencount, unsigned short* closeindices, int closecount);
 	TileObject* GetTile(unsigned int idx);
 	TileObject* GetTile(const char* Name);
 	size_t GetTileCount() const { return tiles.size(); }
@@ -99,10 +83,10 @@ public:
 private:
 	std::vector<TileOverlayPtr> overlays;
 	std::vector<TileOverlayPtr> rain_overlays;
-	std::vector<Door*> doors;
-	std::vector<Container*> containers;
-	std::vector<InfoPoint*> infoPoints;
-	std::vector<TileObject*> tiles;
+	std::vector<Holder<Door>> doors;
+	std::vector<Holder<Container>> containers;
+	std::vector<Holder<InfoPoint>> infoPoints;
+	std::vector<Holder<TileObject>> tiles;
 };
 
 }

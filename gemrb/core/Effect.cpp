@@ -1,22 +1,6 @@
-/* GemRB - Infinity Engine Emulator
- * Copyright (C) 2022 The GemRB Project
- *
- * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
- * of the License, or (at your option) any later version.
- *
- * This program is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
- * GNU General Public License for more details.
- *
- * You should have received a copy of the GNU General Public License
- * along with this program; if not, write to the Free Software
- * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.
- *
- *
- */
+// SPDX-FileCopyrightText: 2022 Contributors to the GemRB project <https://gemrb.org>
+//
+// SPDX-License-Identifier: GPL-2.0-or-later
 
 #include "Effect.h"
 
@@ -65,6 +49,7 @@ Effect& Effect::operator=(const Effect& rhs) noexcept
 		IsVariable = rhs.IsVariable;
 		IsSaveForHalfDamage = rhs.IsSaveForHalfDamage;
 		PrimaryType = rhs.PrimaryType;
+		JeremyIsAnIdiot = rhs.JeremyIsAnIdiot;
 		MinAffectedLevel = rhs.MinAffectedLevel;
 		MaxAffectedLevel = rhs.MaxAffectedLevel;
 		Parameter3 = rhs.Parameter3;
@@ -118,6 +103,7 @@ bool Effect::operator==(const Effect& rhs) const noexcept
 	if (IsVariable != rhs.IsVariable) return false;
 	if (IsSaveForHalfDamage != rhs.IsSaveForHalfDamage) return false;
 	if (PrimaryType != rhs.PrimaryType) return false;
+	if (JeremyIsAnIdiot != rhs.JeremyIsAnIdiot) return false;
 	if (MinAffectedLevel != rhs.MinAffectedLevel) return false;
 	if (MaxAffectedLevel != rhs.MaxAffectedLevel) return false;
 	if (Parameter3 != rhs.Parameter3) return false;
@@ -154,16 +140,18 @@ bool Effect::HasDuration() const
 		case FX_DURATION_DELAY_PERMANENT: //simple delayed
 			// not supporting FX_DURATION_INSTANT_LIMITED_TICKS, since it's in ticks
 			return true;
+		default:
+			break;
 	}
 	return false;
 }
 
 //returns true if the effect must be saved
-bool Effect::Persistent() const
+bool Effect::Persistent(ieDword gameTime) const
 {
 	// local variable effects self-destruct if they were processed already
 	// but if they weren't processed, e.g. in a global actor, we must save them
-	// TODO: do we really need to special-case this? leaving it for now - fuzzie
+	// we still need to special-case this in 2026
 	static EffectRef fx_variable_ref = { "Variable:StoreLocalVariable", -1 };
 	if (Opcode == (ieDword) EffectQueue::ResolveEffect(fx_variable_ref)) {
 		return true;
@@ -179,7 +167,13 @@ bool Effect::Persistent() const
 		//just expired effect
 		case FX_DURATION_JUST_EXPIRED:
 			return false;
+		default:
+			break;
 	}
+
+	// also ignore instant effects that get continuously reapplied
+	// e.g. bg1 helm04 has two color effects marked as instant instead of while equipped
+	if (TimingMode == FX_DURATION_ABSOLUTE && Duration == gameTime + 1) return false;
 	return true;
 }
 

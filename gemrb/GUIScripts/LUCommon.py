@@ -1,21 +1,7 @@
-# GemRB - Infinity Engine Emulator
-# Copyright (C) 2009 The GemRB Project
+# SPDX-FileCopyrightText: 2009 Contributors to the GemRB project <https://gemrb.org>
 #
-# This program is free software; you can redistribute it and/or
-# modify it under the terms of the GNU General Public License
-# as published by the Free Software Foundation; either version 2
-# of the License, or (at your option) any later version.
-#
-# This program is distributed in the hope that it will be useful,
-# but WITHOUT ANY WARRANTY; without even the implied warranty of
-# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-# GNU General Public License for more details.
-#
-# You should have received a copy of the GNU General Public License
-# along with this program; if not, write to the Free Software
-# Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.
-#
-#
+# SPDX-License-Identifier: GPL-2.0-or-later
+
 # LUCommon.py - common functions related to leveling up
 
 import GemRB
@@ -48,7 +34,7 @@ def GetNextLevels (actor, Classes):
 
 	# Dual class character only care about the first class
 	# However the inactive class is needed to handle reactivation
-	if GUICommon.IsDualClassed (actor, False)[0]:
+	if GUICommon.IsDualClassed (actor):
 		NumClasses = 1
 		if GUICommon.IsDualSwap(actor):
 			Level[1] = GemRB.GetPlayerStat (actor, IE_LEVEL)
@@ -122,7 +108,7 @@ def CanLevelUp(actor):
 	# get our class and placements for Multi'd and Dual'd characters
 	Class = GUICommon.GetClassRowName (actor)
 	Multi = GUICommon.IsMultiClassed (actor, 1)
-	Dual = GUICommon.IsDualClassed (actor, 1)
+	Dual = GUICommon.IsDualClassedDetailed (actor)
 
 	if Class == "":
 		return 0
@@ -169,11 +155,7 @@ def CanLevelUp(actor):
 		return False
 	elif Dual[0] > 0: # dual classed
 		# get the class we can level
-		if Dual[0] == 3:
-			ClassID = CommonTables.KitList.GetValue (Dual[2], 7, GTV_INT)
-			Class = GUICommon.GetClassRowName (ClassID, "class")
-		else:
-			Class = GUICommon.GetClassRowName(Dual[2], "index")
+		Class = Dual[2]
 		if GUICommon.IsDualSwap(actor):
 			Levels = [Levels[1], Levels[0], Levels[2]]
 
@@ -211,17 +193,16 @@ def _SetupLevels (pc, Level, offset=0, noclass=0):
 	# adjust the class for multi/dual chars
 	Class = [GemRB.GetPlayerStat (pc, IE_CLASS)]
 	Multi = GUICommon.IsMultiClassed (pc, 1)
-	Dual = GUICommon.IsDualClassed (pc, 1)
+	Dual = GUICommon.IsDualClassedDetailed (pc)
 	NumClasses = 1
 	if Multi[0]>1: #get each of the multi-classes
 		NumClasses = Multi[0]
 		Class = [Multi[1], Multi[2], Multi[3]]
 	elif Dual[0]: #only worry about the newer class
 		if Dual[0] == 3:
-			Class = [CommonTables.KitList.GetValue (Dual[2], 7, GTV_INT)]
+			Class = [CommonTables.KitList.GetValue (Dual[5], "CLASS", GTV_INT)]
 		else:
-			ClassRow = GUICommon.GetClassRowName(Dual[2], "index")
-			Class = [CommonTables.Classes.GetValue (ClassRow, "ID", GTV_INT)]
+			Class = [CommonTables.ClassText.GetValue (Dual[2], "CLASSID", GTV_INT)]
 		#assume Level is correct if passed
 		if GUICommon.IsDualSwap(pc) and not Level:
 			Levels = [Levels[1], Levels[0], Levels[2]]
@@ -240,12 +221,9 @@ def SetupSavingThrows (pc, Level=None):
 	if NumClasses > len(Levels):
 		return
 
-	#get some basic values
-	Race = GemRB.GetPlayerStat (pc, IE_RACE)
-
 	#see if we can add racial bonuses to saves
-	Race = CommonTables.Races.GetRowName (CommonTables.Races.FindValue (3, Race) )
-	RaceSaveTableName = CommonTables.Races.GetValue (Race, "SAVE", GTV_STR)
+	RaceName = GUICommon.GetRaceRowName (pc)
+	RaceSaveTableName = CommonTables.RaceData.GetValue (RaceName, "SAVE", GTV_STR)
 	RaceSaveTable = None
 	if RaceSaveTableName != "-1" and RaceSaveTableName != "*":
 		Con = GemRB.GetPlayerStat (pc, IE_CON, 1)-1
@@ -388,7 +366,7 @@ def SetupHP (pc, Level=None, LevelDiff=None):
 	#adjust the class for multi/dual chars
 	Class = [GemRB.GetPlayerStat (pc, IE_CLASS)]
 	Multi = GUICommon.IsMultiClassed (pc, 1)
-	Dual = GUICommon.IsDualClassed (pc, 1)
+	Dual = GUICommon.IsDualClassedDetailed (pc)
 	NumClasses = 1
 	if Multi[0]>1: #get each of the multi-classes
 		NumClasses = Multi[0]
@@ -398,10 +376,9 @@ def SetupHP (pc, Level=None, LevelDiff=None):
 		if (Levels[0]<=Levels[1]):
 			return
 		if Dual[0] == 3:
-			Class = [CommonTables.KitList.GetValue (Dual[2], 7, GTV_INT)]
+			Class = [CommonTables.KitList.GetValue (Dual[5], "CLASS", GTV_INT)]
 		else:
-			ClassRow = GUICommon.GetClassRowName(Dual[2], "index")
-			Class = [CommonTables.Classes.GetValue (ClassRow, "ID", GTV_INT)]
+			Class = [CommonTables.ClassText.GetValue (Dual[2], "CLASSID", GTV_INT)]
 		#if Level and LevelDiff are passed, we assume it is correct
 		if GUICommon.IsDualSwap(pc) and not Level and not LevelDiff:
 			LevelDiffs = [LevelDiffs[1], LevelDiffs[0], LevelDiffs[2]]
@@ -412,9 +389,9 @@ def SetupHP (pc, Level=None, LevelDiff=None):
 
 	#get the correct hp for barbarians
 	Kit = GUICommon.GetKitIndex (pc)
+	KitName = GUICommon.GetKitRowName (pc, True, Kit)
 	ClassName = None
 	if Kit and not Dual[0] and Multi[0]<2:
-		KitName = CommonTables.KitList.GetValue (Kit, 0, GTV_STR)
 		if CommonTables.Classes.GetRowIndex (KitName) != None:
 			ClassName = KitName
 
@@ -438,14 +415,24 @@ def SetupHP (pc, Level=None, LevelDiff=None):
 		# hack around so we can reuse more of the main loop
 		NumClasses = len(Levels)
 		Divisor = 1.0
+
 	for i in range (NumClasses):
 		if GameCheck.IsIWD2() and not Class[i]:
 			continue
 
 		#check this classes hp table for any gain
+		# ees actually provide separate mc and kit tables
+		# the mc ones are unused and the same per-class method is used as before
+		# so we only need check additionally for kits
+		# ... and make sure the kit is for the currently inspected class
+		HPClassTable = GemRB.LoadTable ("hpclass", False, True)
+		KitRow = CommonTables.KitList.FindValue ("ROWNAME", KitName)
+		if GameCheck.IsAnyEE () and Kit and CommonTables.KitList.GetValue (str(KitRow), "CLASS", GTV_INT) == Class[i]:
+			# hpclass has a useless default, so we can't check if a row was found easily
+			ClassName = KitName
 		if not ClassName or NumClasses > 1:
 			ClassName = GUICommon.GetClassRowName (Class[i], "class")
-		HPTable = CommonTables.Classes.GetValue (ClassName, "HP")
+		HPTable = HPClassTable.GetValue (ClassName, "TABLE")
 		HPTable = GemRB.LoadTable (HPTable)
 
 		#make sure we are within table ranges

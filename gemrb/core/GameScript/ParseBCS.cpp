@@ -1,20 +1,6 @@
-/* GemRB - Infinity Engine Emulator
- * Copyright (C) 2024 The GemRB Project
- *
- * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
- * of the License, or (at your option) any later version.
- *
- * This program is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
- *
- * You should have received a copy of the GNU General Public License
- * along with this program; if not, write to the Free Software
- * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.
- */
+// SPDX-FileCopyrightText: 2024 Contributors to the GemRB project <https://gemrb.org>
+//
+// SPDX-License-Identifier: GPL-2.0-or-later
 
 // Parser of encoded B(C)S scripts
 
@@ -59,11 +45,11 @@ static void ParseString(const char*& src, char* tmp)
 	if (*src) src++;
 }
 
-static Object* DecodeObject(const std::string& line)
+static Holder<Object> DecodeObject(const std::string& line)
 {
 	const char* cursor = line.c_str();
 
-	Object* oB = new Object();
+	Holder<Object> oB = MakeHolder<Object>();
 	for (int i = 0; i < ObjectFieldsCount; i++) {
 		oB->objectFields[i] = ParseInt(cursor);
 	}
@@ -109,13 +95,12 @@ static Object* DecodeObject(const std::string& line)
 	}
 	// let the object realize it has no future (in case of null objects)
 	if (oB->isNull()) {
-		oB->Release();
 		return nullptr;
 	}
 	return oB;
 }
 
-static Trigger* ReadTrigger(DataStream* stream)
+static Holder<Trigger> ReadTrigger(DataStream* stream)
 {
 	std::string line;
 	stream->ReadLine(line);
@@ -124,7 +109,7 @@ static Trigger* ReadTrigger(DataStream* stream)
 	}
 
 	stream->ReadLine(line);
-	Trigger* tR = new Trigger();
+	Holder<Trigger> tR = MakeHolder<Trigger>();
 	// this exists only in PST?
 	if (HasTriggerPoint) {
 		sscanf(line.data(), R"(%hu %d %d %d %d [%d,%d] "%[^"]" "%[^"]" OB)",
@@ -143,15 +128,15 @@ static Trigger* ReadTrigger(DataStream* stream)
 
 	stream->ReadLine(line);
 	tR->objectParameter = DecodeObject(line);
-	if (triggerflags[tR->triggerID] & TF_HAS_OBJECT && !tR->objectParameter) tR->flags |= TF_MISSING_OBJECT;
-	tR->flags |= TF_PRECOMPILED;
-
 	stream->ReadLine(line);
-	// discard invalid triggers, so they won't cause a crash
+
+	// too high for triggerflags: a corrupt script or one built against another trigger.ids
 	if (tR->triggerID >= MAX_TRIGGERS) {
-		delete tR;
+		Log(ERROR, "GameScript", "Invalid script trigger ID {}!", tR->triggerID);
 		return nullptr;
 	}
+	if (triggerflags[tR->triggerID] & TF_HAS_OBJECT && !tR->objectParameter) tR->flags |= TF_MISSING_OBJECT;
+	tR->flags |= TF_PRECOMPILED;
 	return tR;
 }
 
@@ -164,37 +149,22 @@ static Holder<Condition> ReadCondition(DataStream* stream)
 	}
 
 	Condition cO;
-	Object* triggerer = nullptr;
+	Holder<Object> triggerer;
 	while (true) {
-		Trigger* tR = ReadTrigger(stream);
+		Holder<Trigger> tR = ReadTrigger(stream);
 		if (!tR) {
-			if (triggerer) delete triggerer;
 			break;
 		}
 
-		// handle NextTriggerObject
-		/* Defines the object that the next trigger will be evaluated in reference to. This trigger
-		 * does not evaluate and does not count as a trigger in an OR() block. This trigger ignores
-		 * the Eval() trigger when finding the next trigger to evaluate the object for. If the object
-		 * cannot be found, the next trigger will evaluate to false.
-		 */
-		if (triggerer) {
-			delete tR->objectParameter; // not using Release, so we don't have to check if it's null
-			tR->objectParameter = triggerer;
-			triggerer = nullptr;
-		} else if (tR->triggerID == NextTriggerObjectID) {
-			triggerer = tR->objectParameter;
-			tR->objectParameter = nullptr;
-			delete tR;
-			continue;
-		}
-
-		cO.triggers.push_back(tR);
+		cO.AddTrigger(std::move(tR), triggerer);
+	}
+	if (triggerer) {
+		Log(WARNING, "GameScript", "Condition ends with NextTriggerObject, ignoring it.");
 	}
 	return MakeHolder<Condition>(std::move(cO));
 }
 
-ResponseBlock* GameScript::ReadResponseBlock(DataStream* stream)
+Holder<ResponseBlock> GameScript::ReadResponseBlock(DataStream* stream)
 {
 	std::string line;
 	stream->ReadLine(line, 10);
@@ -202,13 +172,30 @@ ResponseBlock* GameScript::ReadResponseBlock(DataStream* stream)
 		return nullptr;
 	}
 
-	ResponseBlock* rB = new ResponseBlock();
-	rB->condition = ReadCondition(stream);
-	rB->responseSet = ReadResponseSet(stream);
+	// a missing section leaves the rest of the stream out of step,
+	// so returning null also stops reading the script
+	Holder<Condition> condition = ReadCondition(stream);
+	if (!condition) {
+		Log(ERROR, "GameScript", "Script block without a condition, ignoring it and the rest of the script!");
+		return nullptr;
+	}
+	Holder<ResponseSet> responseSet = ReadResponseSet(stream);
+	if (!responseSet) {
+		Log(ERROR, "GameScript", "Script block without a response set, ignoring it and the rest of the script!");
+		return nullptr;
+	}
+	if (stream->ReadLine(line, 10) == DataStream::Error || line.compare(0, 2, "CR") != 0) {
+		Log(ERROR, "GameScript", "Script block truncated or not closed, ignoring it and the rest of the script!");
+		return nullptr;
+	}
+
+	auto rB = MakeHolder<ResponseBlock>();
+	rB->condition = std::move(condition);
+	rB->responseSet = std::move(responseSet);
 	return rB;
 }
 
-ResponseSet* GameScript::ReadResponseSet(DataStream* stream)
+Holder<ResponseSet> GameScript::ReadResponseSet(DataStream* stream)
 {
 	std::string line;
 	stream->ReadLine(line, 10);
@@ -216,18 +203,18 @@ ResponseSet* GameScript::ReadResponseSet(DataStream* stream)
 		return nullptr;
 	}
 
-	ResponseSet* rS = new ResponseSet();
+	auto rS = MakeHolder<ResponseSet>();
 	while (true) {
-		Response* rE = ReadResponse(stream);
+		auto rE = ReadResponse(stream);
 		if (!rE) break;
-		rS->responses.push_back(rE);
+		rS->responses.push_back(std::move(rE));
 	}
 	return rS;
 }
 
 // this is the border of the GameScript object (all subsequent functions are library functions)
 // we can't make this a library function, because scriptlevel is set here
-Response* GameScript::ReadResponse(DataStream* stream)
+Holder<Response> GameScript::ReadResponse(DataStream* stream)
 {
 	std::string line;
 	stream->ReadLine(line);
@@ -235,7 +222,7 @@ Response* GameScript::ReadResponse(DataStream* stream)
 		return nullptr;
 	}
 
-	Response* rE = new Response();
+	auto rE = MakeHolder<Response>();
 	rE->weight = 0;
 	stream->ReadLine(line, 1024);
 	char* poi;
@@ -246,13 +233,13 @@ Response* GameScript::ReadResponse(DataStream* stream)
 
 	while (true) {
 		// not autofreed, because it is referenced by the Script
-		Action* aC = new Action(false);
+		Holder<Action> aC = Action::MakeAction();
 		stream->ReadLine(line, 1024);
 		aC->actionID = strtounsigned<uint16_t>(line.c_str(), nullptr, 10);
 		for (int i = 0; i < 3; i++) {
 			stream->ReadLine(line, 1024);
-			Object* oB = DecodeObject(line);
-			aC->objects[i] = oB;
+			Holder<Object> oB = DecodeObject(line);
+			aC->objects[i] = std::move(oB);
 			if (i != 2) {
 				stream->ReadLine(line, 1024);
 			}
@@ -281,10 +268,9 @@ Response* GameScript::ReadResponse(DataStream* stream)
 		}
 		aC->flags |= ACF_PRECOMPILED;
 
-		rE->actions.push_back(aC);
+		rE->actions.push_back(std::move(aC));
 
-		stream->ReadLine(line);
-		if (line.compare(0, 2, "RE") == 0) {
+		if (stream->ReadLine(line) == DataStream::Error || line.compare(0, 2, "RE") == 0) {
 			break;
 		}
 	}

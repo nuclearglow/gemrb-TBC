@@ -1,22 +1,6 @@
-/* GemRB - Infinity Engine Emulator
- * Copyright (C) 2003-2006 The GemRB Project
- *
- * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
- * of the License, or (at your option) any later version.
- *
- * This program is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
- * GNU General Public License for more details.
- *
- * You should have received a copy of the GNU General Public License
- * along with this program; if not, write to the Free Software
- * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.
- *
- *
- */
+// SPDX-FileCopyrightText: 2003 Contributors to the GemRB project <https://gemrb.org>
+//
+// SPDX-License-Identifier: GPL-2.0-or-later
 
 #include "SDLVideo.h"
 
@@ -297,7 +281,9 @@ int SDLVideoDriver::ProcessEvent(const SDL_Event& event)
 					case SDLK_KP4:
 						sym = SDLK_4;
 						break;
-					// 5 is not special
+					case SDLK_KP5:
+						sym = SDLK_5;
+						break;
 					case SDLK_KP6:
 						sym = SDLK_6;
 						break;
@@ -322,7 +308,7 @@ int SDLVideoDriver::ProcessEvent(const SDL_Event& event)
 					return GEM_OK;
 				}
 #if SDL_VERSION_ATLEAST(1, 3, 0)
-				e.keyboard.character = SDL_GetKeyFromScancode(event.key.keysym.scancode);
+				e.keyboard.character = sym;
 #else
 				e.keyboard.character = event.key.keysym.unicode;
 #endif
@@ -457,16 +443,12 @@ void SDLVideoDriver::ConfigurePointer(int pointerSpeed, int pointerAccel, int de
 Holder<Sprite2D> SDLVideoDriver::CreateSprite(const Region& rgn, void* pixels, const PixelFormat& fmt)
 {
 	if (fmt.RLE) {
-#if SDL_VERSION_ATLEAST(1, 3, 0)
-		// SDL2 should not allow RLE sprites so convert it
+		// Decode RLE for every backend
 		void* newpixels = DecodeRLEData(static_cast<uint8_t*>(pixels), rgn.size, fmt.ColorKey);
 		free(pixels);
 		PixelFormat newfmt = fmt;
 		newfmt.RLE = false;
 		return MakeHolder<sprite_t>(rgn, newpixels, newfmt);
-#else
-		return MakeHolder<sprite_t>(rgn, pixels, fmt);
-#endif
 	}
 	return MakeHolder<sprite_t>(rgn, pixels, fmt);
 }

@@ -1,21 +1,6 @@
-/* GemRB - Infinity Engine Emulator
- * Copyright (C) 2023 The GemRB Project
- *
- * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
- * of the License, or (at your option) any later version.
-
- * This program is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
-
- * You should have received a copy of the GNU General Public License
- * along with this program; if not, write to the Free Software
- * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.
- *
- */
+// SPDX-FileCopyrightText: 2023 Contributors to the GemRB project <https://gemrb.org>
+//
+// SPDX-License-Identifier: GPL-2.0-or-later
 
 #include "Streams/FileStream.h"
 #include "Streams/MappedFileMemoryStream.h"
@@ -27,7 +12,7 @@
 namespace GemRB {
 
 // GTest does not like testing over abstract DataStream
-using DataStreamFactory = std::function<DataStream*(const path_t&)>;
+using DataStreamFactory = std::function<std::unique_ptr<DataStream>(const path_t&)>;
 
 enum class DummyEnum : uint16_t {
 	VALUE_1 = 1,
@@ -40,19 +25,7 @@ static const path_t WRITE_TEST_FILE = PathJoin("tests", "resources", "streams", 
 
 class DataStream_Test : public testing::TestWithParam<DataStreamFactory> {
 protected:
-	DataStream* stream;
-
-public:
-	~DataStream_Test() override
-	{
-		delete stream;
-	}
-
-	void TearDown() override
-	{
-		delete stream;
-		this->stream = nullptr;
-	}
+	std::unique_ptr<DataStream> stream;
 };
 
 class DataStreamReadingTest : public DataStream_Test {
@@ -198,6 +171,8 @@ TEST(DataStreamWritingTest, Writes)
 	Point p { 0x8, 0x9 };
 	EXPECT_EQ(stream.WritePoint(p), 4);
 
+	// avoid problems with Turkic locales, see note in StringTest: StringToUpper
+	setlocale(LC_ALL, "C.utf8");
 	EXPECT_EQ(stream.WriteString(std::string { "String" }, 6), 6);
 	EXPECT_EQ(stream.WriteStringLC(std::string { "StRING" }, 6), 6);
 	EXPECT_EQ(stream.WriteStringUC(std::string { "sTring" }, 6), 6);
@@ -217,17 +192,17 @@ TEST(DataStreamWritingTest, Writes)
 	}
 }
 
-static DataStream* createFileStream(const path_t& path)
+static std::unique_ptr<DataStream> createFileStream(const path_t& path)
 {
-	auto fstream = new FileStream();
+	auto fstream = std::make_unique<FileStream>();
 	fstream->Open(path);
 
 	return fstream;
 }
 
-static DataStream* createMMapStream(const path_t& path)
+static std::unique_ptr<DataStream> createMMapStream(const path_t& path)
 {
-	return new MappedFileMemoryStream(path);
+	return std::make_unique<MappedFileMemoryStream>(path);
 }
 
 INSTANTIATE_TEST_SUITE_P(

@@ -1,21 +1,6 @@
-/* GemRB - Infinity Engine Emulator
- * Copyright (C) 2025 The GemRB Project
- *
- * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
- * of the License, or (at your option) any later version.
-
- * This program is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
- * GNU General Public License for more details.
-
- * You should have received a copy of the GNU General Public License
- * along with this program; if not, write to the Free Software
- * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.
- *
- */
+// SPDX-FileCopyrightText: 2025 Contributors to the GemRB project <https://gemrb.org>
+//
+// SPDX-License-Identifier: GPL-2.0-or-later
 
 #ifndef H_AUDIO_BACKEND
 #define H_AUDIO_BACKEND
@@ -58,11 +43,16 @@ class GEM_EXPORT SoundSourceHandle {
 public:
 	virtual ~SoundSourceHandle() = default;
 
+	virtual bool operator==(const SoundSourceHandle&) = 0;
+
 	virtual bool Enqueue(Holder<SoundBufferHandle> buffer) = 0;
+	virtual const AudioPoint& GetPosition() const = 0;
 	virtual bool HasFinishedPlaying() const = 0;
+	virtual bool IsSpatial() const = 0;
 	virtual void Reconfigure(const AudioPlaybackConfig& config) = 0;
 	virtual void Stop() = 0;
 	virtual void StopLooping() = 0;
+	virtual void SetOccluded(bool) = 0;
 	virtual void SetPitch(int pitch) = 0;
 	virtual void SetPosition(const AudioPoint&) = 0;
 	virtual void SetVolume(int volume) = 0;
@@ -92,6 +82,7 @@ public:
 
 	virtual bool Init() = 0;
 
+	virtual bool HasOcclusionFeature() { return false; }
 	virtual Holder<SoundSourceHandle> CreatePlaybackSource(const AudioPlaybackConfig& config, bool priority = false) = 0;
 	virtual Holder<SoundStreamSourceHandle> CreateStreamable(
 		const AudioPlaybackConfig& config,

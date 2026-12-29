@@ -1,22 +1,6 @@
-/* GemRB - Infinity Engine Emulator
- * Copyright (C) 2003 The GemRB Project
- *
- * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
- * of the License, or (at your option) any later version.
-
- * This program is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
-
- * You should have received a copy of the GNU General Public License
- * along with this program; if not, write to the Free Software
- * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.
- *
- *
- */
+// SPDX-FileCopyrightText: 2003 Contributors to the GemRB project <https://gemrb.org>
+//
+// SPDX-License-Identifier: GPL-2.0-or-later
 
 /**
  * @file Interface.h
@@ -31,6 +15,7 @@
 #include "versions.h"
 
 #include "EnumIndex.h"
+#include "Game.h"
 #include "GameData.h"
 #include "GlobalTimer.h"
 #include "Holder.h"
@@ -48,6 +33,7 @@
 #include "Audio/AudioSettings.h"
 #include "Audio/MusicLoop.h"
 #include "Audio/Playback.h"
+#include "Audio/SpatialMonitor.h"
 #include "GUI/Control.h"
 #include "GUI/Tooltip.h"
 #include "Strings/StringConversion.h"
@@ -71,7 +57,6 @@ class EffectQueue;
 class EffectDesc;
 class FogRenderer;
 class Font;
-class Game;
 class GameControl;
 class Item;
 class KeyActions;
@@ -130,6 +115,7 @@ struct TimeStruct {
 	unsigned int day_size;
 	unsigned int fade_default = 20;
 	unsigned int fade_reset;
+	unsigned int startingTime;
 
 	int GetHour(unsigned int time) const { return (time / defaultTicksPerSec) % day_sec / hour_sec; }
 	tick_t Ticks2Ms(unsigned int ticks) const { return ticks * 1000 / defaultTicksPerSec; }
@@ -204,7 +190,7 @@ enum class AUTOPAUSE : ieDword {
 #define PF_QUIET  1 //no feedback
 #define PF_FORCED 2 //pause even in cutscene/dialog
 
-/** ea relations (derivated from 2 actor's EA value) */
+/** ea relations (derived from 2 actor's EA values) */
 #define EAR_FRIEND  0
 #define EAR_NEUTRAL 1
 #define EAR_HOSTILE 2
@@ -278,13 +264,16 @@ struct ItemDragOp : public Control::ControlDragOp {
 	CREItem* item;
 
 	explicit ItemDragOp(CREItem* item);
-	~ItemDragOp();
+	~ItemDragOp() override;
 
 private:
 	static Control dragDummy;
 };
 
-// InitiativeSlot is now defined in TurnBasedCombatManager.h
+struct LoadGameData {
+	Holder<SaveGame> save;
+	GAMVersion versionOverride = GAMVersion::GemRB;
+};
 
 /**
  * @class Interface
@@ -300,13 +289,13 @@ private:
 	// we hold onto resources (sprites etc) in Interface that must be destroyed prior to the respective driver
 	PluginHolder<AudioBackend> AudioDriver;
 
-	ProjectileServer* projserv = nullptr;
+	std::unique_ptr<ProjectileServer> projServer;
 
-	WindowManager* winmgr = nullptr;
+	std::unique_ptr<WindowManager> winmgr;
 	PluginHolder<ScriptEngine> guiscript;
 	std::unique_ptr<FogRenderer> fogRenderer;
 	GameControl* gamectrl = nullptr;
-	SaveGameIterator* sgiterator = nullptr;
+	std::unique_ptr<SaveGameIterator> sgIterator;
 	tokens_t tokens;
 	StringMap<std::vector<ieDword>> lists;
 	variables_t vars;
@@ -316,9 +305,9 @@ private:
 	PluginHolder<DataFileMgr> INIbeasts;
 	PluginHolder<DataFileMgr> INIquests;
 	PluginHolder<DataFileMgr> INIresdata;
-	Game* game = nullptr;
-	Calendar* calendar = nullptr;
-	WorldMapArray* worldmap = nullptr;
+	std::unique_ptr<Game> game;
+	std::unique_ptr<Calendar> calendar;
+	std::unique_ptr<WorldMapArray> worldmap;
 	EnumBitset<GFFlags> GameFeatures;
 	ResRef MainCursorsImage;
 	ResRef TextCursorBam;
@@ -332,7 +321,7 @@ private:
 	ResRef TextFontResRef;
 	ResRef TooltipFontResRef;
 
-	TooltipBackground* TooltipBG = nullptr;
+	std::unique_ptr<TooltipBackground> TooltipBG;
 
 	ResRef Palette16;
 	ResRef Palette32;
@@ -361,7 +350,7 @@ private:
 
 	// SetTimer gives these pointers to the controls. A removed timer must not move or free the other timers.
 	std::list<std::shared_ptr<Timer>> timers;
-	KeyMap* keymap = nullptr;
+	std::unique_ptr<KeyMap> keyMap;
 	std::unique_ptr<KeyActions> keyActions;
 	Scriptable* CutSceneRunner = nullptr;
 
@@ -369,9 +358,10 @@ private:
 
 	AudioSettings audioSettings;
 	// require audio driver, settings
-	AmbientMgr* ambientManager = nullptr;
-	AudioPlayback* audioPlayback = nullptr;
-	MusicLoop* musicLoop = nullptr;
+	std::unique_ptr<AmbientMgr> ambientManager;
+	std::unique_ptr<AudioPlayback> audioPlayback;
+	std::unique_ptr<MusicLoop> musicLoop;
+	std::unique_ptr<SpatialMonitor> audioSpatialMonitor;
 	ResourceHolder<MoviePlayer> moviePlayer;
 
 public:
@@ -383,9 +373,8 @@ public:
 	int EventFlag = EF_CONTROL;
 	// a turn-based fight was on at the last portrait check
 	bool portraitFight = false;
-	Holder<SaveGame> LoadGameIndex;
+	LoadGameData gameToLoad;
 	SaveGameAREExtractor saveGameAREExtractor;
-	GAMVersion VersionOverride = GAMVersion::GemRB;
 	size_t SlotTypes = 0; // this is the same as the inventory size
 	ResRef GlobalScript = "BALDUR";
 	ResRef WorldMapName[2] = { "WORLDMAP", "" };
@@ -408,7 +397,7 @@ public:
 	void ClearFeature(GFFlags flag);
 	bool HasFeature(GFFlags flag) const;
 	bool IsAvailable(SClass_ID filetype) const;
-	ProjectileServer* GetProjectileServer() const noexcept;
+	const std::unique_ptr<ProjectileServer>& GetProjectileServer() const noexcept;
 	FogRenderer& GetFogRenderer();
 	/* create or change a custom string */
 	ieStrRef UpdateString(ieStrRef strref, const String& text) const;
@@ -429,15 +418,17 @@ public:
 	PluginHolder<ScriptEngine> GetGUIScriptEngine() const;
 	/** core for summoning creatures, returns the last created Actor
 	may apply a single fx on the summoned creature normally an unsummon effect */
-	Actor* SummonCreature(const ResRef& resource, const ResRef& animRes, Scriptable* Owner, const Actor* target, const Point& position, int eamod, int level, Effect* fx, bool sexmod = true);
+	Actor* SummonCreature(const ResRef& resource, const ResRef& animRes, Scriptable* Owner, const Actor* target, const Point& position, int eamod, int level, std::unique_ptr<Effect> fx, bool sexmod = true);
 	/** Get the Window Manager */
-	WindowManager* GetWindowManager() const { return winmgr; };
+	WindowManager* GetWindowManager() const { return winmgr.get(); };
 
 	void ToggleViewsVisible(bool visible, const ScriptingGroup_t& group);
 	void ToggleViewsEnabled(bool enabled, const ScriptingGroup_t& group) const;
 	void LoadInitialValues(const ResRef& name, ieVarsMap& map) const;
 
-	Tooltip CreateTooltip() const;
+	/** Creates a game control, closes all other windows */
+	GameControl* StartGameControl();
+	Tooltip CreateTooltip();
 	/** returns the label which should receive game messages (overrides messagetextarea) */
 	Label* GetMessageLabel() const;
 	/** returns the textarea of the main game screen */
@@ -446,7 +437,7 @@ public:
 	/** returns true if the passed feedback type is enabled */
 	bool HasFeedback(int type) const;
 	/** Get the SaveGameIterator */
-	SaveGameIterator* GetSaveGameIterator() const;
+	const std::unique_ptr<SaveGameIterator>& GetSaveGameIterator() const;
 	/** Get the Variables Dictionary */
 	variables_t& GetDictionary();
 	/** Get the Token Dictionary */
@@ -495,19 +486,19 @@ public:
 	/** Gets the Game class */
 	Game* GetGame() const
 	{
-		return game;
+		return game.get();
 	}
-	void SetGame(Game* newGame) { game = newGame; };
+	void SetGame(std::unique_ptr<Game> newGame) { game = std::move(newGame); };
 	/** Gets the Calendar class */
-	Calendar* GetCalendar() const
+	const std::unique_ptr<Calendar>& GetCalendar() const
 	{
 		return calendar;
 	}
 
 	/** Gets the KeyMap class */
-	KeyMap* GetKeyMap() const
+	const std::unique_ptr<KeyMap>& GetKeyMap() const
 	{
-		return keymap;
+		return keyMap;
 	}
 	/** The keys that the player can change. Null in a game without key files (configuration: KeymapFile). */
 	KeyActions* GetKeyActions() const
@@ -522,10 +513,10 @@ public:
 	/** if backtomain is not null then goes back to main screen */
 	void QuitGame(int backtomain);
 	/** sets up load game */
-	void SetupLoadGame(Holder<SaveGame> save, GAMVersion override);
+	void SetupLoadGame(Holder<SaveGame> save, GAMVersion verOverride);
 	/** load saved game by index (-1 is default), ver_override is an optional parameter
 	to override the saved game's version */
-	void LoadGame(Holder<SaveGame> save, GAMVersion override);
+	void LoadGame(Holder<SaveGame> save, GAMVersion verOverride);
 	/** reloads the world map from a resource file */
 	void UpdateWorldMap(const ResRef& wmResRef);
 	/** fix changes in global script/worldmap*/
@@ -605,11 +596,11 @@ public:
 	/** applies the spell on the area or on a scriptable object */
 	void ApplySpellPoint(const ResRef& spellRef, Map* area, const Point& pos, Scriptable* caster, int level) const;
 	/** applies a single effect on the target */
-	int ApplyEffect(Effect* fx, Actor* target, Scriptable* caster) const;
+	int ApplyEffect(std::unique_ptr<Effect> fx, Actor* target, Scriptable* caster) const;
 	/** applies an effect queue on the target */
 	int ApplyEffectQueue(EffectQueue* fxqueue, Actor* actor, Scriptable* caster) const;
 	int ApplyEffectQueue(EffectQueue* fxqueue, Actor* actor, Scriptable* caster, Point p) const;
-	Effect* GetEffect(const ResRef& resname, int level, const Point& p);
+	std::unique_ptr<Effect> GetEffect(const ResRef& resname, int level, const Point& p);
 	/** dumps an area object to the cache */
 	int SwapoutArea(Map* map) const;
 	/** saves (exports a character to the characters folder */
@@ -709,8 +700,6 @@ private:
 	void HandleEvents();
 	/** handles hardcoded gui behaviour */
 	void HandleGUIBehaviour(GameControl*);
-	/** Creates a game control, closes all other windows */
-	GameControl* StartGameControl();
 	/** Executes everything (non graphical) in the main game loop */
 	void GameLoop(void);
 	/** the internal (without cache) part of GetListFrom2DA */
@@ -770,6 +759,7 @@ public:
 	const AudioSettings& GetAudioSettings() const;
 	AudioPlayback& GetAudioPlayback();
 	MusicLoop& GetMusicLoop();
+	SpatialMonitor& GetAudioSpatialMonitor();
 
 	std::shared_ptr<Timer> SetTimer(const EventHandler&, tick_t interval, int repeats = -1);
 

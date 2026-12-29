@@ -1,20 +1,6 @@
-/* GemRB - Infinity Engine Emulator
- * Copyright (C) 2003 The GemRB Project
- *
- * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
- * of the License, or (at your option) any later version.
- *
- * This program is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
- * GNU General Public License for more details.
- *
- * You should have received a copy of the GNU General Public License
- * along with this program; if not, write to the Free Software
- * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.
- */
+// SPDX-FileCopyrightText: 2003 Contributors to the GemRB project <https://gemrb.org>
+//
+// SPDX-License-Identifier: GPL-2.0-or-later
 
 #ifndef STRING_H
 #define STRING_H
@@ -23,6 +9,7 @@
 
 #include "StringView.h"
 
+#include "fmt/format.h"
 #include "fmt/xchar.h"
 
 #include <algorithm>
@@ -212,6 +199,38 @@ std::string& AppendFormat(std::string& str, const std::string& fmt, ARGS&&... ar
 {
 	std::string formatted = fmt::format(fmt, std::forward<ARGS>(args)...);
 	return str += formatted;
+}
+
+/**
+ * Writes a sorted range of integers out as ranges: 0, 1, 2, 7, 9, 10 reads "0-2, 7, 9-10".
+ * The range has to be sorted ascending; consecutive means exactly `previous + 1`.
+ *
+ * The counterpart to Explode().
+ */
+template<typename IT>
+std::string AsRanges(IT first, IT last, const char* separator = ", ")
+{
+	std::string out;
+	for (IT run = first; run != last;) {
+		// the first pair that is not consecutive is where this run ends
+		const IT gap = std::adjacent_find(run, last, [](const auto& a, const auto& b) {
+			return b != a + 1;
+		});
+		const IT next = gap == last ? gap : std::next(gap);
+		const IT back = std::prev(next);
+
+		if (!out.empty()) out += separator;
+		out += run == back ? fmt::format("{}", *run) : fmt::format("{}-{}", *run, *back);
+		run = next;
+	}
+	return out;
+}
+
+/** As above, for a whole container. */
+template<typename C>
+std::string AsRanges(const C& sorted, const char* separator = ", ")
+{
+	return AsRanges(std::begin(sorted), std::end(sorted), separator);
 }
 
 template<typename STR>

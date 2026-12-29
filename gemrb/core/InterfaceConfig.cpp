@@ -1,30 +1,36 @@
-/* GemRB - Infinity Engine Emulator
- * Copyright (C) 2013 The GemRB Project
- *
- * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
- * of the License, or (at your option) any later version.
- 
- * This program is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
- 
- * You should have received a copy of the GNU General Public License
- * along with this program; if not, write to the Free Software
- * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.
- *
- *
- */
+// SPDX-FileCopyrightText: 2013 Contributors to the GemRB project <https://gemrb.org>
+//
+// SPDX-License-Identifier: GPL-2.0-or-later
 
 #include "InterfaceConfig.h"
+
+#include "globals.h"
 
 #include "Logging/Logging.h"
 #include "Streams/FileStream.h"
 #include "System/VFS.h"
 
+#include <array>
+#include <cstdint>
+#include <limits>
+#include <thread>
+
 namespace GemRB {
+
+/**
+ *  Detect automatically pathfinder's worker count.
+ *
+ *  Yields one fewer than the hardware threads, so the main thread keeps a core to itself, bounded to 2..8.
+ *  Minimum 2 workers are picked, because a single worker can fall behind in NPC-heavy scenes.
+ *  The upper bound of 8 is taking into account the whole party of 6 and nearby NPCs filing up
+ *  requests in the same frame.
+ */
+static int DetectPathfinderThreadsCount()
+{
+	const unsigned int hardwareThreads = std::thread::hardware_concurrency();
+	const unsigned int workerThreads = hardwareThreads > 0 ? hardwareThreads - 1 : 0;
+	return static_cast<int>(Clamp<unsigned int>(workerThreads, 2, 8));
+}
 
 void SanityCheck(const char* ver)
 {
@@ -233,7 +239,6 @@ CoreSettings LoadFromDictionary(InterfaceConfig cfg)
 		ResolveFilePath(field);
 	};
 
-	// TODO: make CustomFontPath default cross platform
 	CONFIG_PATH("CustomFontPath", config.CustomFontPath);
 	CONFIG_PATH("GameCharactersPath", config.GameCharactersPath);
 	CONFIG_PATH("GameDataPath", config.GameDataPath);
@@ -327,6 +332,29 @@ CoreSettings LoadFromDictionary(InterfaceConfig cfg)
 	CONFIG_STRING("ZoomResetKey", config.ZoomResetKey);
 	CONFIG_PATH("KeymapFile", config.KeymapFile);
 	CONFIG_PATH("CheatKeysFile", config.CheatKeysFile);
+
+	CONFIG_INT("PathfinderThreadsCount", config.PathfinderThreadsCount);
+	// any negative value asks us to pick
+	if (config.PathfinderThreadsCount < 0) {
+		config.PathfinderThreadsCount = DetectPathfinderThreadsCount();
+		Log(MESSAGE, "Config", "Detected {} hardware thread(s), using {} pathfinder worker threads.",
+		    std::thread::hardware_concurrency(), config.PathfinderThreadsCount);
+	}
+	constexpr int maxPathfinderThreadsCount = std::numeric_limits<uint16_t>::max();
+	if (config.PathfinderThreadsCount > maxPathfinderThreadsCount) {
+		Log(WARNING, "Config", "PathfinderThreadsCount={} is above the maximum of {}, clamping it down.",
+		    config.PathfinderThreadsCount, maxPathfinderThreadsCount);
+		config.PathfinderThreadsCount = maxPathfinderThreadsCount;
+	}
+
+	CONFIG_STRING("PathfinderMainThreadMode", config.PathfinderMainThreadMode);
+	constexpr auto PathfinderMainThreadModeImmediate = "immediate";
+	constexpr auto PathfinderMainThreadModeQueued = "queued";
+	if (config.PathfinderMainThreadMode != PathfinderMainThreadModeImmediate &&
+	    config.PathfinderMainThreadMode != PathfinderMainThreadModeQueued) {
+		Log(WARNING, "Interface", "Invalid PathfinderMainThreadMode detected, setting to immediate.");
+		config.PathfinderMainThreadMode = PathfinderMainThreadModeImmediate;
+	}
 
 	auto value = cfg.Get("ModPath", "");
 	if (value.length()) {

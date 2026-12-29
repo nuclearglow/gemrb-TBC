@@ -1,28 +1,13 @@
-/* GemRB - Infinity Engine Emulator
- * Copyright (C) 2003 The GemRB Project
- *
- * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
- * of the License, or (at your option) any later version.
-
- * This program is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
-
- * You should have received a copy of the GNU General Public License
- * along with this program; if not, write to the Free Software
- * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.
- *
- *
- */
+// SPDX-FileCopyrightText: 2003 Contributors to the GemRB project <https://gemrb.org>
+//
+// SPDX-License-Identifier: GPL-2.0-or-later
 
 #ifndef ACTOR_H
 #define ACTOR_H
 
 #include "exports.h"
 #include "ie_types.h"
+#include "opcode_params.h"
 #include "strrefs.h"
 #include "versions.h"
 
@@ -31,6 +16,9 @@
 #include "Game.h"
 #include "Inventory.h"
 #include "Palette.h"
+#include "PolymorphCache.h"
+#include "Projectile.h"
+#include "ScriptedAnimation.h"
 #include "Spellbook.h"
 
 #include "Audio/Playback.h"
@@ -44,11 +32,10 @@
 
 namespace GemRB {
 
+class Action;
 class Animation;
 class DataFileMgr;
 class Map;
-class ScriptedAnimation;
-struct PolymorphCache;
 enum class Feat : uint8_t;
 
 #define MAX_STATS 256
@@ -336,7 +323,6 @@ struct TimerData {
 	tick_t lastFatigueCheck = 0;
 	tick_t remainingTalkSoundTime = 0;
 	tick_t lastTalkTimeCheckAt = 0;
-	tick_t lastPosTicks = 0;
 	// delay all maxhp checks until we completely load all effects
 	// set after modifying maxhp, adjusts hp next tick
 	int checkHP = 2;
@@ -351,11 +337,32 @@ struct IgnoredFields {
 	/**
 	 * We don't know how to profit of them, but PST needs them saved.
 	 * Otherwise, some actors are badly drawn, like TNO but not Morte.
+	 * The first 3 bytes are unknown, but supposedly also related to colors.
+	 * The other 7 (as many as color stats) are marked as color slot/placement, with:
 	 * bit 0 for a "plasma" effect: palette color entries shift by one index position per cycle update
 	 * bit 1 is for enabling pulsating for the particular color range (we store them in IE_COLOR*)
 	 *   it periodically reduces brightness to ~50% and back to full
 	 */
 	ieByte pstColorBytes[10] {};
+	ieByte pstPersonalSpace = 0;
+	ieDword pstOverlayOffset = 0; // obviated by our fx_overlay
+	ieWord pstWord1 = 0; // 20 in the test save
+	ieWord pstWord2 = 0; // 8 for pcs, 4 for TNO in test save
+	std::array<ieByte, 7> pstBG1colors {};
+	std::array<ieByte, 36> pstDwords {};
+	ieWord saveGlobalID = 0;
+	ieWord savelocalID = 0;
+	Point viewPos;
+	ResRef CREResRef;
+	ieWord IWDAutoSaveLoc = 0;
+	std::array<ieByte, 15> IWDUnknowns {};
+	std::array<ieByte, 3> IWDUnknowns2 {}; // how endgame save: 0x80000
+	ieByte IgnoredGender = 0;
+	ieByte maybeStar = 0;
+	ieVariable altName;
+	ieDword iwd2XPValue = 0;
+	ieVariable origScriptName;
+	ieByte iwd2DRLevel = 0; // creature enchantment level?
 };
 
 enum DamageFlags {
@@ -434,8 +441,8 @@ enum class Verbal : unsigned int {
 
 GEM_EXPORT void UpdateActorConfig(); //call this from guiscripts when some variable has changed
 
-bool VVCSort(const ScriptedAnimation* lhs, const ScriptedAnimation* rhs);
-using vvcSet = std::multiset<ScriptedAnimation*, decltype(VVCSort)*>;
+bool VVCSort(const std::unique_ptr<ScriptedAnimation>& lhs, const std::unique_ptr<ScriptedAnimation>& rhs);
+using vvcSet = std::multiset<std::unique_ptr<ScriptedAnimation>, decltype(VVCSort)*>;
 using vvcDict = std::multimap<ResRef, ScriptedAnimation*>;
 
 class GEM_EXPORT Actor : public Movable {
@@ -446,7 +453,7 @@ public:
 	stats_t BaseStats {};
 	stats_t Modified {};
 	stat_t* PrevStats = nullptr;
-	ieByteSigned DeathCounters[4] {}; // PST specific (good, law, lady, murder)
+	std::array<ieByteSigned, 4> DeathCounters {}; // PST specific (good, law, lady, murder)
 
 	ResRef BardSong; //custom bard song (updated by fx)
 
@@ -504,7 +511,7 @@ public:
 	vvcDict vfxDict;
 	vvcSet vfxQueue = vvcSet(VVCSort); // sorted so we can distinguish effects infront and behind
 	std::vector<bool> projectileImmunity; // classic bitfield
-	Holder<PlaybackHandle> casting_sound;
+	Holder<PlaybackHandle> castingSound;
 	PanicMode panicMode = PanicMode::None; // runaway, berserk or randomwalk
 
 	// public combat related data
@@ -517,9 +524,9 @@ public:
 	int LastDamage = 0;
 	ResRef BackstabResRef = "*"; // apply on successful backstab
 
-	PolymorphCache* polymorphCache = nullptr; // fx_polymorph etc
+	std::unique_ptr<PolymorphCache> polymorphCache; // fx_polymorph etc
 	WildSurgeSpellMods wildSurgeMods {};
-	ieDword* spellStates = nullptr;
+	std::vector<ieDword> spellStates;
 
 	Region drawingRegion;
 
@@ -546,9 +553,9 @@ private:
 	String LongName;
 	String ShortName;
 
-	CharAnimations* anims = nullptr;
+	std::unique_ptr<CharAnimations> anims;
 
-	using AnimationPart = std::pair<Animation*, Holder<Palette>>;
+	using AnimationPart = std::pair<Holder<Animation>, Holder<Palette>>;
 	struct {
 		std::vector<AnimationPart> anim;
 		std::vector<AnimationPart> shadow;
@@ -569,13 +576,13 @@ private:
 	ieDword InTrap = 0;
 
 	char AttackStance = 0;
-	Projectile* attackProjectile = nullptr; // regular weapon payload projectile
+	std::unique_ptr<Projectile> attackProjectile; // regular weapon payload projectile
 	bool secondround = false; // true every second round of attack
 	int attacksperround = 0;
 
 	/** paint the actor itself. Called internally by Draw() */
 	void DrawActorSprite(const Point& p, BlitFlags flags,
-			     const std::vector<AnimationPart>& anims, const Color& tint) const;
+			     const std::vector<AnimationPart>& animParts, const Color& tint) const;
 
 	/** fixes the palette */
 	void SetupColors();
@@ -612,6 +619,7 @@ private:
 	ResRef GetArmorSound() const;
 
 	void UpdateDrawingRegion();
+	Point GetBlurStep() const;
 	/* pays for a different weapon in a turn-based fight */
 	void WeaponChanged(const CREItem* oldWeapon);
 
@@ -636,11 +644,13 @@ private:
 	void RefreshEffects(bool init, const stats_t& prev);
 
 public:
-	using BlockingSizeCategory = uint8_t;
 	Actor(void);
 	Actor(const Actor&) = delete;
 	~Actor() override;
 	Actor& operator=(const Actor&) = delete;
+
+	FindPathRequestPriority GetFindPathRequestPriority() const override;
+
 	/** sets game specific parameter (which stat should determine the fist weapon type */
 	static void SetFistStat(ieDword stat);
 	/** sets game specific default data about action buttons */
@@ -651,10 +661,10 @@ public:
 	void SetCircleSize();
 	/** get the size category for this actor; it's used to determine and track region needed for tracing blocking shape
 	 * of this actor in the traversability cache */
-	BlockingSizeCategory getSizeCategory() const;
+	uint8_t getSizeCategory() const;
 	Color GetCircleColor();
 	/** places the actor on the map */
-	void SetMap(Map* map);
+	void SetMap(Map* map) override;
 	/** sets the actor's position, calculating with the nojump flag*/
 	void SetPosition(const Point& nmptTarget, bool jump, const Size& radius = Size(), int size = -1);
 	/** you better use SetStat, this stuff is only for special cases*/
@@ -720,7 +730,7 @@ public:
 	}
 	ieStrRef GetDefaultNameRef() const { return TalkCount ? LongStrRef : ShortStrRef; }
 
-	ResRef GetScript(int ScriptIndex) const;
+	ResRef GetScript(int ScriptIndex, bool empty = false, bool skipNone = false) const;
 	/** Gets the Character's level for XP calculations */
 	ieDword GetXPLevel(int modified) const;
 	/* Gets the given ISCLASS level */
@@ -748,11 +758,6 @@ public:
 	/** bgturn: the animation ID before the body went to pieces, or 0 */
 	stat_t wholeAnimationID = 0;
 
-	/** Gets the attack projectile */
-	Projectile* GetAttackProjectile()
-	{
-		return attackProjectile;
-	}
 	void ResetAttackProjectile() { attackProjectile = nullptr; }
 	/** True if an attack started and its blow did not land yet */
 	bool BlowIsPending() const
@@ -776,7 +781,7 @@ public:
 	/* play a roar if the setting isn't disabled */
 	void PlayWarCry(int range) const;
 	/* call this when adding actions via gui */
-	void CommandActor(Action* action, bool clearPath = true);
+	void CommandActor(Holder<Action> action, bool clearPath = true);
 	/** handle panic and other involuntary actions that mess with scripting */
 	bool OverrideActions();
 	// Turn-based mode: gives a confused actor its action at the start of its turn
@@ -850,11 +855,13 @@ public:
 	void SetInTrap(ieDword tmp);
 	/* sets some of the internal flags */
 	void SetRunFlags(ieDword flags);
+	bool IsInCombat() const;
 	bool IsRunning() const { return InternalFlags & IF_RUNFLAGS; }
 	/* applies the kit abilities, returns false if kit is not applicable */
 	bool ApplyKit(bool remove, ieDword baseclass = 0, int diff = 0);
 	/* applies the class abilities*/
 	void ApplyClab(const ResRef& clab, ieDword max, int remove, int diff);
+	void ApplyClab2MC(const ResRef& clab, int diff, bool remove, ieDword kitclass);
 	/* calls InitQuickSlot in PCStatStruct */
 	void SetupQuickSlot(unsigned int which, ieWord slot, ieWord headerIndex) const;
 	/* returns true if the actor is PC/joinable*/
@@ -923,7 +930,7 @@ public:
 	int GetDefense(int headerDamageType, ieDword wflags, const Actor* attacker) const;
 	/* returns the number of allocated proficiency points (stars) */
 	int GetStars(stat_t proficiency) const;
-	int GetStyleExtraAPR(ieDword& warriorLevel) const;
+	int GetStyleExtraAPR(bool& isEligible) const;
 	static bool IsCriticalEffectEligible(const WeaponInfo& wi, const Effect* fx);
 	/* get the current hit bonus */
 	bool GetCombatDetails(int& tohit, bool leftorright,
@@ -967,7 +974,7 @@ public:
 	bool Schedule(ieDword gametime, bool checkhide) const;
 	void NewPath();
 	/* overridden method, won't walk if dead */
-	void WalkTo(const Point& Des, ieDword flags, int MinDistance = 0, const GoalRange& range = GoalRange());
+	void WalkTo(const Point& Des, ieDword flags, int MinDistance = 0, const GoalRange& range = GoalRange(), FindPathRequestType InRequestType = FindPathRequestType::WalkTo);
 	/* resolve string constant (sound will be altered) */
 	void GetVerbalConstantSound(ResRef& sound, Verbal index, bool resolved = false) const;
 	bool GetSoundFromFile(ResRef& sound, Verbal index) const;
@@ -996,11 +1003,10 @@ public:
 	int GetElevation() const;
 	bool ShouldDrawReticle() const;
 	void DoStep(unsigned int newWalkScale, ieDword time = 0) override;
-	void UpdatePosCounter(bool increase);
 	void Draw(const Region& screen, Color baseTint, Color tint, BlitFlags flags, bool force = false) const;
 
 	/* add mobile vvc (spell effects) to actor's list */
-	void AddVVCell(ScriptedAnimation* vvc);
+	void AddVVCell(std::unique_ptr<ScriptedAnimation> vvc);
 	/* remove a vvc from the list, graceful means animated removal */
 	void RemoveVVCells(int vvcIdx);
 	// status "Casting": hold the casting glow until the spell takes effect or fails
@@ -1014,7 +1020,7 @@ public:
 	/* if it exists (faster than hasvvccell) */
 	ScriptedAnimation* FindOverlay(int index) const;
 
-	void SetLockedPalette(const ieDword* gradients);
+	void SetLockedPalette(const ieDword* gradients, bool equipment = false);
 	void UnlockPalette();
 	void AddAnimation(const ResRef& resource, int gradient, int height, int flags);
 	/* plays damage animation, if hit is not set, then plays only the splash part */
@@ -1034,9 +1040,9 @@ public:
 	void Rest(int hours);
 	int GetConHealAmount() const;
 	/* adds a state icon to the list */
-	void AddPortraitIcon(ieByte icon);
+	void AddPortraitIcon(PI icon);
 	/* disables a state icon in the list, doesn't remove it! */
-	void DisablePortraitIcon(ieByte icon);
+	void DisablePortraitIcon(PI icon);
 	/* the characters of the state icons in the states font. A creature that is not in the party
 	has only the icons of the effects that the party knows. */
 	std::string GetStateString() const;
@@ -1073,7 +1079,7 @@ public:
 	void SetFeat(Feat feat, BitOp mode);
 	void SetFeatValue(Feat idx, int value, bool init = true);
 	void SetUsedWeapon(AnimRef, const std::array<ieWord, 3>& meleeAnimation,
-			   unsigned char WeaponType = IE_ANI_WEAPON_INVALID);
+			   unsigned char WeaponType = IE_ANI_WEAPON_INVALID, bool leftHanded = false);
 	void SetUsedShield(AnimRef, unsigned char WeaponType = IE_ANI_WEAPON_INVALID);
 	void SetUsedHelmet(AnimRef);
 	void SetupFist();
@@ -1088,7 +1094,7 @@ public:
 	/* Enables an overlay */
 	void SetOverlay(unsigned int overlay);
 	/* Checks and sets a spellstate if it wasn't set yet */
-	bool SetSpellState(ieDword spellstate) const;
+	bool SetSpellState(ieDword spellstate);
 	/* Checks a spellstate */
 	bool HasSpellState(ieDword spellstate) const;
 	/* Checks a feat */
@@ -1128,8 +1134,8 @@ public:
 	ieDword GetRangerLevel() const { return GetClassLevel(ISRANGER); }
 	ieDword GetSorcererLevel() const { return GetClassLevel(ISSORCERER); }
 	ieDword GetShamanLevel() const { return GetClassLevel(ISSHAMAN); }
-	/* Returns true if the character is a warrior */
-	ieDword GetWarriorLevel() const;
+	/* Returns highest of the actor levels */
+	ieDword GetHighestLevel() const;
 	bool IsWarrior() const { return (GetFighterLevel() || GetBarbarianLevel() || GetRangerLevel() || GetPaladinLevel()); }
 	/* Returns true if the old class is inactive */
 	bool IsDualInactive() const;
@@ -1183,7 +1189,7 @@ public:
 	/* computes the thieving skill bonus from race and dexterity */
 	int GetSkillBonus(unsigned int col) const;
 	/* returns true for party members (and familiars) */
-	bool IsPartyMember() const;
+	bool IsInExtendedParty() const;
 	/* resets the bored and area comment timers */
 	void ResetCommentTime();
 	/* returns the armor check penalty */

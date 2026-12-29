@@ -134,7 +134,7 @@ public:
 	int opportunistAttackCount = 0;
 	float opportunistMovesLeft = 0.0f; // a free attack is an attack only: no movement (B70)
 	std::vector<ieDword> selectedOld; // the selected characters before the free attack
-	Action* opportunistAction = nullptr; // the attack order that the opportunity attack gives (B37)
+	Holder<Action> opportunistAction; // the attack order that the opportunity attack gives (B37)
 
 	// -------------------------------------------------------------------------
 	// Timing
@@ -227,7 +227,7 @@ public:
 	std::map<ieDword, Sighting> partySeen; // key: global ID of the enemy
 	int roundPartyLost = 0; // the round in which the party went out of view, 0: an enemy is in view
 	bool searchOrdered = false; // the current actor got its search order in this turn
-	Action* searchAction = nullptr; // the walk that the search order gives
+	Holder<Action> searchAction; // the walk that the search order gives
 	ieDword searchActorID = 0; // the enemy that got the order
 
 	// Record which enemies see the party. Returns true if an enemy sees it now.
@@ -238,7 +238,7 @@ public:
 	bool SearchContinues(bool enemyPresent);
 	// Let the current enemy search for the party if its script gives no order
 	void OrderSearch();
-	void OrderInTurn(Actor* enemy, Action* order);
+	void OrderInTurn(Actor* enemy, Holder<Action> order);
 	void ReleaseSearch();
 
 	// Global IDs of the creatures that a spell summoned in this round. Their first turn is in the next round (B108).
@@ -593,7 +593,7 @@ public:
 	// -------------------------------------------------------------------------
 
 	// The cost of a step in movement points (1.0 is the movement of a full turn)
-	static float StepCost(const Actor* actor, const Point& from, const Point& to);
+	static float StepCost(const Actor* actor, float_t dx, float_t dy);
 
 	// Find the route of an actor to a point. The other actors block the route.
 	// An empty path: there is no route. With the range of a spell, a party member has a route only

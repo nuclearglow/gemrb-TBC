@@ -8,7 +8,7 @@ assignees: ''
 ---
 
 #### Bug description
-Add a clear and concise description of what the bug is, in which game, who or
+Add a clear and concise description of what the bug (singular) is, in which game, who or
 what is involved, which area is it in (if needed) ... anything that you
 think will help with understanding and fixing the bug.
 
@@ -24,6 +24,8 @@ debug dump.
 In case of complicated bugs or hard to reach states, please provide a save
 game, so we can reproduce the problem more easily.
 
+If you found more bugs, open a separate report for each one.
+
 #### Steps to reproduce
 1. Go to '...'
 2. Click on '....'
@@ -38,9 +40,9 @@ If applicable, add screenshots to help explain your problem.
 
 GemRB version (check as many as you know apply)
 - [ ] master as of this issue
+- [ ] 0.9.6
 - [ ] 0.9.5
 - [ ] 0.9.4
-- [ ] 0.9.3
 
 Video Driver (check as many as you know apply)
 - [ ] SDL1.2

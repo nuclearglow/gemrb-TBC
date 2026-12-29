@@ -1,20 +1,6 @@
-# GemRB - Infinity Engine Emulator
-# Copyright (C) 2003 The GemRB Project
+# SPDX-FileCopyrightText: 2003 Contributors to the GemRB project <https://gemrb.org>
 #
-# This program is free software; you can redistribute it and/or
-# modify it under the terms of the GNU General Public License
-# as published by the Free Software Foundation; either version 2
-# of the License, or (at your option) any later version.
-#
-# This program is distributed in the hope that it will be useful,
-# but WITHOUT ANY WARRANTY; without even the implied warranty of
-# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
-# GNU General Public License for more details.
-#
-# You should have received a copy of the GNU General Public License
-# along with this program; if not, write to the Free Software
-# Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.
-#
+# SPDX-License-Identifier: GPL-2.0-or-later
 
 
 # GUIREC.py - scripts to control stats/records windows from GUIREC winpack
@@ -201,7 +187,8 @@ def UpdateRecordsWindow (Window):
 		else:
 			race = GemRB.GetPlayerStat (pc, IE_RACE) - 1
 
-	text = CommonTables.Races.GetValue (race, 0)
+	RaceName = CommonTables.Races.GetRowName (race)
+	text = CommonTables.Races.GetValue (RaceName, "NAME")
 
 	Label = Window.GetControl (0x10000014)
 	Label.SetText (text)
@@ -216,7 +203,7 @@ def UpdateRecordsWindow (Window):
 
 
 	# class
-	text = CommonTables.Classes.GetValue (GUICommon.GetClassRowName (pc), "NAME_REF")
+	text = CommonTables.ClassText.GetValue (GUICommon.GetClassRowName (pc), "LOWER")
 
 	Label = Window.GetControl (0x10000016)
 	Label.SetText (text)
@@ -422,7 +409,7 @@ def GetCharacterHeader (pc):
 			avatar_header['SecoNextLevXP'] = GetNextLevelExp (avatar_header['SecoLevel'], avatar_header['SecoClass'])
 
 			# Converting to the displayable format
-			avatar_header['SecoClass'] = CommonTables.Classes.GetValue (avatar_header['SecoClass'], "NAME_REF", GTV_REF)
+			avatar_header['SecoClass'] = CommonTables.ClassText.GetValue (avatar_header['SecoClass'], "LOWER", GTV_REF)
 		else:
 			avatar_header['SecoLevel'] = 0
 			avatar_header['PrimClass'] = CommonTables.Classes.GetRowName (Class)
@@ -431,7 +418,7 @@ def GetCharacterHeader (pc):
 			avatar_header['SecoNextLevXP'] = 0
 
 	# Converting to the displayable format
-	avatar_header['PrimClass'] = CommonTables.Classes.GetValue (avatar_header['PrimClass'], "NAME_REF", GTV_REF)
+	avatar_header['PrimClass'] = CommonTables.ClassText.GetValue (avatar_header['PrimClass'], "LOWER", GTV_REF)
 
 
 
@@ -452,7 +439,6 @@ def GetStatOverview (pc):
 	won = "[color=FFFFFF]"
 	woff = "[/color]"
 
-	GB = lambda s, pc=pc: GemRB.GetPlayerStat (pc, s, 1)
 	GS = lambda s, pc=pc: GemRB.GetPlayerStat (pc, s)
 
 	stats = []
@@ -529,7 +515,11 @@ def GetStatOverview (pc):
 	#   4208 THAC0
 	stats.append ((4208, IE_TOHIT, 's'))
 	#   4209 Number of Attacks
-	tmp = GemRB.GetCombatDetails(pc, 0)["APR"]
+	tmp = GemRB.GetCombatDetails(pc, 0)
+	if tmp:
+		tmp = tmp["APR"]
+	else:
+		tmp = 2
 
 	if (tmp&1):
 		tmp2 = str(tmp // 2) + chr(189)
@@ -540,14 +530,13 @@ def GetStatOverview (pc):
 	#   4210 Lore
 	stats.append ((4210, GS (IE_LORE), ''))
 	#   4211 Open Locks
-	className = GUICommon.GetClassRowName (pc)
-	stats.append ((4211, GUIRECCommon.GetValidSkill (pc, className, IE_LOCKPICKING), '%'))
+	stats.append ((4211, GUIRECCommon.GetValidSkill (pc, IE_LOCKPICKING), '%'))
 	#   4212 Stealth
-	stats.append ((4212, GUIRECCommon.GetValidSkill (pc, className, IE_STEALTH), '%'))
+	stats.append ((4212, GUIRECCommon.GetValidSkill (pc, IE_STEALTH), '%'))
 	#   4213 Find/Remove Traps
-	stats.append ((4213, GUIRECCommon.GetValidSkill (pc, className, IE_TRAPS), '%'))
+	stats.append ((4213, GUIRECCommon.GetValidSkill (pc, IE_TRAPS), '%'))
 	#   4214 Pick Pockets
-	stats.append ((4214, GUIRECCommon.GetValidSkill (pc, className, IE_PICKPOCKET), '%'))
+	stats.append ((4214, GUIRECCommon.GetValidSkill (pc, IE_PICKPOCKET), '%'))
 	#   4215 Tracking
 	stats.append ((4215, GS (IE_TRACKING), ''))
 	#   4216 Reputation - not shown
@@ -555,6 +544,7 @@ def GetStatOverview (pc):
 	#   4218 Lay on Hands Amount
 	stats.append ((4218, GS (IE_LAYONHANDSAMOUNT), ''))
 	#   4219 Backstab Damage
+	className = GUICommon.GetClassRowName (pc)
 	if "THIEF" in className: # for TNO display it only if he's currently a thief
 		stats.append ((4219, GS (IE_BACKSTABDAMAGEMULTIPLIER), 'x'))
 	stats.append (None)
@@ -965,7 +955,7 @@ def OpenLevelUpWindow ():
 
 	# class
 	Label = Window.GetControl (0x10000001)
-	Label.SetText (CommonTables.Classes.GetValue (Class, "NAME_REF"))
+	Label.SetText (CommonTables.ClassText.GetValue (Class, "LOWER"))
 
 	# Armor Class
 	Label = Window.GetControl (0x10000023)
@@ -1243,7 +1233,8 @@ def GetSingleClassHP (pc, Class, Level, levelDiff):
 		total = levelDiff - newHighPrimLevels # hp for levels before reaching new heights
 		levelDiff = newHighPrimLevels
 
-	HPTable = GemRB.LoadTable (CommonTables.Classes.GetValue (Class, "HP"))
+	HPClassTable = GemRB.LoadTable ("hpclass", False, True)
+	HPTable = GemRB.LoadTable (HPClassTable.GetValue (Class, "TABLE"))
 
 	for i in range (levelDiff):
 		# We need to check if Level is larger than 20, since after that point

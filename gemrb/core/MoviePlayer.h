@@ -1,22 +1,6 @@
-/* GemRB - Infinity Engine Emulator
- * Copyright (C) 2003 The GemRB Project
- *
- * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
- * of the License, or (at your option) any later version.
-
- * This program is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
- * GNU General Public License for more details.
-
- * You should have received a copy of the GNU General Public License
- * along with this program; if not, write to the Free Software
- * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.
- *
- *
- */
+// SPDX-FileCopyrightText: 2003 Contributors to the GemRB project <https://gemrb.org>
+//
+// SPDX-License-Identifier: GPL-2.0-or-later
 
 /**
  * @file MoviePlayer.h
@@ -83,7 +67,7 @@ public:
 private:
 	bool isPlaying = false;
 	bool showSubtitles = false;
-	SubtitleSet* subtitles = nullptr;
+	std::unique_ptr<SubtitleSet> subtitles;
 
 protected:
 	// NOTE: make sure any new movie plugins set these!
@@ -106,13 +90,12 @@ protected:
 
 public:
 	MoviePlayer() noexcept {};
-	~MoviePlayer(void) override;
 
 	Size Dimensions() const { return movieSize; }
 	void Play(Window* win);
-	void Stop();
+	virtual void Stop();
 
-	void SetSubtitles(SubtitleSet* subs);
+	void SetSubtitles(std::unique_ptr<SubtitleSet> subs);
 	void EnableSubtitles(bool set);
 	bool SubtitlesEnabled() const;
 	bool IsPlaying() const;

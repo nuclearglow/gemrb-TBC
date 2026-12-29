@@ -1,22 +1,6 @@
-/* GemRB - Infinity Engine Emulator
- * Copyright (C) 2003 The GemRB Project
- *
- * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
- * of the License, or (at your option) any later version.
- *
- * This program is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
- * GNU General Public License for more details.
- *
- * You should have received a copy of the GNU General Public License
- * along with this program; if not, write to the Free Software
- * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.
- *
- *
- */
+// SPDX-FileCopyrightText: 2003 Contributors to the GemRB project <https://gemrb.org>
+//
+// SPDX-License-Identifier: GPL-2.0-or-later
 
 #ifndef TLKIMPORTER_H
 #define TLKIMPORTER_H
@@ -42,7 +26,7 @@ private:
 	ieWord Language = 0;
 	ieDword StrRefCount = 0;
 	ieDword Offset = 0;
-	CTlkOverride* OverrideTLK = nullptr;
+	std::unique_ptr<CTlkOverride> OverrideTLK;
 	ResRefMap<gt_type> gtmap;
 	int charname = 0;
 	bool hasEndingNewline = false;
@@ -68,6 +52,7 @@ private:
 	void GetMonthName(int dayandmonth);
 	String ResolveTags(const String& source);
 	String BuiltinToken(const ieVariable& Token);
+	String ExternalToken(const ieVariable& token) const;
 	ieStrRef ClassStrRef(int slot) const;
 	ieStrRef RaceStrRef(int slot) const;
 	ieStrRef GenderStrRef(int slot, ieStrRef malestrref, ieStrRef femalestrref) const;

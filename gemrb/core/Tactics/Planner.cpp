@@ -65,9 +65,9 @@ namespace {
 		return core->GetGame()->GetGameTimeReal();
 	}
 
-	void Order(Actor* actor, Action* action)
+	void Order(Actor* actor, Holder<Action> action)
 	{
-		actor->AddAction(action);
+		actor->AddAction(std::move(action));
 	}
 
 	// Put the action of a step into the queue. False: the step is not possible.
@@ -79,7 +79,7 @@ namespace {
 		if (step.target && !target) return false;
 		if (TBXEnabled()) TBXLog(fmt::format("PLAN-STEP kind={} {}", static_cast<int>(step.kind), TBXActor(actor)));
 
-		Action* action = nullptr;
+		Holder<Action> action;
 		switch (step.kind) {
 			case StepKind::Attack:
 				if (!target->ValidTarget(GA_NO_DEAD | GA_NO_HIDDEN, actor)) return false;
@@ -110,7 +110,7 @@ namespace {
 			action->int1Parameter = step.header;
 			action->int2Parameter = UI_SILENT;
 		}
-		Order(actor, action);
+		Order(actor, std::move(action));
 		return true;
 	}
 

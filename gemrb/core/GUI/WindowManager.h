@@ -1,20 +1,6 @@
-/* GemRB - Infinity Engine Emulator
- * Copyright (C) 2015 The GemRB Project
- *
- * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
- * of the License, or (at your option) any later version.
-
- * This program is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
- * GNU General Public License for more details.
-
- * You should have received a copy of the GNU General Public License
- * along with this program; if not, write to the Free Software
- * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.
- */
+// SPDX-FileCopyrightText: 2015 Contributors to the GemRB project <https://gemrb.org>
+//
+// SPDX-License-Identifier: GPL-2.0-or-later
 
 #ifndef __GemRB__WindowManager__
 #define __GemRB__WindowManager__
@@ -92,7 +78,7 @@ private:
 	PluginHolder<Video> video;
 	VideoBufferPtr HUDBuf = nullptr; // heads up display layer. Contains cursors/tooltips/borders and whatever gets drawn via DrawHUD()
 
-	// these are mutable instead of statice because Sprite2Ds must be released before the video driver is unloaded
+	// these are mutable instead of static because Sprite2Ds must be released before the video driver is unloaded
 	mutable ToolTipData tooltip;
 	mutable ResRefMap<Holder<Sprite2D>> winframes;
 
@@ -164,7 +150,8 @@ public:
 
 	Size ScreenSize() const { return screen.size; }
 
-	Holder<Sprite2D> GetScreenshot(Window* win);
+	Holder<Sprite2D> GetScreenshot(Window* win, unsigned int scaleDownRatio = 0);
+	Holder<Sprite2D> GetScreenshotPreview();
 	Window* GetGameWindow() const { return gameWin; }
 	/** the window under the mouse */
 	Window* GetHoverWindow() const { return hoverWin; }

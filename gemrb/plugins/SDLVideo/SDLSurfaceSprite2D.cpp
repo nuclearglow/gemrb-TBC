@@ -1,22 +1,6 @@
-/* GemRB - Infinity Engine Emulator
- * Copyright (C) 2013 The GemRB Project
- *
- * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
- * of the License, or (at your option) any later version.
- *
- * This program is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
- * GNU General Public License for more details.
- *
- * You should have received a copy of the GNU General Public License
- * along with this program; if not, write to the Free Software
- * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.
- *
- *
- */
+// SPDX-FileCopyrightText: 2013 Contributors to the GemRB project <https://gemrb.org>
+//
+// SPDX-License-Identifier: GPL-2.0-or-later
 
 #include "SDLSurfaceSprite2D.h"
 
@@ -62,6 +46,12 @@ SDLSurfaceSprite2D::SDLSurfaceSprite2D(const SDLSurfaceSprite2D& obj) noexcept
 	renderFlags = obj.renderFlags;
 	appliedBlitFlags = obj.appliedBlitFlags;
 	appliedTint = obj.appliedTint;
+	surfaceInvalidated = obj.surfaceInvalidated;
+
+	if (obj.shadedPalette) {
+		shadedPalette = MakeHolder<Palette>(*obj.shadedPalette);
+	}
+	UpdatePalettesState(true, true);
 
 	// note: make sure that src & dest have the same palette applied before this
 	// everything else will end up in SDL color transformation magic
@@ -75,7 +65,7 @@ SDLSurfaceSprite2D::~SDLSurfaceSprite2D() noexcept
 
 Holder<Sprite2D> SDLSurfaceSprite2D::copy() const
 {
-	return Holder<Sprite2D>(new SDLSurfaceSprite2D(*this));
+	return MakeHolder<SDLSurfaceSprite2D>(*this);
 }
 
 const void* SDLSurfaceSprite2D::LockSprite() const
@@ -195,7 +185,7 @@ void SDLSurfaceSprite2D::ShadePalette(BlitFlags renderflags, const Color* tint) 
 		}
 	}
 
-	shadedPalette->CopyColors(0, buffer.cbegin(), buffer.cend());
+	shadedPalette->CopyColors(buffer);
 }
 
 bool SDLSurfaceSprite2D::NeedToUpdatePalette() const noexcept
@@ -241,7 +231,7 @@ BlitFlags SDLSurfaceSprite2D::PrepareForRendering(BlitFlags renderflags, const C
 			appliedTint = *tint;
 		}
 
-		UpdatePalettesState(flagsChanged);
+		UpdatePalettesState(flagsChanged, false);
 	}
 
 	return appliedBlitFlags;
@@ -261,7 +251,7 @@ void SDLSurfaceSprite2D::UpdatePaletteForSurface(const Palette& pal) const noexc
 #endif
 }
 
-void SDLSurfaceSprite2D::UpdatePalettesState(bool flagsChanged) const noexcept
+void SDLSurfaceSprite2D::UpdatePalettesState(bool flagsChanged, bool skipUpdate) const noexcept
 {
 	// effects modified?
 	if (appliedBlitFlags && shadedPaletteVersion != shadedPalette->GetVersion()) {
@@ -279,7 +269,7 @@ void SDLSurfaceSprite2D::UpdatePalettesState(bool flagsChanged) const noexcept
 		shadedPaletteVersion = 0;
 	}
 
-	OnSurfaceUpdate();
+	if (!skipUpdate) OnSurfaceUpdate();
 }
 
 SDL_Surface* SDLSurfaceSprite2D::GetSurface() const
@@ -302,32 +292,30 @@ SDLTextureSprite2D::~SDLTextureSprite2D() noexcept
 }
 
 SDLTextureSprite2D::SDLTextureSprite2D(const SDLTextureSprite2D& other) noexcept
-	: SDLSurfaceSprite2D(other), texFormat(other.texFormat)
+	: SDLSurfaceSprite2D(other), texFormat(other.texFormat), staleTexture(other.staleTexture)
 {}
 
 Holder<Sprite2D> SDLTextureSprite2D::copy() const
 {
-	return Holder<Sprite2D>(new SDLTextureSprite2D(*this));
+	return MakeHolder<SDLTextureSprite2D>(*this);
 }
 
 SDL_Texture* SDLTextureSprite2D::GetTexture(SDL_Renderer* renderer) const
 {
 	if (texture == nullptr) {
 		Perf::Add("texture.new");
-		SDL_Surface* surface = GetSurface();
+		auto surface = GetSurface();
+		// For sdl2-compat, it ends up in SDL3's native indexed texture path, losing our render quirks
 		if (SDL_ISPIXELFORMAT_INDEXED(surface->format->format)) {
-			// SDL 3.4 (sdl2-compat) makes an indexed texture with a copy of the palette.
-			// A later change of the palette (a tint, for example) then does not show.
-			// Use a texture with RGBA pixels, as SDL 2 did.
-			SDL_Surface* temp = SDL_ConvertSurfaceFormat(surface, SDL_PIXELFORMAT_ARGB8888, 0);
-			assert(temp);
-			texture = SDL_CreateTextureFromSurface(renderer, temp);
-			SDL_FreeSurface(temp);
+			texture = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STATIC, surface->w, surface->h);
+			staleTexture = true;
 		} else {
 			texture = SDL_CreateTextureFromSurface(renderer, surface);
 		}
 		SDL_QueryTexture(texture, &texFormat, nullptr, nullptr, nullptr);
-	} else if (staleTexture) {
+	}
+
+	if (staleTexture) {
 		SDL_Surface* surface = GetSurface();
 		Perf::Add("texture.update");
 		Perf::Add("texture.update.pixels", surface->w * surface->h);

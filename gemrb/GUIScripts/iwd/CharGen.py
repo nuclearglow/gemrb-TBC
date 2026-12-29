@@ -1,20 +1,6 @@
-# GemRB - Infinity Engine Emulator
-# Copyright (C) 2003-2005 The GemRB Project
+# SPDX-FileCopyrightText: 2003 Contributors to the GemRB project <https://gemrb.org>
 #
-# This program is free software; you can redistribute it and/or
-# modify it under the terms of the GNU General Public License
-# as published by the Free Software Foundation; either version 2
-# of the License, or (at your option) any later version.
-#
-# This program is distributed in the hope that it will be useful,
-# but WITHOUT ANY WARRANTY; without even the implied warranty of
-# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-# GNU General Public License for more details.
-#
-# You should have received a copy of the GNU General Public License
-# along with this program; if not, write to the Free Software
-# Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.
-#
+# SPDX-License-Identifier: GPL-2.0-or-later
 
 
 #Character Generation
@@ -24,13 +10,13 @@
 import GemRB
 from GUIDefines import *
 from ie_stats import *
-from ie_spells import LS_MEMO
 import GUICG4
 import GUICommon
 import GUICommonWindows
 import Spellbook
 import CommonTables
 import LUSkillsSelection
+import LUSpellSelection
 import LUCommon
 import PaperDoll
 
@@ -58,6 +44,7 @@ ClassButton = 0
 ClassWindow = 0
 ClassTextArea = 0
 ClassDoneButton = 0
+ClassRaceTable = GemRB.LoadTable ("clsrcreq")
 
 ClassMultiWindow = 0
 ClassMultiTextArea = 0
@@ -74,11 +61,10 @@ AlignmentTextArea = 0
 AlignmentDoneButton = 0
 
 AbilitiesButton = 0
-AbilitiesTable = 0
 
 SkillsButton = 0
 SkillsWindow = 0
-SkillsTable = 0
+SkillsTable = GemRB.LoadTable ("skills", False, True)
 SkillsTextArea = 0
 SkillsDoneButton = 0
 SkillsPointsLeft = 0
@@ -96,21 +82,6 @@ ProfsMaxTable = 0
 ProficienciesTextArea = 0
 ProficienciesDoneButton = 0
 ProficienciesPointsLeft = 0
-
-MageSpellsWindow = 0
-MageSpellsTextArea = 0
-MageSpellsDoneButton = 0
-MageSpellsSelectPointsLeft = 0
-
-MageMemorizeWindow = 0
-MageMemorizeTextArea = 0
-MageMemorizeDoneButton = 0
-MageMemorizePointsLeft = 0
-
-PriestMemorizeWindow = 0
-PriestMemorizeTextArea = 0
-PriestMemorizeDoneButton = 0
-PriestMemorizePointsLeft = 0
 
 AppearanceButton = 0
 
@@ -138,14 +109,12 @@ def OnLoad():
 	global GenderButton, RaceButton, ClassButton, AlignmentButton
 	global AbilitiesButton, SkillsButton, AppearanceButton, BiographyButton, NameButton
 	global KitTable, ProficienciesTable, RacialEnemyTable
-	global AbilitiesTable, SkillsTable, PortraitsTable
+	global PortraitsTable
 	global MyChar, ImportedChar
 
 	KitTable = GemRB.LoadTable ("magesch")
 	ProficienciesTable = GemRB.LoadTable ("weapprof")
 	RacialEnemyTable = GemRB.LoadTable ("haterace")
-	AbilitiesTable = GemRB.LoadTable ("ability")
-	SkillsTable = GemRB.LoadTable ("skills")
 	PortraitsTable = GemRB.LoadTable ("pictures")
 	CharGenWindow = GemRB.LoadWindow (0, "GUICG")
 	CharGenState = 0
@@ -284,45 +253,6 @@ def CancelPress():
 	GemRB.SetNextScript ("PartyFormation")
 	return
 
-def LearnSpells(MyChar, which):
-	Kit = GemRB.GetPlayerStat (MyChar, IE_KIT)
-	ClassName = GUICommon.GetClassRowName (MyChar)
-	t = GemRB.GetPlayerStat (MyChar, IE_ALIGNMENT)
-
-	# mage spells
-	TableName = CommonTables.ClassSkills.GetValue (ClassName, "MAGESPELL", GTV_STR)
-	if TableName != "*" and which == "mage":
-		# setting up just the first spell level is enough, since the rest will be granted on level-up
-		Spellbook.SetupSpellLevels (MyChar, TableName, IE_SPELL_TYPE_WIZARD, 1)
-		Learnable = Spellbook.GetLearnableMageSpells (Kit, t, 1)
-		SpellBook = GemRB.GetVar ("MageSpellBook")
-		MemoBook = GemRB.GetVar ("MageMemorized")
-		j=1
-		for i in range (len(Learnable) ):
-			if SpellBook & j:
-				memorize = LS_MEMO if MemoBook & j else 0
-				GemRB.LearnSpell (MyChar, Learnable[i], memorize)
-			j=j<<1
-
-	#priest spells
-	TableName = CommonTables.ClassSkills.GetValue (ClassName, "CLERICSPELL", GTV_STR)
-	# druids and rangers have a column of their own
-	if TableName == "*":
-		TableName = CommonTables.ClassSkills.GetValue (ClassName, "DRUIDSPELL", GTV_STR)
-	if TableName != "*" and which == "priest":
-		ClassFlag = Spellbook.GetClassFlag (TableName)
-		TableName = Spellbook.GetPriestSpellTable (TableName)
-
-		Spellbook.SetupSpellLevels (MyChar, TableName, IE_SPELL_TYPE_PRIEST, 1)
-		Learnable = Spellbook.GetLearnablePriestSpells (ClassFlag, t, 1)
-		PriestMemorized = GemRB.GetVar ("PriestMemorized")
-		j = 0
-		while PriestMemorized and PriestMemorized != 1<<j:
-			j = j + 1
-		for i in range (len(Learnable) ):
-			GemRB.LearnSpell (MyChar, Learnable[i], 0)
-		GemRB.MemorizeSpell (MyChar, IE_SPELL_TYPE_PRIEST, 0, j, 1)
-
 def AcceptPress():
 	if ImportedChar:
 		GemRB.SetPlayerName (MyChar, GemRB.GetToken ("CHARNAME"), 0)
@@ -369,6 +299,9 @@ def AcceptPress():
 	GemRB.SetPlayerStat (MyChar, IE_XP, CommonTables.ClassSkills.GetValue (ClassName, "STARTXP"))
 	
 	LUCommon.SetupSavingThrows (MyChar)
+	GemRB.SetPlayerStat (MyChar, IE_MAXHITPOINTS, 0)
+	GemRB.SetPlayerStat (MyChar, IE_HITPOINTS, 0)
+	LUCommon.SetupHP (MyChar)
 
 	#does all the rest
 	LargePortrait = GemRB.GetToken ("LargePortrait")
@@ -410,7 +343,7 @@ def SetCharacterDescription():
 		Kit = GemRB.GetPlayerStat (MyChar, IE_KIT)
 		KitIndex = KitTable.FindValue (3, Kit)
 		if KitIndex <= 0:
-			ClassTitle = CommonTables.Classes.GetValue (ClassName, "CAP_REF")
+			ClassTitle = CommonTables.ClassText.GetValue (ClassName, "MIXED")
 		else:
 			ClassTitle = KitTable.GetValue (KitIndex, 2)
 		TextArea.Append (ClassTitle)
@@ -419,9 +352,8 @@ def SetCharacterDescription():
 	if CharGenState > 1:
 		TextArea.Append (1048)
 		TextArea.Append (": ")
-		Race = GemRB.GetPlayerStat (MyChar, IE_RACE)
-		Race = CommonTables.Races.FindValue (3, Race)
-		TextArea.Append (CommonTables.Races.GetValue (Race, 2) )
+		RaceName = GUICommon.GetRaceRowName (MyChar)
+		TextArea.Append (CommonTables.Races.GetValue (RaceName, "UPPERCASE"))
 		TextArea.Append ("\n")
 	if CharGenState > 3:
 		TextArea.Append (1049)
@@ -433,9 +365,9 @@ def SetCharacterDescription():
 		strextra = GemRB.GetPlayerStat (MyChar, IE_STREXTRA)
 		TextArea.Append ("\n")
 		for i in range (6):
-			TextArea.Append (AbilitiesTable.GetValue (i, 2))
+			TextArea.Append (CommonTables.Ability.GetValue (i, 2, GTV_REF))
 			TextArea.Append (": " )
-			StatID = AbilitiesTable.GetValue (i, 3)
+			StatID = CommonTables.Ability.GetValue (i, 3, GTV_INT)
 			stat = GemRB.GetPlayerStat (MyChar, StatID)
 			if (i == 0) and HasStrExtra and (stat==18):
 				TextArea.Append (str(stat) + "/" + str(strextra) )
@@ -449,20 +381,11 @@ def SetCharacterDescription():
 		IsBard = CommonTables.ClassSkills.GetValue (ClassName, "BARDSKILL")
 		IsThief = CommonTables.ClassSkills.GetValue (ClassName, "THIEFSKILL")
 
-		if IsThief!="*":
-			TextArea.Append ("\n")
-			TextArea.Append (8442)
-			TextArea.Append ("\n")
-			for i in range (4):
-				TextArea.Append (SkillsTable.GetValue (i+2, 2))
-				StatID = SkillsTable.GetValue (i+2, 3)
-				TextArea.Append (": " )
-				TextArea.Append (str(GemRB.GetPlayerStat (MyChar, StatID)) )
-				TextArea.Append ("%\n")
-		elif DruidSpell!="*":
+		if IsThief != "*" or DruidSpell != "*" or IsBard != "*":
 			PositiveStats = []
 			for i in range (4):
-				StatID = SkillsTable.GetValue (i+2, 3)
+				SkillRow = SkillsTable.GetRowName (i)
+				StatID = SkillsTable.GetValue (SkillRow, "ID")
 				Stat = GemRB.GetPlayerStat (MyChar, StatID)
 				if Stat>0:
 					PositiveStats.append ((i, Stat))
@@ -471,11 +394,13 @@ def SetCharacterDescription():
 				TextArea.Append (8442)
 				TextArea.Append ("\n")
 				for i, Stat in PositiveStats:
-					TextArea.Append (SkillsTable.GetValue (i+2, 2))
+					SkillRow = SkillsTable.GetRowName (i)
+					TextArea.Append (SkillsTable.GetValue (SkillRow, "CAP_REF"))
 					TextArea.Append (": " )
 					TextArea.Append (str(Stat) )
 					TextArea.Append ("%\n")
 
+		if DruidSpell != "*":
 			RacialEnemy = GemRB.GetVar ("RacialEnemyIndex") + GemRB.GetVar ("RacialEnemy") - 1
 			if RacialEnemy != -1:
 				TextArea.Append ("\n")
@@ -483,18 +408,6 @@ def SetCharacterDescription():
 				TextArea.Append (": " )
 				TextArea.Append (RacialEnemyTable.GetValue (RacialEnemy, 3))
 				TextArea.Append ("\n")
-		elif IsBard!="*":
-			TextArea.Append ("\n")
-			TextArea.Append (8442)
-			TextArea.Append ("\n")
-			for i in range (4):
-				StatID = SkillsTable.GetValue (i+2, 3)
-				Stat = GemRB.GetPlayerStat (MyChar, StatID)
-				if Stat>0:
-					TextArea.Append (SkillsTable.GetValue (i+2, 2))
-					TextArea.Append (": " )
-					TextArea.Append (str(Stat) )
-					TextArea.Append ("%\n")
 
 		if MageSpell != "*":
 			info = Spellbook.GetKnownSpellsDescription (MyChar, IE_SPELL_TYPE_WIZARD)
@@ -587,7 +500,7 @@ def GenderDonePress():
 	Gender = GemRB.GetVar ("Gender")
 	GemRB.SetPlayerStat (MyChar, IE_SEX, Gender)
 
-	PortraitSelect()
+	GemRB.SetNextScript("GUIPortraitCommon")
 	return
 
 def GenderCancelPress():
@@ -598,213 +511,6 @@ def GenderCancelPress():
 	GemRB.SetPlayerStat (MyChar, IE_SEX, 0)
 	if GenderWindow:
 		GenderWindow.Close ()
-	return
-
-def PortraitSelect():
-	global CharGenWindow, PortraitWindow, Portrait, PortraitPortraitButton
-	global MyChar
-
-	PortraitWindow = GemRB.LoadWindow (11, "GUICG")
-
-	# this is not the correct one, but I don't know which is
-	Portrait = 0
-
-	PortraitPortraitButton = PortraitWindow.GetControl (1)
-	PortraitPortraitButton.SetState (IE_GUI_BUTTON_LOCKED)
-	PortraitPortraitButton.SetFlags (IE_GUI_BUTTON_PICTURE|IE_GUI_BUTTON_NO_IMAGE, OP_SET)
-
-	PortraitLeftButton = PortraitWindow.GetControl (2)
-	PortraitLeftButton.SetState (IE_GUI_BUTTON_ENABLED)
-	PortraitLeftButton.OnPress (CGPortraitLeftPress)
-	PortraitLeftButton.SetFlags (IE_GUI_BUTTON_RADIOBUTTON, OP_OR)
-
-	PortraitRightButton = PortraitWindow.GetControl (3)
-	PortraitRightButton.SetState (IE_GUI_BUTTON_ENABLED)
-	PortraitRightButton.OnPress (CGPortraitRightPress)
-	PortraitRightButton.SetFlags (IE_GUI_BUTTON_RADIOBUTTON, OP_OR)
-
-	PortraitCustomButton = PortraitWindow.GetControl (6)
-	PortraitCustomButton.SetState (IE_GUI_BUTTON_ENABLED)
-	PortraitCustomButton.OnPress (PortraitCustomPress)
-	PortraitCustomButton.SetText (17545)
-
-	PortraitDoneButton = PortraitWindow.GetControl (0)
-	PortraitDoneButton.SetState (IE_GUI_BUTTON_ENABLED)
-	PortraitDoneButton.OnPress (CGPortraitDonePress)
-	PortraitDoneButton.SetText (11973)
-	PortraitDoneButton.MakeDefault()
-
-	PortraitCancelButton = PortraitWindow.GetControl (5)
-	PortraitCancelButton.SetState (IE_GUI_BUTTON_ENABLED)
-	PortraitCancelButton.OnPress (CGPortraitCancelPress)
-	PortraitCancelButton.SetText (13727)
-	PortraitCancelButton.MakeEscape()
-
-	while PortraitsTable.GetValue (Portrait, 0) != GemRB.GetPlayerStat (MyChar, IE_SEX):
-		Portrait = Portrait + 1
-	PortraitPortraitButton.SetPicture (PortraitsTable.GetRowName (Portrait) + "G")
-
-	PortraitWindow.ShowModal(MODAL_SHADOW_NONE)
-	return
-
-def CGPortraitLeftPress():
-	global PortraitWindow, Portrait, PortraitPortraitButton
-	global MyChar
-
-	while True:
-		Portrait = Portrait - 1
-		if Portrait < 0:
-			Portrait = PortraitsTable.GetRowCount () - 1
-		if PortraitsTable.GetValue (Portrait, 0) == GemRB.GetPlayerStat(MyChar, IE_SEX):
-			PortraitPortraitButton.SetPicture (PortraitsTable.GetRowName (Portrait) + "G")
-			return
-
-def CGPortraitRightPress():
-	global PortraitWindow, Portrait, PortraitPortraitButton
-	global MyChar
-
-	while True:
-		Portrait = Portrait + 1
-		if Portrait == PortraitsTable.GetRowCount():
-			Portrait = 0
-		if PortraitsTable.GetValue (Portrait, 0) == GemRB.GetPlayerStat(MyChar, IE_SEX):
-			PortraitPortraitButton.SetPicture (PortraitsTable.GetRowName (Portrait) + "G")
-			return
-
-def CustomDone():
-	global CharGenWindow, PortraitWindow
-	global PortraitButton, GenderButton, RaceButton
-	global CharGenState, Portrait
-
-	Window = CustomWindow
-
-	PortraitName = PortraitList2.QueryText ()
-	GemRB.SetToken ("SmallPortrait", PortraitName)
-	PortraitName = PortraitList1.QueryText ()
-	GemRB.SetToken ("LargePortrait", PortraitName)
-	if Window:
-		Window.Close ()
-
-	if PortraitWindow:
-		PortraitWindow.Close ()
-	PortraitButton.SetPicture(PortraitName)
-	GenderButton.SetState (IE_GUI_BUTTON_DISABLED)
-	RaceButton.SetState (IE_GUI_BUTTON_ENABLED)
-	RaceButton.MakeDefault()
-	CharGenState = 1
-	Portrait = -1
-	SetCharacterDescription()
-	return
-
-def CustomAbort():
-	if CustomWindow:
-		CustomWindow.Close ()
-	return
-
-def CGLargeCustomPortrait():
-	Window = CustomWindow
-
-	Portrait = PortraitList1.QueryText ()
-	#small hack
-	if GemRB.GetVar ("Row1") == RowCount1:
-		return
-
-	Label = Window.GetControl (0x10000007)
-	Label.SetText (Portrait)
-
-	Button = Window.GetControl (6)
-	if Portrait=="":
-		Portrait = "NOPORTMD"
-		Button.SetState (IE_GUI_BUTTON_DISABLED)
-	elif PortraitList2.QueryText () != "":
-		Button.SetState (IE_GUI_BUTTON_ENABLED)
-
-	Button = Window.GetControl (0)
-	Button.SetPicture (Portrait, "NOPORTMD")
-	return
-
-def CGSmallCustomPortrait():
-	Window = CustomWindow
-
-	Portrait = PortraitList2.QueryText ()
-	#small hack
-	if GemRB.GetVar ("Row2") == RowCount2:
-		return
-
-	Label = Window.GetControl (0x10000008)
-	Label.SetText (Portrait)
-
-	Button = Window.GetControl (6)
-	if Portrait=="":
-		Portrait = "NOPORTSM"
-		Button.SetState (IE_GUI_BUTTON_DISABLED)
-	elif PortraitList1.QueryText () != "":
-		Button.SetState (IE_GUI_BUTTON_ENABLED)
-
-	Button = Window.GetControl (1)
-	Button.SetPicture (Portrait, "NOPORTSM")
-	return
-
-def PortraitCustomPress():
-	global PortraitList1, PortraitList2
-	global RowCount1, RowCount2
-	global CustomWindow
-
-	CustomWindow = Window = GemRB.LoadWindow (18, "GUICG")
-	PortraitList1 = Window.GetControl (2)
-	RowCount1 = len(PortraitList1.ListResources (CHR_PORTRAITS, 1))
-	PortraitList1.OnSelect (CGLargeCustomPortrait)
-	PortraitList1.SetVarAssoc ("Row1",RowCount1)
-
-	PortraitList2 = Window.GetControl (4)
-	RowCount2 = len(PortraitList2.ListResources (CHR_PORTRAITS, 0))
-	PortraitList2.OnSelect (CGSmallCustomPortrait)
-	PortraitList2.SetVarAssoc ("Row2",RowCount2)
-
-	Button = Window.GetControl (6)
-	Button.SetText (11973)
-	Button.OnPress (CustomDone)
-	Button.SetState (IE_GUI_BUTTON_DISABLED)
-
-	Button = Window.GetControl (7)
-	Button.SetText (13727)
-	Button.OnPress (CustomAbort)
-
-	Button = Window.GetControl (0)
-	PortraitName = PortraitsTable.GetRowName (Portrait)+"L"
-	Button.SetPicture (PortraitName, "NOPORTLG")
-	Button.SetState (IE_GUI_BUTTON_LOCKED)
-
-	Button = Window.GetControl (1)
-	PortraitName = PortraitsTable.GetRowName (Portrait)+"S"
-	Button.SetPicture (PortraitName, "NOPORTSM")
-	Button.SetState (IE_GUI_BUTTON_LOCKED)
-
-	Window.ShowModal (MODAL_SHADOW_NONE)
-	return
-
-def CGPortraitDonePress():
-	global CharGenWindow, PortraitWindow, PortraitButton, GenderButton, RaceButton
-	global CharGenState, Portrait
-
-	PortraitName = PortraitsTable.GetRowName (Portrait )
-	GemRB.SetToken ("SmallPortrait", PortraitName+"S")
-	GemRB.SetToken ("LargePortrait", PortraitName+"L")
-	PortraitButton.SetPicture(PortraitsTable.GetRowName (Portrait) + "L")
-	GenderButton.SetState (IE_GUI_BUTTON_DISABLED)
-	RaceButton.SetState (IE_GUI_BUTTON_ENABLED)
-	RaceButton.MakeDefault()
-	CharGenState = 1
-	SetCharacterDescription()
-	if PortraitWindow:
-		PortraitWindow.Close ()
-	return
-
-def CGPortraitCancelPress():
-	global CharGenWindow, PortraitWindow
-
-	if PortraitWindow:
-		PortraitWindow.Close ()
 	return
 
 # Race Selection
@@ -823,8 +529,9 @@ def RacePress():
 		RaceSelectButton = RaceWindow.GetControl (i)
 		RaceSelectButton.SetState (IE_GUI_BUTTON_ENABLED)
 		RaceSelectButton.OnPress (RaceSelectPress)
-		RaceSelectButton.SetText (CommonTables.Races.GetValue (i - 2, 0))
-		RaceSelectButton.SetVarAssoc ("Race", i - 1)
+		RaceName = CommonTables.Races.GetRowName (i - 2)
+		RaceSelectButton.SetText (CommonTables.Races.GetValue (RaceName, "NAME"))
+		RaceSelectButton.SetVarAssoc ("Race", CommonTables.Races.GetValue (RaceName, "ID", GTV_INT))
 
 	RaceTextArea = RaceWindow.GetControl (8)
 	RaceTextArea.SetText (17237)
@@ -847,8 +554,8 @@ def RacePress():
 def RaceSelectPress():
 	global RaceWindow, RaceDoneButton, RaceTextArea
 
-	Race = GemRB.GetVar ("Race") - 1
-	RaceTextArea.SetText (CommonTables.Races.GetValue (Race, 1) )
+	RaceName = GUICommon.GetRaceRowName (MyChar, GemRB.GetVar ("Race"))
+	RaceTextArea.SetText (CommonTables.Races.GetValue (RaceName, "DESCSTR"))
 	RaceDoneButton.SetState (IE_GUI_BUTTON_ENABLED)
 	return
 
@@ -862,8 +569,8 @@ def RaceDonePress():
 	ClassButton.MakeDefault()
 	CharGenState = 2
 
-	Race = GemRB.GetVar ("Race")-1
-	Race = CommonTables.Races.GetValue (Race, 3)
+	RaceName = GUICommon.GetRaceRowName (MyChar, GemRB.GetVar ("Race"))
+	Race = CommonTables.Races.GetValue (RaceName, "ID")
 	GemRB.SetPlayerStat (MyChar, IE_RACE, Race)
 	SetCharacterDescription()
 	return
@@ -882,8 +589,7 @@ def ClassPress():
 
 	ClassWindow = GemRB.LoadWindow (2, "GUICG")
 	ClassCount = CommonTables.Classes.GetRowCount ()
-	RaceRow = CommonTables.Races.FindValue (3, GemRB.GetPlayerStat (MyChar, IE_RACE) )
-	RaceName = CommonTables.Races.GetRowName (RaceRow)
+	RaceName = GUICommon.GetRaceRowName (MyChar)
 	GemRB.SetVar ("Class", 0)
 	GemRB.SetVar ("Class Kit", 0)
 	GemRB.SetVar ("MAGESCHOOL", 0)
@@ -896,7 +602,7 @@ def ClassPress():
 	j = 2
 	for i in range (ClassCount):
 		ClassRowName = CommonTables.Classes.GetRowName (i)
-		Allowed = CommonTables.Classes.GetValue (ClassRowName, RaceName)
+		Allowed = ClassRaceTable.GetValue (ClassRowName, RaceName, GTV_INT)
 		if CommonTables.Classes.GetValue (ClassRowName, "MULTI"):
 			if Allowed != 0:
 				HasMulti = 1
@@ -908,7 +614,7 @@ def ClassPress():
 			else:
 				ClassSelectButton.SetState (IE_GUI_BUTTON_DISABLED)
 			ClassSelectButton.OnPress (ClassSelectPress)
-			ClassSelectButton.SetText (CommonTables.Classes.GetValue (ClassRowName, "NAME_REF"))
+			ClassSelectButton.SetText (CommonTables.ClassText.GetValue (ClassRowName, "LOWER"))
 			ClassSelectButton.SetVarAssoc ("Class", i + 1)
 
 	ClassMultiButton = ClassWindow.GetControl (10)
@@ -921,7 +627,7 @@ def ClassPress():
 
 	KitButton = ClassWindow.GetControl (11)
 	#only the mage class has schools
-	Allowed = CommonTables.Classes.GetValue ("MAGE", RaceName)
+	Allowed = ClassRaceTable.GetValue ("MAGE", RaceName, GTV_INT)
 	if Allowed:
 		KitButton.SetState (IE_GUI_BUTTON_ENABLED)
 	else:
@@ -951,7 +657,7 @@ def ClassSelectPress():
 	global ClassWindow, ClassTextArea, ClassDoneButton
 
 	ClassName = GUICommon.GetClassRowName (GemRB.GetVar ("Class")-1, "index")
-	ClassTextArea.SetText (CommonTables.Classes.GetValue (ClassName, "DESC_REF"))
+	ClassTextArea.SetText (CommonTables.ClassText.GetValue (ClassName, "DESCSTR"))
 	ClassDoneButton.SetState (IE_GUI_BUTTON_ENABLED)
 	return
 
@@ -961,8 +667,7 @@ def ClassMultiPress():
 	ClassWindow.SetVisible(False)
 	ClassMultiWindow = GemRB.LoadWindow (10, "GUICG")
 	ClassCount = CommonTables.Classes.GetRowCount ()
-	RaceRow = CommonTables.Races.FindValue (3, GemRB.GetPlayerStat (MyChar, IE_RACE) )
-	RaceName = CommonTables.Races.GetRowName (RaceRow)
+	RaceName = GUICommon.GetRaceRowName (MyChar)
 
 	for i in range (2, 10):
 		ClassMultiSelectButton = ClassMultiWindow.GetControl (i)
@@ -974,12 +679,12 @@ def ClassMultiPress():
 		if CommonTables.Classes.GetValue (ClassName, "MULTI") > 0:
 			ClassMultiSelectButton = ClassMultiWindow.GetControl (j)
 			j = j + 1
-			if CommonTables.Classes.GetValue (ClassName, RaceName) > 0:
+			if ClassRaceTable.GetValue (ClassName, RaceName, GTV_INT) > 0:
 				ClassMultiSelectButton.SetState (IE_GUI_BUTTON_ENABLED)
 			else:
 				ClassMultiSelectButton.SetState (IE_GUI_BUTTON_DISABLED)
 			ClassMultiSelectButton.OnPress (ClassMultiSelectPress)
-			ClassMultiSelectButton.SetText (CommonTables.Classes.GetValue (ClassName, "NAME_REF"))
+			ClassMultiSelectButton.SetText (CommonTables.ClassText.GetValue (ClassName, "LOWER"))
 			ClassMultiSelectButton.SetVarAssoc ("Class", i + 1)
 
 	ClassMultiTextArea = ClassMultiWindow.GetControl (12)
@@ -1004,7 +709,7 @@ def ClassMultiSelectPress():
 	global ClassMultiWindow, ClassMultiTextArea, ClassMultiDoneButton
 
 	ClassName = GUICommon.GetClassRowName (GemRB.GetVar ("Class")-1, "index")
-	ClassMultiTextArea.SetText (CommonTables.Classes.GetValue (ClassName, "DESC_REF"))
+	ClassMultiTextArea.SetText (CommonTables.ClassText.GetValue (ClassName, "DESCSTR"))
 	ClassMultiDoneButton.SetState (IE_GUI_BUTTON_ENABLED)
 	return
 
@@ -1036,9 +741,8 @@ def KitPress():
 	GemRB.SetVar ("MAGESCHOOL",0)
 
 	# potentially exclude kits, eg. gnomes can only be illusionists
-	RaceRow = CommonTables.Races.FindValue (3, GemRB.GetPlayerStat (MyChar, IE_RACE))
-	RaceName = CommonTables.Races.GetRowName (RaceRow)
-	Allowed = CommonTables.Classes.GetValue ("MAGE", RaceName)
+	RaceName = GUICommon.GetRaceRowName (MyChar)
+	Allowed = ClassRaceTable.GetValue ("MAGE", RaceName, GTV_INT)
 
 	for i in range (8):
 		Button = KitWindow.GetControl (i+2)
@@ -1104,7 +808,7 @@ def ClassDonePress():
 	AlignmentButton.MakeDefault()
 
 	ClassName = GUICommon.GetClassRowName (GemRB.GetVar ("Class")-1, "index")
-	Class = CommonTables.Classes.GetValue (ClassName, "ID")
+	Class = CommonTables.ClassText.GetValue (ClassName, "CLASSID")
 	GemRB.SetPlayerStat (MyChar, IE_CLASS, Class)
 
 	Kit = KitTable.GetValue (GemRB.GetVar ("MAGESCHOOL"), 3 )
@@ -1204,7 +908,6 @@ def SkillsPress():
 	global SkillsState, SkillsButton, CharGenState, ClassFlag
 
 	Level = 1
-	SpellLevel = 1
 	ClassName = GUICommon.GetClassRowName (MyChar)
 	DruidSpell = CommonTables.ClassSkills.GetValue (ClassName, "DRUIDSPELL")
 	PriestSpell = CommonTables.ClassSkills.GetValue (ClassName, "CLERICSPELL")
@@ -1236,25 +939,20 @@ def SkillsPress():
 		ProficienciesSelect()
 
 	if SkillsState == 2:
-		if MageSpell!="*":
-			MageSpellsSelect(MageSpell, Level, SpellLevel)
-		else:
-			SkillsState = 3
-
-	if SkillsState == 3:
-		if MageSpell!="*":
-			MageSpellsMemorize(MageSpell, Level, SpellLevel)
+		# luckily cleric/rangers don't start with both spellbooks
+		ClassFlag = Spellbook.GetClassFlag (PriestSpell)
+		if PriestSpell != "*":
+			PriestSpellsMemorize (PriestSpell, Level, ClassFlag)
+		elif DruidSpell != "*":
+			# no separate spell progression by default
+			DruidSpell = Spellbook.GetPriestSpellTable (DruidSpell)
+			PriestSpellsMemorize (DruidSpell, Level, ClassFlag)
 		else:
 			SkillsState = 4
 
 	if SkillsState == 4:
-		ClassFlag = Spellbook.GetClassFlag (PriestSpell)
-		if PriestSpell != "*":
-			PriestSpellsMemorize(PriestSpell, Level, SpellLevel)
-		elif DruidSpell != "*":
-			# no separate spell progression by default
-			DruidSpell = Spellbook.GetPriestSpellTable (DruidSpell)
-			PriestSpellsMemorize(DruidSpell, Level, SpellLevel)
+		if MageSpell != "*":
+			MageSpellsSelect (MageSpell, Level)
 		else:
 			SkillsState = 5
 
@@ -1431,8 +1129,6 @@ def ProficienciesSelect():
 	# remove all known spells and nullify the memorizable counts
 	Spellbook.RemoveKnownSpells (MyChar, IE_SPELL_TYPE_WIZARD, 1,9, 1)
 	Spellbook.RemoveKnownSpells (MyChar, IE_SPELL_TYPE_PRIEST, 1,7, 1)
-	GemRB.SetVar ("MageMemorized", 0)
-	GemRB.SetVar ("MageSpellBook", 0)
 
 	ClassName = GUICommon.GetClassRowName (MyChar)
 	ProficienciesPointsLeft = ProfsTable.GetValue (ClassName, "FIRST_LEVEL")
@@ -1604,348 +1300,28 @@ def ProficienciesCancelPress():
 
 # Spells Selection
 
-def MageSpellsSelect(SpellTable, Level, SpellLevel):
-	global CharGenWindow, MageSpellsWindow, MageSpellsTextArea, MageSpellsDoneButton, MageSpellsSelectPointsLeft, Learnable
+def MageSpellsSelect (SpellTable, Level):
+	global SkillsState
+	# setting up just the first spell level is enough, since the rest will be granted on level-up
+	Spellbook.SetupSpellLevels (MyChar, SpellTable, IE_SPELL_TYPE_WIZARD, Level)
 
-	MageSpellsWindow = GemRB.LoadWindow (7, "GUICG")
-	#kit (school), alignment, level
-	k = GemRB.GetPlayerStat (MyChar, IE_KIT)
-	t = GemRB.GetPlayerStat (MyChar, IE_ALIGNMENT)
-	Learnable = Spellbook.GetLearnableMageSpells(k, t, SpellLevel)
-	GemRB.SetVar ("MageSpellBook", 0)
-	GemRB.SetVar ("SpellMask", 0)
-
-	if len(Learnable) < 1 or GemRB.GetPlayerStat (MyChar, IE_CLASS) == 5: # no bards
-		MageSpellsDonePress()
+	# FIXME: fix spell window not getting populated and remove this exception
+	className = GUICommon.GetClassRowName (MyChar)
+	if className == "CLERIC_MAGE" or className == "FIGHTER_MAGE_CLERIC":
+		SkillsState = 5
+		SkillsPress ()
 		return
 
-	if k & ~0x4000 > 0:
-		MageSpellsSelectPointsLeft = 3
-	else:
-		MageSpellsSelectPointsLeft = 2
-	PointsLeftLabel = MageSpellsWindow.GetControl (0x1000001b)
-	PointsLeftLabel.SetText (str(MageSpellsSelectPointsLeft))
-
-	for i in range (24):
-		SpellButton = MageSpellsWindow.GetControl (i + 2)
-		SpellButton.SetFlags (IE_GUI_BUTTON_PICTURE|IE_GUI_BUTTON_CHECKBOX, OP_OR)
-		if i < len(Learnable):
-			Spell = GemRB.GetSpell (Learnable[i])
-			SpellButton.SetSpellIcon(Learnable[i], 1)
-			SpellButton.SetState (IE_GUI_BUTTON_ENABLED)
-			SpellButton.OnPress (MageSpellsSelectPress)
-			SpellButton.SetVarAssoc ("SpellMask", 1 << i)
-			SpellButton.SetTooltip(Spell["SpellName"])
-		else:
-			SpellButton.SetState (IE_GUI_BUTTON_DISABLED)
-
-	GemRB.SetToken ("number", str(MageSpellsSelectPointsLeft))
-	MageSpellsTextArea = MageSpellsWindow.GetControl (27)
-	MageSpellsTextArea.SetText (17250)
-
-	MageSpellsDoneButton = MageSpellsWindow.GetControl (0)
-	MageSpellsDoneButton.SetState (IE_GUI_BUTTON_DISABLED)
-	MageSpellsDoneButton.OnPress (MageSpellsDonePress)
-	MageSpellsDoneButton.SetText (11973)
-	MageSpellsDoneButton.MakeDefault()
-
-	MageSpellsCancelButton = MageSpellsWindow.GetControl (29)
-	MageSpellsCancelButton.SetState (IE_GUI_BUTTON_ENABLED)
-	MageSpellsCancelButton.OnPress (MageSpellsCancelPress)
-	MageSpellsCancelButton.SetText (13727)
-	MageSpellsCancelButton.MakeEscape()
-
-	MageSpellsWindow.ShowModal(MODAL_SHADOW_NONE)
+	kit = GemRB.GetPlayerStat (MyChar, IE_KIT)
+	LUSpellSelection.OpenSpellsWindow (MyChar, SpellTable, Level, Level, kit, 1, False)
 	return
 
-def MageSpellsSelectPress():
-	global MageSpellsWindow, MageSpellsTextArea, MageSpellsDoneButton, MageSpellsSelectPointsLeft, Learnable
+def PriestSpellsMemorize (SpellTable, Level, ClassFlag):
+	Spellbook.SetupSpellLevels (MyChar, SpellTable, IE_SPELL_TYPE_PRIEST, Level)
+	Spellbook.LearnPriestSpells (MyChar, Level, ClassFlag)
 
-	MageSpellBook = GemRB.GetVar ("MageSpellBook")
-	SpellMask = GemRB.GetVar ("SpellMask")
-
-	#getting the bit index
-	Spell = abs(MageSpellBook - SpellMask)
-	i = -1
-	while (Spell > 0):
-		i = i + 1
-		Spell = Spell >> 1
-
-	Spell = GemRB.GetSpell (Learnable[i])
-	MageSpellsTextArea.SetText (Spell["SpellDesc"])
-
-	if SpellMask < MageSpellBook:
-		MageSpellsSelectPointsLeft = MageSpellsSelectPointsLeft + 1
-	else:
-		if MageSpellsSelectPointsLeft==0:
-			SpellMask = MageSpellBook
-			GemRB.SetVar ("SpellMask", SpellMask)
-		else:
-			MageSpellsSelectPointsLeft = MageSpellsSelectPointsLeft - 1
-
-	if MageSpellsSelectPointsLeft == 0:
-		MageSpellsDoneButton.SetState (IE_GUI_BUTTON_ENABLED)
-	else:
-		MageSpellsDoneButton.SetState (IE_GUI_BUTTON_DISABLED)
-
-	for i in range (len(Learnable)):
-		SpellButton = MageSpellsWindow.GetControl (i + 2)
-		if ((1 << i) & SpellMask) == 0:
-			SpellButton.SetState (IE_GUI_BUTTON_LOCKED)
-
-	PointsLeftLabel = MageSpellsWindow.GetControl (0x1000001b)
-	PointsLeftLabel.SetText (str(MageSpellsSelectPointsLeft))
-	GemRB.SetVar ("MageSpellBook", SpellMask)
-	return
-
-def MageSpellsDonePress():
-	global CharGenWindow, MageSpellsWindow, SkillsState
-
-	if MageSpellsWindow:
-		MageSpellsWindow.Close ()
-	SkillsState = 3
-	SkillsPress()
-	return
-
-def MageSpellsCancelPress():
-	global CharGenWindow, MageSpellsWindow, SkillsState
-
-	if MageSpellsWindow:
-		MageSpellsWindow.Close ()
-	SkillsState = 0
-	return
-
-
-# Mage Spells Memorize
-
-def MageSpellsMemorize(SpellTable, Level, SpellLevel):
-	global CharGenWindow, MageMemorizeWindow, MageMemorizeTextArea, MageMemorizeDoneButton, MageMemorizePointsLeft
-
-	MageMemorizeWindow = GemRB.LoadWindow (16, "GUICG")
-	MaxSpellsMageTable = GemRB.LoadTable (SpellTable)
-	MageSpellBook = GemRB.GetVar ("MageSpellBook")
-	GemRB.SetVar ("MageMemorized", 0)
-	GemRB.SetVar ("SpellMask", 0)
-
-	MageMemorizePointsLeft = MaxSpellsMageTable.GetValue (str(Level), str(SpellLevel) )
-	if MageMemorizePointsLeft<1 or len(Learnable)<1:
-		MageMemorizeDonePress()
-		return
-
-	# one more spell for specialists
-	k = GemRB.GetPlayerStat (MyChar, IE_KIT)
-	if k & ~0x4000 > 0:
-		MageMemorizePointsLeft = MageMemorizePointsLeft + 1
-
-	PointsLeftLabel = MageMemorizeWindow.GetControl (0x1000001b)
-	PointsLeftLabel.SetText (str(MageMemorizePointsLeft))
-
-	j = 0
-	for i in range (12):
-		SpellButton = MageMemorizeWindow.GetControl (i + 2)
-		SpellButton.SetFlags (IE_GUI_BUTTON_PICTURE|IE_GUI_BUTTON_CHECKBOX, OP_OR)
-		while (j < len(Learnable)) and (((1 << j) & MageSpellBook) == 0):
-			j = j + 1
-		if j < len(Learnable):
-			Spell = GemRB.GetSpell (Learnable[j])
-			SpellButton.SetTooltip(Spell["SpellName"])
-			SpellButton.SetSpellIcon(Learnable[j], 1)
-			SpellButton.SetState (IE_GUI_BUTTON_ENABLED)
-			SpellButton.OnPress (MageMemorizeSelectPress)
-			SpellButton.SetVarAssoc ("SpellMask", 1 << j)
-			j = j + 1
-		else:
-			SpellButton.SetState (IE_GUI_BUTTON_DISABLED)
-
-	GemRB.SetToken ("number", str(MageMemorizePointsLeft))
-	MageMemorizeTextArea = MageMemorizeWindow.GetControl (27)
-	MageMemorizeTextArea.SetText (17253)
-
-	MageMemorizeDoneButton = MageMemorizeWindow.GetControl (0)
-	MageMemorizeDoneButton.SetState (IE_GUI_BUTTON_DISABLED)
-	MageMemorizeDoneButton.OnPress (MageMemorizeDonePress)
-	MageMemorizeDoneButton.SetText (11973)
-	MageMemorizeDoneButton.MakeDefault()
-
-	MageMemorizeCancelButton = MageMemorizeWindow.GetControl (29)
-	MageMemorizeCancelButton.SetState (IE_GUI_BUTTON_ENABLED)
-	MageMemorizeCancelButton.OnPress (MageMemorizeCancelPress)
-	MageMemorizeCancelButton.SetText (13727)
-	MageMemorizeCancelButton.MakeEscape()
-
-	MageMemorizeWindow.ShowModal(MODAL_SHADOW_NONE)
-	return
-
-def MageMemorizeSelectPress():
-	global MageMemorizeWindow, MageMemorizeTextArea, MageMemorizeDoneButton, MageMemorizePointsLeft, Learnable
-
-	MageSpellBook = GemRB.GetVar ("MageSpellBook")
-	MageMemorized = GemRB.GetVar ("MageMemorized")
-	SpellMask = GemRB.GetVar ("SpellMask")
-
-	Spell = abs(MageMemorized - SpellMask)
-	i = -1
-	while (Spell > 0):
-		i = i + 1
-		Spell = Spell >> 1
-
-	Spell = GemRB.GetSpell (Learnable[i])
-	MageMemorizeTextArea.SetText (Spell["SpellDesc"])
-
-	if SpellMask < MageMemorized:
-		MageMemorizePointsLeft = MageMemorizePointsLeft + 1
-		j = 0
-		for i in range (12):
-			SpellButton = MageMemorizeWindow.GetControl (i + 2)
-			while (j < len(Learnable) ) and (((1 << j) & MageSpellBook) == 0):
-				j = j + 1
-			if j < len(Learnable):
-				SpellButton.SetState (IE_GUI_BUTTON_ENABLED)
-				j = j + 1
-		MageMemorizeDoneButton.SetState (IE_GUI_BUTTON_DISABLED)
-	else:
-		MageMemorizePointsLeft = MageMemorizePointsLeft - 1
-		if MageMemorizePointsLeft == 0:
-			j = 0
-			for i in range (12):
-				SpellButton = MageMemorizeWindow.GetControl (i + 2)
-				while (j < len(Learnable) ) and (((1 << j) & MageSpellBook) == 0):
-					j = j + 1
-				if j < len(Learnable):
-					if ((1 << j) & SpellMask) == 0:
-						SpellButton.SetState (IE_GUI_BUTTON_DISABLED)
-					j = j + 1
-			MageMemorizeDoneButton.SetState (IE_GUI_BUTTON_ENABLED)
-
-	PointsLeftLabel = MageMemorizeWindow.GetControl (0x1000001b)
-	PointsLeftLabel.SetText (str(MageMemorizePointsLeft))
-	GemRB.SetVar ("MageMemorized", SpellMask)
-	return
-
-def MageMemorizeDonePress():
-	global CharGenWindow, MageMemorizeWindow, SkillsState, MyChar
-
-	if MageMemorizeWindow:
-		MageMemorizeWindow.Close ()
-	LearnSpells (MyChar, "mage")
-	SkillsState = 4
-	SkillsPress()
-	return
-
-def MageMemorizeCancelPress():
-	global CharGenWindow, MageMemorizeWindow, SkillsState
-
-	if MageMemorizeWindow:
-		MageMemorizeWindow.Close ()
-	SkillsState = 0
-	return
-
-# Priest Spells Memorize
-
-def PriestSpellsMemorize(SpellTable, Level, SpellLevel):
-	global CharGenWindow, PriestMemorizeWindow, Learnable, ClassFlag
-	global PriestMemorizeTextArea, PriestMemorizeDoneButton, PriestMemorizePointsLeft
-
-	PriestMemorizeWindow = GemRB.LoadWindow (17, "GUICG")
-	t = CommonTables.Aligns.GetValue (GemRB.GetVar ("Alignment")-1, 3)
-	Learnable = Spellbook.GetLearnablePriestSpells( ClassFlag, t, SpellLevel)
-
-	MaxSpellsPriestTable = GemRB.LoadTable (SpellTable)
-	GemRB.SetVar ("PriestMemorized", 0)
-	GemRB.SetVar ("SpellMask", 0)
-
-	PriestMemorizePointsLeft = MaxSpellsPriestTable.GetValue (str(Level), str(SpellLevel) )
-	if PriestMemorizePointsLeft<1 or len(Learnable)<1:
-		PriestMemorizeDonePress()
-		return
-
-	PointsLeftLabel = PriestMemorizeWindow.GetControl (0x1000001b)
-	PointsLeftLabel.SetText (str(PriestMemorizePointsLeft))
-
-	for i in range (12):
-		SpellButton = PriestMemorizeWindow.GetControl (i + 2)
-		SpellButton.SetFlags (IE_GUI_BUTTON_PICTURE|IE_GUI_BUTTON_CHECKBOX, OP_OR)
-		if i < len(Learnable):
-			Spell = GemRB.GetSpell (Learnable[i])
-			SpellButton.SetTooltip(Spell["SpellName"])
-			SpellButton.SetSpellIcon(Learnable[i], 1)
-			SpellButton.SetState (IE_GUI_BUTTON_ENABLED)
-			SpellButton.OnPress (PriestMemorizeSelectPress)
-			SpellButton.SetVarAssoc ("SpellMask", 1 << i)
-		else:
-			SpellButton.SetState (IE_GUI_BUTTON_DISABLED)
-
-	GemRB.SetToken ("number", str(PriestMemorizePointsLeft))
-	PriestMemorizeTextArea = PriestMemorizeWindow.GetControl (27)
-	PriestMemorizeTextArea.SetText (17253)
-
-	PriestMemorizeDoneButton = PriestMemorizeWindow.GetControl (0)
-	PriestMemorizeDoneButton.SetState (IE_GUI_BUTTON_DISABLED)
-	PriestMemorizeDoneButton.OnPress (PriestMemorizeDonePress)
-	PriestMemorizeDoneButton.SetText (11973)
-	PriestMemorizeDoneButton.MakeDefault()
-
-	PriestMemorizeCancelButton = PriestMemorizeWindow.GetControl (29)
-	PriestMemorizeCancelButton.SetState (IE_GUI_BUTTON_ENABLED)
-	PriestMemorizeCancelButton.OnPress (PriestMemorizeCancelPress)
-	PriestMemorizeCancelButton.SetText (13727)
-	PriestMemorizeCancelButton.MakeEscape()
-
-	PriestMemorizeWindow.ShowModal(MODAL_SHADOW_NONE)
-	return
-
-def PriestMemorizeSelectPress():
-	global PriestMemorizeWindow, Learnable, PriestMemorizeTextArea, PriestMemorizeDoneButton, PriestMemorizePointsLeft
-
-	PriestMemorized = GemRB.GetVar ("PriestMemorized")
-	SpellMask = GemRB.GetVar ("SpellMask")
-	Spell = abs(PriestMemorized - SpellMask)
-
-	i = -1
-	while (Spell > 0):
-		i = i + 1
-		Spell = Spell >> 1
-
-	Spell=GemRB.GetSpell (Learnable[i])
-	PriestMemorizeTextArea.SetText (Spell["SpellDesc"])
-
-	if SpellMask < PriestMemorized:
-		PriestMemorizePointsLeft = PriestMemorizePointsLeft + 1
-		for i in range (len(Learnable)):
-			SpellButton = PriestMemorizeWindow.GetControl (i + 2)
-			if (((1 << i) & SpellMask) == 0):
-				SpellButton.SetState (IE_GUI_BUTTON_ENABLED)
-		PriestMemorizeDoneButton.SetState (IE_GUI_BUTTON_DISABLED)
-	else:
-		PriestMemorizePointsLeft = PriestMemorizePointsLeft - 1
-		if PriestMemorizePointsLeft == 0:
-			for i in range (len(Learnable)):
-				SpellButton = PriestMemorizeWindow.GetControl (i + 2)
-				if ((1 << i) & SpellMask) == 0:
-					SpellButton.SetState (IE_GUI_BUTTON_DISABLED)
-			PriestMemorizeDoneButton.SetState (IE_GUI_BUTTON_ENABLED)
-
-	PointsLeftLabel = PriestMemorizeWindow.GetControl (0x1000001b)
-	PointsLeftLabel.SetText (str(PriestMemorizePointsLeft))
-	GemRB.SetVar ("PriestMemorized", SpellMask)
-	return
-
-def PriestMemorizeDonePress():
-	global CharGenWindow, PriestMemorizeWindow, SkillsState, MyChar
-
-	if PriestMemorizeWindow:
-		PriestMemorizeWindow.Close ()
-	LearnSpells (MyChar, "priest")
-	SkillsState = 5
-	SkillsPress()
-	return
-
-def PriestMemorizeCancelPress():
-	global CharGenWindow, PriestMemorizeWindow, SkillsState
-
-	if PriestMemorizeWindow:
-		PriestMemorizeWindow.Close ()
-	SkillsState = 0
+	kit = GemRB.GetPlayerStat (MyChar, IE_KIT)
+	LUSpellSelection.OpenSpellsWindow (MyChar, SpellTable, Level, Level, kit, 1, False)
 	return
 
 # Appearance Selection

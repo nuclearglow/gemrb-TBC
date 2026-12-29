@@ -1,20 +1,6 @@
-# GemRB - Infinity Engine Emulator
-# Copyright (C) 2003-2004 The GemRB Project
+# SPDX-FileCopyrightText: 2003 Contributors to the GemRB project <https://gemrb.org>
 #
-# This program is free software; you can redistribute it and/or
-# modify it under the terms of the GNU General Public License
-# as published by the Free Software Foundation; either version 2
-# of the License, or (at your option) any later version.
-#
-# This program is distributed in the hope that it will be useful,
-# but WITHOUT ANY WARRANTY; without even the implied warranty of
-# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-# GNU General Public License for more details.
-#
-# You should have received a copy of the GNU General Public License
-# along with this program; if not, write to the Free Software
-# Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.
-#
+# SPDX-License-Identifier: GPL-2.0-or-later
 
 
 # GUIREC.py - scripts to control character record windows from GUIREC winpack
@@ -182,7 +168,7 @@ def GetBonusSpells (pc):
 		# check if at casting stat size, there is any bonus spell in BonusSpellTable
 		bonusSpells[ClassTitle] = [0] * maxLevel
 		for level in range (1, maxLevel+1):
-			bonusSpells[ClassTitle][level-1] = BonusSpellTable.GetValue (Stat-12, level-1)
+			bonusSpells[ClassTitle][level - 1] = BonusSpellTable.GetValue (str(Stat), str(level), GTV_INT)
 
 	return bonusSpells, classes
 
@@ -227,11 +213,10 @@ def GetFavoredClass (pc, code):
 
 # returns the effective character level modifier
 def GetECL (pc):
-	RaceIndex = IDLUCommon.GetRace (pc)
-	if RaceIndex == None:
+	RaceRowName = GUICommon.GetRaceRowName (pc)
+	if RaceRowName is None:
 		return 0
-	RaceRowName = CommonTables.Races.GetRowName (RaceIndex)
-	return CommonTables.Races.GetValue (RaceRowName, "ECL")
+	return CommonTables.RaceData.GetValue (RaceRowName, "ECL")
 
 #class is ignored
 def GetNextLevelExp (Level, Adjustment, string=0):
@@ -309,17 +294,13 @@ def DisplayGeneral (pc, targetTextArea):
 		RecordsTextArea.Append (DelimitedText (40311, levelsum+adj, 0))
 
 	#favoured class
-	#get the subrace value
-	RaceIndex = IDLUCommon.GetRace (pc)
-	Race = CommonTables.Races.GetValue (RaceIndex, 2)
-	tmp = CommonTables.Races.GetValue (RaceIndex, 8)
-
+	RaceName = GUICommon.GetRaceRowName (pc)
+	tmp = CommonTables.RaceData.GetValue (RaceName, "FAVORED_CLASS")
 	if tmp == -1:
 		tmp = highest
 	else:
 		tmp = GetFavoredClass(pc, tmp)
-
-	tmp = CommonTables.Classes.GetValue (CommonTables.Classes.GetRowName(tmp), "NAME_REF")
+	tmp = CommonTables.ClassText.GetValue (CommonTables.ClassText.GetRowName(tmp), "LOWER")
 	RecordsTextArea.Append (DelimitedStrRefs (40310, tmp, 0))
 
 	#experience
@@ -344,11 +325,26 @@ def DisplayGeneral (pc, targetTextArea):
 			tmp = StateTable.GetValue (str(c - 66), "DESCRIPTION", GTV_REF)
 			RecordsTextArea.Append ("[cap][int=" + str(c) + "]%[/cap][p]" + tmp + "[/p]")
 
-	# TODO: Active Feats (eg. Power attack 4)
+	# Active Feats (eg. Power attack 4)
+	modalFeats = [ IE_EXPERTISE, IE_POWERATTACK, IE_ARTERIAL_STRIKE, IE_HAMSTRING, IE_RAPID_SHOT ]
+	modalFeat = False
+	for modalStat in modalFeats:
+		if GemRB.GetPlayerStat (pc, modalStat):
+			modalFeat = modalStat
+			break
+	if modalFeat:
+		RecordsTextArea.Append ("\n[color=ffff00]" + GemRB.GetString(40312) + "[/color]\n")
+		if modalFeat in [ IE_POWERATTACK, IE_EXPERTISE ]:
+			featLevel = GemRB.GetPlayerStat (pc, modalFeat)
+		else:
+			featLevel = ""
+		mfStrings = [ 39818, 39817, 39819, 39820, 39821 ]
+		RecordsTextArea.Append (DelimitedText(mfStrings[modalFeat - IE_EXPERTISE], featLevel, 0, " "))
 
 	#race
+	RaceCap = CommonTables.Races.GetValue (RaceName, "UPPERCASE", GTV_REF)
 	RecordsTextArea.Append ("\n[color=ffff00]" + GemRB.GetString(1048) + "[/color]\n")
-	RecordsTextArea.Append ("[p]" + GemRB.GetString(Race) + "[/p]")
+	RecordsTextArea.Append ("[p]" + RaceCap + "[/p]")
 
 	#alignment
 	RecordsTextArea.Append ("\n[color=ffff00]" + GemRB.GetString(1049) + "[/color]\n")
@@ -375,11 +371,13 @@ def DisplayGeneral (pc, targetTextArea):
 			RecordsTextArea.Append (DelimitedText (12127, tmp, 0))
 		MonkLevel = GemRB.GetPlayerStat (pc, IE_LEVELMONK)
 		if MonkLevel:
-			AC = GemRB.GetCombatDetails(pc, 0)["AC"]
-			GemRB.SetToken ("number", PlusMinusStat (AC["Wisdom"]))
-			RecordsTextArea.Append (DelimitedText (39431, "", 0, ""))
-			# wholeness of body
-			RecordsTextArea.Append (DelimitedText (39749, MonkLevel*2, 0))
+			AC = GemRB.GetCombatDetails(pc, 0)
+			if AC:
+				AC = AC["AC"]
+				GemRB.SetToken ("number", PlusMinusStat (AC["Wisdom"]))
+				RecordsTextArea.Append (DelimitedText (39431, "", 0, ""))
+				# wholeness of body
+				RecordsTextArea.Append (DelimitedText (39749, MonkLevel*2, 0))
 
 	# favoured enemies; eg Goblins: +2 & Harpies: +1
 	RangerLevel = GemRB.GetPlayerStat (pc, IE_LEVELRANGER)
@@ -458,11 +456,11 @@ def DisplayGeneral (pc, targetTextArea):
 
 		# cheat a bit and use the reduction at +10 as a modifier to remove from all other values
 		# it will hold all the non-enchantment related resistance (there are no +10 weapons)
-		mod = GemRB.GetDamageReduction (pc, damageType, 10)
+		mod = GemRB.GetDamageReduction (pc, 10, damageType)
 		if mod == -1:
 			mod = 0
-		for enchantment in range(6):
-			damage = GemRB.GetDamageReduction (pc, damageType, enchantment)
+		for enchantment in range(5, -1, -1):
+			damage = GemRB.GetDamageReduction (pc, enchantment, damageType)
 			if damage == -1 or damage-mod <= 0:
 				continue
 			if not DisplayedHeader:
@@ -476,6 +474,7 @@ def DisplayGeneral (pc, targetTextArea):
 				enchantment = "-"
 			reduction = "%d/%s" %(damage-mod, enchantment)
 			RecordsTextArea.Append (DelimitedText(BaseString, reduction))
+			break # only use the highest
 
 	return
 
@@ -488,16 +487,23 @@ def PlusMinusStat(value):
 		return "+" + str(value)
 	return str(value)
 
-def CascadeToHit(total, ac, apr, slot):
-	cascade = PlusMinusStat(total)
+def CascadeToHit(total, ac, apr, slot, flags = 0):
+	babs = [ PlusMinusStat(total) ]
 	babDec = 5
 	if ac["Wisdom"] and slot == 10: # fist slot - nothing is equipped
 		babDec = 3
 
 	for i in range(1, apr):
 		if total-i*babDec > 0: # skips negative ones, meaning a lower number of attacks can be displayed
-			cascade = cascade  + "/" + PlusMinusStat(total-i*babDec)
-	return cascade
+			babs.append (PlusMinusStat(total - i * babDec))
+
+	pc = GemRB.GameGetSelectedPCSingle ()
+	if flags & 15 == 2 and GemRB.GetPlayerStat (pc, IE_RAPID_SHOT):
+		# extra attack at max BAB
+		babs.insert (0, babs[0])
+		babs.pop ()
+
+	return "/".join(babs)
 
 def ToHitOfHand(combatdet, dualwielding, left=0):
 	ac = combatdet["AC"]
@@ -514,7 +520,7 @@ def ToHitOfHand(combatdet, dualwielding, left=0):
 			apr = combatdet["APR"]//2 - 1
 		else:
 			apr = combatdet["APR"]//2
-		hits = CascadeToHit(tohit["Total"], ac, apr, combatdet["Slot"])
+		hits = CascadeToHit(tohit["Total"], ac, apr, combatdet["Slot"], combatdet["Flags"])
 		RecordsTextArea.Append (DelimitedText (734, hits, 0))
 
 	# Base
@@ -637,12 +643,16 @@ def WeaponOfHand(pc, combatdet, dualwielding, left=0):
 	if lbonus:
 		AddIndent()
 		RecordsTextArea.Append (DelimitedText (41408, PlusMinusStat(lbonus), 0))
-	#TODO: Power Attack has its own row
+	paBonus = GemRB.GetPlayerStat (pc, IE_POWERATTACK)
+	if paBonus:
+		AddIndent()
+		RecordsTextArea.Append (DelimitedText (39817, PlusMinusStat(paBonus), 0))
+
 	# Damage Potential (2-12)
 	# add any other bonus to the ammo damage calc
 	AddIndent()
-	wmin = wdice + wbonus + abonus + pbonus + lbonus + dosmin
-	wmax = wdice*wsides + wbonus + abonus + pbonus + lbonus + dosmax
+	wmin = wdice + wbonus + abonus + pbonus + lbonus + dosmin + paBonus
+	wmax = wdice * wsides + wbonus + abonus + pbonus + lbonus + dosmax + paBonus
 	RecordsTextArea.Append (DelimitedText (41120, str (wmin)+"-"+str(wmax), 0))
 	# Critical Hit (19-20 / x2)
 	crange = combatdet["CriticalRange"]
@@ -665,26 +675,26 @@ def DisplayWeapons (pc):
 
 	combatdet = GemRB.GetCombatDetails(pc, 0)
 	combatdet2 = combatdet # placeholder for the potential offhand numbers
-	ac = combatdet["AC"]
 	dualwielding = GemRB.IsDualWielding(pc)
-	if dualwielding:
-		combatdet2 = GemRB.GetCombatDetails(pc, 1)
+	if combatdet:
+		ac = combatdet["AC"]
+		if dualwielding:
+			combatdet2 = GemRB.GetCombatDetails(pc, 1)
 
-	# Main Hand
-	ToHitOfHand (combatdet, dualwielding)
+		# Main Hand
+		ToHitOfHand (combatdet, dualwielding)
 
-	# Off Hand
-	if dualwielding:
-		ToHitOfHand (combatdet2, dualwielding, 1)
+		# Off Hand
+		if dualwielding:
+			ToHitOfHand (combatdet2, dualwielding, 1)
 
-
-	###################
-	# Number of Attacks
-	if dualwielding:
-		# only one extra offhand attack and it is displayed as eg. 2+1
-		RecordsTextArea.Append (DelimitedText (9458, str (combatdet["APR"]//2-1)+"+1"))
-	else:
-		RecordsTextArea.Append (DelimitedText (9458, str (combatdet["APR"]//2)))
+		###################
+		# Number of Attacks
+		if dualwielding:
+			# only one extra offhand attack and it is displayed as eg. 2+1
+			RecordsTextArea.Append (DelimitedText (9458, str (combatdet["APR"]//2-1)+"+1"))
+		else:
+			RecordsTextArea.Append (DelimitedText (9458, str (combatdet["APR"]//2)))
 
 	###################
 	# Armor Class
@@ -692,33 +702,34 @@ def DisplayWeapons (pc):
 	RecordsTextArea.Append (DelimitedText (33553, str (GS(IE_ARMORCLASS)), 0)) # same as ac["Total"]
 
 	# Base
-	AddIndent()
-	RecordsTextArea.Append (DelimitedText (31353, str (ac["Natural"]), 0))
-	# Armor
-	if ac["Armor"]:
+	if combatdet:
 		AddIndent()
-		RecordsTextArea.Append (DelimitedText (11997, PlusMinusStat (ac["Armor"]), 0))
-	# Shield
-	if ac["Shield"]:
-		AddIndent()
-		RecordsTextArea.Append (DelimitedText (6347, PlusMinusStat (ac["Shield"]), 0))
-	# Deflection
-	if ac["Deflection"]:
-		AddIndent()
-		RecordsTextArea.Append (DelimitedText (33551, PlusMinusStat (ac["Deflection"]), 0))
-	# Generic
-	if ac["Generic"]:
-		AddIndent()
-		RecordsTextArea.Append (DelimitedText (33552, PlusMinusStat (ac["Generic"]), 0))
-	# Dexterity
-	if ac["Dexterity"]:
-		AddIndent()
-		RecordsTextArea.Append (DelimitedText (1151, PlusMinusStat (ac["Dexterity"]), 0))
-	# Monk Wisdom Bonus: <number> to AC
-	if ac["Wisdom"]:
-		GemRB.SetToken ("number", PlusMinusStat (ac["Wisdom"]))
-		AddIndent()
-		RecordsTextArea.Append (DelimitedText (39431, "", 0, ""))
+		RecordsTextArea.Append (DelimitedText (31353, str (ac["Natural"]), 0))
+		# Armor
+		if ac["Armor"]:
+			AddIndent()
+			RecordsTextArea.Append (DelimitedText (11997, PlusMinusStat (ac["Armor"]), 0))
+		# Shield
+		if ac["Shield"]:
+			AddIndent()
+			RecordsTextArea.Append (DelimitedText (6347, PlusMinusStat (ac["Shield"]), 0))
+		# Deflection
+		if ac["Deflection"]:
+			AddIndent()
+			RecordsTextArea.Append (DelimitedText (33551, PlusMinusStat (ac["Deflection"]), 0))
+		# Generic
+		if ac["Generic"]:
+			AddIndent()
+			RecordsTextArea.Append (DelimitedText (33552, PlusMinusStat (ac["Generic"]), 0))
+		# Dexterity
+		if ac["Dexterity"]:
+			AddIndent()
+			RecordsTextArea.Append (DelimitedText (1151, PlusMinusStat (ac["Dexterity"]), 0))
+		# Monk Wisdom Bonus: <number> to AC
+		if ac["Wisdom"]:
+			GemRB.SetToken ("number", PlusMinusStat (ac["Wisdom"]))
+			AddIndent()
+			RecordsTextArea.Append (DelimitedText (39431, "", 0, ""))
 
 	###################
 	# Armor Class Modifiers
@@ -783,12 +794,13 @@ def DisplayWeapons (pc):
 	# Weapon Statistics
 	RecordsTextArea.Append ("\n[color=ffff00]" + GemRB.GetString(41119) + "[/color]\n")
 
-	# Main hand
-	WeaponOfHand(pc, combatdet, dualwielding)
+	if combatdet:
+		# Main hand
+		WeaponOfHand(pc, combatdet, dualwielding)
 
-	# Off-hand (if any)
-	if dualwielding:
-		WeaponOfHand(pc, combatdet2, dualwielding, 1)
+		# Off-hand (if any)
+		if dualwielding:
+			WeaponOfHand(pc, combatdet2, dualwielding, 1)
 
 	DisplaySavingThrows (pc, RecordsTextArea)
 
@@ -1183,9 +1195,7 @@ def OpenLevelUpWindow ():
 	Button.SetState (IE_GUI_BUTTON_DISABLED)
 	Button.MakeDefault ()
 
-	# static Class selection
-	#Label = Window.GetControl (0x10000000)
-	#Label.SetText (7175)
+	# static "Class selection" label at 0x10000000
 
 	# 2-12 are the class name buttons
 	# 15-25 are the class level labels
@@ -1195,7 +1205,7 @@ def OpenLevelUpWindow ():
 		Label = Window.GetControl (0x10000000 + i+13)
 
 		ClassTitle = CommonTables.Classes.GetRowName (i-2)
-		ClassTitle = CommonTables.Classes.GetValue (ClassTitle, "NAME_REF", GTV_REF)
+		ClassTitle = CommonTables.ClassText.GetValue (ClassTitle, "LOWER", GTV_REF)
 		Button.SetText (ClassTitle)
 		level = GemRB.GetPlayerStat (pc, Classes[i-2])
 		if level > 0:
@@ -1229,10 +1239,7 @@ def OpenLevelUpWindow ():
 
 	Window.ShowModal (MODAL_SHADOW_NONE)
 
-OldLevelLabel = 0
 def LUClassPress ():
-	global OldLevelLabel
-
 	Window = LUWindow
 	Button = Window.GetControl (0)
 	Button.SetState (IE_GUI_BUTTON_ENABLED)
@@ -1241,28 +1248,21 @@ def LUClassPress ():
 	TextArea = Window.GetControl (13)
 	i = GemRB.GetVar ("LUClass") or 0
 	ClassDesc = CommonTables.Classes.GetRowName (i)
-	ClassDesc = CommonTables.Classes.GetValue (ClassDesc, "DESC_REF", GTV_REF)
+	ClassDesc = CommonTables.ClassText.GetValue (ClassDesc, "DESCSTR", GTV_REF)
 	TextArea.SetText (ClassDesc)
 	Window.SetEventProxy (TextArea)
 
 	# increase/decrease level label by LevelDiff (usually 1)
-	if OldLevelLabel != i:
-		pc = GemRB.GameGetSelectedPCSingle ()
-		j = OldLevelLabel
-		Label = Window.GetControl (0x10000000 + j+15)
-		level = Label.QueryText ()
-		if level == "":
-			level = 1
-		level = int(level)
-		if level-LevelDiff > 0:
-			Label.SetText (str(level - LevelDiff))
+	pc = GemRB.GameGetSelectedPCSingle ()
+	for cb in range(11):
+		Label = Window.GetControl (0x10000000 + cb + 15)
+		oldLevel = GemRB.GetPlayerStat (pc, Classes[cb])
+		if i == cb:
+			Label.SetText (str(oldLevel + LevelDiff))
+		elif oldLevel:
+			Label.SetText (str(oldLevel))
 		else:
-			Label.SetText ("")
-
-		OldLevelLabel = i
-		Label = Window.GetControl (0x10000000 + i+15)
-		level = GemRB.GetPlayerStat (pc, Classes[i])
-		Label.SetText (str(level + LevelDiff))
+			Label.SetText (None)
 
 # if the pc is a paladin or a monk, multiclassing is limited;
 # only their school's favoured class is fair game, otherwise
@@ -1325,12 +1325,12 @@ def OpenLUKitWindow ():
 	pc = GemRB.GameGetSelectedPCSingle ()
 	LUClass = GemRB.GetVar ("LUClass") # index, not ID
 	LUClassName = CommonTables.Classes.GetRowName (LUClass)
-	LUClassID = CommonTables.Classes.GetValue (LUClassName, "ID")
+	LUClassID = CommonTables.ClassText.GetValue (LUClassName, "CLASSID")
 	hasKits = CommonTables.Classes.FindValue ("CLASS", LUClassID)
 	kitIndex = GUICommonWindows.GetKitIndex (pc, LUClass)
 	if hasKits is None or kitIndex > 0:
 		kitName = CommonTables.Classes.GetRowName (kitIndex)
-		kitID = CommonTables.Classes.GetValue (kitName, "ID", GTV_INT)
+		kitID = CommonTables.ClassText.GetValue (kitName, "CLASSID", GTV_INT)
 		if hasKits is None:
 			kitID = 0
 		HandleSpecFlagExclusion(pc, LUClassID, kitID)
@@ -1373,7 +1373,7 @@ def OpenLUKitWindow ():
 			continue
 
 		kitTitle = CommonTables.Classes.GetRowName (kitOffset+i)
-		kitTitle = CommonTables.Classes.GetValue (kitTitle, "NAME_REF", GTV_REF)
+		kitTitle = CommonTables.ClassText.GetValue (kitTitle, "LOWER", GTV_REF)
 		Button.SetText (kitTitle)
 		Button.SetState (IE_GUI_BUTTON_ENABLED)
 		Button.SetVarAssoc ("LUKit", i)
@@ -1392,14 +1392,14 @@ def LUKitPress ():
 	i = GemRB.GetVar ("LUKit") or 0
 	LUClass = GemRB.GetVar ("LUClass") or 0
 	LUClassName = CommonTables.Classes.GetRowName (LUClass)
-	LUClassID = CommonTables.Classes.GetValue (LUClassName, "ID")
+	LUClassID = CommonTables.ClassText.GetValue (LUClassName, "CLASSID")
 	kitOffset = CommonTables.Classes.FindValue ("CLASS", LUClassID)
 	kitName = CommonTables.Classes.GetRowName (i+kitOffset)
-	kitDesc = CommonTables.Classes.GetValue (kitName, "DESC_REF", GTV_REF)
+	kitDesc = CommonTables.ClassText.GetValue (kitName, "DESCSTR", GTV_REF)
 	TextArea.SetText (kitDesc)
 
 	# set it to the kit value, so we don't need these gimnastics later
-	kitID = CommonTables.Classes.GetValue (kitName, "ID", GTV_INT)
+	kitID = CommonTables.ClassText.GetValue (kitName, "CLASSID", GTV_INT)
 	GemRB.SetVar ("LUKit", kitID)
 	GemRB.SetVar ("LUKitJustSet", LUClassID)
 
@@ -1439,7 +1439,7 @@ def FinishLevelUp():
 	# saving throws
 	LUClass = GemRB.GetVar ("LUClass") or 0 # index, not ID
 	LUClassName = CommonTables.Classes.GetRowName (LUClass)
-	LUClassID = CommonTables.Classes.GetValue (LUClassName, "ID")
+	LUClassID = CommonTables.ClassText.GetValue (LUClassName, "CLASSID")
 	IDLUCommon.SetupSavingThrows (pc, LUClassID)
 
 	# hit points
@@ -1453,7 +1453,7 @@ def FinishLevelUp():
 
 	# racial spell resistance increases were hardcoded
 	raceFlagTable = GemRB.LoadTable ("raceflag")
-	raceName = CommonTables.Races.GetRowName (IDLUCommon.GetRace (pc))
+	raceName = GUICommon.GetRaceRowName (pc)
 	orig = GemRB.GetPlayerStat (pc, IE_RESISTMAGIC, 1)
 	perLevel = raceFlagTable.GetValue (raceName, "MAGICRES")
 	GemRB.SetPlayerStat (pc, IE_RESISTMAGIC, orig + LevelDiff * perLevel)
@@ -1464,7 +1464,7 @@ def FinishLevelUp():
 	# use the kit name if it is available
 	LUKitName = LUClassName
 	if LUKit != 0:
-		kitIndex = CommonTables.Classes.FindValue ("ID", LUKit)
+		kitIndex = CommonTables.ClassText.FindValue ("CLASSID", LUKit)
 		LUKitName = CommonTables.Classes.GetRowName (kitIndex)
 	if oldLevel == 0:
 		IDLUCommon.AddResistances (pc, LUKitName, "clssrsmd")
@@ -1488,6 +1488,12 @@ def FinishLevelUp():
 
 	UpdateRecordsWindow (RecordsWindow)
 
+	# ensure at least a tick of game time has ran, so any pcfs have a
+	# chance to run before their stats potentially get read
+	# e.g. leveling into a sorcerer and immediately switching to the spellbook
+	# window would not show the correct max memo count if bonus slots are available
+	GemRB.GamePause (0, 1)
+	GemRB.SetTimedEvent (lambda: GemRB.GamePause (1, 3), 1)
 
 ###################################################
 # End of file GUIREC.py

@@ -1,22 +1,6 @@
-/* GemRB - Infinity Engine Emulator
- * Copyright (C) 2003 The GemRB Project
- *
- * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
- * of the License, or (at your option) any later version.
-
- * This program is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
-
- * You should have received a copy of the GNU General Public License
- * along with this program; if not, write to the Free Software
- * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.
- *
- *
- */
+// SPDX-FileCopyrightText: 2003 Contributors to the GemRB project <https://gemrb.org>
+//
+// SPDX-License-Identifier: GPL-2.0-or-later
 
 /**
  * @file Spellbook.h
@@ -30,6 +14,8 @@
 
 #include "exports.h"
 #include "ie_types.h"
+
+#include "Holder.h"
 
 #include <vector>
 
@@ -102,8 +88,8 @@ struct CRESpellMemorization {
 	ieWord SlotCountWithBonus;
 	ieWord Type;
 
-	std::vector<CREKnownSpell*> known_spells;
-	std::vector<CREMemorizedSpell*> memorized_spells;
+	std::vector<Holder<CREKnownSpell>> knownSpells;
+	std::vector<Holder<CREMemorizedSpell>> memorizedSpells;
 };
 
 struct SpellExtHeader {
@@ -132,27 +118,27 @@ struct SpellExtHeader {
 
 class GEM_EXPORT Spellbook {
 private:
-	std::vector<CRESpellMemorization*>* spells;
-	std::vector<SpellExtHeader*> spellinfo;
+	std::vector<std::vector<Holder<CRESpellMemorization>>> spells;
+	std::vector<Holder<SpellExtHeader>> spellinfo;
 	int sorcerer = 0;
 	int innate;
 
 	/** Sets spell from memorized as 'already-cast' */
 	bool DepleteSpell(CREMemorizedSpell* spl);
 	/** Depletes a sorcerer type spellpage by one */
-	void DepleteLevel(const CRESpellMemorization* sm, const ResRef& except) const;
+	void DepleteLevel(Holder<CRESpellMemorization> sm, const ResRef& except) const;
 	/** Adds a single spell to the spell info list */
 	void AddSpellInfo(unsigned int level, unsigned int type, const ResRef& name, unsigned int idx);
 	/** regenerates the spellinfo list */
 	void GenerateSpellInfo();
 	/** looks up the spellinfo list for an element */
-	SpellExtHeader* FindSpellInfo(unsigned int level, unsigned int type, const ResRef& name) const;
+	Holder<SpellExtHeader> FindSpellInfo(unsigned int level, unsigned int type, const ResRef& name) const;
 	/** removes all instances of a spell from a given page */
-	void RemoveMemorization(CRESpellMemorization* sm, const ResRef& resRef);
+	void RemoveMemorization(Holder<CRESpellMemorization> sm, const ResRef& resRef);
 	/** adds a spell to the book, internal */
-	bool AddKnownSpell(CREKnownSpell* spl, int memo);
+	bool AddKnownSpell(Holder<CREKnownSpell> spl, int memo);
 	/** Adds a new CRESpellMemorization, to the *end* only */
-	bool AddSpellMemorization(CRESpellMemorization* sm);
+	bool AddSpellMemorization(Holder<CRESpellMemorization> sm);
 
 	bool HaveSpell(int spellid, int type, ieDword flags);
 	bool KnowSpell(int spellid, int type) const;
@@ -166,7 +152,6 @@ public:
 	static void InitializeSpellbook();
 	static void ReleaseMemory();
 
-	void FreeSpellPage(CRESpellMemorization* sm);
 	/** duplicates the source spellbook into the current one */
 	void CopyFrom(const Actor* source);
 	/** Check if the spell is memorised, optionally deplete it (casting) */
@@ -201,8 +186,8 @@ public:
 	/** sets the book type */
 	void SetBookType(int clss);
 	/** adds a spell to the book, returns experience if learned */
-	int LearnSpell(Spell* spell, int memo, unsigned int clsmsk, unsigned int kit, int level = -1);
-	CREKnownSpell* GetKnownSpell(int type, unsigned int level, unsigned int index) const;
+	int LearnSpell(const Spell* spell, int memo, unsigned int clsmsk, unsigned int kit, int level = -1);
+	Holder<CREKnownSpell> GetKnownSpell(int type, unsigned int level, unsigned int index) const;
 	unsigned int GetMemorizedSpellsCount(int type, bool real) const;
 	unsigned int GetMemorizedSpellsCount(int type, unsigned int level, bool real) const;
 	unsigned int GetMemorizedSpellsCount(const ResRef& name, int type, bool real) const;
@@ -212,7 +197,7 @@ public:
 	void SetMemorizableSpellsCount(int Value, int type, unsigned int level, bool bonus);
 
 	/** Adds spell from known to memorized */
-	bool MemorizeSpell(const CREKnownSpell* spl, bool usable);
+	bool MemorizeSpell(Holder<CREKnownSpell> spl, bool usable);
 
 	/** Removes memorized spell */
 	bool UnmemorizeSpell(const CREMemorizedSpell* spl);
@@ -225,9 +210,7 @@ public:
 
 	/** Sets spell from memorized as 'not-yet-cast' */
 	bool ChargeSpell(CREMemorizedSpell* spl);
-
-	/** Sets spell from memorized as 'already-cast' */
-	bool DepleteSpell(int type, unsigned int page, unsigned int slot);
+	void ChargeSpell(const ResRef& spellRef, int type);
 
 	/** picks the highest spell of type and makes it 'already cast' */
 	bool DepleteSpell(int type);
@@ -249,10 +232,10 @@ public:
 	void ClearSpellInfo();
 
 	/** lists spells of a type */
-	bool GetSpellInfo(SpellExtHeader* array, int type, int startindex, int count);
+	bool GetSpellInfo(SpellExtHeader& array, int type, int startindex);
 
 	/** find the first spell matching resref (returns index+1) */
-	int FindSpellInfo(SpellExtHeader* array, const ResRef& spellName, unsigned int type);
+	int FindSpellInfo(SpellExtHeader& array, const ResRef& spellName, unsigned int type);
 
 	/** Dumps spellbook to stdout for debugging */
 	std::string dump(bool print = true) const;

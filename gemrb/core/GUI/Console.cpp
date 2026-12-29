@@ -1,22 +1,6 @@
-/* GemRB - Infinity Engine Emulator
- * Copyright (C) 2003 The GemRB Project
- *
- * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
- * of the License, or (at your option) any later version.
-
- * This program is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
- * GNU General Public License for more details.
-
- * You should have received a copy of the GNU General Public License
- * along with this program; if not, write to the Free Software
- * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.
- *
- *
- */
+// SPDX-FileCopyrightText: 2003 Contributors to the GemRB project <https://gemrb.org>
+//
+// SPDX-License-Identifier: GPL-2.0-or-later
 
 #include "GUI/Console.h"
 
@@ -66,7 +50,7 @@ void Console::UpdateTextArea()
 		std::vector<SelectOption> options;
 		for (size_t i = 0; i < History.Size(); ++i) {
 			options.push_back(History.Retrieve(i));
-			options.back().first = int(i) + 1;
+			options.back().value = int(i) + 1;
 		}
 
 		textArea->SetValue(INVALID_VALUE);
@@ -116,7 +100,7 @@ void Console::HistorySetPos(size_t pos)
 	} else if (textArea) {
 		textArea->SelectAvailableOption(History.Size() - HistPos - 1);
 	} else {
-		SetText(History.Retrieve(HistPos).second);
+		SetText(History.Retrieve(HistPos).text);
 	}
 }
 
@@ -138,7 +122,7 @@ void Console::HistoryAdd(bool force)
 {
 	const String& text = QueryText();
 	if (force || text.length()) {
-		History.Append(std::make_pair(-1, text), !force);
+		History.Append(SelectOption(-1, text), !force);
 		UpdateTextArea();
 		HistorySetPos(History.Size());
 	}
@@ -151,17 +135,16 @@ void Console::SaveHistory() const noexcept
 
 	size_t histSize = std::min(History.Size(), HistoryMaxSize);
 	for (size_t i = histSize - 1; signed(i) >= 0; i--) {
-		const String& cmd = History.Retrieve(i).second;
+		const String& cmd = History.Retrieve(i).text;
 		commands += fmt::format("{}\n", fmt::WideToChar { cmd });
 	}
 
 	path_t filePath = PathJoin<false>(core->config.GamePath, "gemrb_console.txt");
-	FileStream* histFile = new FileStream();
-	if (histFile->Create(filePath)) {
-		histFile->Write(commands.c_str(), commands.size());
-		histFile->Close();
+	FileStream histFile;
+	if (histFile.Create(filePath)) {
+		histFile.Write(commands.c_str(), commands.size());
+		histFile.Close();
 	}
-	delete histFile;
 }
 
 void Console::LoadHistory()
@@ -171,7 +154,7 @@ void Console::LoadHistory()
 	if (histFile) {
 		std::string line;
 		while (histFile->ReadLine(line) != DataStream::Error) {
-			History.Append(std::make_pair(-1, StringFromUtf8(line)));
+			History.Append(SelectOption(-1, StringFromUtf8(line)));
 		}
 	}
 	delete histFile;

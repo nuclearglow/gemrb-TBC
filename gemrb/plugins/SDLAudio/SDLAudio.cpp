@@ -1,22 +1,6 @@
-/* GemRB - Infinity Engine Emulator
- * Copyright (C) 2003 The GemRB Project
- *
- * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
- * of the License, or (at your option) any later version.
-
- * This program is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
- * GNU General Public License for more details.
-
- * You should have received a copy of the GNU General Public License
- * along with this program; if not, write to the Free Software
- * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.
- *
- *
- */
+// SPDX-FileCopyrightText: 2003 Contributors to the GemRB project <https://gemrb.org>
+//
+// SPDX-License-Identifier: GPL-2.0-or-later
 
 #include "SDLAudio.h"
 
@@ -98,6 +82,16 @@ SDLSoundSourceHandle::~SDLSoundSourceHandle()
 	SDLSoundSourceHandle::Stop();
 }
 
+bool SDLSoundSourceHandle::operator==(const SoundSourceHandle& handle)
+{
+	auto other = dynamic_cast<const SDLSoundSourceHandle*>(&handle);
+	if (!other) {
+		return false;
+	}
+
+	return GetID() == other->GetID();
+}
+
 uint64_t SDLSoundSourceHandle::GetID() const
 {
 	return id;
@@ -134,6 +128,11 @@ bool SDLSoundSourceHandle::Enqueue(Holder<SoundBufferHandle> handle)
 bool SDLSoundSourceHandle::CanOperateOnChannel() const
 {
 	return reserved || (channel != -1 && ChannelManager::IsMyChannel(*this, channel));
+}
+
+bool SDLSoundSourceHandle::IsSpatial() const
+{
+	return config.spatial;
 }
 
 bool SDLSoundSourceHandle::HasFinishedPlaying() const
@@ -178,6 +177,11 @@ void SDLSoundSourceHandle::StopLooping()
 	}
 }
 
+const AudioPoint& SDLSoundSourceHandle::GetPosition() const
+{
+	return config.position;
+}
+
 void SDLSoundSourceHandle::SetPosition(const AudioPoint& position)
 {
 	config.position = position;
@@ -206,7 +210,7 @@ SDLSoundStreamSourceHandle::~SDLSoundStreamSourceHandle()
 	SDLSoundStreamSourceHandle::Stop();
 }
 
-bool SDLSoundStreamSourceHandle::Feed(const AudioBufferFormat&, const char* memory, size_t length)
+bool SDLSoundStreamSourceHandle::Feed(const AudioBufferFormat& format, const char* memory, size_t length)
 {
 	std::vector<char> convertBuffer(length, 0);
 
@@ -224,15 +228,18 @@ bool SDLSoundStreamSourceHandle::Feed(const AudioBufferFormat&, const char* memo
 	}
 
 	SDL_AudioCVT cvt;
-	SDL_BuildAudioCVT(&cvt,
-			  AUDIO_S16SYS, 2, 22050,
-			  SDLAudioBackend::audioFormat, SDLAudioBackend::audioChannels, SDLAudioBackend::audioRate);
+	if (SDL_BuildAudioCVT(&cvt,
+			      AUDIO_S16SYS, format.channels, format.sampleRate,
+			      SDLAudioBackend::audioFormat, SDLAudioBackend::audioChannels, SDLAudioBackend::audioRate) < 0) {
+		Log(ERROR, "SDLAudio", "Cannot convert stream with {} channels at {} Hz: {}", format.channels, format.sampleRate, SDL_GetError());
+		return false;
+	}
 
 	convertBuffer.resize(convertBuffer.size() * cvt.len_mult);
 	cvt.buf = reinterpret_cast<Uint8*>(convertBuffer.data());
 	cvt.len = length;
 	SDL_ConvertAudio(&cvt);
-	convertBuffer.resize(length * cvt.len_ratio);
+	convertBuffer.resize(cvt.len_cvt);
 
 	size_t offset = 0;
 	do {

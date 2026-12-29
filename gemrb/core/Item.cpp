@@ -1,22 +1,6 @@
-/* GemRB - Infinity Engine Emulator
- * Copyright (C) 2003 The GemRB Project
- *
- * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
- * of the License, or (at your option) any later version.
- *
- * This program is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
- * GNU General Public License for more details.
- *
- * You should have received a copy of the GNU General Public License
- * along with this program; if not, write to the Free Software
- * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.
- *
- *
- */
+// SPDX-FileCopyrightText: 2003 Contributors to the GemRB project <https://gemrb.org>
+//
+// SPDX-License-Identifier: GPL-2.0-or-later
 
 // This class represents the .itm (item) files of the engine
 // Items are all the weapons, armor, carriable quest objects, etc.
@@ -34,20 +18,6 @@
 #include "Scriptable/Actor.h"
 
 namespace GemRB {
-
-ITMExtHeader::~ITMExtHeader()
-{
-	for (const auto& feature : features) {
-		delete feature;
-	}
-}
-
-Item::~Item()
-{
-	for (const auto& feature : equipping_features) {
-		delete feature;
-	}
-}
 
 ieStrRef Item::GetItemName(bool identified) const
 {
@@ -108,25 +78,22 @@ static bool IsStrongBolt(const Item* item, int usage, Actor* user)
 	if (usage < 0 || !user || !core->IsTurnBased() || !user->InInitiativeList()) {
 		return false;
 	}
-	return item->Name == "WAND07" && item->ext_headers[usage].TargetNumber > 1;
+	return item->Name == "WAND07" && item->extHeaders[usage].TargetNumber > 1;
 }
 
 //-1 will return equipping feature block
 //otherwise returns the n'th feature block
 EffectQueue Item::GetEffectBlock(Scriptable* self, const Point& pos, int usage, ieDwordSigned invslot, ieDword pro) const
 {
-	Effect* const* features = nullptr;
-	size_t count;
+	auto it = equipping_features.begin();
+	auto end = equipping_features.end();
 
-	if (usage >= int(ext_headers.size())) {
+	if (usage >= int(extHeaders.size())) {
 		return {};
 	}
 	if (usage >= 0) {
-		features = ext_headers[usage].features.data();
-		count = ext_headers[usage].features.size();
-	} else {
-		features = equipping_features.data();
-		count = EquippingFeatureCount;
+		it = extHeaders[usage].features.begin();
+		end = extHeaders[usage].features.end();
 	}
 
 	//collecting all self affecting effects in a single queue, so the random value is rolled only once
@@ -140,37 +107,36 @@ EffectQueue Item::GetEffectBlock(Scriptable* self, const Point& pos, int usage, 
 	static EffectRef damageRef = { "Damage", -1 };
 	const ieDword damageOpcode = EffectQueue::ResolveEffect(damageRef);
 
-	for (size_t i = 0; i < count; ++i) {
-		Effect* fx = features[i];
-		fx->InventorySlot = invslot;
-		fx->CasterLevel = casterLevel;
-		fx->CasterID = self->GetGlobalID();
+	for (; it != end; ++it) {
+		Effect& fx = *it->get();
+		fx.InventorySlot = invslot;
+		fx.CasterLevel = casterLevel;
+		fx.CasterID = self->GetGlobalID();
 		if (usage >= 0) {
 			//this is not coming from the item header, but from the recharge flags
-			fx->SourceFlags = ext_headers[usage].RechargeFlags;
+			fx.SourceFlags = extHeaders[usage].RechargeFlags;
 		} else {
-			fx->SourceFlags = 0;
+			fx.SourceFlags = 0;
 		}
 
-		if (fx->Target != FX_TARGET_PRESET && EffectQueue::OverrideTarget(fx)) {
-			fx->Target = FX_TARGET_PRESET;
+		if (fx.Target != FX_TARGET_PRESET && EffectQueue::OverrideTarget(&fx)) {
+			fx.Target = FX_TARGET_PRESET;
 		}
 
-		if (fx->Target == FX_TARGET_SELF) {
-			fx->Projectile = 0;
-			fx->Pos = pos;
+		if (fx.Target == FX_TARGET_SELF) {
+			fx.Projectile = 0;
+			fx.Pos = pos;
 			if (target) {
-				//core->ApplyEffect(fx, target, self);
-				Effect* copy = new Effect(*fx);
-				if (potionNow) StartPotionDelayNow(copy);
-				selfqueue.AddEffect(copy);
+				auto copy = std::make_unique<Effect>(fx);
+				if (potionNow) StartPotionDelayNow(copy.get());
+				selfqueue.AddEffect(std::move(copy));
 			}
 		} else {
-			fx->Projectile = pro;
-			Effect* copy = new Effect(*fx);
-			if (potionNow) StartPotionDelayNow(copy);
+			fx.Projectile = pro;
+			auto copy = std::make_unique<Effect>(fx);
+			if (potionNow) StartPotionDelayNow(copy.get());
 			if (strongBolt && copy->Opcode == damageOpcode) copy->DiceThrown *= 2;
-			fxqueue.AddEffect(copy);
+			fxqueue.AddEffect(std::move(copy));
 		}
 	}
 	if (target && selfqueue.GetEffectsCount()) {
@@ -184,11 +150,11 @@ EffectQueue Item::GetEffectBlock(Scriptable* self, const Point& pos, int usage, 
 	//adding a pulse effect for weapons (PST)
 	//if it is an equipping effect block
 	if (usage == -1 && WieldColor != 0xffff && Flags & IE_ITEM_PULSATING) {
-		Effect* tmp = BuildGlowEffect(WieldColor);
+		auto tmp = BuildGlowEffect(WieldColor);
 		if (tmp) {
 			tmp->InventorySlot = invslot;
 			tmp->Projectile = pro;
-			fxqueue.AddEffect(tmp);
+			fxqueue.AddEffect(std::move(tmp));
 		}
 	}
 	return fxqueue;
@@ -207,12 +173,12 @@ int Item::GetDamagePotential(bool ranged, const ITMExtHeader*& header) const
 
 int Item::GetWeaponHeaderNumber(bool ranged) const
 {
-	for (size_t ehc = 0; ehc < ext_headers.size(); ehc++) {
-		const ITMExtHeader* ext_header = &ext_headers[ehc];
-		if (ext_header->Location != ITEM_LOC_WEAPON) {
+	for (size_t ehc = 0; ehc < extHeaders.size(); ehc++) {
+		const ITMExtHeader* extHeader = &extHeaders[ehc];
+		if (extHeader->Location != ITEM_LOC_WEAPON) {
 			continue;
 		}
-		unsigned char AType = ext_header->AttackType;
+		unsigned char AType = extHeader->AttackType;
 		if (ranged) {
 			if ((AType != ITEM_AT_PROJECTILE) && (AType != ITEM_AT_BOW)) {
 				continue;
@@ -229,12 +195,12 @@ int Item::GetWeaponHeaderNumber(bool ranged) const
 
 int Item::GetEquipmentHeaderNumber(int cnt) const
 {
-	for (size_t ehc = 0; ehc < ext_headers.size(); ehc++) {
-		const ITMExtHeader* ext_header = &ext_headers[ehc];
-		if (ext_header->Location != ITEM_LOC_EQUIPMENT) {
+	for (size_t ehc = 0; ehc < extHeaders.size(); ehc++) {
+		const ITMExtHeader* extHeader = &extHeaders[ehc];
+		if (extHeader->Location != ITEM_LOC_EQUIPMENT) {
 			continue;
 		}
-		if (ext_header->AttackType != ITEM_AT_MAGIC) {
+		if (extHeader->AttackType != ITEM_AT_MAGIC) {
 			continue;
 		}
 
@@ -259,10 +225,10 @@ const ITMExtHeader* Item::GetExtHeader(int which) const
 {
 	if (which < 0) return GetWeaponHeader(which == -2);
 
-	if (static_cast<int>(ext_headers.size()) <= which) {
+	if (static_cast<int>(extHeaders.size()) <= which) {
 		return nullptr;
 	}
-	return &ext_headers[which];
+	return &extHeaders[which];
 }
 
 int Item::UseCharge(std::array<ieWord, CHARGE_COUNTERS>& charges, int header, bool expend) const
@@ -271,7 +237,7 @@ int Item::UseCharge(std::array<ieWord, CHARGE_COUNTERS>& charges, int header, bo
 	if (!ieh) return 0;
 	int type = ieh->ChargeDepletion;
 
-	int ccount = 0;
+	int ccount;
 	if (header >= CHARGE_COUNTERS || header < 0 || MaxStackAmount) {
 		header = 0;
 	}
@@ -295,19 +261,20 @@ int Item::UseCharge(std::array<ieWord, CHARGE_COUNTERS>& charges, int header, bo
 }
 
 //returns a projectile loaded with the effect queue
-Projectile* Item::GetProjectile(Scriptable* self, int header, const Point& target, ieDwordSigned invslot, int miss) const
+std::unique_ptr<Projectile> Item::GetProjectile(Scriptable* self, int header, const Point& target, ieDwordSigned invslot, int miss) const
 {
 	const ITMExtHeader* eh = GetExtHeader(header);
 	if (!eh) {
-		return NULL;
+		return nullptr;
 	}
 	ieDword idx = eh->ProjectileAnimation;
-	Projectile* pro = core->GetProjectileServer()->GetProjectileByIndex(idx);
+	auto pro = core->GetProjectileServer()->GetProjectileByIndex(idx);
 	int usage;
-	if (header >= 0)
+	if (header >= 0) {
 		usage = header;
-	else
+	} else {
 		usage = GetWeaponHeaderNumber(header == -2);
+	}
 	if (!miss) {
 		pro->SetEffects(GetEffectBlock(self, target, usage, invslot, idx));
 	}
@@ -317,7 +284,7 @@ Projectile* Item::GetProjectile(Scriptable* self, int header, const Point& targe
 }
 
 //this is the implementation of the weapon glow effect in PST
-Effect* Item::BuildGlowEffect(int gradient) const
+std::unique_ptr<Effect> Item::BuildGlowEffect(int gradient) const
 {
 	static EffectRef glowRef = { "Color:PulseRGB", -1 };
 	//this type of colour uses PAL32, a PST specific palette
@@ -326,7 +293,7 @@ Effect* Item::BuildGlowEffect(int gradient) const
 	ieDword rgb = (pal32[16].r << 16) | (pal32[16].g << 8) | pal32[16].b;
 	ieDword location = 0;
 	ieDword speed = 128 << 16;
-	Effect* fx = EffectQueue::CreateEffect(glowRef, rgb, location | speed, FX_DURATION_INSTANT_WHILE_EQUIPPED);
+	auto fx = EffectQueue::CreateEffect(glowRef, rgb, location | speed, FX_DURATION_INSTANT_WHILE_EQUIPPED);
 	return fx;
 }
 
@@ -335,22 +302,22 @@ unsigned int Item::GetCastingDistance(int idx) const
 	const ITMExtHeader* seh = GetExtHeader(idx);
 	if (!seh) {
 		Log(ERROR, "Item", "Cannot retrieve item header!!! required header: {}, maximum: {}",
-		    idx, (int) ext_headers.size());
+		    idx, (int) extHeaders.size());
 		return 0;
 	}
 	return (unsigned int) seh->Range;
 }
 
-static EffectRef fx_damage_ref = { "Damage", -1 };
 // returns a vector with details about any extended headers containing fx_damage
 std::vector<DMGOpcodeInfo> Item::GetDamageOpcodesDetails(const ITMExtHeader* header) const
 {
-	ieDword damage_opcode = EffectQueue::ResolveEffect(fx_damage_ref);
+	static EffectRef fx_damage_ref = { "Damage", -1 };
+	ieDword damageOpcode = EffectQueue::ResolveEffect(fx_damage_ref);
 	std::multimap<ieDword, DamageInfoStruct>::iterator it;
 	std::vector<DMGOpcodeInfo> damage_opcodes;
 	if (!header) return damage_opcodes;
-	for (const Effect* fx : header->features) {
-		if (fx->Opcode == damage_opcode) {
+	for (const auto& fx : header->features) {
+		if (fx->Opcode == damageOpcode) {
 			// damagetype is the same as in dmgtype.ids but GemRB uses those values
 			// shifted by two bytes
 			// 0-3 -> 0 (crushing)

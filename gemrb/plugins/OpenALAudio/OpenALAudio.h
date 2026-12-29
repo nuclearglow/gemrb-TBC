@@ -1,21 +1,6 @@
-/* GemRB - Infinity Engine Emulator
- * Copyright (C) 2025 The GemRB Project
- *
- * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
- * of the License, or (at your option) any later version.
-
- * This program is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
- * GNU General Public License for more details.
-
- * You should have received a copy of the GNU General Public License
- * along with this program; if not, write to the Free Software
- * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.
- *
- */
+// SPDX-FileCopyrightText: 2025 Contributors to the GemRB project <https://gemrb.org>
+//
+// SPDX-License-Identifier: GPL-2.0-or-later
 
 #ifndef H_OPENAL_AUDIO
 #define H_OPENAL_AUDIO
@@ -64,11 +49,15 @@ public:
 	OpenALSourceHandle(OpenALSourceHandle&& other) noexcept;
 	~OpenALSourceHandle() override;
 
+	bool operator==(const SoundSourceHandle&) override;
 	bool Enqueue(Holder<SoundBufferHandle> handle) override;
+	const AudioPoint& GetPosition() const override;
 	bool HasFinishedPlaying() const override;
+	bool IsSpatial() const override;
 	void Reconfigure(const AudioPlaybackConfig& config) override;
 	void Stop() override;
 	void StopLooping() override;
+	void SetOccluded(bool) override;
 	void SetPosition(const AudioPoint&) override;
 	void SetPitch(int pitch) override;
 	void SetVolume(int volume) override;
@@ -77,6 +66,9 @@ private:
 	AudioBufferFormat lastFormat;
 	ALPair sources;
 	int channelVolume = 0;
+
+	AudioPoint position;
+	bool spatial = false;
 };
 
 class OpenALSoundStreamHandle : public SoundStreamSourceHandle {
@@ -110,6 +102,8 @@ public:
 	Holder<SoundSourceHandle> CreatePlaybackSource(const AudioPlaybackConfig& config, bool priority = false) override;
 	Holder<SoundStreamSourceHandle> CreateStreamable(const AudioPlaybackConfig& config, size_t) override;
 	Holder<SoundBufferHandle> LoadSound(ResourceHolder<SoundMgr> resource, const AudioPlaybackConfig& config) override;
+
+	bool HasOcclusionFeature() override;
 
 	const AudioPoint& GetListenerPosition() const override;
 	void SetListenerPosition(const AudioPoint& p) override;

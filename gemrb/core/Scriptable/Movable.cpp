@@ -1,21 +1,6 @@
-/* GemRB - Infinity Engine Emulator
- * Copyright (C) 2024 The GemRB Project
- *
- * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
- * of the License, or (at your option) any later version.
- * 
- * This program is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
- * 
- * You should have received a copy of the GNU General Public License
- * along with this program; if not, write to the Free Software
- * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.
- *
- */
+// SPDX-FileCopyrightText: 2024 Contributors to the GemRB project <https://gemrb.org>
+//
+// SPDX-License-Identifier: GPL-2.0-or-later
 
 #include "Movable.h"
 
@@ -24,6 +9,7 @@
 #include "Actor.h"
 #include "Interface.h"
 #include "Map.h"
+#include "PathFinderScheduler.h"
 #include "TurnBasedCombatManager.h"
 
 #include "GUI/GameControl.h"
@@ -34,8 +20,16 @@
 
 namespace GemRB {
 
+// Diagnostics helper: who is this, and what tick is it
+static std::string MoveTag(const Movable* who)
+{
+	return fmt::format("[t={}] {}", core->GetGame() ? core->GetGame()->Ticks : 0, who->GetScriptName());
+}
+
 Point Movable::GetMostLikelyPosition() const
 {
+	// what matters here is whether there is a path to extrapolate along, not the request stage:
+	// with FindPathScheduled the actor may still be walking a previous path - see MovementState
 	if (!path) {
 		return Pos;
 	}
@@ -73,9 +67,9 @@ void Movable::SetStance(unsigned int arg)
 
 	Actor* caster = Scriptable::As<Actor>(this);
 	if (StanceID == IE_ANI_CONJURE && StanceID != arg) {
-		if (caster && caster->casting_sound) {
-			caster->casting_sound->Stop();
-			caster->casting_sound.reset();
+		if (caster && caster->castingSound) {
+			caster->castingSound->Stop();
+			caster->castingSound.reset();
 		}
 	}
 
@@ -126,11 +120,16 @@ void Movable::SetAttackMoveChances(const std::array<ieWord, 3>& amc)
 //this could be used for WingBuffet as well
 void Movable::MoveLine(int steps, orient_t orient)
 {
-	if (path || !steps) {
+	// Only start a line move when nothing else is in progress; the Moving state set below is what
+	// makes this guard reject re-entry while the line is still being walked.
+	if (HasMovementInProgress() || !steps) {
 		return;
 	}
 	// DoStep takes care of stopping on walls if necessary
 	path.AppendStep(area->GetLineEnd(Pos, steps, orient));
+	// the path is built here rather than requested from the pathfinder, so the state has to be
+	// advanced by hand - DoStep ignores a path while the state is NoMovement
+	SetMovementState(MovementState::Moving);
 }
 
 orient_t Movable::GetNextFace() const
@@ -140,6 +139,19 @@ orient_t Movable::GetNextFace() const
 		return Orientation;
 	}
 	return GemRB::GetNextFace(Orientation, NewOrientation);
+}
+
+void Movable::SetMovementState(const MovementState InNewMovementState)
+{
+	if (movementState == InNewMovementState) {
+		return;
+	}
+	movementState = InNewMovementState;
+}
+
+FindPathRequestPriority Movable::GetFindPathRequestPriority() const
+{
+	return FindPathRequestPriority::Normal;
 }
 
 void Movable::Backoff()
@@ -152,13 +164,115 @@ void Movable::Backoff()
 	}
 }
 
-void Movable::BumpAway()
+Movable::~Movable()
+{
+	if (!pathRequestId.IsNull()) {
+		PathFinderScheduler::CancelPath(pathRequestId);
+	}
+}
+
+// Distance from p to segment [a, b], in searchmap tiles.
+static float TileDistanceToSegment(const Point& p, const Point& a, const Point& b)
+{
+	constexpr float tileW = SEARCHMAP_TILE_WIDTH;
+	constexpr float tileH = SEARCHMAP_TILE_HEIGHT;
+	const float px = p.x / tileW;
+	const float py = p.y / tileH;
+	const float ax = a.x / tileW;
+	const float ay = a.y / tileH;
+	const float abx = b.x / tileW - ax;
+	const float aby = b.y / tileH - ay;
+	const float len2 = abx * abx + aby * aby;
+	float t = 0;
+	if (len2 > 0) {
+		t = Clamp<float>(((px - ax) * abx + (py - ay) * aby) / len2, 0, 1);
+	}
+	return hypotf(px - (ax + t * abx), py - (ay + t * aby));
+}
+
+// Is cell clear of the bumper's way: its remaining path and its destination?
+bool Movable::IsOutOfTheWayOf(const Movable& bumper, const Point& cell) const
+{
+	// the bumper's collision lookahead hits us while its centre line is within our ellipse
+	const float_t clearance = std::max(1, circleSize - 1);
+	Point from = bumper.Pos;
+	for (size_t i = bumper.path.currentStep; i < bumper.path.Size(); ++i) {
+		const Point& to = bumper.path.nodes[i].point;
+		if (TileDistanceToSegment(cell, from, to) <= clearance) return false;
+		from = to;
+	}
+	return TileDistanceToSegment(cell, bumper.Destination, bumper.Destination) > clearance;
+}
+
+// Pick where to step aside: the closest free cell (up to 2 tiles away) off the bumper's way,
+// preferring not to move ahead of it.
+bool Movable::FindBumpSpot(const Movable& bumper, float_t dirX, float_t dirY, NavmapPoint& spot) const
+{
+	// heading in tile space
+	constexpr float tileW = SEARCHMAP_TILE_WIDTH;
+	constexpr float tileH = SEARCHMAP_TILE_HEIGHT;
+	float_t hx = dirX / tileW;
+	float_t hy = dirY / tileH;
+	const float_t hlen = std::hypotf(hx, hy);
+	if (hlen == 0) return false;
+	hx /= hlen;
+	hy /= hlen;
+	// prefer the side we already stand on
+	const float_t bx = float_t(Pos.x - bumper.Pos.x) / tileW;
+	const float_t by = float_t(Pos.y - bumper.Pos.y) / tileH;
+	const float_t mySide = hx * by - hy * bx;
+
+	constexpr int reach = 2;
+	constexpr float_t aheadPenalty = 1.0f;
+	constexpr float_t otherSidePenalty = 0.25f;
+	const Actor* self = Scriptable::As<Actor>(this);
+	bool found = false;
+	float_t bestScore = 0;
+	for (int sy = -reach; sy <= reach; ++sy) {
+		for (int sx = -reach; sx <= reach; ++sx) {
+			if (sx == 0 && sy == 0) continue;
+			const Point cell = SearchmapPoint(SMPos.x + sx, SMPos.y + sy).ToNavmapCenter();
+			// free for our size: passable, no actor, no wall
+			if (!bool(area->GetBlockedInRadius(cell, circleSize) & PathMapFlags::PASSABLE)) continue;
+			if (!IsOutOfTheWayOf(bumper, cell)) continue;
+			if (!area->IsWalkableTo(Pos, cell, false, self)) continue;
+
+			const float_t ahead = sx * hx + sy * hy;
+			const float_t cellSide = hx * sy - hy * sx;
+			float_t score = std::hypotf(float_t(sx), float_t(sy)) + aheadPenalty * std::max<float_t>(ahead, 0);
+			if (cellSide * mySide < 0) score += otherSidePenalty;
+			if (!found || score < bestScore) {
+				found = true;
+				bestScore = score;
+				spot = cell;
+			}
+		}
+	}
+	return found;
+}
+
+void Movable::BumpAway(const Movable& bumper, float_t dirX, float_t dirY)
 {
 	area->ClearSearchMapFor(this);
 	if (!IsBumped()) oldPos = Pos;
 	bumped = true;
 	bumpBackTries = 0;
-	area->AdjustPositionNavmap(Pos);
+	const Point beforeBump = Pos;
+	NavmapPoint newPos = Pos;
+	const bool foundSpotAside = FindBumpSpot(bumper, dirX, dirY, newPos);
+	if (!foundSpotAside) {
+		// nothing free off the bumper's way: fallback to the nearest free spot
+		const Size radius { 1, 1 }; // ensure we look beyond the current position
+		area->AdjustPositionNavmap(newPos, radius);
+	}
+	// SetPos() keeps SMPos in sync; a stale SMPos left a ghost the bumper kept hitting
+	SetPos(newPos);
+	if (BlocksSearchMap()) {
+		area->BlockSearchMapFor(this);
+	}
+	LogDebugPathfinder("Movable::BumpAway", "{}: bumped away {} -> {} by {} ({}) (oldPos={}, landed on flags={})",
+			   MoveTag(this), beforeBump, Pos, bumper.GetScriptName(), foundSpotAside ? "aside" : "fallback",
+			   oldPos, uint8_t(area->GetBlocked(Pos)));
 }
 
 void Movable::BumpBack()
@@ -192,6 +306,10 @@ void Movable::BumpBack()
 			bumped = false;
 			bumpBackTries = 0;
 			if (SquaredDistance(Pos, Destination) < unsigned(circleSize * 32 * circleSize * 32)) {
+				LogDebugPathfinder("Movable::BumpBack", "{}: BUMP-BACK ABANDON after {} tries at {} (dest={} dist={} < cutoff={}), "
+									"original spot still blocked (flags={})",
+						   MoveTag(this), MAX_BUMP_BACK_TRIES, Pos, Destination, Distance(Destination, this),
+						   circleSize * 32, uint8_t(oldPosBlockStatus));
 				ClearPath(true);
 			}
 		}
@@ -211,7 +329,8 @@ void Movable::DoStep(unsigned int walkScale, ieDword time)
 	// TBC: Only current actor can move. In the environment phase, an actor that is not
 	// in the turn order also moves, one walk in each phase (B40).
 	Actor* tbcActor = Scriptable::As<Actor>(this);
-	if (core->IsTurnBased() && tbcActor && tbcActor != core->tbcManager.currentTurnBasedActor &&
+	const bool onTurn = core->IsTurnBased() && tbcActor && tbcActor == core->tbcManager.currentTurnBasedActor;
+	if (core->IsTurnBased() && tbcActor && !onTurn &&
 	    (!core->tbcManager.InEnvironmentPhase() || tbcActor->InInitiativeList() || core->tbcManager.EnvironmentWalkDone(tbcActor))) {
 		ClearPath(true);
 		return;
@@ -225,7 +344,7 @@ void Movable::DoStep(unsigned int walkScale, ieDword time)
 
 	// Only bump back if not moving
 	// Actors can be bumped while moving if they are backing off
-	if (!path) {
+	if (!HasMovementInProgress()) {
 		if (IsBumped()) {
 			BumpBack();
 		}
@@ -242,17 +361,77 @@ void Movable::DoStep(unsigned int walkScale, ieDword time)
 		return;
 	}
 
+	if (GetMovementState() == MovementState::FindPathScheduled) {
+		if (PathFinderScheduler::IsPathCalculated(pathRequestId)) {
+			LogDebugPathfinder("Movable::DoStep", "{}: request ID={} completed, taking calculated path from the scheduler",
+					   MoveTag(this), pathRequestId.GetId());
+			Path newPath = PathFinderScheduler::TakeCalculatedPath(pathRequestId);
+			const FindPathRequest pathRequest = PathFinderScheduler::TakeCompletedRequest(pathRequestId);
+			OnPathCalculated(std::move(newPath), pathRequest);
+		} else if (!PathFinderScheduler::IsRequestLive(pathRequestId)) {
+			LogDebugPathfinder("Movable::DoStep", "{}: request ID={} vanished from the scheduler without a result",
+					   MoveTag(this), pathRequestId.GetId());
+			// The request left the scheduler without producing a result, so nothing will ever
+			// answer it. Resolve the state by hand: WalkTo() refuses to reissue while a request is
+			// in flight, so staying here would strand this actor for the rest of the game.
+			pathRequestId = FindPathRequestId::NullId();
+			SetMovementState(path ? MovementState::Moving : MovementState::NoMovement);
+		}
+		// Not ready yet: fall through and keep walking the path we already hold, if any. The round
+		// trip costs a tick or two - two Sync() cycles, unless DrainCompletedPathsEarly() catches
+		// the result mid-tick and saves one - and standing still for that window would show up as
+		// a visible actor stall, so an actor never goes pathless while repathing. With no previous
+		// path the `!path` check below still parks the actor until the first result lands.
+	}
+
+	if (!path) {
+		// the pathless window: this is the frame budget the async round trip actually costs
+		return;
+	}
+
+	// Skip nodes we already stand on (common with async paths), instead of a zero-delta abandon
+	while (Pos == path.GetCurrentStep().point) {
+		LogDebugPathfinder("Movable::DoStep", "{}: already on node {} (step {}/{}), advancing",
+				   MoveTag(this), Pos, path.currentStep, path.Size());
+		if (!AdvancePastReachedStep()) {
+			return;
+		}
+	}
+
 	const PathNode& step = path.GetCurrentStep();
 	assert(!step.point.IsZero());
 
 	Point nmptStep = step.point;
-	float_t dx = nmptStep.x - Pos.x;
-	float_t dy = nmptStep.y - Pos.y;
-	Map::NormalizeDeltas(dx, dy, float_t(gamedata->GetStepTime()) / float_t(walkScale));
+	// Aim from the actor's real sub-pixel position (Pos plus the carried fraction), not from the
+	// integer Pos: the offset biases every step by up to a pixel, which on a leg along a wall face
+	// can take the actor into the wall before the corner.
+	const float_t remainingX = nmptStep.x - (Pos.x + stepFractionX);
+	const float_t remainingY = nmptStep.y - (Pos.y + stepFractionY);
+	float_t dx = remainingX;
+	float_t dy = remainingY;
+	PathFinder::ScaleDeltas(dx, dy, float_t(gamedata->GetStepTime()) / float_t(walkScale));
+
+	// The position after this frame, its whole part moved into Pos and the fraction left in
+	// [0,1). Folding it in lets a one pixel leg finish: the `Pos == nmptStep` test below only ever
+	// sees integers.
+	const float_t exactX = Pos.x + stepFractionX + dx;
+	const float_t exactY = Pos.y + stepFractionY + dy;
+	const float_t moveX = float_t(std::floor(exactX)) - Pos.x;
+	const float_t moveY = float_t(std::floor(exactY)) - Pos.y;
+	stepFractionX = exactX - (Pos.x + moveX);
+	stepFractionY = exactY - (Pos.y + moveY);
+
+	// dx/dy stay the real step from here on: they aim the collision lookahead and the wall probe,
+	// which have to point where the actor is going even on a frame that spends no whole pixel.
 	if (dx == 0 && dy == 0) {
 		// probably shouldn't happen, but it does when running bg2's cut28a set of cutscenes
+		LogDebugPathfinder("Movable::DoStep", "{}: ZERO-DELTA ABANDON at Pos={} step={} step {}/{} dest={} "
+						      "remaining=({:.3f},{:.3f}) fraction=({:.3f},{:.3f}) walkScale={} stepTime={} requestedDist={}",
+				   MoveTag(this), Pos, nmptStep, path.currentStep, path.Size(), Destination,
+				   remainingX, remainingY, stepFractionX, stepFractionY, walkScale, gamedata->GetStepTime(),
+				   requestedGoalDistance);
 		ClearPath(true);
-		Log(DEBUG, "PathFinderWIP", "Abandoning because I'm exactly at the goal");
+		Log(DEBUG, "PathFinder", "Abandoning because I'm exactly at the goal");
 		pathAbandoned = true;
 		return;
 	}
@@ -264,68 +443,99 @@ void Movable::DoStep(unsigned int walkScale, ieDword time)
 		actor->SetModal(Modal::None);
 	}
 
-	Actor* actorInTheWay = nullptr;
-	// We can't use GetActorInRadius because we want to only check directly along the way
-	// and not be blocked by actors who are on the sides
-	int collisionLookaheadRadius = ((circleSize < 3 ? 3 : circleSize) - 1) * 3;
-	// The path already goes around the actors. Look only up to the end of the current step,
-	// so that an actor behind the end of the step does not stop the move. Else a walk near an
-	// occupied goal waits, finds the same path again and does not end (B47).
-	float_t stepLength = std::hypot(dx, dy);
-	int stepsToEnd = static_cast<int>(std::ceil(Distance(nmptStep, this) / stepLength));
-	collisionLookaheadRadius = std::min(collisionLookaheadRadius, stepsToEnd);
-	for (int r = collisionLookaheadRadius; r > 0; r--) {
-		auto xCollision = Pos.x + dx * r;
-		auto yCollision = Pos.y + dy * r; // NormalizeDeltas already adjusted dy for perspective
-		Point nmptCollision(xCollision, yCollision);
-		actorInTheWay = area->GetActor(nmptCollision, GA_NO_DEAD | GA_NO_UNSCHEDULED | GA_NO_SELF, this);
-		if (actorInTheWay) break;
-	}
-
+	// check if anyone is blocking the position where we want to move to
+	Point nextPos(Pos.x + moveX, Pos.y + moveY);
+	Actor* actorInTheWay = area->GetActor(nextPos, GA_NO_DEAD | GA_NO_UNSCHEDULED | GA_NO_SELF, this);
 	bool blocksSearch = BlocksSearchMap();
 	if (actorInTheWay && blocksSearch && actorInTheWay->BlocksSearchMap()) {
-		if (core->IsTurnBased() && actor && actor == core->tbcManager.currentTurnBasedActor) {
+		if (onTurn) {
 			// TBC mode: no bumping. No actor walks through an ally or an enemy.
 			// The route goes around the actors. Stop in front of an actor that is in the way.
 			ClearPath(true);
 			NewOrientation = Orientation;
 			return;
+		}
+		// A spell starts only in its range: do not stop before it
+		const bool outOfRange = goalRange && !area->IsInGoalRange(Pos, Destination, goalRange, actor);
+		// Give up instead of bumping if you are close to the goal
+		// the cut-off should be max 1 foot, so attacking with close-ranged weapons is unlikely to stop approaching too soon
+		// attacking actions already take weapon range into account when
+		// triggering movement, so this here does not mean we go needlessly close
+		// ...but never short of the range the caller asked for: stopping outside it leaves the
+		// caller with a halted actor that is still too far, and it gives up the action.
+		const unsigned int distToDest = Distance(Destination, this);
+		const bool withinRequestedRange = requestedGoalDistance == 0 || distToDest <= requestedGoalDistance;
+		const unsigned int stepPersonalDist = PersonalDistance(nmptStep, this);
+		const float_t nearGoalCutoff = Feet2Pixels(1, AngleFromPoints(Pos, nmptStep));
+		const bool nearStep = stepPersonalDist <= nearGoalCutoff;
+		const bool lastNode = path.Size() == 1;
+		if (lastNode && nearStep && !withinRequestedRange) {
+			LogDebugPathfinder("Movable::DoStep", "{}: NEAR-GOAL HELD (out of requested range) at Pos={} step={} dest={} "
+							      "distToDest={} > requestedDist={} stepPersonalDist={} cutoff={:.1f} blocker={} at {}",
+					   MoveTag(this), Pos, nmptStep, Destination, distToDest, requestedGoalDistance,
+					   stepPersonalDist, nearGoalCutoff, actorInTheWay->GetScriptName(), actorInTheWay->Pos);
+		}
+		if (lastNode && withinRequestedRange && nearStep && !outOfRange) {
+			LogDebugPathfinder("Movable::DoStep", "{}: NEAR-GOAL ABANDON at Pos={} step={} dest={} pathSize={} "
+							      "distToDest={} requestedDist={} (withinRequested={}) stepPersonalDist={} <= cutoff={:.1f} "
+							      "myRadius={} blocker={} at {} blockerRadius={} rawDistToBlocker={}",
+					   MoveTag(this), Pos, nmptStep, Destination, path.Size(),
+					   distToDest, requestedGoalDistance, withinRequestedRange, stepPersonalDist, nearGoalCutoff,
+					   actor ? actor->CircleSize2Radius() * 4 : 0,
+					   actorInTheWay->GetScriptName(), actorInTheWay->Pos, actorInTheWay->CircleSize2Radius() * 4,
+					   Distance(actorInTheWay, this));
+			ClearPath(true);
+			NewOrientation = Orientation;
+			// Do not call ReleaseCurrentAction() since other actions
+			// than MoveToPoint can cause movement
+			Log(DEBUG, "PathFinder", "Abandoning because I'm close to the goal");
+			pathAbandoned = true;
+			return;
+		}
+		if (actor && actor->ValidTarget(GA_CAN_BUMP) && actorInTheWay->ValidTarget(GA_ONLY_BUMPABLE)) {
+			LogDebugPathfinder("Movable::DoStep", "{}: bumping {} away from {} (I'm at {}, step {}/{})",
+					   MoveTag(this), actorInTheWay->GetScriptName(), actorInTheWay->Pos,
+					   Pos, path.currentStep, path.Size());
+			actorInTheWay->BumpAway(*this, dx, dy);
 		} else {
-			// Real-time mode: original behavior
-			// Give up instead of bumping if you are close to the goal
-			bool nearGoal = path.Size() == 1 && WithinPersonalRange(this, nmptStep, 1);
-			// A stop outside the distance that the caller asked for makes the caller stop its action
-			// (an attack, for example). There, walk on while the next step is free.
-			bool withinRequestedRange = requestedGoalDistance == 0 || Distance(Destination, this) <= requestedGoalDistance;
-			const Actor* nextInTheWay = area->GetActor(Point(Pos.x + dx, Pos.y + dy), GA_NO_DEAD | GA_NO_UNSCHEDULED | GA_NO_SELF, this);
-			bool nextStepFree = !nextInTheWay || !nextInTheWay->BlocksSearchMap();
-			// A spell starts only in its range: do not stop before it
-			bool outOfRange = goalRange && !area->IsInGoalRange(Pos, Destination, goalRange, actor);
-			if (nearGoal && !withinRequestedRange && nextStepFree) {
-				// walk on: no bump and no backoff
-			} else if (nearGoal && !outOfRange) {
-				ClearPath(true);
-				NewOrientation = Orientation;
-				Log(DEBUG, "PathFinderWIP", "Abandoning because I'm close to the goal");
-				pathAbandoned = true;
-				return;
-			} else if (actor && actor->ValidTarget(GA_CAN_BUMP) && actorInTheWay->ValidTarget(GA_ONLY_BUMPABLE)) {
-				actorInTheWay->BumpAway();
-			} else {
-				Backoff();
-				return;
-			}
+			Backoff();
+			LogDebugPathfinder("Movable::DoStep", "{}: backing off for {} ticks, {} at {} blocks me at {} (step {}/{}, dest={} "
+							      "distToDest={} requestedDist={} iCanBump={} blockerBumpable={} lastNode={} nearStep={})",
+					   MoveTag(this), randomBackoff, actorInTheWay->GetScriptName(), actorInTheWay->Pos,
+					   Pos, path.currentStep, path.Size(), Destination, distToDest, requestedGoalDistance,
+					   actor && actor->ValidTarget(GA_CAN_BUMP), actorInTheWay->ValidTarget(GA_ONLY_BUMPABLE),
+					   lastNode, nearStep);
+			return;
 		}
 	}
-	// Stop if there's a door in the way
-	bool wallInTheWay = bool(area->GetBlocked(Pos + Point(dx, dy)) & PathMapFlags::SIDEWALL);
-	// TBC: the search map marks the wall cells under a travel region as passable, and the path can
-	// go over them. Stop only at a wall that the path finder also does not cross.
-	if (wallInTheWay && core->IsTurnBased() && tbcActor && tbcActor == core->tbcManager.currentTurnBasedActor) {
-		PathMapFlags cell = area->tileProps.QuerySearchMap(SearchmapPoint(Pos + Point(dx, dy)));
-		wallInTheWay = !(cell & (PathMapFlags::PASSABLE | PathMapFlags::TRAVEL)) || bool(cell & PathMapFlags::DOOR);
+	// Stop if the actor would be inside a wall or a closed door. Ask with the real sub-pixel
+	// position: the exact point lies in the unit square of the four pixels bracketing it, and the
+	// actor is only in a wall when all four are wall face. A single pixel would pick an arbitrary
+	// side of a tile boundary the actor is crossing.
+	const int loX = static_cast<int>(std::floor(exactX));
+	const int loY = static_cast<int>(std::floor(exactY));
+	const auto wallFaceAt = [&](int px, int py) {
+		return bool(area->GetBlocked(Point(px, py)) & PathMapFlags::SIDEWALL);
+	};
+	bool insideAWall = wallFaceAt(loX, loY) && wallFaceAt(loX + 1, loY) &&
+		wallFaceAt(loX, loY + 1) && wallFaceAt(loX + 1, loY + 1);
+	const Point wallProbe(loX, loY);
+	// TBC: the path can go over the wall cells under a travel region. Stop only at a wall that the
+	// path finder also does not cross.
+	if (insideAWall && onTurn) {
+		const PathMapFlags cell = area->tileProps.QuerySearchMap(SearchmapPoint(wallProbe));
+		insideAWall = !(cell & (PathMapFlags::PASSABLE | PathMapFlags::TRAVEL)) || bool(cell & PathMapFlags::DOOR);
 	}
-	if (blocksSearch && !core->InCutSceneMode() && wallInTheWay) {
+	if (blocksSearch && !core->InCutSceneMode() && insideAWall) {
+		LogDebugPathfinder("Movable::DoStep", "{}: WALL ABANDON at Pos={} SM={} probe={} probeFlags={} stepTarget={} "
+						      "delta=({},{}) step {}/{} dest={} bumped={} probeRadiusFlags={} posFlags={} "
+						      "distToDest={} requestedDist={} releasingActionID={}",
+				   MoveTag(this), Pos, fmt::format("({},{})", SMPos.x, SMPos.y), wallProbe,
+				   uint8_t(area->GetBlocked(wallProbe)), nmptStep, dx, dy,
+				   path.currentStep, path.Size(), Destination, bumped,
+				   uint8_t(area->GetBlockedInRadius(wallProbe, circleSize)),
+				   uint8_t(area->GetBlocked(Pos)), Distance(Destination, this), requestedGoalDistance,
+				   CurrentAction ? int(CurrentAction->actionID) : -1);
 		Log(DEBUG, "PathFinder", "Abandoning because I'm in front of a wall");
 		ClearPath(true);
 		ReleaseCurrentAction(); // otherwise MoveToPoint and others that keep retrying will loop
@@ -339,17 +549,14 @@ void Movable::DoStep(unsigned int walkScale, ieDword time)
 	if (InternalFlags & IF_RUNNING) {
 		SetStanceDirect(IE_ANI_RUN);
 	}
-
-	Point newPos(Pos.x + dx, Pos.y + dy);
-
 	// TBC: consume movement points
-	if (core->IsTurnBased() && actor && actor == core->tbcManager.currentTurnBasedActor) {
+	if (onTurn) {
 		// The cached currentTurnBasedActor can outlive its slot (dead-slot erase, list
 		// purge), so resolve the slot once and tolerate it being gone.
 		auto* tbcSlot = core->GetCurrentTurnBasedSlot();
 		if (tbcSlot) {
 			// TurnBasedCombatManager::MeasureRoute does the same steps for the route that the game shows.
-			float stepCost = TurnBasedCombatManager::StepCost(actor, Pos, newPos);
+			float stepCost = TurnBasedCombatManager::StepCost(actor, dx, dy);
 
 			// A move action can start a new path in each frame after the movement is used up.
 			// Do not charge a step that the actor does not make: the movement left stays at 0.
@@ -377,7 +584,7 @@ void Movable::DoStep(unsigned int walkScale, ieDword time)
 				}
 				// The reach is the reach of an attack: count the personal space of the two actors.
 				unsigned int weaponRange = enemy->GetWeaponRange(false);
-				if (WithinPersonalRange(enemy, this, Pos, weaponRange) && !WithinPersonalRange(enemy, this, newPos, weaponRange)) {
+				if (WithinPersonalRange(enemy, this, Pos, weaponRange) && !WithinPersonalRange(enemy, this, nextPos, weaponRange)) {
 					core->tbcManager.opportunists.push_back(enemy->GetGlobalID());
 					core->tbcManager.opportunity = actor->GetGlobalID();
 				}
@@ -391,66 +598,305 @@ void Movable::DoStep(unsigned int walkScale, ieDword time)
 		core->tbcManager.DropLaterPhases(actor);
 	}
 
-	SetPos(NavmapPoint(Pos.x + dx, Pos.y + dy));
+	SetPos(nextPos);
 	oldPos = Pos;
 	if (actor && blocksSearch) {
-		auto flag = actor->IsPartyMember() ? PathMapFlags::PC : PathMapFlags::NPC;
+		auto flag = actor->IsInExtendedParty() ? PathMapFlags::PC : PathMapFlags::NPC;
 		area->tileProps.PaintSearchMap(SMPos, circleSize, flag);
 	}
 
 	SetOrientation(step.orient, false);
 	timeStartStep = time;
 	if (Pos == nmptStep) {
-		path.nodes[path.currentStep].waypoint = false;
-		++path.currentStep;
-		if (path.currentStep >= path.Size()) {
-			// TBC: check if destination is occupied, backtrack if needed
-			if (core->IsTurnBased() && actor && actor == core->tbcManager.currentTurnBasedActor) {
-				Actor* actorAtDest = area->GetActor(Pos, GA_NO_DEAD | GA_NO_UNSCHEDULED | GA_NO_SELF, this);
-				if (actorAtDest && actorAtDest->BlocksSearchMap()) {
-					// Destination occupied - stop here
-				}
-			}
-			ClearPath(true);
-			NewOrientation = Orientation;
-			pathfindingDistance = circleSize;
-		}
+		AdvancePastReachedStep();
 	}
+}
+
+// Current node reached: advance, or finish the path. Returns true if nodes remain.
+bool Movable::AdvancePastReachedStep()
+{
+	// a new leg has its own direction; carrying the old one's leftover into it would bias it
+	stepFractionX = 0;
+	stepFractionY = 0;
+	path.nodes[path.currentStep].waypoint = false;
+	++path.currentStep;
+	if (path.currentStep < path.Size()) {
+		return true;
+	}
+	// Walked the path out. A request already in flight is the *continuation* of this
+	// journey - when chasing a moving target the path just finished aimed at where the
+	// target used to be, and the pending one aims at where it is now - so it must
+	// survive. ClearPath() cancels it unconditionally, which would drop the actor to
+	// NoMovement and reset its stance, leaving it standing short of the target until
+	// something happened to issue a fresh request. Just drop the spent path instead and
+	// stay in FindPathScheduled; the `!path` check in DoStep parks the actor for the frame
+	// or two until the result lands, and an empty result still resolves to NoMovement
+	// through OnPathCalculated.
+	if (GetMovementState() == MovementState::FindPathScheduled) {
+		path.Clear();
+	} else {
+		ClearPath(true);
+	}
+	NewOrientation = Orientation;
+	pathfindingDistance = circleSize;
+	return false;
+}
+
+// A path is searched from where the actor stood when the request was filed, but the actor keeps
+// walking its previous path for the round trip. By the time the result lands, the first node -
+// often the source tile centre, kept by the pathfinder when the source pixel had no clear line to
+// the next node - can lie behind the actor: walking it means stepping back and turning around,
+// and with re-paths filed every couple of ticks in a crowd the actor starts going in circles.
+// Drop such leading nodes, but only when the actor has really moved since the request, and only
+// when it can walk straight from where it is now to the node after: that is what made the
+// pathfinder keep the stub in the first place, so without a clear line the stub stays.
+void Movable::TrimStaleLeadingSteps(Path& newPath, const Point& requestSource) const
+{
+	if (Pos == requestSource) {
+		return;
+	}
+	size_t dropped = 0;
+	while (newPath.Size() - dropped >= 2) {
+		const Point& first = newPath.nodes[dropped].point;
+		const Point& second = newPath.nodes[dropped + 1].point;
+		// heading to `first` and then on to `second` turns by more than a right angle
+		const long towardFirstX = first.x - Pos.x;
+		const long towardFirstY = first.y - Pos.y;
+		const long onwardX = second.x - first.x;
+		const long onwardY = second.y - first.y;
+		const bool behind = towardFirstX * onwardX + towardFirstY * onwardY < 0;
+		// geometry only: actors on the line are the bump logic's business
+		if (!behind || !area->IsWalkableTo(Pos, second, false, Scriptable::As<Actor>(this))) {
+			break;
+		}
+		++dropped;
+	}
+	if (dropped == 0) {
+		return;
+	}
+	LogDebugPathfinder("Movable::OnPathCalculated", "{}: dropping {} stale leading node(s) behind me (first was {}, now {}), "
+							"I'm at {}, requested source={}",
+			   MoveTag(this), dropped, newPath.nodes.front().point, newPath.nodes[dropped].point, Pos, requestSource);
+	newPath.nodes.erase(newPath.nodes.begin(), newPath.nodes.begin() + static_cast<std::ptrdiff_t>(dropped));
+	// the new first leg starts from here, not from the dropped node
+	newPath.nodes.front().orient = GetOrient(Pos, newPath.nodes.front().point);
 }
 
 void Movable::AddWayPoint(const Point& Des)
 {
+	// A waypoint extends a path that is already being walked; with nothing to extend this degrades
+	// to a plain WalkTo. The test is on the path rather than on the movement state: an actor in
+	// FindPathScheduled may well be walking a previous path (see MovementState), and that path
+	// extends just as safely - testing the state would silently drop the waypoint for the two
+	// frames a re-path is in flight. A non-empty path is also what makes the last-node access
+	// below safe.
 	if (!path) {
+		// A waypoint is a new order, not the retry of a failed one, so it must not be answered by a
+		// stale PathSearchFailed: WalkTo() would consume that and file nothing, and GameScript's
+		// AddWayPoint releases its action without ever testing InMove(), so the waypoint would be
+		// dropped for good. Discard the pending verdict and let the search actually run.
+		if (GetMovementState() == MovementState::PathSearchFailed) {
+			SetMovementState(MovementState::NoMovement);
+		}
 		WalkTo(Des);
 		return;
 	}
 	Destination = Des;
 
-	size_t steps = path.Size();
-	PathNode& lastStep = path.nodes[steps - 1];
-	area->ClearSearchMapFor(this);
-	Path path2 = area->FindPath(lastStep.point, Des, circleSize);
-	// if the waypoint is too close to the current position, no path is generated
-	if (!path2) {
-		if (BlocksSearchMap()) {
-			area->BlockSearchMapFor(this);
-		}
-		return;
+	const size_t steps = path.Size();
+	const PathNode& lastStep = path.nodes[steps - 1];
+
+	ScheduleFindPath(FindPathRequestType::AddWaypoint, lastStep.point, Des, 0);
+}
+
+void Movable::ScheduleFindPath(
+	const FindPathRequestType InRequestType, const Point& InSource, const Point& InDestination, const int InMinDistance,
+	Map* InOptionalMap, const int InOptionalAdditionalFlags, const GoalRange& range)
+{
+	// first cancel a path if any was issued before
+	if (!pathRequestId.IsNull()) {
+		PathFinderScheduler::CancelPath(pathRequestId);
 	}
-	lastStep.waypoint = true;
-	path.AppendPath(path2);
-	// the path now ends at the waypoint, which has no distance
-	requestedGoalDistance = 0;
-	goalRange = GoalRange();
+
+	// prepare parameters for the request; the actor data is read here, on the main thread,
+	// because the request itself only ever carries our pointer identity
+	const Actor* self = Scriptable::As<Actor>(this);
+	Map* requestMap = InOptionalMap ? InOptionalMap : area;
+	const int actorSpeed = self ? self->GetSpeed() : 0;
+	// the token this actor contributes to a traversability cell; FindPath subtracts it from the
+	// actor's own footprint so a co-occupant cannot be masked by it
+	const bool selfBumpable = !self || self->ValidTarget(GA_ONLY_BUMPABLE);
+	bool canRePathIgnoringActors = false;
+	int pathfindingFlags = PF_SIGHT | InOptionalAdditionalFlags;
+	if (InRequestType == FindPathRequestType::WalkTo) {
+		canRePathIgnoringActors = self && self->ValidTarget(GA_CAN_BUMP);
+		pathfindingFlags |= PF_ACTORS_ARE_BLOCKING;
+	}
+
+	if (core->IsTurnBased()) {
+		// TBC: all actors are walls, precise pathfinding
+		canRePathIgnoringActors = false;
+		pathfindingFlags |= PF_ACTORS_ARE_BLOCKING | PF_PRECISE | PF_ACTORS_ARE_WALLS;
+	}
+
+	// prepare request
+	FindPathRequest pathfindingRequest;
+	pathfindingRequest.PutBasicRequestData(
+		InRequestType,
+		GetFindPathRequestPriority(),
+		this,
+		GetScriptName());
+
+	pathfindingRequest.PutPathData(
+		InSource,
+		InDestination,
+		requestMap,
+		pathfindingFlags);
+
+	pathfindingRequest.PutActorData(
+		SMPos,
+		circleSize,
+		static_cast<unsigned int>(InMinDistance),
+		actorSpeed,
+		canRePathIgnoringActors,
+		BlocksSearchMap(),
+		selfBumpable);
+	pathfindingRequest.range = range;
+
+	// note appropriate movement state and submit the request
+	SetMovementState(MovementState::FindPathScheduled);
+	pathRequestId = PathFinderScheduler::RequestPath(std::move(pathfindingRequest));
+	LogDebugPathfinder("Movable::ScheduleFindPath", "{}: filed request ID={} type={} from {} to {} minDist={} flags={} canRepathIgnoringActors={}",
+			   MoveTag(this), pathRequestId.GetId(), int(InRequestType), InSource, InDestination,
+			   InMinDistance, pathfindingFlags, canRePathIgnoringActors);
+}
+
+void Movable::OnPathCalculated(Path&& newPath, const FindPathRequest& pathRequest)
+{
+	LogDebugPathfinder("Movable::OnPathCalculated", "{}: request ID={} type={} came back with {} nodes (first={}, last={}), "
+							"I'm at {}, requested source={} dest={}",
+			   MoveTag(this), pathRequestId.GetId(), int(pathRequest.requestType), newPath.Size(),
+			   newPath ? newPath.GetStep(0).point : Point(), newPath ? newPath.nodes.back().point : Point(),
+			   Pos, pathRequest.source, pathRequest.destination);
+
+	PathFinderScheduler::RemoveFoundPath(pathRequestId);
+	pathRequestId = FindPathRequestId::NullId();
+
+	switch (pathRequest.requestType) {
+		case FindPathRequestType::WalkTo:
+			// intentional fallthrough, mostly common implementation
+		case FindPathRequestType::WalkToFromNewPath:
+			if (newPath) {
+				TrimStaleLeadingSteps(newPath, pathRequest.source);
+			}
+			if (newPath && newPath != path) {
+				ClearPath(false);
+				path = std::move(newPath);
+				// Actor::NewPath re-paths around crowds and after a backoff; it has to aim for
+				// the range of this order, not the circle size or a stale failed one
+				pathfindingDistance = std::max(circleSize, static_cast<int>(pathRequest.minDistance));
+				// a NewPath re-path carries the order's range plus a circle size floor; keep the
+				// caller's own figure, or a plain walk (0) would turn into a range-bound one
+				if (pathRequest.requestType == FindPathRequestType::WalkTo) {
+					requestedGoalDistance = pathRequest.minDistance;
+				}
+				goalRange = pathRequest.range;
+				SetMovementState(MovementState::Moving);
+				HandleAnkhegStance(false);
+				return;
+			}
+
+			pathfindingDistance = std::max(circleSize, static_cast<int>(pathRequest.minDistance));
+			// if we had an old path and new path was not correct, restore
+			// the movement_state based on the currently held old path
+			if (!path) {
+				// the caller that ordered this move has to learn the search failed.
+				// Park the dead end in the state until then, or the move actions
+				// will re-file the same hopeless request forever.
+				// TBC: the search is synchronous, the caller sees the failure at once
+				SetMovementState(core->IsTurnBased() ? MovementState::NoMovement : MovementState::PathSearchFailed);
+				lastFailedDestination = pathRequest.destination;
+				// Count the failed try here rather than where the request was issued: the search
+				// completes asynchronously, so failure is only known once the result arrives.
+				// WalkToFromNewPath marks a request as originating from Actor::NewPath, which is
+				// what MAX_PATH_TRIES caps.
+				if (pathRequest.requestType == FindPathRequestType::WalkToFromNewPath) {
+					IncrementPathTries();
+				}
+			} else {
+				SetMovementState(MovementState::Moving);
+			}
+			break;
+		case FindPathRequestType::AddWaypoint:
+			// if the waypoint is too close to the current position, no path is generated
+			if (!newPath) {
+				// AddWayPoint() only files an `AddWaypoint` path request, while a path is being walked (with
+				// no path it degrades to WalkTo). Setting here `NoMovement` unconditionally would strand an actor
+				// still holding its original path.
+				SetMovementState(path ? MovementState::Moving : MovementState::NoMovement);
+				return;
+			}
+			if (path) {
+				const size_t steps = path.Size();
+				PathNode& lastStep = path.nodes[steps - 1];
+				lastStep.waypoint = true;
+			}
+			path.AppendPath(newPath);
+			// the path now ends at the waypoint, which was requested with its own range
+			requestedGoalDistance = pathRequest.minDistance;
+			goalRange = pathRequest.range;
+			SetMovementState(MovementState::Moving);
+			break;
+		case FindPathRequestType::RunAway:
+			path = std::move(newPath);
+			requestedGoalDistance = 0;
+			HandleAnkhegStance(false);
+			SetMovementState(path ? MovementState::Moving : MovementState::NoMovement);
+			break;
+	}
 }
 
 // This function is called at each tick if an actor is following another actor
 // Therefore it's rate-limited to avoid actors being stuck as they keep pathfinding
-void Movable::WalkTo(const Point& Des, int distance, const GoalRange& range)
+void Movable::WalkTo(const Point& Des, int distance, const GoalRange& range, FindPathRequestType InRequestType)
 {
-	// Only rate-limit when moving
-	if (path && prevTicks && Ticks < prevTicks + 2) {
+	// A request is already in flight - let it finish, never reissue on top of it.
+	// ScheduleFindPath() cancels the pending request, and CancelPath() also erases an
+	// already-computed path from FoundPaths, while the pathfinder's round trip is up to two
+	// Sync() cycles: a request filed in frame N is dispatched by that frame's Sync(), drained
+	// into FoundPaths by frame N+1's, and first visible to DoStep() in frame N+2 - one frame
+	// sooner when DrainCompletedPathsEarly() picks the result up mid-tick. Since WalkTo() runs
+	// before DoStep() within a frame (Map::UpdateScripts), reissuing on any interval at or below
+	// that latency destroys every result one call before it would be consumed, and the actor
+	// never moves at all. The wait is bounded by requestExpirationFrames, or by DoStep()'s
+	// IsRequestLive() check if the request left the scheduler without producing a result.
+	if (GetMovementState() == MovementState::FindPathScheduled) {
+		LogDebugPathfinder("Movable::WalkTo", "{}: skipped, request {} still in flight (dest={})",
+				   MoveTag(this), pathRequestId.GetId(), Des);
 		return;
+	}
+
+	// Only rate-limit an actor that is actually walking. Gating on `path` instead would also catch
+	// an actor whose re-path is in flight, since it keeps walking the path it still holds.
+	if (GetMovementState() == MovementState::Moving && prevTicks && Ticks < prevTicks + 2) {
+		return;
+	}
+
+	// Report a search that already came back empty for this exact destination. The move actions
+	// give up by testing InMove() right after WalkTo(), which the synchronous pathfinder could
+	// answer within the call; here the answer is the state left behind by OnPathCalculated() a few
+	// frames ago. Drop to NoMovement without filing anything, and that InMove() test - false for
+	// both idle states - fires exactly as it used to. Consuming the state keeps it one-shot, so a
+	// later order for the same spot still gets a fresh search.
+	// A different destination is not covered by the failure and falls through to a real search.
+	if (GetMovementState() == MovementState::PathSearchFailed) {
+		SetMovementState(MovementState::NoMovement);
+		if (Des == lastFailedDestination) {
+			LogDebugPathfinder("Movable::WalkTo", "{}: reporting earlier search failure for dest={}, filing nothing",
+					   MoveTag(this), Des);
+			Destination = Des;
+			return;
+		}
 	}
 
 	const Actor* actor = Scriptable::As<Actor>(this);
@@ -458,59 +904,37 @@ void Movable::WalkTo(const Point& Des, int distance, const GoalRange& range)
 	prevTicks = Ticks;
 	Destination = Des;
 	if (pathAbandoned) {
+		LogDebugPathfinder("Movable::WalkTo", "{}: refusing dest={} minDist={}, path was abandoned last step (at {}, dist={}, "
+						      "previous requestedDist={}, actionID={})",
+				   MoveTag(this), Des, distance, Pos, Distance(Des, this), requestedGoalDistance,
+				   CurrentAction ? int(CurrentAction->actionID) : -1);
 		Log(DEBUG, "WalkTo", "{}: Path was just abandoned", fmt::WideToChar { actor->GetShortName() });
 		ClearPath(true);
 		return;
 	}
 
-	if (Pos.x / 16 == Des.x / 16 && Pos.y / 12 == Des.y / 12) {
+	if (SMPos == SearchmapPoint(Des)) {
+		LogDebugPathfinder("Movable::WalkTo", "{}: SAME-CELL STOP, already on dest={} cell (at {}, minDist={}), filing nothing",
+				   MoveTag(this), Des, Pos, distance);
 		ClearPath(true);
 		SetStance(IE_ANI_HEAD_TURN);
 		return;
 	}
 
-	if (BlocksSearchMap()) area->ClearSearchMapFor(this);
-
-	int pathFlags = PF_SIGHT;
-	if (core->IsTurnBased()) {
-		// TBC: all actors are walls, precise pathfinding
-		pathFlags |= PF_ACTORS_ARE_BLOCKING | PF_PRECISE;
-	} else {
-		pathFlags |= PF_ACTORS_ARE_BLOCKING;
-	}
-	Path newPath = area->FindPathInRange(Pos, Des, circleSize, distance, pathFlags, actor, range);
-
-	// Fallback only in real-time mode
-	if (!newPath && !range && !core->IsTurnBased() && actor && actor->ValidTarget(GA_CAN_BUMP)) {
-		Log(DEBUG, "WalkTo", "{} re-pathing ignoring actors", fmt::WideToChar { actor->GetShortName() });
-		newPath = area->FindPath(Pos, Des, circleSize, distance, PF_SIGHT, actor);
-	}
-	if (BlocksSearchMap()) {
-		area->BlockSearchMapFor(this);
-	}
-
-	if (newPath && newPath != path) {
-		ClearPath(false);
-		path = std::move(newPath);
-		requestedGoalDistance = std::max(distance, 0);
-		goalRange = range;
-		HandleAnkhegStance(false);
-	} else {
-		pathfindingDistance = std::max(circleSize, distance);
-	}
+	ScheduleFindPath(InRequestType, Pos, Des, distance, nullptr, 0, range);
 }
 
 void Movable::RunAwayFrom(const Point& Source, int PathLength, bool noBackAway)
 {
 	ClearPath(true);
-	area->ClearSearchMapFor(this);
-	path = area->RunAway(Pos, Source, PathLength, !noBackAway, As<Actor>());
-	HandleAnkhegStance(false);
+	area->RunAway(Pos, Source, PathLength, !noBackAway, As<Actor>());
 }
 
 void Movable::RandomWalk(bool can_stop, bool run)
 {
-	if (path) {
+	// Only start a random walk when nothing else is in progress; the Moving state set at the end
+	// is what makes this guard reject re-entry while the step is still being walked.
+	if (HasMovementInProgress()) {
 		return;
 	}
 	// if not continuous random walk, then stops for a while
@@ -522,15 +946,15 @@ void Movable::RandomWalk(bool can_stop, bool run)
 		}
 		// a 50/50 chance to move or do a spin (including its own wait)
 		if (RandomFlip()) {
-			Action* me = ParamCopy(CurrentAction);
-			Action* turnAction = GenerateAction("RandomTurn()");
+			Holder<Action> me = ParamCopy(CurrentAction);
+			Holder<Action> turnAction = GenerateAction("RandomTurn()");
 			// only spin once before relinquishing control back
 			turnAction->int0Parameter = 3;
 			// remove and readd ourselves, so the turning gets a chance to run
 			ReleaseCurrentAction();
 			ClearPath(false);
-			AddActionInFront(me);
-			AddActionInFront(turnAction);
+			AddActionInFront(std::move(me));
+			AddActionInFront(std::move(turnAction));
 			return;
 		}
 	}
@@ -564,15 +988,18 @@ void Movable::RandomWalk(bool can_stop, bool run)
 		area->ClearSearchMapFor(this);
 	}
 
-	// the 5th parameter is controlling the orientation of the actor
-	// 0 - back away, 1 - face direction
-	PathNode randomStep = area->RandomWalk(Pos, circleSize, maxWalkDistance ? maxWalkDistance : 5, As<Actor>());
+	PathNode randomStep;
+	const bool foundStep = area->RandomWalk(Pos, circleSize, maxWalkDistance ? maxWalkDistance : 5, As<Actor>(), randomStep);
 	if (BlocksSearchMap()) {
 		area->BlockSearchMapFor(this);
 	}
-	if (!randomStep.point.IsZero()) {
+	if (foundStep) {
 		Destination = randomStep.point;
 		path.PrependStep(std::move(randomStep)); // start or end doesn't matter, since the path is currently empty
+		requestedGoalDistance = 0;
+		// the path is built here rather than requested from the pathfinder, so the state has to be
+		// advanced by hand - DoStep ignores a path while the state is NoMovement
+		SetMovementState(MovementState::Moving);
 	} else {
 		randomWalkCounter = 0;
 		WalkTo(HomeLocation);
@@ -599,11 +1026,16 @@ void Movable::Stop(int flags)
 
 void Movable::ClearPath(bool resetDestination)
 {
+	if (HasMovementInProgress()) {
+		LogDebugPathfinder("Movable::ClearPath", "{}: dropping movement (state={}, {} path nodes left, request ID={}, at {} heading for {})",
+				   MoveTag(this), int(GetMovementState()), path.Size(), pathRequestId.GetId(), Pos, Destination);
+	}
 	pathAbandoned = false;
-	requestedGoalDistance = 0;
-	goalRange = GoalRange();
 
 	if (resetDestination) {
+		requestedGoalDistance = 0;
+		goalRange = GoalRange();
+
 		// this is to make sure attackers come to us
 		// make sure ClearPath doesn't screw Destination (in the rare cases Destination
 		// is set before ClearPath
@@ -616,6 +1048,11 @@ void Movable::ClearPath(bool resetDestination)
 		InternalFlags &= ~IF_NORETICLE;
 	}
 	path.Clear();
+	stepFractionX = 0;
+	stepFractionY = 0;
+	SetMovementState(MovementState::NoMovement);
+	PathFinderScheduler::CancelPath(pathRequestId);
+	pathRequestId = FindPathRequestId::NullId();
 	// don't call ReleaseCurrentAction
 }
 
@@ -624,6 +1061,10 @@ void Movable::HandleAnkhegStance(bool emerge)
 {
 	const Actor* actor = As<Actor>();
 	int nextStance = emerge ? IE_ANI_EMERGE : IE_ANI_HIDE;
+	// Gated on the path, not on the movement state. Both callers run before the state is settled:
+	// OnPathCalculated's RunAway branch assigns `path` and calls us while still in
+	// FindPathScheduled, and ClearPath calls us before it clears the path and drops to NoMovement.
+	// A state test is therefore false exactly when the stance needs changing.
 	if (actor && path && StanceID != nextStance && actor->GetAnims()->GetAnimType() == IE_ANI_TWO_PIECE) {
 		SetStance(nextStance);
 		SetWait(15); // both stances have 15 frames, at 15 fps

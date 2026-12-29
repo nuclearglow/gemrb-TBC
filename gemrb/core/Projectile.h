@@ -1,22 +1,6 @@
-/* GemRB - Infinity Engine Emulator
- * Copyright (C) 2006 The GemRB Project
- *
- * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
- * of the License, or (at your option) any later version.
- *
- * This program is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
- *
- * You should have received a copy of the GNU General Public License
- * along with this program; if not, write to the Free Software
- * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.
- *
- *
- */
+// SPDX-FileCopyrightText: 2006 Contributors to the GemRB project <https://gemrb.org>
+//
+// SPDX-License-Identifier: GPL-2.0-or-later
 
 /**
  * @file Projectile.h
@@ -56,6 +40,17 @@ enum class ProHeights {
 	Background = 50 // this is supposed to move the projectile to the background
 };
 
+enum class ProjectileState {
+	NEW,
+	TRAVELLING, // moving towards target
+	AWAITING_TRIGGER, // hovering over target, waiting to trigger
+	HIT, // hit target
+	EXPLODING, // first explosion
+	EXPLODING_AGAIN, // any subsequent explosion
+	BURNING_DOWN, // children still there
+	EXPIRED
+};
+
 //projectile spark flags
 #define PSF_SPARKS        1
 #define PSF_FLYING        2
@@ -65,21 +60,6 @@ enum class ProHeights {
 #define PSF_BACKGROUND    32
 //gemrb specific internal flag
 #define PSF_SOUND2 0x80000000 //already started sound2
-
-//projectile travel flags
-#define PTF_COLOUR 1 //fake colours
-#define PTF_SMOKE  2 //has smoke
-// bg2: 4 smoke is false colored
-#define PTF_TINT 8 //tint projectile
-// bg2: 10 height
-#define PTF_SHADOW      32 //has shadow bam
-#define PTF_LIGHT       64 //has light shadow / glow
-#define PTF_TRANS       128 // glBlendFunc(GL_ONE_MINUS_DST_COLOR, GL_ONE);
-#define PTF_BRIGHTEN    256 //brighten alpha; CPROJECTILEBAMFILEFORMAT_FLAGS_BRIGHTEST in bg2
-#define PTF_BLEND       512 // glBlendFunc(GL_DST_COLOR, GL_ONE);
-#define PTF_TRANS_BLEND (PTF_TRANS | PTF_BLEND) // glBlendFunc(GL_SRC_COLOR, GL_ONE); IWD only?
-// 0x100 and 0x200: FLAGS_BRIGHTESTIFFAST BRIGHTEST3DONLYOFF
-#define PTF_TIMELESS 0x4000 // GemRB extension to differentiate projectiles that ignore timestop
 
 //projectile extended travel flags (gemrb specific)
 #define PEF_BOUNCE   1 //bounce from walls (lightning bolt)
@@ -129,7 +109,7 @@ enum class ProHeights {
 #define PAF_VVC        1024 // played at center
 #define PAF_CONE       2048 //enable cone shape
 #define PAF_NO_WALL    0x1000 //pass through walls; CPROJECTILEAREAFILEFORMAT_FLAGS_IGNORELOS
-#define PAF_TRIGGER_D  0x2000 //delayed trigger (only if animation is over 30); CPROJECTILEAREAFILEFORMAT_FLAGS_CENTERBAMWAIT
+#define PAF_TRIGGER_D  0x2000 //delayed trigger (only if animation is over 30) and first explosion (example: dragon's breath); CPROJECTILEAREAFILEFORMAT_FLAGS_CENTERBAMWAIT
 #define PAF_DELAY      0x4000 // CPROJECTILEAREAFILEFORMAT_FLAGS_FORCEINITIALDELAY
 #define PAF_AFFECT_ONE 0x8000 // CPROJECTILEAREAFILEFORMAT_FLAGS_ONETARGETONLY
 
@@ -192,6 +172,38 @@ struct GEM_EXPORT SpellSize {
 	static SpellSize Get(const ResRef& spell, int level);
 };
 
+// special (not using char animations)
+// using std::vector over std::array for better movability
+// the array will always be MAX_ORIENT in size
+using AnimArray = std::vector<Animation>;
+
+// travel projectile details
+struct TravelData {
+	ieDword flags = 0;
+	AnimArray anim;
+	ResRef VVC;
+	std::array<ResRef, 3> trailBAM {};
+	std::array<ieWord, 3> trailSpeed {};
+	Holder<PlaybackHandle> sound;
+
+	// projectile travel flags
+	enum : int {
+		PTF_COLOUR = 1, // fake colours
+		PTF_SMOKE = 2, // has smoke
+		// bg2: 4 smoke is false colored
+		PTF_TINT = 8, // tint projectile
+		// bg2: 16 height
+		PTF_SHADOW = 32, // has shadow bam
+		PTF_LIGHT = 64, // has light shadow / glow
+		PTF_TRANS = 128, // glBlendFunc(GL_ONE_MINUS_DST_COLOR, GL_ONE);
+		PTF_BRIGHTEN = 256, // brighten alpha; CPROJECTILEBAMFILEFORMAT_FLAGS_BRIGHTEST in bg2
+		PTF_BLEND = 512, // glBlendFunc(GL_DST_COLOR, GL_ONE);
+		PTF_TRANS_BLEND = (PTF_TRANS | PTF_BLEND), // glBlendFunc(GL_SRC_COLOR, GL_ONE); IWD only?
+		// 0x100 and 0x200: FLAGS_BRIGHTESTIFFAST, BRIGHTEST3DONLYOFF
+		PTF_TIMELESS = 0x4000, // GemRB extension to differentiate projectiles that ignore timestop
+	};
+};
+
 struct ProjectileExtension {
 	ieDword AFlags;
 	ieWord TriggerRadius;
@@ -219,18 +231,6 @@ struct ProjectileExtension {
 };
 
 class GEM_EXPORT Projectile {
-private:
-	enum class ProjectileState {
-		NEW,
-		TRAVELLING, // moving towards target
-		AWAITING_TRIGGER, // hovering over target, waiting to trigger
-		HIT, // hit target
-		EXPLODING, // first explosion
-		EXPLODING_AGAIN, // any subsequent explosion
-		BURNING_DOWN, // children still there
-		EXPIRED
-	};
-
 public:
 	Projectile() noexcept;
 #if _MSC_VER
@@ -249,7 +249,6 @@ public:
 	ieDword SFlags = PSF_FLYING;
 	ResRef FiringSound;
 	ResRef ArrivalSound;
-	ResRef TravelVVC;
 	ieDword SparkColor = 0;
 	ieDword ExtFlags = 0;
 	ieStrRef StrRef = ieStrRef::INVALID;
@@ -263,7 +262,7 @@ public:
 	ResRef failureSpell;
 	ResRef successSpell;
 	////// gap
-	ieDword TFlags = 0;
+	TravelData travelData;
 	ResRef BAMRes1;
 	ResRef BAMRes2;
 	ieByte Seq1 = 0;
@@ -277,8 +276,6 @@ public:
 	ieByte SmokeGrad[7] {};
 	ieByte Aim = 0; // original bg2: m_numDirections, a list of {1, 5, 9}
 	ieWord SmokeAnimID = 0;
-	ResRef TrailBAM[3];
-	ieWord TrailSpeed[3] {};
 	unsigned int Range = 0;
 	//these are public but not in the .pro file
 	Holder<ProjectileExtension> Extension;
@@ -315,11 +312,6 @@ private:
 	int extensionTargetCount = 0;
 	Color tint;
 
-	// special (not using char animations)
-	// using std::vector over std::array for better movability
-	// the array will always be MAX_ORIENT in size
-	using AnimArray = std::vector<Animation>;
-	AnimArray travelAnim;
 	AnimArray shadowAnim;
 
 	Holder<Sprite2D> light = nullptr; // this is just a round/halftrans sprite, has no animation
@@ -330,7 +322,6 @@ private:
 	int bend = 0;
 	int drawSpark = 0;
 
-	Holder<PlaybackHandle> travelHandle;
 	// time-based duration for walls, instead of tracking ExplosionCount
 	uint32_t duration = 0;
 	// feet: a jet has this length, also behind its target. 0: it stops at the target
@@ -390,6 +381,7 @@ public:
 	// End the hold that the spell of the flame put on its caster. The turn clock does not end it in a turn.
 	void ReleaseLineCaster() const;
 	void ReleaseCaster() const;
+	void SetState(ProjectileState newState) { state = newState; };
 	void SetTarget(ieDword t, bool fake);
 	void SetTarget(const Point& p);
 	bool PointInRadius(const Point& p) const;

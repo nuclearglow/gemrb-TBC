@@ -1,22 +1,6 @@
-/* GemRB - Infinity Engine Emulator
- * Copyright (C) 2003 The GemRB Project
- *
- * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
- * of the License, or (at your option) any later version.
-
- * This program is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
-
- * You should have received a copy of the GNU General Public License
- * along with this program; if not, write to the Free Software
- * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.
- *
- *
- */
+// SPDX-FileCopyrightText: 2003 Contributors to the GemRB project <https://gemrb.org>
+//
+// SPDX-License-Identifier: GPL-2.0-or-later
 
 #include "EffectQueue.h"
 
@@ -79,97 +63,77 @@ static EffectDesc* FindEffect(StringView effectname)
 	return (EffectDesc*) tmp;
 }
 
-/** Initializes table of available spell Effects used by all the queues. */
-/** The available effects should already be registered by the effect plugins */
+void Globals::Init(bool clear)
+{
+	pstflags = core->HasFeature(GFFlags::PST_STATE_FLAGS);
+	iwd2fx = core->HasFeature(GFFlags::ENHANCED_EFFECTS);
 
-struct Globals {
-	static constexpr int MAX_EFFECTS = 512;
-	EffectDesc Opcodes[MAX_EFFECTS];
-
-	int pstflags = false;
-	bool iwd2fx = false;
-
-	static const Globals& Get()
-	{
-		static Globals globs;
-		return globs;
+	int eT = core->LoadSymbol("effects");
+	if (eT < 0) {
+		error("EffectQueue", "A critical scripting file is missing!");
+	}
+	auto effectsTable = core->GetSymbol(eT);
+	if (!effectsTable) {
+		error("EffectQueue", "A critical scripting file is damaged!");
 	}
 
-	static void ResolveEffectRef(EffectRef& effectReference)
-	{
-		Get().ResolveEffectRefImp(effectReference);
+	if (clear) {
+		Opcodes.fill({});
 	}
 
-private:
-	Globals()
-	{
-		pstflags = core->HasFeature(GFFlags::PST_STATE_FLAGS);
-		iwd2fx = core->HasFeature(GFFlags::ENHANCED_EFFECTS);
+	AutoTable efftextTable = gamedata->LoadTable("efftext");
+	int maxOpcode = core->GetDictionary().Get("MaxFXOpcode", 999999);
+	for (int i = 0; i < MAX_EFFECTS; i++) {
+		const auto& effectname = effectsTable->GetValue(i);
+		if (effectname.empty()) continue; // past the table size or undefined effect
 
-		AutoTable efftextTable = gamedata->LoadTable("efftext");
+		EffectDesc* poi = FindEffect(effectname);
+		assert(poi != nullptr);
 
-		int eT = core->LoadSymbol("effects");
-		if (eT < 0) {
-			error("EffectQueue", "A critical scripting file is missing!");
+		// make sure the opcode is within original engine limits for save compatibility
+		if (i > maxOpcode) {
+			// this is fine for effects that don't linger
+			// but we don't have a good way of detecting that
+			//Log(DEBUG, "EffectQueue", "Opcode {} '{}' is higher than the original max {}! Saves will be incompatible", i, effectname, maxOpcode);
 		}
-		auto effectsTable = core->GetSymbol(eT);
-		if (!effectsTable) {
-			error("EffectQueue", "A critical scripting file is damaged!");
+
+		Opcodes[i] = *poi;
+
+		// reverse linking opcode number
+		// using this unused field
+		if (poi->opcode != -1 && effectname[0] != '*' && !clear) {
+			error("EffectQueue", "Clashing Opcodes FN: {} vs. {}, {}", i, poi->opcode, effectname);
 		}
+		poi->opcode = i;
 
-		int maxOpcode = core->GetDictionary().Get("MaxFXOpcode", 999999);
-		for (int i = 0; i < MAX_EFFECTS; i++) {
-			const auto& effectname = effectsTable->GetValue(i);
-			if (effectname.empty()) continue; // past the table size or undefined effect
-
-			EffectDesc* poi = FindEffect(effectname);
-			assert(poi != nullptr);
-
-			// make sure the opcode is within original engine limits for save compatibility
-			if (i > maxOpcode) {
-				// this is fine for effects that don't linger
-				// but we don't have a good way of detecting that
-				//Log(DEBUG, "EffectQueue", "Opcode {} '{}' is higher than the original max {}! Saves will be incompatible", i, effectname, maxOpcode);
+		if (!efftextTable) continue;
+		TableMgr::index_t row = efftextTable->GetRowCount();
+		while (row--) {
+			const char* ret = efftextTable->GetRowName(row).c_str();
+			int val;
+			if (valid_signednumber(ret, val) && (i == val)) {
+				Opcodes[i].Strref = efftextTable->QueryFieldAsStrRef(row, 1);
+				break;
+			} else {
+				Opcodes[i].Strref = ieStrRef::INVALID;
 			}
-
-			Opcodes[i] = *poi;
-
-			// reverse linking opcode number
-			// using this unused field
-			if (poi->opcode != -1 && effectname[0] != '*') {
-				error("EffectQueue", "Clashing Opcodes FN: {} vs. {}, {}", i, poi->opcode, effectname);
-			}
-			poi->opcode = i;
-
-			if (!efftextTable) continue;
-			TableMgr::index_t row = efftextTable->GetRowCount();
-			while (row--) {
-				const char* ret = efftextTable->GetRowName(row).c_str();
-				int val;
-				if (valid_signednumber(ret, val) && (i == val)) {
-					Opcodes[i].Strref = efftextTable->QueryFieldAsStrRef(row, 1);
-					break;
-				} else {
-					Opcodes[i].Strref = ieStrRef::INVALID;
-				}
-			}
-		}
-		core->DelSymbol(eT);
-	}
-
-	// nonstatic, this actually depends on Globals() indirectly
-	void ResolveEffectRefImp(EffectRef& effectReference) const
-	{
-		if (effectReference.opcode == -1) {
-			const EffectDesc* ref = FindEffect(StringView(effectReference.Name));
-			if (ref && ref->opcode >= 0) {
-				effectReference.opcode = ref->opcode;
-				return;
-			}
-			effectReference.opcode = -2;
 		}
 	}
-};
+	core->DelSymbol(eT);
+}
+
+// nonstatic, this actually depends on Globals() indirectly
+void Globals::ResolveEffectRefImp(EffectRef& effectReference) const
+{
+	if (effectReference.opcode == -1) {
+		const EffectDesc* ref = FindEffect(StringView(effectReference.Name));
+		if (ref && ref->opcode >= 0) {
+			effectReference.opcode = ref->opcode;
+			return;
+		}
+		effectReference.opcode = -2;
+	}
+}
 
 static EffectRef fx_unsummon_creature_ref = { "UnsummonCreature", -1 };
 static EffectRef fx_ac_vs_creature_type_ref = { "ACVsCreatureType", -1 };
@@ -344,15 +308,12 @@ static inline ieByte TriggeredEffect(ieByte timingmode)
 	return fx_triggered[timingmode];
 }
 
-Effect* EffectQueue::CreateEffect(ieDword opcode, ieDword param1, ieDword param2, ieWord timing)
+std::unique_ptr<Effect> EffectQueue::CreateEffect(ieDword opcode, ieDword param1, ieDword param2, ieWord timing)
 {
 	if (opcode == 0xffffffff) {
 		return nullptr;
 	}
-	Effect* fx = new Effect();
-	if (!fx) {
-		return nullptr;
-	}
+	auto fx = std::make_unique<Effect>();
 
 	fx->Target = FX_TARGET_SELF;
 	fx->Opcode = opcode;
@@ -396,7 +357,7 @@ void EffectQueue::ModifyAllEffectSources(const Point& source)
 	}
 }
 
-Effect* EffectQueue::CreateEffect(EffectRef& effectReference, ieDword param1, ieDword param2, ieWord timing)
+std::unique_ptr<Effect> EffectQueue::CreateEffect(EffectRef& effectReference, ieDword param1, ieDword param2, ieWord timing)
 {
 	Globals::ResolveEffectRef(effectReference);
 	if (effectReference.opcode < 0) {
@@ -409,21 +370,19 @@ Effect* EffectQueue::CreateEffect(EffectRef& effectReference, ieDword param1, ie
 //only opcode and parameters are changed
 //This is used mostly inside effects, when an effect needs to spawn
 //other effects with the same coordinates, source, duration, etc.
-Effect* EffectQueue::CreateEffectCopy(const Effect* oldfx, ieDword opcode, ieDword param1, ieDword param2)
+std::unique_ptr<Effect> EffectQueue::CreateEffectCopy(const Effect* oldfx, ieDword opcode, ieDword param1, ieDword param2)
 {
 	if (opcode == 0xffffffff) {
 		return nullptr;
 	}
-	Effect* fx = new Effect(*oldfx);
-	if (!fx) return nullptr;
-
+	auto fx = std::make_unique<Effect>(*oldfx);
 	fx->Opcode = opcode;
 	fx->Parameter1 = param1;
 	fx->Parameter2 = param2;
 	return fx;
 }
 
-Effect* EffectQueue::CreateEffectCopy(const Effect* oldfx, EffectRef& effectReference, ieDword param1, ieDword param2)
+std::unique_ptr<Effect> EffectQueue::CreateEffectCopy(const Effect* oldfx, EffectRef& effectReference, ieDword param1, ieDword param2)
 {
 	Globals::ResolveEffectRef(effectReference);
 	if (effectReference.opcode < 0) {
@@ -432,31 +391,30 @@ Effect* EffectQueue::CreateEffectCopy(const Effect* oldfx, EffectRef& effectRefe
 	return CreateEffectCopy(oldfx, effectReference.opcode, param1, param2);
 }
 
-Effect* EffectQueue::CreateUnsummonEffect(const Effect* fx)
+std::unique_ptr<Effect> EffectQueue::CreateUnsummonEffect(const Effect* fx)
 {
-	Effect* newfx = nullptr;
-	if ((fx->TimingMode & 0xff) == FX_DURATION_INSTANT_LIMITED) {
-		newfx = CreateEffectCopy(fx, fx_unsummon_creature_ref, 0, 0);
-		newfx->TimingMode = FX_DURATION_DELAY_PERMANENT;
-		newfx->Target = FX_TARGET_PRESET;
-		newfx->Resource = newfx->Resource3.IsEmpty() ? "SPGFLSH1" : newfx->Resource3;
-		if (fx->TimingMode == FX_DURATION_ABSOLUTE) {
-			//unprepare duration
-			newfx->Duration = (newfx->Duration - core->GetGame()->GetGameTime()) / core->Time.defaultTicksPerSec;
-		}
+	if ((fx->TimingMode & 0xff) != FX_DURATION_INSTANT_LIMITED) {
+		return nullptr;
 	}
 
+	auto newfx = CreateEffectCopy(fx, fx_unsummon_creature_ref, 0, 0);
+	newfx->TimingMode = FX_DURATION_DELAY_PERMANENT;
+	newfx->Target = FX_TARGET_PRESET;
+	newfx->Resource = newfx->Resource3.IsEmpty() ? "SPGFLSH1" : newfx->Resource3;
+	if (fx->TimingMode == FX_DURATION_ABSOLUTE) {
+		// unprepare duration
+		newfx->Duration = (newfx->Duration - core->GetGame()->GetGameTime()) / core->Time.defaultTicksPerSec;
+	}
 	return newfx;
 }
 
-void EffectQueue::AddEffect(Effect* fx, bool insert)
+void EffectQueue::AddEffect(std::unique_ptr<Effect> fx, bool insert)
 {
 	if (insert) {
-		effects.push_front(std::move(*fx));
+		effects.push_front(*fx);
 	} else {
-		effects.push_back(std::move(*fx));
+		effects.push_back(*fx);
 	}
-	delete fx;
 }
 
 //This method can remove an effect described by a pointer to it, or
@@ -501,7 +459,7 @@ void EffectQueue::Cleanup()
 }
 
 //Handle the target flag when the effect is applied first
-int EffectQueue::AddEffect(Effect* fx, Scriptable* self, Actor* pretarget, const Point& dest) const
+int EffectQueue::AddEffect(std::unique_ptr<Effect> fx, Scriptable* self, Actor* pretarget, const Point& dest) const
 {
 	int i;
 	const Game* game;
@@ -542,21 +500,17 @@ int EffectQueue::AddEffect(Effect* fx, Scriptable* self, Actor* pretarget, const
 			assert(self != nullptr);
 			fx->SetPosition(self->Pos);
 
-			flg = ApplyEffect(st, fx, 1);
+			flg = ApplyEffect(st, fx.get(), 1);
 			if (fx->TimingMode != FX_DURATION_JUST_EXPIRED && st) {
-				st->fxqueue.AddEffect(fx, flg == FX_INSERT);
-			} else {
-				delete fx;
+				st->fxqueue.AddEffect(std::move(fx), flg == FX_INSERT);
 			}
 			break;
 		case FX_TARGET_SELF:
 			fx->SetPosition(dest);
 
-			flg = ApplyEffect(st, fx, 1);
+			flg = ApplyEffect(st, fx.get(), 1);
 			if (fx->TimingMode != FX_DURATION_JUST_EXPIRED && st) {
-				st->fxqueue.AddEffect(fx, flg == FX_INSERT);
-			} else {
-				delete fx;
+				st->fxqueue.AddEffect(std::move(fx), flg == FX_INSERT);
 			}
 			break;
 
@@ -570,17 +524,14 @@ int EffectQueue::AddEffect(Effect* fx, Scriptable* self, Actor* pretarget, const
 				if (st == actor) {
 					continue;
 				}
-				Effect* new_fx = new Effect(*fx);
-				new_fx->SetPosition(actor->Pos);
+				auto newFx = std::make_unique<Effect>(*fx);
+				newFx->SetPosition(actor->Pos);
 
-				flg = ApplyEffect(actor, new_fx, 1);
-				if (new_fx->TimingMode != FX_DURATION_JUST_EXPIRED) {
-					actor->fxqueue.AddEffect(new_fx, flg == FX_INSERT);
-				} else {
-					delete new_fx;
+				flg = ApplyEffect(actor, newFx.get(), 1);
+				if (newFx->TimingMode != FX_DURATION_JUST_EXPIRED) {
+					actor->fxqueue.AddEffect(std::move(newFx), flg == FX_INSERT);
 				}
 			}
-			delete fx;
 			flg = FX_APPLIED;
 			break;
 
@@ -595,17 +546,14 @@ int EffectQueue::AddEffect(Effect* fx, Scriptable* self, Actor* pretarget, const
 				if (actor->GetStat(IE_SPECIFIC) != spec) {
 					continue;
 				}
-				Effect* new_fx = new Effect(*fx);
-				new_fx->SetPosition(actor->Pos);
+				auto newFx = std::make_unique<Effect>(*fx);
+				newFx->SetPosition(actor->Pos);
 
-				flg = ApplyEffect(actor, new_fx, 1);
-				if (new_fx->TimingMode != FX_DURATION_JUST_EXPIRED) {
-					actor->fxqueue.AddEffect(new_fx, flg == FX_INSERT);
-				} else {
-					delete new_fx;
+				flg = ApplyEffect(actor, newFx.get(), 1);
+				if (newFx->TimingMode != FX_DURATION_JUST_EXPIRED) {
+					actor->fxqueue.AddEffect(std::move(newFx), flg == FX_INSERT);
 				}
 			}
-			delete fx;
 			flg = FX_APPLIED;
 			break;
 		case FX_TARGET_OTHER_SIDE:
@@ -620,18 +568,15 @@ int EffectQueue::AddEffect(Effect* fx, Scriptable* self, Actor* pretarget, const
 				if (actor->GetStat(IE_SPECIFIC) != spec) {
 					continue;
 				}
-				Effect* new_fx = new Effect(*fx);
-				new_fx->SetPosition(actor->Pos);
+				auto newFx = std::make_unique<Effect>(*fx);
+				newFx->SetPosition(actor->Pos);
 
-				flg = ApplyEffect(actor, new_fx, 1);
+				flg = ApplyEffect(actor, newFx.get(), 1);
 				//GetActorCount can now return all nonparty critters
-				if (new_fx->TimingMode != FX_DURATION_JUST_EXPIRED) {
-					actor->fxqueue.AddEffect(new_fx, flg == FX_INSERT);
-				} else {
-					delete new_fx;
+				if (newFx->TimingMode != FX_DURATION_JUST_EXPIRED) {
+					actor->fxqueue.AddEffect(std::move(newFx), flg == FX_INSERT);
 				}
 			}
-			delete fx;
 			flg = FX_APPLIED;
 			break;
 		case FX_TARGET_PRESET:
@@ -639,11 +584,9 @@ int EffectQueue::AddEffect(Effect* fx, Scriptable* self, Actor* pretarget, const
 			//knock needs this
 			fx->SetPosition(dest);
 
-			flg = ApplyEffect(pretarget, fx, 1);
+			flg = ApplyEffect(pretarget, fx.get(), 1);
 			if (fx->TimingMode != FX_DURATION_JUST_EXPIRED && pretarget) {
-				pretarget->fxqueue.AddEffect(fx, flg == FX_INSERT);
-			} else {
-				delete fx;
+				pretarget->fxqueue.AddEffect(std::move(fx), flg == FX_INSERT);
 			}
 			break;
 
@@ -652,17 +595,14 @@ int EffectQueue::AddEffect(Effect* fx, Scriptable* self, Actor* pretarget, const
 			i = game->GetPartySize(false);
 			while (i--) {
 				Actor* actor = game->GetPC(i, false);
-				Effect* new_fx = new Effect(*fx);
-				new_fx->SetPosition(actor->Pos);
+				auto newFx = std::make_unique<Effect>(*fx);
+				newFx->SetPosition(actor->Pos);
 
-				flg = ApplyEffect(actor, new_fx, 1);
-				if (new_fx->TimingMode != FX_DURATION_JUST_EXPIRED) {
-					actor->fxqueue.AddEffect(new_fx, flg == FX_INSERT);
-				} else {
-					delete new_fx;
+				flg = ApplyEffect(actor, newFx.get(), 1);
+				if (newFx->TimingMode != FX_DURATION_JUST_EXPIRED) {
+					actor->fxqueue.AddEffect(std::move(newFx), flg == FX_INSERT);
 				}
 			}
-			delete fx;
 			flg = FX_APPLIED;
 			break;
 
@@ -672,18 +612,15 @@ int EffectQueue::AddEffect(Effect* fx, Scriptable* self, Actor* pretarget, const
 			i = map->GetActorCount(true);
 			while (i--) {
 				Actor* actor = map->GetActor(i, true);
-				Effect* new_fx = new Effect(*fx);
-				new_fx->SetPosition(actor->Pos);
+				auto newFx = std::make_unique<Effect>(*fx);
+				newFx->SetPosition(actor->Pos);
 
-				flg = ApplyEffect(actor, new_fx, 1);
-				if (new_fx->TimingMode != FX_DURATION_JUST_EXPIRED) {
-					new_fx->Target = FX_TARGET_SELF;
-					actor->fxqueue.AddEffect(new_fx, flg == FX_INSERT);
-				} else {
-					delete new_fx;
+				flg = ApplyEffect(actor, newFx.get(), 1);
+				if (newFx->TimingMode != FX_DURATION_JUST_EXPIRED) {
+					newFx->Target = FX_TARGET_SELF;
+					actor->fxqueue.AddEffect(std::move(newFx), flg == FX_INSERT);
 				}
 			}
-			delete fx;
 			flg = FX_APPLIED;
 			break;
 
@@ -694,18 +631,15 @@ int EffectQueue::AddEffect(Effect* fx, Scriptable* self, Actor* pretarget, const
 			while (i--) {
 				Actor* actor = map->GetActor(i, false);
 				if (actor->GetBase(IE_EA) == EA_FAMILIAR) continue;
-				Effect* new_fx = new Effect(*fx);
-				new_fx->SetPosition(actor->Pos);
+				auto newFx = std::make_unique<Effect>(*fx);
+				newFx->SetPosition(actor->Pos);
 
-				flg = ApplyEffect(actor, new_fx, 1);
+				flg = ApplyEffect(actor, newFx.get(), 1);
 				//GetActorCount can now return all nonparty critters
-				if (new_fx->TimingMode != FX_DURATION_JUST_EXPIRED) {
-					actor->fxqueue.AddEffect(new_fx, flg == FX_INSERT);
-				} else {
-					delete new_fx;
+				if (newFx->TimingMode != FX_DURATION_JUST_EXPIRED) {
+					actor->fxqueue.AddEffect(std::move(newFx), flg == FX_INSERT);
 				}
 			}
-			delete fx;
 			flg = FX_APPLIED;
 			break;
 
@@ -713,7 +647,6 @@ int EffectQueue::AddEffect(Effect* fx, Scriptable* self, Actor* pretarget, const
 		default:
 			Log(MESSAGE, "EffectQueue", "Unknown FX target type: {} ({})", targetType, fx->Target);
 			flg = FX_ABORT;
-			delete fx;
 			break;
 	}
 
@@ -740,7 +673,7 @@ int EffectQueue::AddAllEffects(Actor* target, const Point& destination)
 		//if applyeffect returns true, we stop adding the future effects
 		//this is to simulate iwd2's on the fly spell resistance
 
-		int tmp = AddEffect(new Effect(fx), Owner, target, destination);
+		int tmp = AddEffect(std::make_unique<Effect>(fx), Owner, target, destination);
 		//lets try without Owner, any crash?
 		//If yes, then try to fix the individual effect
 		//If you use target for Owner here, the wand in chateau irenicus will work
@@ -819,6 +752,9 @@ static int CheckOpcodeImmunity(const Effect* fx, const Actor* target)
 	const auto& globals = Globals::Get();
 	// opcode immunity
 	// TODO: research, maybe the whole check_resistance should be skipped on caster != actor (selfapplication)
+	// perhaps this one should also return FX_ABORT:
+	// berserker rage otherwise does not block udumb02.cre's spin839 alone,
+	// so the visual effect and icon can persist beyond the duration of the rage
 	if (target->fxqueue.HasEffectWithParam(fx_opcode_immunity_ref, fx->Opcode)) {
 		Log(MESSAGE, "EffectQueue", "{} is immune to effect: {}", fmt::WideToChar { target->GetName() }, globals.Opcodes[fx->Opcode].Name);
 		return FX_NOT_APPLIED;
@@ -1342,9 +1278,15 @@ int EffectQueue::ApplyEffect(Actor* target, Effect* fx, ieDword first_apply, ieD
 		if (PartyKnowsCast(*fx)) target->LearnEffect(*fx);
 	}
 
-	res = ed(Owner, target, fx);
-	if (target) target->EndEffect(outer);
-	fx->FirstApply = 0;
+	// tobex
+	if (fx->SavingThrowType & SF_LIMIT_EFFECT_STACKING && target->fxqueue.HasOpcodeWithSource(fx->Opcode, fx->SourceRef, fx)) {
+		// skip execution, but keep it around
+		res = FX_APPLIED;
+	} else {
+		res = ed(Owner, target, fx);
+		if (target) target->EndEffect(outer);
+		fx->FirstApply = 0;
+	}
 
 	switch (res) {
 		case FX_APPLIED:
@@ -1427,12 +1369,11 @@ static bool RemoveMemo(Actor* ownerActor, unsigned int type, unsigned int idx, i
 	size_t diff = sm->SlotCountWithBonus - sm->SlotCount;
 	if (diff == 0) return false;
 
-	if (sm->SlotCount >= sm->memorized_spells.size()) return false;
-	diff = std::min(diff, sm->memorized_spells.size());
+	if (sm->SlotCount >= sm->memorizedSpells.size()) return false;
+	diff = std::min(diff, sm->memorizedSpells.size());
 	if (bonus) diff = std::min<size_t>(diff, bonus);
 	for (size_t j = 0; j < diff; j++) {
-		delete sm->memorized_spells.back();
-		sm->memorized_spells.pop_back();
+		sm->memorizedSpells.pop_back();
 	}
 	return true;
 }
@@ -1543,7 +1484,7 @@ void EffectQueue::RemoveAllEffects(const ResRef& removed)
 
 		// unapply the effect by applying the reverse — if feasible
 		// but don't alter the spell itself or other users won't get what they asked for
-		Effect* fx = CreateEffectCopy(&origfx, origfx.Opcode, origfx.Parameter1, origfx.Parameter2);
+		auto fx = CreateEffectCopy(&origfx, origfx.Opcode, origfx.Parameter1, origfx.Parameter2);
 
 		// state setting effects are idempotent, so wouldn't cause problems during clab reapplication
 		// ...they would during disabled dualclass levels, but it would be too annoying to try, since
@@ -1558,8 +1499,7 @@ void EffectQueue::RemoveAllEffects(const ResRef& removed)
 		fx->Parameter1 = 0xffffffff - fx->Parameter1; // over- or under-flow is intentional
 
 		Log(DEBUG, "EffectQueue", "Manually removing effect {} (from {})", fx->Opcode, removed);
-		ApplyEffect(OwnerActor, fx, 1, 0);
-		delete fx;
+		ApplyEffect(OwnerActor, fx.get(), 1, 0);
 	}
 	gamedata->FreeSpell(spell, removed, false);
 }
@@ -2147,10 +2087,10 @@ void EffectQueue::AddWeaponEffects(EffectQueue* fxqueue, EffectRef& fx_ref, ieDw
 		MATCH_LIVE_FX()
 		if (!param2 && fx.Parameter2 != param2) continue;
 
-		Effect* fx2 = core->GetEffect(fx.Resource, fx.Power, p);
+		auto fx2 = core->GetEffect(fx.Resource, fx.Power, p);
 		if (!fx2) continue;
 		fx2->Target = FX_TARGET_PRESET;
-		fxqueue->AddEffect(fx2, true);
+		fxqueue->AddEffect(std::move(fx2), true);
 	}
 }
 
@@ -2234,12 +2174,15 @@ const Effect* EffectQueue::HasSource(const ResRef& removed) const
 }
 
 //used in contingency/sequencer code (cannot have the same contingency twice)
-const Effect* EffectQueue::HasOpcodeWithSource(ieDword opcode, const ResRef& removed) const
+const Effect* EffectQueue::HasOpcodeWithSource(ieDword opcode, const ResRef& removed, const Effect* sourceFx) const
 {
 	for (auto& fx : effects) {
 		MATCH_OPCODE()
 		MATCH_LIVE_FX()
 		if (removed != fx.SourceRef) {
+			continue;
+		}
+		if (sourceFx && sourceFx == &fx) {
 			continue;
 		}
 
@@ -2311,10 +2254,11 @@ void EffectQueue::HackColorEffects(const Actor* Owner, Effect* fx)
 //iterate through saved effects
 const Effect* EffectQueue::GetNextSavedEffect(queue_t::const_iterator& f) const
 {
+	ieDword gameTime = core->GetGame()->GetGameTime();
 	while (f != effects.end()) {
 		const Effect& effect = *f;
 		f++;
-		if (effect.Persistent()) {
+		if (effect.Persistent(gameTime)) {
 			return &effect;
 		}
 	}
@@ -2379,9 +2323,10 @@ void EffectQueue::ModifyEffectPoint(ieDword opcode, ieDword x, ieDword y)
 ieDword EffectQueue::GetSavedEffectsCount() const
 {
 	ieDword cnt = 0;
+	ieDword gameTime = core->GetGame()->GetGameTime();
 
 	for (const auto& fx : effects) {
-		if (fx.Persistent()) cnt++;
+		if (fx.Persistent(gameTime)) cnt++;
 	}
 	return cnt;
 }
@@ -2446,7 +2391,7 @@ void EffectQueue::AffectAllInRange(const Map* map, const Point& pos, int idstype
 			continue;
 		}
 		//line of sight
-		if (!map->IsVisibleLOS(actor->SMPos, SearchmapPoint(pos), actor)) {
+		if (!map->IsVisibleLOS(actor->SMPos, SearchmapPoint(pos))) {
 			continue;
 		}
 		AddAllEffects(actor, actor->Pos);

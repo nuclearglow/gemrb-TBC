@@ -1,22 +1,6 @@
-/* GemRB - Infinity Engine Emulator
- * Copyright (C) 2003 The GemRB Project
- *
- * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
- * of the License, or (at your option) any later version.
-
- * This program is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
-
- * You should have received a copy of the GNU General Public License
- * along with this program; if not, write to the Free Software
- * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.
- *
- *
- */
+// SPDX-FileCopyrightText: 2003 Contributors to the GemRB project <https://gemrb.org>
+//
+// SPDX-License-Identifier: GPL-2.0-or-later
 
 #ifndef GAMEDATA_H
 #define GAMEDATA_H
@@ -66,17 +50,43 @@ struct SpecialSpellType {
 	int amount;
 	int bonus_limit;
 };
-enum SpecialSpell : int8_t {
+enum SpecialSpell {
 	Identify = 1, // any spell that cannot be cast from the menu
 	Silence = 2, // any spell that can be cast in silence
 	Surge = 4, // any spell that cannot be cast during a wild surge
 	Rest = 8, // any spell that is cast upon rest if memorized
-	HealAll = 16 // any healing spell that is cast upon rest at more than one target (healing circle, mass cure)
+	HealAll = 16, // any healing spell that is cast upon rest at more than one target (healing circle, mass cure)
+	AreaTarget = 32, // any spell that requires their ability header targets changed to area (knock)
+	DeadTarget = 64, // any spell that can target dead actors despite its target type being 1 (pst)
+	NoClone = 128, // any spell that shouldn't be copied to simulacra
 };
 
 struct SurgeSpell {
 	ResRef spell;
 	ieStrRef message;
+};
+
+// weapon styles and bonuses
+enum class WS : uint16_t {
+	None,
+	TwoHanded,
+	SingleWeapon,
+	SwordAndShield,
+	TwoWeapons,
+
+	count
+};
+enum class WSB : uint16_t {
+	DamageRight,
+	DamageLeft,
+	THAC0Left,
+	THAC0Right,
+	ACBase,
+	ACMissile,
+	Speed,
+	CriticalRoll,
+
+	count
 };
 
 // item usability array
@@ -86,6 +96,28 @@ struct ItemUseType {
 	ieByte mcol; // which column should be matched against the stat
 	ieByte vcol; // which column has the bit value for it
 	ieByte which; // which item dword should be used (1 = kit)
+};
+
+struct Explore {
+	int LargeFog;
+	// NOTE: iwds supported also much higher values than 30, but there is no known need for that #1460
+	static constexpr int MaxVisibility = 30;
+	int VisibilityPerimeter = 0; // calculated from MaxVisibility
+	std::array<std::vector<SearchmapPoint>, MaxVisibility> VisibilityMasks;
+	bool inited = false;
+
+	void Init() noexcept;
+	const Explore* Get() // used to delay init, so GFFlags can get loaded beforehand
+	{
+		if (!inited) {
+			Init();
+			inited = true;
+		}
+		return this;
+	}
+
+private:
+	void AddLOS(int destx, int desty, int slot);
 };
 
 class GEM_EXPORT GameData : public ResourceManager {
@@ -117,16 +149,16 @@ public:
 	void SelectIconSet(bool improved);
 	/** bgturn: select the enhanced area graphics or the original area graphics. The change shows at once. */
 	void SelectAreaGraphics(bool enhanced);
-	Spell* GetSpell(const ResRef& resname, bool silent = false);
+	const Spell* GetSpell(const ResRef& resname, bool silent = false);
 	void FreeSpell(const Spell* spl, const ResRef& name, bool free = false);
-	Effect* GetEffect(const ResRef& resname);
-	void FreeEffect(const Effect* eff, const ResRef& name, bool free = false);
+	// returns a fresh copy of a (cached) effect
+	std::unique_ptr<Effect> GetEffect(const ResRef& resname);
 
 	/** creates a vvc/bam animation object at point */
-	ScriptedAnimation* GetScriptedAnimation(const ResRef& resRef, bool doublehint);
+	std::unique_ptr<ScriptedAnimation> GetScriptedAnimation(const ResRef& resRef, bool doublehint);
 
 	/** creates a composite vef/2da animation */
-	VEFObject* GetVEFObject(const ResRef& vefRef, bool doublehint);
+	std::unique_ptr<VEFObject> GetVEFObject(const ResRef& vefRef, bool doublehint);
 
 	/** returns a single sprite (not cached) from a BAM resource */
 	Holder<Sprite2D> GetBAMSprite(const ResRef& resRef, int cycle, int frame, bool silent = false);
@@ -183,8 +215,8 @@ public:
 	bool ReadResRefTable(const ResRef& tableName, std::vector<ResRef>& data);
 	const IWDIDSEntry& GetSpellProt(index_t idx);
 	ResRef GetFist(int cls, int level);
-	int GetMonkBonus(int bonusType, int level);
-	int GetWeaponStyleBonus(int style, int stars, int bonusType);
+	int GetMonkBonus(int bonusType, int level, const Actor* actor = nullptr);
+	int GetWeaponStyleBonus(WS style, int stars, WSB bonusType);
 	int GetWSpecialBonus(int bonusType, int stars);
 	const std::vector<int>& GetBonusSpells(int ability);
 	ieByte GetItemAnimation(const ResRef& itemRef);
@@ -206,7 +238,7 @@ private:
 private:
 	ResRefRCCache<Item> ItemCache;
 	ResRefRCCache<Spell> SpellCache;
-	ResRefRCCache<Effect> EffectCache;
+	ResRefMap<std::unique_ptr<Effect>> EffectCache;
 	ResRefMap<Holder<Palette>> PaletteCache;
 	Factory factory;
 	ResRefMap<AutoTable> tables;
@@ -223,8 +255,6 @@ private:
 	int stepTime = 0;
 	int TextScreenSpeed = 0;
 	Size weaponStyleAPRBonusMax {};
-	// 4 styles and 4 star levels, 7 bonus types
-	std::array<std::array<std::array<int, 7>, 4>, 4> weaponStyleBoni {};
 	ResRefMap<ieByte> itemAnims;
 	std::vector<ItemUseType> itemUse;
 
@@ -235,9 +265,10 @@ public:
 	std::vector<int> castingSounds;
 	std::vector<ResRef> spellHits;
 	SrcMgr SrcManager;
+	Explore Visibility;
 };
 
-extern GEM_EXPORT GameData* gamedata;
+extern GEM_EXPORT std::unique_ptr<GameData> gamedata;
 
 }
 

@@ -1,20 +1,6 @@
-# GemRB - Infinity Engine Emulator
-# Copyright (C) 2003 The GemRB Project
+# SPDX-FileCopyrightText: 2003 Contributors to the GemRB project <https://gemrb.org>
 #
-# This program is free software; you can redistribute it and/or
-# modify it under the terms of the GNU General Public License
-# as published by the Free Software Foundation; either version 2
-# of the License, or (at your option) any later version.
-#
-# This program is distributed in the hope that it will be useful,
-# but WITHOUT ANY WARRANTY; without even the implied warranty of
-# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
-# GNU General Public License for more details.
-#
-# You should have received a copy of the GNU General Public License
-# along with this program; if not, write to the Free Software
-# Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.
-#
+# SPDX-License-Identifier: GPL-2.0-or-later
 
 
 # GUISAVE.py - Save game screen from GUISAVE winpack
@@ -32,10 +18,17 @@ SaveDetailWindow = None
 OptionsWindow = None
 Games = ()
 ScrollBar = 0
+CurrentPreview = None
 
 
 def OpenSaveWindow ():
-	global SaveWindow, OptionsWindow, Games, ScrollBar
+	global SaveWindow, OptionsWindow, Games, ScrollBar, CurrentPreview
+
+	# temporarily reenable the game window, so the screenshot does not get tinted darker
+	GameWin = GemRB.GetView("GAMEWIN")
+	GameWin.SetDisabled (False)
+	CurrentPreview = GemRB.GetGamePreview ()
+	GameWin.SetDisabled (True)
 
 	if SaveWindow:
 		if SaveDetailWindow: OpenSaveDetailWindow ()
@@ -237,7 +230,7 @@ def OpenSaveDetailWindow ():
 
 	# Areapreview
 	Button = Window.GetControl (0)
-	Button.SetPicture (GemRB.GetGamePreview())
+	Button.SetPicture (CurrentPreview)
 
 	# PC portraits
 	from GameCheck import MAX_PARTY_SIZE
@@ -284,13 +277,14 @@ def ConfirmedSaveGame ():
 	#FIXME: make this work
 	#LoadScreen.StartLoadScreen (LoadScreen.LS_TYPE_SAVING)
 	CloseSaveWindow ()
+	game = None
 	if Pos < len(Games):
-		GemRB.SaveGame (Games[Pos], Slotname)
-	else:
-		GemRB.SaveGame (None, Slotname)
+		game = Games[Pos]
+	GemRB.SaveGame (game, Slotname, -1, CurrentPreview)
 
 def QuickSavePressed():
-	GemRB.SaveGame(1)
+	if GemRB.CanSave():
+		GemRB.SaveGame (1, -1, GemRB.GetGamePreview ())
 
 # Exit either back to game or to the Start window
 def CloseSaveWindow ():

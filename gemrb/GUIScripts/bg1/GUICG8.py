@@ -1,21 +1,7 @@
-# GemRB - Infinity Engine Emulator
-# Copyright (C) 2003 The GemRB Project
+# SPDX-FileCopyrightText: 2003 Contributors to the GemRB project <https://gemrb.org>
 #
-# This program is free software; you can redistribute it and/or
-# modify it under the terms of the GNU General Public License
-# as published by the Free Software Foundation; either version 2
-# of the License, or (at your option) any later version.
-#
-# This program is distributed in the hope that it will be useful,
-# but WITHOUT ANY WARRANTY; without even the implied warranty of
-# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-# GNU General Public License for more details.
-#
-# You should have received a copy of the GNU General Public License
-# along with this program; if not, write to the Free Software
-# Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
-#
-#
+# SPDX-License-Identifier: GPL-2.0-or-later
+
 #character generation, race (GUICG2)
 import GemRB
 from GUIDefines import *
@@ -44,7 +30,8 @@ def OnLoad():
 		Button.SetFlags(IE_GUI_BUTTON_RADIOBUTTON,OP_OR)
 	for i in range(2, RaceCount+2):
 		Button = RaceWindow.GetControl(i)
-		Button.SetText(CommonTables.Races.GetValue(i-2,0) )
+		RaceName = CommonTables.Races.GetRowName (i - 2)
+		Button.SetText (CommonTables.Races.GetValue (RaceName, "NAME"))
 		Button.OnPress (RacePress)
 		Button.SetVarAssoc("Race",i-1)
 		# SetVarAssoc selects the button: clear it, the player must select
@@ -68,13 +55,15 @@ def OnLoad():
 
 def RacePress():
 	Race = GemRB.GetVar("Race")-1
-	TextAreaControl.SetText(CommonTables.Races.GetValue(Race,1) )
+	RaceName = CommonTables.Races.GetRowName (Race)
+	TextAreaControl.SetText (CommonTables.Races.GetValue (RaceName, "DESCSTR"))
 	DoneButton.SetState(IE_GUI_BUTTON_ENABLED)
 	return
 
 def NextPress():
 	RaceWindow.Close()
 	Race = GemRB.GetVar ("Race") - 1
+	RaceName = CommonTables.Races.GetRowName (Race)
 	MyChar = GemRB.GetVar ("Slot")
-	GemRB.SetPlayerStat (MyChar, IE_RACE, CommonTables.Races.GetValue (Race, 3))
+	GemRB.SetPlayerStat (MyChar, IE_RACE, CommonTables.Races.GetValue (RaceName, "ID"))
 	CharGenCommon.next()

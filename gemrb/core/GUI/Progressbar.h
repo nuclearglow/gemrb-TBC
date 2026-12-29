@@ -1,22 +1,6 @@
-/* GemRB - Infinity Engine Emulator
- * Copyright (C) 2003-2005 The GemRB Project
- *
- * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
- * of the License, or (at your option) any later version.
-
- * This program is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
- * GNU General Public License for more details.
-
- * You should have received a copy of the GNU General Public License
- * along with this program; if not, write to the Free Software
- * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.
- *
- *
- */
+// SPDX-FileCopyrightText: 2003 Contributors to the GemRB project <https://gemrb.org>
+//
+// SPDX-License-Identifier: GPL-2.0-or-later
 
 /**
  * @file Progressbar.h
@@ -54,14 +38,13 @@ public:
 
 	Progressbar(const Region& frame, unsigned short KnobStepsCount);
 	Progressbar(const Progressbar&) = delete;
-	~Progressbar() override;
 	Progressbar& operator=(const Progressbar&) = delete;
 
 	bool IsOpaque() const override;
 
 	void SetImages(Holder<Sprite2D> bg, Holder<Sprite2D> cap);
 	/** Sets a bam resource for progressbar */
-	void SetAnimation(Animation* arg);
+	void SetAnimation(Holder<Animation> arg);
 	/** Sets the mos coordinates for the progressbar filler mos/cap */
 	void SetSliderPos(const Point& knob, const Point& cap);
 	/** Refreshes a progressbar which is associated with VariableName */
@@ -77,7 +60,7 @@ private: // Private attributes
 	/** The mos for the progressbar cap (linear progressbar) */
 	Holder<Sprite2D> PBarCap;
 	/** The bam cycle whose frames work as a progressbar (animated progressbar) */
-	Animation* PBarAnim = nullptr;
+	Holder<Animation> PBarAnim;
 };
 
 }

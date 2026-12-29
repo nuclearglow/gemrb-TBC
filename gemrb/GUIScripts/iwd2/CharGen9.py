@@ -1,21 +1,7 @@
-# GemRB - Infinity Engine Emulator
-# Copyright (C) 2003 The GemRB Project
+# SPDX-FileCopyrightText: 2003 Contributors to the GemRB project <https://gemrb.org>
 #
-# This program is free software; you can redistribute it and/or
-# modify it under the terms of the GNU General Public License
-# as published by the Free Software Foundation; either version 2
-# of the License, or (at your option) any later version.
-#
-# This program is distributed in the hope that it will be useful,
-# but WITHOUT ANY WARRANTY; without even the implied warranty of
-# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
-# GNU General Public License for more details.
-#
-# You should have received a copy of the GNU General Public License
-# along with this program; if not, write to the Free Software
-# Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.
-#
-#
+# SPDX-License-Identifier: GPL-2.0-or-later
+
 #character generation (GUICG 0)
 import GemRB
 from GUIDefines import *
@@ -162,7 +148,8 @@ def NextPress():
 	BaseClassName = CommonTables.Classes.GetRowName (Class-1)
 	#kit
 	kitrow = GemRB.GetVar ("Class")-1
-	if (CommonTables.Classes.GetValue(kitrow, 3) == 0):
+	kitName = CommonTables.Classes.GetRowName (kitrow)
+	if CommonTables.Classes.GetValue (kitName, "CLASS") == 0:
 		#baseclass
 		clssname = BaseClassName
 	else:
@@ -170,7 +157,7 @@ def NextPress():
 		clssname = CommonTables.Classes.GetRowName (kitrow)
 	IDLUCommon.AddResistances (MyChar, clssname, "clssrsmd")
 
-	racename = CommonTables.Races.GetRowName (IDLUCommon.GetRace (MyChar))
+	racename = GUICommon.GetRaceRowName (MyChar)
 	IDLUCommon.AddResistances (MyChar, racename, "racersmd")
 	SetRaceBonuses(MyChar, racename)
 	SetRaceAbilities (MyChar, racename)
@@ -178,14 +165,16 @@ def NextPress():
 	# setup saving throws
 	IDLUCommon.SetupSavingThrows (MyChar, Class, True)
 
-	# 10 is a weapon slot (see slottype.2da row 10)
-	GemRB.CreateItem (MyChar, "00staf01", 10, 1, 0, 0)
-	GemRB.SetEquippedQuickSlot (MyChar, 0)
-
 	# reset hitpoints
 	GemRB.SetPlayerStat (MyChar, IE_MAXHITPOINTS, GemRB.HasFeat (MyChar, FEAT_TOUGHNESS) * 3, 0)
 	GemRB.SetPlayerStat (MyChar, IE_HITPOINTS, GemRB.HasFeat (MyChar, FEAT_TOUGHNESS) * 3, 0)
 	LUCommon.SetupHP (MyChar)
+
+	# 10 is a weapon slot (see slottype.2da row 10)
+	GemRB.CreateItem (MyChar, "00staf01", 10, 1, 0, 0)
+	# this is not needed any more for equipping the staff, BUT we need to
+	# init the actor for the pcfs to run properly (SetStat checks IF_INITIALIZED)
+	GemRB.SetEquippedQuickSlot (MyChar, 0)
 
 	# must be set, see #2091
 	TmpTable = GemRB.LoadTable ("repstart")

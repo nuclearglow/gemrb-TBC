@@ -1,22 +1,6 @@
-/* GemRB - Infinity Engine Emulator
- * Copyright (C) 2003-2005 The GemRB Project
- *
- * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
- * of the License, or (at your option) any later version.
-
- * This program is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
-
- * You should have received a copy of the GNU General Public License
- * along with this program; if not, write to the Free Software
- * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.
- *
- *
- */
+// SPDX-FileCopyrightText: 2003 Contributors to the GemRB project <https://gemrb.org>
+//
+// SPDX-License-Identifier: GPL-2.0-or-later
 
 #include "GlobalTimer.h"
 
@@ -176,7 +160,7 @@ void GlobalTimer::DoStep(int count)
 bool GlobalTimer::UpdateViewport(tick_t thisTime)
 {
 	tick_t advance = thisTime - startTime;
-	tick_t interval = core ? (1000 / core->Time.ticksPerSec) : 66; // length of a tick in ms
+	tick_t interval = 1000 / core->Time.ticksPerSec; // length of a tick in ms
 	if (advance < interval) {
 		return false;
 	}
@@ -236,6 +220,7 @@ bool GlobalTimer::Update()
 		if (thisTime) {
 			game->RealTime++;
 		}
+		startTime = thisTime;
 		return false;
 	}
 
@@ -268,14 +253,22 @@ end:
 	return true;
 }
 
-void GlobalTimer::DoFadeStep(ieDword count)
+// there is no window manager when the engine runs as a library (UseAsLibrary)
+static void SetFadeAlpha(uint8_t alpha)
 {
 	WindowManager* wm = core->GetWindowManager();
+	if (wm) {
+		wm->FadeColor.a = alpha;
+	}
+}
+
+void GlobalTimer::DoFadeStep(ieDword count)
+{
 	if (fadeOutFallback > 0) {
 		--fadeOutFallback;
 		// activate fallback if no fade out was scheduled
 		if (fadeOutFallback == 0) {
-			wm->FadeColor.a = 0;
+			SetFadeAlpha(0);
 			return;
 		}
 	}
@@ -290,24 +283,17 @@ void GlobalTimer::DoFadeStep(ieDword count)
 			fadeToCounter -= count;
 		}
 
-		wm->FadeColor.a = 255 * (double(fadeToMax - fadeToCounter) / fadeToMax / fadeToFactor);
+		SetFadeAlpha(255 * (double(fadeToMax - fadeToCounter) / fadeToMax / fadeToFactor));
 	}
 	//i think this 'else' is needed now because of the 'goto' cut above
-	else if (fadeFromCounter != fadeFromMax) {
-		if (fadeFromCounter > fadeFromMax) {
-			fadeFromCounter -= count;
-			if (fadeFromCounter < fadeFromMax) {
-				fadeFromCounter = fadeFromMax;
-				fadeFromFactor = 1;
-			}
+	else if (fadeFromCounter < fadeFromMax) {
+		if (count >= fadeFromMax - fadeFromCounter) {
+			fadeFromCounter = fadeFromMax;
+			fadeFromFactor = 1;
 		} else {
 			fadeFromCounter += count;
-			if (fadeToCounter > fadeFromMax) {
-				fadeToCounter = fadeFromMax;
-				fadeToFactor = 1;
-			}
 		}
-		wm->FadeColor.a = 255 * (double(fadeFromMax - fadeFromCounter) / fadeFromMax / fadeFromFactor);
+		SetFadeAlpha(255 * (double(fadeFromMax - fadeFromCounter) / fadeFromMax / fadeFromFactor));
 	}
 }
 

@@ -1,22 +1,6 @@
-/* GemRB - Infinity Engine Emulator
- * Copyright (C) 2003 The GemRB Project
- *
- * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
- * of the License, or (at your option) any later version.
-
- * This program is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
- * GNU General Public License for more details.
-
- * You should have received a copy of the GNU General Public License
- * along with this program; if not, write to the Free Software
- * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.
- *
- *
- */
+// SPDX-FileCopyrightText: 2003 Contributors to the GemRB project <https://gemrb.org>
+//
+// SPDX-License-Identifier: GPL-2.0-or-later
 
 #ifndef AREIMPORTER_H
 #define AREIMPORTER_H
@@ -32,13 +16,13 @@ class TileMapMgr;
 
 class AREImporter : public MapMgr {
 private:
-	int bigheader = 0;
+	AREVersion bigheader = AREVersion::V1_0;
 	ResRef WEDResRef;
 	ieDword LastSave = 0;
 	ieDword AreaFlags = 0;
 	MapEnv AreaType = AT_UNINITIALIZED;
 	ieWord WRain = 0, WSnow = 0, WFog = 0, WLightning = 0, WUnknown = 0;
-	ieDword ActorOffset = 0, EmbeddedCreOffset = 0, AnimOffset = 0, AnimCount = 0;
+	ieDword ActorStubOffset = 0, EmbeddedCreOffset = 0, AnimOffset = 0, AnimCount = 0;
 	ieDword VerticesOffset = 0;
 	ieDword DoorsCount = 0, DoorsOffset = 0;
 	ieDword ExploredBitmapSize = 0, ExploredBitmapOffset = 0;
@@ -58,6 +42,7 @@ private:
 	ResRef Dream1; // only in ToB
 	ResRef Dream2; // only in ToB
 	ieByte AreaDifficulty = 0;
+	ieDword OrigAreaDifficulty = 0; // just for resave compat purposes
 
 public:
 	AREImporter() noexcept = default;
@@ -74,28 +59,28 @@ private:
 	void AdjustPSTFlags(AreaAnimation&) const;
 	void ReadEffects(DataStream* ds, EffectQueue* fx, ieDword EffectsCount) const;
 	CREItem* GetItem();
-	int PutHeader(DataStream* stream, const Map* map) const;
-	int PutPoints(DataStream* stream, const std::vector<Point>&) const;
-	int PutPoints(DataStream* stream, const std::vector<SearchmapPoint>& points) const;
-	int PutDoors(DataStream* stream, const Map* map, ieDword& VertIndex) const;
-	int PutItems(DataStream* stream, const Map* map) const;
-	int PutContainers(DataStream* stream, const Map* map, ieDword& VertIndex) const;
-	int PutRegions(DataStream* stream, const Map* map, ieDword& VertIndex) const;
-	int PutVertices(DataStream* stream, const Map* map) const;
-	int PutSpawns(DataStream* stream, const Map* map) const;
+	void PutHeader(DataStream* stream, const Map* map) const;
+	void PutPoints(DataStream* stream, const std::vector<Point>&) const;
+	void PutPoints(DataStream* stream, const std::vector<SearchmapPoint>& points) const;
+	void PutDoors(DataStream* stream, const Map* map, ieDword VertIndex) const;
+	void PutItems(DataStream* stream, const Map* map) const;
+	void PutContainers(DataStream* stream, const Map* map, ieDword VertIndex) const;
+	void PutRegions(DataStream* stream, const Map* map, ieDword& VertIndex) const;
+	void PutVertices(DataStream* stream, const Map* map, ieDword& regionVertStart, ieDword& doorVertStart) const;
+	void PutSpawns(DataStream* stream, const Map* map) const;
 	void PutScript(DataStream* stream, const Actor* ac, unsigned int index) const;
-	int PutActors(DataStream* stream, const Map* map) const;
-	int PutAnimations(DataStream* stream, const Map* map) const;
-	int PutEntrances(DataStream* stream, const Map* map) const;
-	int PutVariables(DataStream* stream, const Map* map) const;
-	int PutAmbients(DataStream* stream, const Map* map) const;
-	int PutMapnotes(DataStream* stream, const Map* map) const;
-	int PutEffects(DataStream* stream, const EffectQueue& fxqueue) const;
-	int PutTraps(DataStream* stream, const Map* map) const;
-	int PutExplored(DataStream* stream, const Map* map) const;
-	int PutTiles(DataStream* stream, const Map* map) const;
-	int PutRestHeader(DataStream* stream, const Map* map) const;
-	int PutMapAmbients(DataStream* stream, const Map* map) const;
+	void PutActors(DataStream* stream, const Map* map) const;
+	void PutAnimations(DataStream* stream, const Map* map) const;
+	void PutEntrances(DataStream* stream, const Map* map) const;
+	void PutVariables(DataStream* stream, const Map* map) const;
+	void PutAmbients(DataStream* stream, const Map* map) const;
+	void PutMapnotes(DataStream* stream, const Map* map) const;
+	void PutEffects(DataStream* stream, const EffectQueue& fxqueue) const;
+	void PutTraps(DataStream* stream, const Map* map) const;
+	void PutExplored(DataStream* stream, const Map* map) const;
+	void PutTiles(DataStream* stream, const Map* map) const;
+	void PutRestHeader(DataStream* stream, const Map* map) const;
+	void PutMapAmbients(DataStream* stream, const Map* map) const;
 
 	void GetSongs(DataStream* str, Map* map, std::vector<Ambient*>& ambients) const;
 	void GetRestHeader(DataStream* str, Map* map) const;

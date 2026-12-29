@@ -1,21 +1,7 @@
-# GemRB - Infinity Engine Emulator
-# Copyright (C) 2003 The GemRB Project
+# SPDX-FileCopyrightText: 2003 Contributors to the GemRB project <https://gemrb.org>
 #
-# This program is free software; you can redistribute it and/or
-# modify it under the terms of the GNU General Public License
-# as published by the Free Software Foundation; either version 2
-# of the License, or (at your option) any later version.
-#
-# This program is distributed in the hope that it will be useful,
-# but WITHOUT ANY WARRANTY; without even the implied warranty of
-# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-# GNU General Public License for more details.
-#
-# You should have received a copy of the GNU General Public License
-# along with this program; if not, write to the Free Software
-# Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
-#
-#
+# SPDX-License-Identifier: GPL-2.0-or-later
+
 #character generation, ability (GUICG4)
 import GemRB
 try:
@@ -40,7 +26,6 @@ KitIndex = 0
 HasStrExtra = 0
 MyChar = 0
 
-AbilityTable = GemRB.LoadTable ("ability")
 Abracead = GemRB.LoadTable ("ABRACEAD")
 Abclsmod = GemRB.LoadTable ("ABCLSMOD", True)
 Abclasrq = GemRB.LoadTable ("ABCLASRQ")
@@ -49,18 +34,16 @@ Abracerq = GemRB.LoadTable ("ABRACERQ")
 def CalcLimits(Abidx):
 	global Minimum, Maximum, Add
 
-	Race = CommonTables.Races.FindValue (3, GemRB.GetPlayerStat (MyChar, IE_RACE))
-	RaceName = CommonTables.Races.GetRowName (Race)
-
 	Minimum = 3
 	Maximum = 18
 
+	RaceName = GUICommon.GetRaceRowName (MyChar)
 	Race = Abracerq.GetRowIndex (RaceName)
-	tmp = Abracerq.GetValue (Race, Abidx * 2)
+	tmp = Abracerq.GetValue (Race, Abidx * 2, GTV_INT)
 	if tmp > Minimum:
 		Minimum = tmp
 
-	tmp = Abracerq.GetValue (Race, Abidx * 2 + 1)
+	tmp = Abracerq.GetValue (Race, Abidx * 2 + 1, GTV_INT)
 	if tmp > Maximum:
 		Maximum = tmp
 
@@ -69,7 +52,7 @@ def CalcLimits(Abidx):
 		Minimum = tmp
 
 	Race = Abracead.GetRowIndex (RaceName)
-	Add = Abracead.GetValue (Race, Abidx)
+	Add = Abracead.GetValue (Race, Abidx, GTV_INT)
 	Minimum += Add
 	Maximum += Add
 
@@ -178,13 +161,8 @@ def OnLoad():
 	AllPoints18 = 0
 
 	MyChar = GemRB.GetVar ("Slot")
-	Kit = GUICommon.GetKitIndex (MyChar)
 	ClassName = GUICommon.GetClassRowName (MyChar)
-	if Kit == 0:
-		KitName = ClassName
-	else:
-		#rowname is just a number, first value row what we need here
-		KitName = CommonTables.KitList.GetValue (Kit, 0)
+	KitName = GUICommon.GetKitRowName (MyChar)
 
 	#if the class uses the warrior table for saves, then it may have the extra strength
 	HasStrExtra = CommonTables.Classes.GetValue (ClassName, "STREXTRA", GTV_INT)
@@ -229,7 +207,7 @@ def OnLoad():
 			Label = AbilityWindow.GetControl (i + 0x10000009)
 			if Label:
 				AbilityWindow.DeleteControl (Label)
-			Button.SetText (AbilityTable.GetValue (i, 0))
+			Button.SetText (CommonTables.Ability.GetValue (i, 0, GTV_REF))
 			Button.SetFlags (IE_GUI_BUTTON_ALIGN_RIGHT, OP_OR)
 			Button.SetState (IE_GUI_BUTTON_LOCKED)
 
@@ -267,7 +245,7 @@ def MinusPress(Button):
 	CalcLimits (Abidx)
 	GemRB.SetToken ("MINIMUM", str(Minimum))
 	GemRB.SetToken ("MAXIMUM", str(Maximum))
-	TextAreaControl.SetText (AbilityTable.GetValue (Abidx, 1))
+	TextAreaControl.SetText (CommonTables.Ability.GetValue (Abidx, 1, GTV_REF))
 	if Ability <= Minimum:
 		return
 	GemRB.SetVar ("Ability " + str(Abidx), Ability - 1)
@@ -283,7 +261,7 @@ def JustPress(Button):
 	CalcLimits (Abidx)
 	GemRB.SetToken ("MINIMUM", str(Minimum))
 	GemRB.SetToken ("MAXIMUM", str(Maximum))
-	TextAreaControl.SetText (AbilityTable.GetValue (Abidx, 1))
+	TextAreaControl.SetText (CommonTables.Ability.GetValue (Abidx, 1, GTV_REF))
 	return
 
 def PlusPress(Button):
@@ -292,7 +270,7 @@ def PlusPress(Button):
 	CalcLimits (Abidx)
 	GemRB.SetToken ("MINIMUM", str(Minimum))
 	GemRB.SetToken ("MAXIMUM", str(Maximum))
-	TextAreaControl.SetText (AbilityTable.GetValue (Abidx, 1))
+	TextAreaControl.SetText (CommonTables.Ability.GetValue (Abidx, 1, GTV_REF))
 	PointsLeft = GemRB.GetVar ("Ability -1") - 1
 	if PointsLeft == -1:
 		return
@@ -341,9 +319,9 @@ def NextPress():
 	if AbilityWindow:
 		AbilityWindow.Close ()
 
-	AbilityCount = AbilityTable.GetRowCount ()
+	AbilityCount = CommonTables.Ability.GetRowCount ()
 	for i in range (AbilityCount):
-		StatID = AbilityTable.GetValue (i, 3)
+		StatID = CommonTables.Ability.GetValue (i, 3, GTV_INT)
 		StatValue = GemRB.GetVar ("Ability " + str(i))
 		GemRB.SetPlayerStat (MyChar, StatID, StatValue)
 

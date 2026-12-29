@@ -1,21 +1,7 @@
-# GemRB - Infinity Engine Emulator
-# Copyright (C) 2003 The GemRB Project
+# SPDX-FileCopyrightText: 2003 Contributors to the GemRB project <https://gemrb.org>
 #
-# This program is free software; you can redistribute it and/or
-# modify it under the terms of the GNU General Public License
-# as published by the Free Software Foundation; either version 2
-# of the License, or (at your option) any later version.
-#
-# This program is distributed in the hope that it will be useful,
-# but WITHOUT ANY WARRANTY; without even the implied warranty of
-# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-# GNU General Public License for more details.
-#
-# You should have received a copy of the GNU General Public License
-# along with this program; if not, write to the Free Software
-# Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
-#
-#
+# SPDX-License-Identifier: GPL-2.0-or-later
+
 #character generation, class (GUICG2)
 import GemRB
 import GameCheck
@@ -39,11 +25,8 @@ def OnLoad():
 	CharGenCommon.PositionCharGenWin(ClassWindow)
 
 	MyChar = GemRB.GetVar ("Slot")
-	Race = CommonTables.Races.FindValue (3, GemRB.GetPlayerStat (MyChar, IE_RACE) )
-	RaceName = CommonTables.Races.GetRowName(Race)
 
 	ClassCount = CommonTables.Classes.GetRowCount()+1
-
 	j = 0
 	#radiobutton groups must be set up before doing anything else to them
 	for i in range(1, ClassCount):
@@ -75,11 +58,13 @@ def OnLoad():
 	j = 0
 	GemRB.SetVar("MAGESCHOOL",0) 
 	HasMulti = 0
+	RaceName = GUICommon.GetRaceRowName (MyChar)
+	ClassRaceTable = GemRB.LoadTable ("clsrcreq")
 	for i in range(1, ClassCount):
 		if j == 11 + int(GameCheck.IsAnyEE ()): # reached the last control
 			break
 		ClassName = CommonTables.Classes.GetRowName(i-1)
-		Allowed = CommonTables.Classes.GetValue(ClassName, RaceName)
+		Allowed = ClassRaceTable.GetValue (ClassName, RaceName, GTV_INT)
 		if CommonTables.Classes.GetValue (ClassName, "MULTI"):
 			if Allowed!=0:
 				HasMulti = 1
@@ -89,7 +74,7 @@ def OnLoad():
 		else:
 			Button = ClassWindow.GetControl(j+2)
 		j = j+1
-		t = CommonTables.Classes.GetValue(ClassName, "NAME_REF")
+		t = CommonTables.ClassText.GetValue (ClassName, "LOWER")
 		Button.SetText(t )
 
 		if Allowed==0:
@@ -121,7 +106,7 @@ def OnLoad():
 		TextAreaControl.SetText(17242)
 		DoneButton.SetDisabled(True)
 	else:
-		TextAreaControl.SetText (CommonTables.Classes.GetValue (ClassName, "DESC_REF"))
+		TextAreaControl.SetText (CommonTables.ClassText.GetValue (ClassName, "DESCSTR"))
 		DoneButton.SetDisabled(False)
 
 	MultiClassButton.OnPress (MultiClassPress)
@@ -141,7 +126,7 @@ def SetClass():
 	# find the class from the class table
 	ClassIndex = GemRB.GetVar ("Class") - 1
 	ClassName = GUICommon.GetClassRowName (ClassIndex, "index")
-	Class = CommonTables.Classes.GetValue (ClassName, "ID")
+	Class = CommonTables.ClassText.GetValue (ClassName, "CLASSID")
 	GemRB.SetPlayerStat (MyChar, IE_CLASS, Class)
 	KitIndex = GemRB.GetVar ("Class Kit")
 	MageSchool = GemRB.GetVar ("MAGESCHOOL")
@@ -165,6 +150,8 @@ def SetClass():
 		if GameCheck.IsBGT ("bg1"):
 			# not tutorial (=soa->bg1, tob would be caught before)
 			GemRB.SetPlayerStat (MyChar, IE_XP, 0)
+		elif GameCheck.HasCA (): # classic adventures starts at 100 ...
+			GemRB.SetPlayerStat (MyChar, IE_XP, 100)
 		else:
 			GemRB.SetPlayerStat (MyChar, IE_XP, CommonTables.ClassSkills.GetValue (ClassName, "STARTXP"))
 

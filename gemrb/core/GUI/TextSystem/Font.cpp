@@ -1,22 +1,6 @@
-/* GemRB - Infinity Engine Emulator
- * Copyright (C) 2003 The GemRB Project
- *
- * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
- * of the License, or (at your option) any later version.
-
- * This program is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
-
- * You should have received a copy of the GNU General Public License
- * along with this program; if not, write to the Free Software
- * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.
- *
- *
- */
+// SPDX-FileCopyrightText: 2003 Contributors to the GemRB project <https://gemrb.org>
+//
+// SPDX-License-Identifier: GPL-2.0-or-later
 
 #include "Font.h"
 
@@ -116,7 +100,7 @@ bool Font::GlyphAtlasPage::AddGlyph(ieWord chr, const Glyph& g)
 	MapSheetSegment(chr, Region(pageXPos, (g.pos.y < 0) ? 0 : g.pos.y, g.size.w, g.size.h));
 	// make the non-temporary glyph from our own data
 	const ieByte* pageLoc = pageData + pageXPos;
-	glyphs.emplace(chr, Glyph(g.size, g.pos, pageLoc, SheetRegion.w, g.bytesPerPx));
+	glyphs.emplace(chr, Glyph(g.size, g.pos, g.advance, pageLoc, SheetRegion.w, g.bytesPerPx));
 
 	pageXPos = newX;
 
@@ -133,7 +117,7 @@ const Glyph& Font::GlyphAtlasPage::GlyphForChr(ieWord chr) const
 	if (it != glyphs.end()) {
 		return it->second;
 	}
-	const static Glyph blank(Size(0, 0), Point(0, 0), NULL, 0, 1);
+	const static Glyph blank(Size(0, 0), Point(0, 0), 0, NULL, 0, 1);
 	return blank;
 }
 
@@ -160,7 +144,7 @@ void Font::GlyphAtlasPage::Draw(ieWord chr, const Region& dest, const PrintColor
 				c.b = 255 - c.b;
 				buffer[i] = c;
 			}
-			invertedPalette->CopyColors(0, buffer.cbegin(), buffer.cend());
+			invertedPalette->CopyColors(buffer);
 			invertedSheet->SetPalette(invertedPalette);
 		}
 	}
@@ -195,13 +179,6 @@ Font::Font(Holder<Palette> pal, ieWord lineheight, ieWord baseline, bool bg)
 	: palette(std::move(pal)), background(bg), LineHeight(lineheight), Baseline(baseline)
 {}
 
-Font::~Font(void)
-{
-	for (const auto& page : Atlas) {
-		delete page;
-	}
-}
-
 void Font::CreateGlyphIndex(ieWord chr, ieWord pageIdx, const Glyph* g)
 {
 	if (chr >= AtlasIndex.size()) {
@@ -213,21 +190,23 @@ void Font::CreateGlyphIndex(ieWord chr, ieWord pageIdx, const Glyph* g)
 	AtlasIndex[chr] = GlyphIndexEntry(chr, pageIdx, g);
 }
 
-const Glyph& Font::CreateGlyphForCharSprite(ieWord chr, const Holder<Sprite2D>& spr)
+const Glyph& Font::CreateGlyphForCharSprite(ieWord chr, const Holder<Sprite2D>& spr, int advance, int bearingX)
 {
 	assert(AtlasIndex.size() <= chr || AtlasIndex[chr].pageIdx == static_cast<ieWord>(-1));
 	assert(spr);
 
 	Size size(spr->Frame.w, spr->Frame.h);
-	// FIXME: should we adjust for spr->Frame.x too?
-	Point pos(0, Baseline - spr->Frame.y);
+	Point pos(bearingX, Baseline - spr->Frame.y);
+	if (advance < 0) {
+		advance = spr->Frame.w;
+	}
 
-	Glyph tmp = Glyph(size, pos, (ieByte*) spr->LockSprite(), spr->Frame.w, spr->GetPalette() ? 1 : 4);
+	Glyph tmp = Glyph(size, pos, advance, (ieByte*) spr->LockSprite(), spr->Frame.w, spr->GetPalette() ? 1 : 4);
 	spr->UnlockSprite(); // FIXME: this is assuming it is ok to hang onto to pixel buffer returned from LockSprite()
 	// adjust the location for the glyph
 	if (!CurrentAtlasPage || !CurrentAtlasPage->AddGlyph(chr, tmp)) {
 		// page is full, make a new one
-		CurrentAtlasPage = new GlyphAtlasPage(Size(1024, LineHeight), this);
+		CurrentAtlasPage = MakeHolder<GlyphAtlasPage>(Size(1024, LineHeight), this);
 		Atlas.push_back(CurrentAtlasPage);
 		bool ok = CurrentAtlasPage->AddGlyph(chr, tmp);
 		assert(ok);
@@ -250,16 +229,20 @@ void Font::CreateAliasForChar(ieWord chr, ieWord alias)
 	Atlas[pageIdx]->MapSheetSegment(alias, (*Atlas[pageIdx])[chr]);
 }
 
+const Glyph* Font::FindGlyph(ieWord chr) const
+{
+	return chr < AtlasIndex.size() ? AtlasIndex[chr].glyph : nullptr;
+}
+
 const Glyph& Font::GetGlyph(ieWord chr) const
 {
-	if (chr < AtlasIndex.size()) {
-		const Glyph* g = AtlasIndex[chr].glyph;
-		if (g) {
-			return *g;
-		}
+	const Glyph* g = FindGlyph(chr);
+
+	// potentially fall back to first usable glyph
+	for (size_t i = 0; !g; i++) {
+		g = AtlasIndex[i].glyph;
 	}
-	const static Glyph blank(Size(0, 0), Point(0, 0), NULL, 0, 1);
-	return blank;
+	return *g;
 }
 
 size_t Font::RenderText(const String& string, Region& rgn, ieByte alignment, const PrintColors* colors,
@@ -462,6 +445,10 @@ size_t Font::RenderLine(const String& line, const Region& lineRgn,
 		for (; i < word.length(); i++) {
 			// process glyphs in word
 			currChar = word[i];
+			// for now, silently skip chars we cannot serve
+			if (currChar > AtlasIndex.size()) {
+				continue;
+			}
 			if (currChar == u'\r' || currChar == u'\n') {
 				continue;
 			}
@@ -470,6 +457,10 @@ size_t Font::RenderLine(const String& line, const Region& lineRgn,
 			}
 
 			const Glyph& curGlyph = GetGlyph(currChar);
+			if (!curGlyph.pixels) {
+				continue;
+			}
+
 			Point blitPoint = dp + lineRgn.origin + curGlyph.pos;
 			// use intersection because some rare glyphs can sometimes overlap lines
 			if (!lineRgn.IntersectsRegion(Region(blitPoint, curGlyph.size))) {
@@ -486,11 +477,11 @@ size_t Font::RenderLine(const String& line, const Region& lineRgn,
 			} else {
 				size_t pageIdx = AtlasIndex[currChar].pageIdx;
 				if (pageIdx < Atlas.size()) {
-					GlyphAtlasPage* page = Atlas[pageIdx];
+					Holder<GlyphAtlasPage> page = Atlas[pageIdx];
 					page->Draw(currChar, Region(blitPoint, curGlyph.size), colors);
 				}
 			}
-			dp.x += curGlyph.size.w;
+			dp.x += curGlyph.advance;
 		}
 		linePos += i;
 		if (done) break;
@@ -559,7 +550,7 @@ size_t Font::StringSizeWidth(const String& string, size_t width, size_t* numChar
 		}
 
 		const Glyph& curGlyph = GetGlyph(c);
-		ieWord chrW = curGlyph.size.w;
+		ieWord chrW = curGlyph.advance;
 		if (i > 0) {
 			chrW -= GetKerningOffset(string[i - 1], string[i]);
 		}
@@ -598,7 +589,7 @@ Size Font::StringSize(const String& string, StringSizeMetrics* metrics) const
 		eos = (i == string.length() - 1);
 		ws = std::iswspace(string[i]);
 		if (!ws) {
-			ieWord chrW = curGlyph.size.w;
+			ieWord chrW = curGlyph.advance;
 			if (lineW > 0) { // kerning
 				chrW -= GetKerningOffset(string[i - 1], string[i]);
 			}
@@ -622,7 +613,7 @@ Size Font::StringSize(const String& string, StringSizeMetrics* metrics) const
 					lineW += spaceW; // everything else appended later
 					newline = true;
 				} else if (ws && string[i] != u'\r') {
-					spaceW += curGlyph.size.w;
+					spaceW += curGlyph.advance;
 				}
 				APPEND_TO_LINE(wordW);
 			}

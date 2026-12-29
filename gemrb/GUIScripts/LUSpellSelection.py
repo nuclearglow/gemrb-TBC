@@ -1,20 +1,6 @@
-# GemRB - Infinity Engine Emulator
-# Copyright (C) 2003-2004 The GemRB Project
+# SPDX-FileCopyrightText: 2003 Contributors to the GemRB project <https://gemrb.org>
 #
-# This program is free software; you can redistribute it and/or
-# modify it under the terms of the GNU General Public License
-# as published by the Free Software Foundation; either version 2
-# of the License, or (at your option) any later version.
-#
-# This program is distributed in the hope that it will be useful,
-# but WITHOUT ANY WARRANTY; without even the implied warranty of
-# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
-# GNU General Public License for more details.
-#
-# You should have received a copy of the GNU General Public License
-# along with this program; if not, write to the Free Software
-# Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.
-#
+# SPDX-License-Identifier: GPL-2.0-or-later
 
 import GemRB
 import GameCheck
@@ -36,7 +22,6 @@ DoneButton = 0			# << done/next button
 SpellsTextArea = 0		# << spell description area
 SpellsSelectPointsLeft = [0]*9	# << spell selections left per level
 Spells = [0]*9			# << spells learnable per level
-SpellTopIndex = 0		# << scroll bar index
 SpellBook = []			# << array containing all the spell indexes to learn
 ButtonCount = 24		# number of spell slots in the window
 MemoBook = [0]*ButtonCount			# array containing all the spell indexes to memorize
@@ -46,6 +31,7 @@ SpellStart = 0			# << starting id of the spell list
 SpellPointsLeftLabel = 0	# << label indicating the number of points left
 EnhanceGUI = 0			# << scrollbars and extra spell slot for sorcs on LU
 BonusPoints = [0]*9		# bonus learning/memo points
+MemoOnlyMode = False # skip learning step — used for priest types that get all spells
 PendingSpells = []		# << (pc, spell) to learn when the level up is accepted
 DeferLearning = False		# << put the selected spells in PendingSpells
 
@@ -60,8 +46,13 @@ if GameCheck.IsIWD2():
 
 NewScrollBarID = 1000
 
+# sorcerer types always need just the learning step
+# arcane types need learning and memorization, but only during chargen
+# divine types need just the memorization step, but only during chargen
+# when dualclassing, only learning happens
 def OpenSpellsWindow (actor, table, level, diff, kit=0, gen=0, recommend=True, booktype=0, defer=False):
-	"""Opens the spells selection window.
+	"""Opens the spells selection window. It handles spell learning,
+	memorization or both, depending on class and game specifics.
 
 	table should refer to the name of the classes MXSPLxxx.2da.
 	level contains the current level of the actor.
@@ -72,12 +63,12 @@ def OpenSpellsWindow (actor, table, level, diff, kit=0, gen=0, recommend=True, b
 	defer is true if the caller learns the spells later with LearnPendingSpells."""
 
 	global SpellsWindow, DoneButton, SpellsSelectPointsLeft, Spells, chargen, SpellPointsLeftLabel
-	global SpellsTextArea, SpellTopIndex, SpellBook, SpellLevel, pc, SpellStart, BonusPoints
+	global SpellsTextArea, SpellBook, SpellLevel, pc, SpellStart, BonusPoints
 	global KitMask, EnhanceGUI, Memorization, SpellBookType, SpellsPickButton, ButtonCount, Class
-	global DeferLearning
+	global NewScrollBarID, MemoOnlyMode, MemoBook, DeferLearning
 
 	#enhance GUI?
-	if not IWD2:
+	if not IWD2 and not GameCheck.IsAnyEE () and not GameCheck.IsIWD1 ():
 		EnhanceGUI = 1
 
 	# save our pc
@@ -96,19 +87,24 @@ def OpenSpellsWindow (actor, table, level, diff, kit=0, gen=0, recommend=True, b
 		SpellBookType = booktype
 		if not chargen:
 			ButtonCount = 30
+	else:
+		SpellBookType = IE_SPELL_TYPE_WIZARD
+
+	className = GUICommon.GetClassRowName (pc)
+	MemoOnlyMode = NeedsOnlyMemoStep (pc, SpellBookType, chargen)
+	if MemoOnlyMode:
+		# force priests
+		table = CommonTables.ClassSkills.GetValue (className, "CLERICSPELL")
+		if table == "*":
+			table = CommonTables.ClassSkills.GetValue (className, "DRUIDSPELL")
+		table = Spellbook.GetPriestSpellTable (table)
+		if not IWD2:
+			SpellBookType = IE_SPELL_TYPE_PRIEST
 
 	# make sure there is an entry at the given level (bard)
-	SpellsToMemoTable = GemRB.LoadTable (table)
-	if not SpellsToMemoTable.GetValue (str(level), str(1), GTV_INT):
-		if chargen:
-			if GameCheck.IsBG2OrEE ():
-				GemRB.SetNextScript("GUICG6")
-			elif GameCheck.IsBG1():
-				# HACK
-				from CharGenCommon import next
-				next()
-			elif IWD2:
-				GemRB.SetNextScript ("CharGen7")
+	SpellsToMemoTable = GemRB.LoadTable (table, True, True)
+	if not SpellsToMemoTable or not SpellsToMemoTable.GetValue (str(level), str(1), GTV_INT):
+		CloseAndContinue ()
 		return
 
 	# the amount of spells available for learning for free
@@ -126,7 +122,7 @@ def OpenSpellsWindow (actor, table, level, diff, kit=0, gen=0, recommend=True, b
 	if chargen:
 		SpellsWindow = GemRB.LoadWindow (7, "GUICG")
 
-		if GameCheck.IsBG2OrEE ():
+		if GameCheck.IsBG2 () or GameCheck.IsAnyEE ():
 			import CharGenCommon
 			CharGenCommon.PositionCharGenWin (SpellsWindow)
 		elif IWD2:
@@ -164,6 +160,11 @@ def OpenSpellsWindow (actor, table, level, diff, kit=0, gen=0, recommend=True, b
 			DoneButton = SpellsWindow.GetControl (33)
 			SpellsTextArea = SpellsWindow.GetControl(30)
 			SpellPointsLeftLabel = SpellsWindow.GetControl (0x10000022)
+		elif GameCheck.IsBG2EE (): # not bgee
+			NewScrollBarID = 40
+			DoneButton = SpellsWindow.GetControl (42)
+			SpellsTextArea = SpellsWindow.GetControl(41)
+			SpellPointsLeftLabel = SpellsWindow.GetControl (0x10000018)
 		else:
 			DoneButton = SpellsWindow.GetControl (28)
 			SpellsTextArea = SpellsWindow.GetControl(26)
@@ -186,14 +187,18 @@ def OpenSpellsWindow (actor, table, level, diff, kit=0, gen=0, recommend=True, b
 
 		SpellStart = 0
 
-	# setup our variables
+	# setup our variables - make sure to reset globals for when another pc hits this code
 	GemRB.SetVar ("SpellTopIndex", 0)
 	Memorization = 0
+	BonusPoints = [0] * 9
+	SpellBook = []
+	MemoBook = [0] * ButtonCount
+	SpellLevel = 0
 	Class = GemRB.GetPlayerStat (pc, IE_CLASS)
 	if IWD2 and not chargen:
 		LUClass = GemRB.GetVar ("LUClass") or 0
-		LUClassName = CommonTables.Classes.GetRowName (LUClass)
-		LUClassID = CommonTables.Classes.GetValue (LUClassName, "ID")
+		LUClassName = CommonTables.ClassText.GetRowName (LUClass)
+		LUClassID = CommonTables.ClassText.GetValue (LUClassName, "CLASSID")
 		Class = LUClassID
 
 	# the done button also doubles as a next button
@@ -202,63 +207,52 @@ def OpenSpellsWindow (actor, table, level, diff, kit=0, gen=0, recommend=True, b
 	DoneButton.SetText(11973)
 	DoneButton.MakeDefault()
 
-	CastingStatValue = 0
-	if IWD2:
-		# mxsplbon.2da is handled in core, but does also affect learning, at least in chargen
-		BonusSpellTable = GemRB.LoadTable ("mxsplbon")
-		ClassRowName = GUICommon.GetClassRowName (pc)
-		CastingStat = CommonTables.ClassSkills.GetValue (ClassRowName, "CASTING", GTV_INT)
-		CastingStatValue = GemRB.GetPlayerStat (pc, CastingStat)
-
 	AlreadyShown = 0
 	for i in range (9):
-		# make sure we always have a value to minus (bards)
-		PreviousPoints = SpellsToMemoTable.GetValue (str(level - diff), str(i + 1), GTV_INT)
-
-		# make sure we get more spells of each class before continuing
-		SpellsSelectPointsLeft[i] = SpellsToMemoTable.GetValue (str(level), str(i + 1), GTV_INT) - PreviousPoints
-		# sorcerers can learn spells without a new spell slot
-		if SpellsSelectPointsLeft[i] <= 0 and not Spellbook.HasSorcererBook (pc, Class):
-			continue
-
 		# also make sure we don't learn too many, which is important for sorcerers
 		PreviousPoints = SpellLearnTable.GetValue (str(level - diff), str(i + 1), GTV_INT)
 		SpellsSelectPointsLeft[i] = SpellLearnTable.GetValue (str(level), str(i + 1), GTV_INT) - PreviousPoints
-		# luckily the bonus applies both to learning and memorization
-		if IWD2 and chargen:
-			BonusPoints[i] = BonusSpellTable.GetValue (str(CastingStatValue), str(i+1), GTV_INT)
-			SpellsSelectPointsLeft[i] += BonusPoints[i]
 
 		if SpellsSelectPointsLeft[i] <= 0:
 			continue
-		elif chargen and KitMask != 0x4000 and (not IWD2 or SpellBookType == IE_IWD2_SPELL_WIZARD):
-			# specialists get an extra spell per level
-			SpellsSelectPointsLeft[i] += 1
-			BonusPoints[i] += 1
+		SpellsSelectPointsLeft[i] += GetBonusSlots (KitMask, SpellBookType, i, className)
 
 		# get all the spells of the given level
-		Spells[i] = Spellbook.GetMageSpells (KitMask, GemRB.GetPlayerStat (pc, IE_ALIGNMENT), i+1, Class)
+		if MemoOnlyMode:
+			Spells[i] = Spellbook.GetKnownPriestSpells (pc, i, SpellBookType)
+			SpellBook = Spells[i] # just to simplify later checks
+		else:
+			Spells[i] = Spellbook.GetMageSpells (KitMask, GemRB.GetPlayerStat (pc, IE_ALIGNMENT), i+1, Class)
 
-		# dump all the spells we already know
-		NumDeleted = 0
-		for j in range (len (Spells[i])):
-			CurrentIndex = j - NumDeleted # this ensure we don't go out of range
-			if Spellbook.HasSpell (pc, SpellBookType, i, Spells[i][CurrentIndex][0]) >= 0:
-				del Spells[i][CurrentIndex]
-				NumDeleted += 1
-
-		# display these spells if it's the first non-zero level
-		if AlreadyShown == 0:
-			# save the level and spellbook data
-			SpellLevel = i
-			SpellBook = [0]*len(Spells[i])
-
-			ScrollBar = SpellsWindow.GetControl (NewScrollBarID)
-			UpdateScrollBar (ScrollBar, len (Spells[i]))
-
-			# show our spells
-			ShowSpells ()
+		if MemoOnlyMode:
+			# bump it for iwd2 casters with high stats
+			SpellsSelectPointsLeft[SpellLevel] = 1 + BonusPoints[SpellLevel]
+			# see other GemRB.SetMemorizableSpellsCount comment
+			DoneButton.SetDisabled (True)
+			Memorization = 1
+			ShowKnownSpells ()
 			AlreadyShown = 1
+		else:
+			# dump all the spells we already know
+			NumDeleted = 0
+			for j in range (len (Spells[i])):
+				CurrentIndex = j - NumDeleted # this ensure we don't go out of range
+				if Spellbook.HasSpell (pc, SpellBookType, i, Spells[i][CurrentIndex][0]) >= 0:
+					del Spells[i][CurrentIndex]
+					NumDeleted += 1
+
+			# display these spells if it's the first non-zero level
+			if AlreadyShown == 0:
+				# save the level and spellbook data
+				SpellLevel = i
+				SpellBook = [0]*len(Spells[i])
+
+				ScrollBar = SpellsWindow.GetControl (NewScrollBarID)
+				UpdateScrollBar (ScrollBar, len (Spells[i]))
+
+				# show our spells
+				ShowSpells ()
+				AlreadyShown = 1
 
 	# show the selection window
 	if chargen:
@@ -269,7 +263,66 @@ def OpenSpellsWindow (actor, table, level, diff, kit=0, gen=0, recommend=True, b
 	else:
 		SpellsWindow.ShowModal (MODAL_SHADOW_GRAY)
 
+	# no new spells?
+	if AlreadyShown == 0:
+		CloseAndContinue ()
 	return
+
+def GetBonusSlots (KitMask, SpellBookType, level, className):
+	global BonusPoints
+
+	if not chargen:
+		return 0
+
+	bonus = 0
+	if KitMask != 0x4000 and (not IWD2 or SpellBookType == IE_IWD2_SPELL_WIZARD):
+		# specialists get an extra spell per level
+		bonus = 1
+
+	# iwd2 mages also learn extra spells via mxsplbon (but only them)
+	# if just memorizing in chargen, also use bonus
+	stat = None
+	if IWD2:
+		BonusSpellTable = GemRB.LoadTable ("mxsplbon", False, True)
+		if SpellBookType == IE_IWD2_SPELL_WIZARD:
+			stat = GemRB.GetPlayerStat (pc, IE_INT)
+		elif MemoOnlyMode:
+			stat = GemRB.GetPlayerStat (pc, IE_WIS)
+	elif MemoOnlyMode and ("CLERIC" in className or "DRUID" in className):
+		# true priests get a wisdom bonus
+		BonusSpellTable = GemRB.LoadTable ("mxsplwis", False, True)
+		stat = GemRB.GetPlayerStat (pc, IE_WIS)
+	if stat is not None:
+		bonus += BonusSpellTable.GetValue (str(stat), str(level + 1), GTV_INT)
+
+	BonusPoints[level] = bonus
+	return bonus
+
+# divine classes of appropriate level (level handled by table data)
+# arcane ones are already handled, since they had a learning step
+# iwd2 clerics need it twice, for domain spells too
+def NeedsOnlyMemoStep (pc, spellType, chargen):
+	if not chargen:
+		return False
+
+	if IWD2:
+		# rangers and paladins don't get spellcasting at level 1
+		return spellType in [IE_IWD2_SPELL_CLERIC, IE_IWD2_SPELL_DRUID, IE_IWD2_SPELL_DOMAIN]
+
+	ClassName = GUICommon.GetClassRowName (pc)
+	ClericTable = CommonTables.ClassSkills.GetValue (ClassName, "CLERICSPELL")
+	DruidTable = CommonTables.ClassSkills.GetValue (ClassName, "DRUIDSPELL")
+	# cleric/mages complicate matters, since we need to return true only once
+	knowSpells = Spellbook.GetMemorizedSpells (pc, IE_SPELL_TYPE_PRIEST, SpellLevel)
+	if knowSpells:
+		return False
+	if GameCheck.IsBG1 ():
+		return "MXSPLPRS" in [ClericTable, DruidTable]
+	elif GameCheck.IsBGEE () or GameCheck.IsIWD1 ():
+		return "MXSPLPRS" == ClericTable or "MXSPLDRU" == DruidTable
+	# soa and pst don't need it
+	# tob could get it
+	return False
 
 def UpdateScrollBar (ScrollBar, SpellCount):
 	if not ScrollBar:
@@ -299,6 +352,7 @@ def SpellsDonePress ():
 	close the window."""
 
 	global SpellBook, SpellLevel, SpellsWindow, MemoBook, Memorization
+	global SpellBookType, SpellsSelectPointsLeft
 
 	# oops, we were here before, just memorise the spells and exit
 	if sum(MemoBook) > 0:
@@ -307,6 +361,17 @@ def SpellsDonePress ():
 				GemRB.MemorizeSpell(pc, SpellBookType, SpellLevel, i-1, 1)
 		SpellBook = []
 		MemoBook = [0]*ButtonCount
+
+		# do we need another memorization step for domain spells?
+		if IWD2 and MemoOnlyMode and SpellBookType == IE_IWD2_SPELL_CLERIC:
+			SpellBookType = IE_IWD2_SPELL_DOMAIN
+			SpellLevel = 0
+			SpellsSelectPointsLeft[SpellLevel] = 1
+			Spells[SpellLevel] = Spellbook.GetKnownPriestSpells (pc, SpellLevel, SpellBookType)
+			SpellBook = Spells[SpellLevel] # just to simplify later checks
+			DoneButton.SetDisabled (True)
+			ShowKnownSpells ()
+			return
 
 	# save all the spells
 	if not Memorization:
@@ -326,8 +391,7 @@ def SpellsDonePress ():
 				# reset the variables
 				GemRB.SetVar ("SpellTopIndex", 0)
 				SpellLevel = i
-				if not (chargen and GameCheck.IsBG1()):
-					SpellBook = [0]*len(Spells[i])
+				SpellBook = [0] * len(Spells[i])
 
 				ScrollBar = SpellsWindow.GetControl (NewScrollBarID)
 				UpdateScrollBar (ScrollBar, len (Spells[i]))
@@ -337,11 +401,11 @@ def SpellsDonePress ():
 				DoneButton.SetDisabled(True)
 				return
 
-		# bg1 lets you memorize spells too (iwd too, but it does it by itself)
+		# bg1 and iwd1 lets you memorize spells too
 		# tob doesn't, but we could enhance it — need to add multilevel support
 		# enable below if GameCheck.IsTOB () and not Spellbook.HasSorcererBook (pc)
 		if chargen and sum(MemoBook) == 0 and \
-		(GameCheck.IsBG1() or (IWD2 and SpellBookType == IE_IWD2_SPELL_WIZARD)):
+		(GameCheck.IsBG1 () or GameCheck.IsIWD1 () or (IWD2 and SpellBookType == IE_IWD2_SPELL_WIZARD)):
 			SpellLevel = 0
 			if GameCheck.IsTOB ():
 				SpellsSelectPointsLeft[SpellLevel] = GemRB.GetMemorizableSpellsCount (pc, IE_SPELL_TYPE_WIZARD, SpellLevel, 1)
@@ -355,26 +419,33 @@ def SpellsDonePress ():
 			ShowKnownSpells()
 			return
 
+	CloseAndContinue ()
+	return
+
+def CloseAndContinue ():
+	global SpellsWindow
+
 	# close our window and update our records
-	if SpellsWindow and (not chargen or GameCheck.IsBG2OrEE () or IWD2):
+	if SpellsWindow:
 		SpellsWindow.Close ()
 		SpellsWindow = None
 
 	# move to the next script if this is chargen
 	if chargen:
-		if GameCheck.IsBG2OrEE ():
+		if GameCheck.IsBG2 () or GameCheck.IsAnyEE ():
 			GemRB.SetNextScript("GUICG6")
 		elif GameCheck.IsBG1():
-			SpellsWindow.Close ()
-			# HACK
 			from CharGenCommon import next
 			next()
+		elif GameCheck.IsIWD1 ():
+			import CharGen
+			CharGen.SkillsState = 4 if MemoOnlyMode else 5
+			CharGen.SkillsPress ()
 		elif IWD2:
 			GemRB.SetNextScript("CharGen7")
 	elif IWD2:
 		import GUIREC
 		GUIREC.FinishLevelUp ()
-
 	return
 
 def LearnPendingSpells ():
@@ -388,12 +459,10 @@ def ShowKnownSpells ():
 	"""Shows the viewable 24 spells."""
 
 	j = RowIndex()
-	Spells[SpellLevel] = Spellbook.GetMageSpells (KitMask, GemRB.GetPlayerStat (pc, IE_ALIGNMENT), SpellLevel+1, Class)
 
 	# reset the title
-	#17224 for priest spells
 	Title = SpellsWindow.GetControl (0x10000000)
-	Title.SetText(17189)
+	Title.SetText (17224 if MemoOnlyMode else 17189)
 
 	# we have a grid of 24 (usually) spells
 	for i in range (ButtonCount):
@@ -442,7 +511,7 @@ def ShowKnownSpells ():
 def MemorizePress (btn):
 	"""Toggles the memorisation of the given spell."""
 
-	global SpellsSelectPointsLeft, Spells, SpellBook, MemoBook
+	global SpellsSelectPointsLeft, Spells, MemoBook
 
 	# get our variables
 	j = RowIndex()
@@ -454,7 +523,7 @@ def MemorizePress (btn):
 
 	# make sure we can learn the spell
 	if MemoBook[i]: # already picked -- unselecting
-		SpellsSelectPointsLeft[SpellLevel] = SpellsSelectPointsLeft[SpellLevel] + 1
+		SpellsSelectPointsLeft[SpellLevel] += 1
 		MemoBook[i] = 0
 		DoneButton.SetDisabled (True)
 	else: # selecting
@@ -464,7 +533,7 @@ def MemorizePress (btn):
 			return
 
 		# select the spell and change the done state if need be
-		SpellsSelectPointsLeft[SpellLevel] = SpellsSelectPointsLeft[SpellLevel] - 1
+		SpellsSelectPointsLeft[SpellLevel] -= 1
 		MemoBook[i] = Spellbook.HasSpell(pc, SpellBookType, SpellLevel, Spells[SpellLevel][i][0]) + 1 # so all values are above 0
 		if SpellsSelectPointsLeft[SpellLevel] == 0:
 			DoneButton.SetDisabled (False)
@@ -550,7 +619,7 @@ def SpellsSelectPress (btn):
 	# make sure we can learn the spell
 	if Spells[SpellLevel][i][1]:
 		if SpellBook[i]: # already picked -- unselecting
-			SpellsSelectPointsLeft[SpellLevel] = SpellsSelectPointsLeft[SpellLevel] + 1
+			SpellsSelectPointsLeft[SpellLevel] += 1
 			SpellBook[i] = 0
 			DoneButton.SetDisabled (True)
 		else: # selecting
@@ -568,7 +637,7 @@ def SpellsSelectPress (btn):
 				return
 
 			# select the spell and change the done state if need be
-			SpellsSelectPointsLeft[SpellLevel] = SpellsSelectPointsLeft[SpellLevel] - 1
+			SpellsSelectPointsLeft[SpellLevel] -= 1
 			SpellBook[i] = 1
 			if SpellsSelectPointsLeft[SpellLevel] == 0:
 				DoneButton.SetDisabled (False)
@@ -628,19 +697,19 @@ def SpellsCancelPress ():
 	# remove all learned spells
 	Spellbook.RemoveKnownSpells (pc, SpellBookType, 1, 9, 1)
 
+	# unload the window and go back
+	if SpellsWindow:
+		SpellsWindow.Close ()
+
 	if GameCheck.IsBG2OrEE ():
-		# unload teh window and go back
-		if SpellsWindow:
-			SpellsWindow.Close ()
 		GemRB.SetNextScript("CharGen6") #haterace
 	elif GameCheck.IsBG1():
-		if SpellsWindow:
-			SpellsWindow.Close ()
 		import CharGenCommon
 		CharGenCommon.back()
+	elif GameCheck.IsIWD1 ():
+		import CharGen
+		CharGen.SkillsState = 0
 	elif IWD2:
-		if SpellsWindow:
-			SpellsWindow.Close ()
 		GemRB.SetNextScript("Feats")
 	else:
 		print("Uh-oh in SpellsCancelPress in", GemRB.GameType)
@@ -730,7 +799,7 @@ def RowIndex ():
 		return ( SpellTopIndex + 1 ) * 6 - 6
 	elif IWD2: # 30 during level-up
 		return ( SpellTopIndex + 1 ) * 6 - 6
-	elif EnhanceGUI:
+	elif EnhanceGUI or GameCheck.IsAnyEE ():
 		return ( SpellTopIndex + 1 ) * 5 - 5
 	else:
 		return SpellTopIndex
@@ -738,7 +807,7 @@ def RowIndex ():
 def ExtraSpellButtons ():
 	"""Determines if extra spell slots are available. """
 
-	if EnhanceGUI and (not chargen):
+	if (EnhanceGUI or GameCheck.IsAnyEE ()) and not chargen:
 		return 1
 	else:
 		return 0

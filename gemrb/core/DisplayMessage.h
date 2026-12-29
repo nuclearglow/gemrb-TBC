@@ -1,22 +1,6 @@
-/* GemRB - Infinity Engine Emulator
-* Copyright (C) 2003-2005 The GemRB Project
-*
-* This program is free software; you can redistribute it and/or
-* modify it under the terms of the GNU General Public License
-* as published by the Free Software Foundation; either version 2
-* of the License, or (at your option) any later version.
-
-* This program is distributed in the hope that it will be useful,
-* but WITHOUT ANY WARRANTY; without even the implied warranty of
-* MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
-* GNU General Public License for more details.
-
-* You should have received a copy of the GNU General Public License
-* along with this program; if not, write to the Free Software
-* Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.
-*
-*
-*/
+// SPDX-FileCopyrightText: 2003 Contributors to the GemRB project <https://gemrb.org>
+//
+// SPDX-License-Identifier: GPL-2.0-or-later
 
 /**
  * @file DisplayMessage.h
@@ -71,6 +55,7 @@ enum class GUIColors : uint8_t {
 	TA_LB_HOVER,
 	TA_LB_SELECTED,
 	EMPTYCONTAINER,
+	TA_LB_SPOKEN, // tint (multiplier) for dialog options picked before, see the GUIEnhancements bit
 
 	count
 };
@@ -96,14 +81,12 @@ private:
 	static bool EnableRollFeedback();
 	static String ResolveStringRef(ieStrRef);
 
-	/** returns the speaker's color and name */
-	Color GetSpeakerColor(String& name, const Scriptable*& speaker) const;
 	/** displays a string in the textarea, starting with speaker's name */
 	void DisplayStringName(String text, const Color& color, const Scriptable* speaker) const;
 	/** displays a string in the textarea */
 	void DisplayString(String text, const Color& color, Scriptable* target) const;
 	std::map<GUIColors, std::string> GetAllColors() const;
-	const std::map<GUIColors, std::string> GUIColorNames = DisplayMessage::GetAllColors();
+	std::map<GUIColors, std::string> GUIColorNames;
 
 public:
 	static ieStrRef GetStringReference(HCStrings idx, const Scriptable* = nullptr);
@@ -112,6 +95,8 @@ public:
 	DisplayMessage();
 	Color GetColor(const GUIColors color) const;
 	const std::string& GetColorName(GUIColors idx) const;
+	/** returns the speaker's color and name */
+	Color GetSpeakerColor(String& name, const Scriptable* speaker) const;
 	/** displays any string in the textarea */
 	void DisplayMarkupString(String txt) const;
 	/** displays a string constant in the textarea */
@@ -152,7 +137,7 @@ public:
 	}
 };
 
-extern GEM_EXPORT DisplayMessage* displaymsg;
+extern GEM_EXPORT std::unique_ptr<DisplayMessage> displaymsg;
 
 }
 

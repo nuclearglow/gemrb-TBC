@@ -1,22 +1,6 @@
-/* GemRB - Infinity Engine Emulator
- * Copyright (C) 2003-2005 The GemRB Project
- *
- * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
- * of the License, or (at your option) any later version.
- *
- * This program is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
- *
- * You should have received a copy of the GNU General Public License
- * along with this program; if not, write to the Free Software
- * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.
- *
- *
- */
+// SPDX-FileCopyrightText: 2003 Contributors to the GemRB project <https://gemrb.org>
+//
+// SPDX-License-Identifier: GPL-2.0-or-later
 
 // This class handles VVC files of BG2/ToB and converts BAM files to the
 // common internal animation format on the fly.
@@ -67,7 +51,7 @@ static const std::array<CycleType, 16> cTypes = {
 
 static ieDword TranslucentShadows = 0;
 
-Animation* ScriptedAnimation::PrepareAnimation(const AnimationFactory& af, Animation::index_t cycle, Animation::index_t i, bool loop) const
+Holder<Animation> ScriptedAnimation::PrepareAnimation(const AnimationFactory& af, Animation::index_t cycle, Animation::index_t i, bool loop) const
 {
 	Animation::index_t c = cycle;
 
@@ -79,7 +63,7 @@ Animation* ScriptedAnimation::PrepareAnimation(const AnimationFactory& af, Anima
 		c = SixteenToNine[i % MAX_ORIENT] + 9 * (i / MAX_ORIENT);
 	}
 
-	Animation* anim = af.GetCycle(c);
+	auto anim = af.GetCycle(c);
 	if (anim) {
 		anim->MirrorAnimation(BlitFlags(Transparency) & (BlitFlags::MIRRORX | BlitFlags::MIRRORY));
 		//creature anims may start at random position, vvcs always start on 0
@@ -91,6 +75,7 @@ Animation* ScriptedAnimation::PrepareAnimation(const AnimationFactory& af, Anima
 		}
 		anim->fps = FrameRate;
 	}
+
 	return anim;
 }
 
@@ -197,7 +182,7 @@ void ScriptedAnimation::LoadAnimationFactory(const AnimationFactory& af, int get
 		return;
 	}
 	if (type & CycleType::Double) {
-		twin = new ScriptedAnimation();
+		twin = std::make_unique<ScriptedAnimation>();
 		twin->LoadAnimationFactory(af, 1);
 	}
 	SetPhase(P_ONSET);
@@ -323,13 +308,6 @@ ScriptedAnimation::ScriptedAnimation(DataStream* stream)
 
 ScriptedAnimation::~ScriptedAnimation(void)
 {
-	for (Animation* anim : anims) {
-		delete anim;
-	}
-
-	if (twin) {
-		delete twin;
-	}
 	StopSound();
 }
 
@@ -358,7 +336,7 @@ void ScriptedAnimation::SetSound(int arg, const ResRef& sound)
 void ScriptedAnimation::PlayOnce()
 {
 	SequenceFlags &= ~IE_VVC_LOOP;
-	for (Animation* anim : anims) {
+	for (const auto& anim : anims) {
 		if (anim) {
 			anim->flags |= S_ANI_PLAYONCE;
 		}
@@ -406,7 +384,7 @@ void ScriptedAnimation::SetPalette(int gradient, int start)
 
 Animation::index_t ScriptedAnimation::GetCurrentFrame() const
 {
-	const Animation* anim = anims[P_HOLD * MAX_ORIENT];
+	const auto& anim = anims[P_HOLD * MAX_ORIENT];
 	if (anim) {
 		return anim->GetCurrentFrameIndex();
 	}
@@ -416,7 +394,7 @@ Animation::index_t ScriptedAnimation::GetCurrentFrame() const
 ieDword ScriptedAnimation::GetSequenceDuration(ieDword multiplier) const
 {
 	//P_HOLD * MAX_ORIENT == MAX_ORIENT
-	const Animation* anim = anims[P_HOLD * MAX_ORIENT];
+	const auto& anim = anims[P_HOLD * MAX_ORIENT];
 	if (anim) {
 		return anim->GetFrameCount() * multiplier / FrameRate;
 	}
@@ -489,7 +467,8 @@ bool ScriptedAnimation::UpdatePhase()
 		}
 		Delay = 0;
 
-		if (SequenceFlags & IE_VVC_LIGHTSPOT) {
+		// the ones of bg2 fireballs have no brightness at all
+		if (SequenceFlags & IE_VVC_LIGHTSPOT && LightZ) {
 			light = CreateLight(Size(LightX, LightY), LightZ);
 		}
 
@@ -510,7 +489,7 @@ retry:
 		return true;
 	}
 
-	Animation* anim = anims[Phase * MAX_ORIENT + Orientation];
+	auto& anim = anims[Phase * MAX_ORIENT + Orientation];
 	if (!anim) {
 		IncrementPhase();
 		goto retry;
@@ -561,7 +540,7 @@ void ScriptedAnimation::UpdateSound()
 		return;
 	}
 
-	Point soundpos(Pos.x + XOffset, Pos.y + YOffset);
+	Point currentSoundPos { Pos.x + XOffset, Pos.y + YOffset };
 	if (!soundHandle || !soundHandle->IsPlaying()) {
 		while (SoundPhase <= P_RELEASE && sounds[SoundPhase].IsEmpty()) {
 			SoundPhase++;
@@ -569,14 +548,16 @@ void ScriptedAnimation::UpdateSound()
 
 		if (SoundPhase <= P_RELEASE) {
 			bool loop = SoundPhase == P_HOLD && (SequenceFlags & IE_VVC_LOOP);
-			auto config = core->GetAudioSettings().ConfigPresetByChannel(SFXChannel::Hits, soundpos);
+			auto config = core->GetAudioSettings().ConfigPresetByChannel(SFXChannel::Hits, currentSoundPos);
 			config.loop = loop;
 
 			soundHandle = core->GetAudioPlayback().Play(sounds[SoundPhase], config);
 			SoundPhase++;
 		}
-	} else {
-		soundHandle->SetPosition(soundpos);
+	} else if (soundPos != currentSoundPos) {
+		soundHandle->SetPosition(currentSoundPos);
+		core->GetAudioSpatialMonitor().UpdateSoundForHandle(soundHandle);
+		soundPos = currentSoundPos;
 	}
 }
 
@@ -669,7 +650,7 @@ void ScriptedAnimation::Draw(const Region& vp, Color tint, int height, BlitFlags
 		flags |= BlitFlags::MIRRORY;
 	}
 
-	const Animation* anim = anims[Phase * MAX_ORIENT + Orientation];
+	const auto& anim = anims[Phase * MAX_ORIENT + Orientation];
 	if (anim)
 		VideoDriver->BlitGameSpriteWithPalette(anim->CurrentFrame(), palette, p, flags | BlitFlags::BLENDED, tint);
 
@@ -682,7 +663,7 @@ Region ScriptedAnimation::DrawingRegion() const
 {
 	Region r = twin ? twin->DrawingRegion() : Region(Pos, Size());
 
-	const Animation* anim = anims[Phase * MAX_ORIENT + Orientation];
+	const auto& anim = anims[Phase * MAX_ORIENT + Orientation];
 	if (anim) {
 		Region animArea = anim->animArea;
 		animArea.x += XOffset + Pos.x;
@@ -737,7 +718,7 @@ void ScriptedAnimation::GetPaletteCopy()
 		return;
 	//it is not sure that the first position will have a resource in it
 	//therefore the cycle
-	for (const Animation* anim : anims) {
+	for (const auto& anim : anims) {
 		if (!anim) continue;
 
 		Holder<Sprite2D> spr = anim->GetFrame(0);
@@ -760,17 +741,16 @@ void ScriptedAnimation::AlterPalette(const RGBModifier& mod)
 	}
 }
 
-ScriptedAnimation* ScriptedAnimation::DetachTwin()
+std::unique_ptr<ScriptedAnimation> ScriptedAnimation::DetachTwin()
 {
 	if (!twin) {
 		return nullptr;
 	}
-	ScriptedAnimation* ret = twin;
+	std::unique_ptr<ScriptedAnimation> ret = std::move(twin);
 	//ret->Frame.y+=ret->ZPos+1;
 	if (ret->ZOffset >= 0) {
 		ret->ZOffset = -1;
 	}
-	twin = nullptr;
 	return ret;
 }
 

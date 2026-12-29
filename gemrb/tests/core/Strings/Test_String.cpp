@@ -1,26 +1,14 @@
-/* GemRB - Infinity Engine Emulator
- * Copyright (C) 2023 The GemRB Project
- *
- * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
- * of the License, or (at your option) any later version.
-
- * This program is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
-
- * You should have received a copy of the GNU General Public License
- * along with this program; if not, write to the Free Software
- * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.
- *
- */
+// SPDX-FileCopyrightText: 2023 Contributors to the GemRB project <https://gemrb.org>
+//
+// SPDX-License-Identifier: GPL-2.0-or-later
 
 #include "Strings/String.h"
 #include "Strings/StringConversion.h"
 
+#include <array>
+#include <deque>
 #include <gtest/gtest.h>
+#include <set>
 
 namespace GemRB {
 
@@ -313,13 +301,20 @@ TEST(StringTest, StringToLower)
 
 TEST(StringTest, StringToUpper)
 {
-	String unit { u" StR.iNG" };
+	// avoid problems with Turkish, since EEs do provide a Turkish translation
+	// don't test any 'i'
+	// Lowercase i (dotted) should become uppercase İ (dotted).
+	// Lowercase ı (dotless) should become uppercase I (dotless).
+	// currently not a problem, since a previous test resets the locale
+	String unit { u" StR.oNG" };
 	StringToUpper(unit);
-	EXPECT_EQ(unit, u" STR.ING");
+	EXPECT_EQ(unit, u" STR.ONG");
 
-	// cyrilic
+	// cyrillic
+	// ensure we're running on a UTF-8 enabled locale
 	// mac runners leave it lowercase, appveyor mangles it completely
 #if !defined(__APPLE__) && !defined(_MSC_VER)
+	setlocale(LC_ALL, "C.utf8");
 	String unit2 { u"Закончить" };
 	StringToUpper(unit2);
 	EXPECT_EQ(unit2, u"ЗАКОНЧИТЬ");
@@ -334,4 +329,40 @@ TEST(StringTest, RecodedStringFromWideStringBytes)
 	EXPECT_EQ("abc", utf8);
 }
 
+TEST(StringTest, AsRanges)
+{
+	EXPECT_EQ(AsRanges(std::vector<int> {}), "");
+	EXPECT_EQ(AsRanges(std::vector<int> { 5 }), "5");
+	EXPECT_EQ(AsRanges(std::vector<int> { 0, 1 }), "0-1");
+	EXPECT_EQ(AsRanges(std::vector<int> { 0, 2 }), "0, 2");
+	EXPECT_EQ(AsRanges(std::vector<int> { 0, 1, 2, 7, 9, 10 }), "0-2, 7, 9-10");
+	EXPECT_EQ(AsRanges(std::vector<int> { -3, -2, -1, 4 }), "-3--1, 4");
+}
+
+TEST(StringTest, AsRangesElementTypes)
+{
+	EXPECT_EQ(AsRanges(std::vector<size_t> { 1, 2, 3 }), "1-3");
+	EXPECT_EQ(AsRanges(std::vector<int64_t> { 100, 101 }), "100-101");
+	// the promotion in `b != a + 1` keeps this from wrapping at the top of the type
+	EXPECT_EQ(AsRanges(std::vector<uint8_t> { 250, 251, 255 }), "250-251, 255");
+}
+
+TEST(StringTest, AsRangesContainers)
+{
+	EXPECT_EQ(AsRanges(std::array<int, 4> { 1, 2, 5, 6 }), "1-2, 5-6");
+	// no random access, so only std::next and std::prev may be used on the iterators
+	EXPECT_EQ(AsRanges(std::deque<int> { 8, 9 }), "8-9");
+	EXPECT_EQ(AsRanges(std::set<int> { 4, 1, 2, 3 }), "1-4");
+
+	const int raw[] = { 3, 4, 5 };
+	EXPECT_EQ(AsRanges(std::begin(raw), std::end(raw)), "3-5");
+}
+
+TEST(StringTest, AsRangesIteratorPairAndSeparator)
+{
+	const std::vector<int> v { 1, 2, 9 };
+	EXPECT_EQ(AsRanges(v.cbegin(), v.cend()), "1-2, 9");
+	EXPECT_EQ(AsRanges(v.cbegin() + 1, v.cend()), "2, 9");
+	EXPECT_EQ(AsRanges(v, " | "), "1-2 | 9");
+}
 }

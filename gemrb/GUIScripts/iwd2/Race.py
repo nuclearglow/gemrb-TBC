@@ -1,21 +1,7 @@
-# GemRB - Infinity Engine Emulator
-# Copyright (C) 2003 The GemRB Project
+# SPDX-FileCopyrightText: 2003 Contributors to the GemRB project <https://gemrb.org>
 #
-# This program is free software; you can redistribute it and/or
-# modify it under the terms of the GNU General Public License
-# as published by the Free Software Foundation; either version 2
-# of the License, or (at your option) any later version.
-#
-# This program is distributed in the hope that it will be useful,
-# but WITHOUT ANY WARRANTY; without even the implied warranty of
-# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-# GNU General Public License for more details.
-#
-# You should have received a copy of the GNU General Public License
-# along with this program; if not, write to the Free Software
-# Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
-#
-#
+# SPDX-License-Identifier: GPL-2.0-or-later
+
 #character generation, race (GUICG2)
 import GemRB
 from GUIDefines import *
@@ -43,10 +29,11 @@ def OnLoad():
 		
 	for i in range(7):
 		Button = RaceWindow.GetControl (i+2)
-		Button.SetText (CommonTables.Races.GetValue (i,0) )
+		RaceName = CommonTables.Races.GetRowName (i)
+		Button.SetText (CommonTables.Races.GetValue (RaceName, "NAME"))
 		Button.SetState (IE_GUI_BUTTON_ENABLED)
 		Button.OnPress (RacePress)
-		Button.SetVarAssoc ("BaseRace", CommonTables.Races.GetValue (i, 3) )
+		Button.SetVarAssoc ("BaseRace", CommonTables.Races.GetValue (RaceName, "ID", GTV_INT))
 
 	BackButton = RaceWindow.GetControl (11) 
 	BackButton.SetText (15416)
@@ -70,10 +57,10 @@ def RacePress():
 	global RaceWindow, SubRacesTable
 	Race = GemRB.GetVar ("BaseRace")
 	GemRB.SetVar ("Race", Race)
-	RaceID = CommonTables.Races.GetRowName (CommonTables.Races.FindValue (3, Race) )
+	RaceID = GUICommon.GetRaceRowName (GemRB.GetVar ("Slot"), Race)
 	HasSubRaces = SubRacesTable.GetValue (RaceID, "PURE_RACE")
 	if HasSubRaces == 0:
-		TextAreaControl.SetText (CommonTables.Races.GetValue (RaceID,"DESC_REF") )
+		TextAreaControl.SetText (CommonTables.Races.GetValue (RaceID, "DESCSTR"))
 		DoneButton.SetState (IE_GUI_BUTTON_ENABLED)
 		return
 	if RaceWindow:

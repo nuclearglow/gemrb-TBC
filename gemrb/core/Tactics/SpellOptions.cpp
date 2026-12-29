@@ -89,7 +89,7 @@ namespace {
 		const Point& pos = caster->Pos;
 		center = target->Pos;
 		if (!keepOut) return true;
-		if (PersonalDistance(center, caster) > range || !context.area->IsVisibleLOS(pos, center, caster)) {
+		if (PersonalDistance(center, caster) > range || !context.area->IsVisibleLOS(pos, center)) {
 			// The caster walks first, up to the range of the spell. The end of the route can be before this place.
 			if (range < Feet2Pixels(keepOut + 1, AngleFromPoints(pos, center))) return false;
 			const Path path = TurnBasedCombatManager::FindRoute(caster, center, static_cast<int>(range));
@@ -101,7 +101,7 @@ namespace {
 		// a place behind the target, so that the edge of the area is in front of the caster
 		const double part = Feet2Pixels(keepOut + 1, AngleFromPoints(pos, center)) / distance;
 		center = Point(pos.x + static_cast<int>((center.x - pos.x) * part), pos.y + static_cast<int>((center.y - pos.y) * part));
-		return InArea(facts, pos, center, target->Pos) && PersonalDistance(center, caster) <= range && context.area->IsVisibleLOS(pos, center, caster);
+		return InArea(facts, pos, center, target->Pos) && PersonalDistance(center, caster) <= range && context.area->IsVisibleLOS(pos, center);
 	}
 
 	// What the spell is worth on one creature of the other side
@@ -279,8 +279,8 @@ namespace {
 			if (!item) continue;
 			const Item* itm = gamedata->GetItem(item->ItemResRef, true);
 			if (!itm) continue;
-			for (size_t index = 0; index < itm->ext_headers.size(); index++) {
-				const ITMExtHeader& header = itm->ext_headers[index];
+			for (size_t index = 0; index < itm->extHeaders.size(); index++) {
+				const ITMExtHeader& header = itm->extHeaders[index];
 				if (header.Location != ITEM_LOC_EQUIPMENT) continue;
 				if (header.Charges && index < CHARGE_COUNTERS && !item->Usages[index]) continue;
 				use(item->ItemResRef, slot, static_cast<int>(index), header, itm->ItemType);
@@ -394,7 +394,7 @@ namespace {
 				break;
 		}
 		const float apart = target ? PersonalDistance(target, actor) : PersonalDistance(goal, actor);
-		if (step.kind != StepKind::Move && apart <= distance && context.area->IsVisibleLOS(actor->Pos, goal, actor)) return actor->Pos;
+		if (step.kind != StepKind::Move && apart <= distance && context.area->IsVisibleLOS(actor->Pos, goal)) return actor->Pos;
 		const Path path = TurnBasedCombatManager::FindRoute(actor, goal, static_cast<int>(distance), range);
 		return path ? core->tbcManager.MeasureRoute(actor, path).stop : actor->Pos;
 	}

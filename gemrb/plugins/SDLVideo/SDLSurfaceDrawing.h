@@ -1,22 +1,6 @@
-/* GemRB - Infinity Engine Emulator
-* Copyright (C) 2019 The GemRB Project
-*
-* This program is free software; you can redistribute it and/or
-* modify it under the terms of the GNU General Public License
-* as published by the Free Software Foundation; either version 2
-* of the License, or (at your option) any later version.
-*
-* This program is distributed in the hope that it will be useful,
-* but WITHOUT ANY WARRANTY; without even the implied warranty of
-* MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
-* GNU General Public License for more details.
-*
-* You should have received a copy of the GNU General Public License
-* along with this program; if not, write to the Free Software
-* Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.
-*
-*
-*/
+// SPDX-FileCopyrightText: 2019 Contributors to the GemRB project <https://gemrb.org>
+//
+// SPDX-License-Identifier: GPL-2.0-or-later
 
 #ifndef SURFACE_DRAWING_H
 #define SURFACE_DRAWING_H
@@ -291,7 +275,7 @@ void DrawLineSurface(SDL_Surface* surface, const BasePoint& start, const BasePoi
 		decInc = (shortLen * 65536) / longLen;
 	}
 
-	// the numper of "points" is the length of the hypotenuse
+	// the number of "points" is the length of the hypotenuse
 	// however, since we are only aproximating a straight line (because pixels)
 	// and sqrts are expensive and mallocs larger mallocs arent more expensive than smaller ones
 	// we will just overestimate by reserving shortLen + longLen Points

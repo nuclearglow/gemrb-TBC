@@ -1,22 +1,6 @@
-/* GemRB - Infinity Engine Emulator
- * Copyright (C) 2003 The GemRB Project
- *
- * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
- * of the License, or (at your option) any later version.
- *
- * This program is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.	See the
- * GNU General Public License for more details.
- *
- * You should have received a copy of the GNU General Public License
- * along with this program; if not, write to the Free Software
- * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.
- *
- *
- */
+// SPDX-FileCopyrightText: 2003 Contributors to the GemRB project <https://gemrb.org>
+//
+// SPDX-License-Identifier: GPL-2.0-or-later
 
 #include "TLKImporter.h"
 
@@ -72,16 +56,13 @@ TLKImporter::~TLKImporter(void)
 
 void TLKImporter::CloseAux()
 {
-	if (OverrideTLK) {
-		delete OverrideTLK;
-	}
-	OverrideTLK = NULL;
+	OverrideTLK = nullptr;
 }
 
 void TLKImporter::OpenAux()
 {
 	CloseAux();
-	OverrideTLK = new CTlkOverride();
+	OverrideTLK = std::make_unique<CTlkOverride>();
 	if (OverrideTLK && !OverrideTLK->Init()) {
 		CloseAux();
 		Log(ERROR, "TlkImporter", "Cannot open tlk override!");
@@ -90,7 +71,7 @@ void TLKImporter::OpenAux()
 
 bool TLKImporter::Open(DataStream* stream)
 {
-	if (stream == NULL) {
+	if (stream == nullptr) {
 		return false;
 	}
 	delete str;
@@ -132,7 +113,7 @@ static inline const Actor* GetActorFromSlot(int slot)
 	}
 	const Game* game = core->GetGame();
 	if (!game) {
-		return NULL;
+		return nullptr;
 	}
 	if (slot == 0) {
 		return game->GetPC(0, false); //protagonist
@@ -175,7 +156,8 @@ ieStrRef TLKImporter::ClassStrRef(int slot) const
 		return ieStrRef::INVALID;
 	}
 	TableMgr::index_t row = tab->FindTableValue("ID", clss, 0);
-	return tab->QueryFieldAsStrRef(row, 0);
+	const auto& rowName = tab->GetRowName(row);
+	return tab->QueryFieldAsStrRef(rowName, "NAME_REF");
 }
 
 ieStrRef TLKImporter::RaceStrRef(int slot) const
@@ -186,12 +168,13 @@ ieStrRef TLKImporter::RaceStrRef(int slot) const
 		race = act->GetStat(IE_RACE);
 	}
 
-	AutoTable tab = gamedata->LoadTable("races");
+	AutoTable tab = gamedata->LoadTable("racetext");
 	if (!tab) {
 		return ieStrRef::INVALID;
 	}
-	TableMgr::index_t row = tab->FindTableValue(3, race, 0);
-	return tab->QueryFieldAsStrRef(row, 0);
+	TableMgr::index_t row = tab->FindTableValue("ID", race, 0);
+	const auto& raceName = tab->GetRowName(row);
+	return tab->QueryFieldAsStrRef(raceName, "NAME");
 }
 
 ieStrRef TLKImporter::GenderStrRef(int slot, ieStrRef malestrref, ieStrRef femalestrref) const
@@ -270,11 +253,43 @@ String TLKImporter::BuiltinToken(const ieVariable& Token)
 	return u"";
 }
 
+// check if there's a user-defined token in tokentxt.2da
+String TLKImporter::ExternalToken(const ieVariable& token) const
+{
+	static AutoTable tokenTable = gamedata->LoadTable("tokentxt", false);
+	if (!tokenTable) return u"";
+
+	int tokenCount = static_cast<int>(tokenTable->GetRowCount());
+	for (int idx = 0; idx < tokenCount; ++idx) {
+		const auto& name = tokenTable->QueryField(idx, 0);
+		if (token != name) continue;
+
+		// set to non-zero for protagonist (Player1) tokens, set to zero for current talker tokens
+		int protagonist = tokenTable->QueryFieldSigned<int>(idx, 1);
+		int32_t stat = tokenTable->QueryFieldSigned<int32_t>(idx, 2);
+		int32_t value = tokenTable->QueryFieldSigned<int32_t>(idx, 3);
+		int cmp = tokenTable->QueryFieldSigned<int>(idx, 4);
+		String trueStr = StringFromUtf8(tokenTable->QueryField(idx, 5));
+		String falseStr = StringFromUtf8(tokenTable->QueryField(idx, 6));
+
+		const Actor* speaker = core->GetGameControl()->dialoghandler->GetSpeaker();
+		if (protagonist != 0) speaker = core->GetGame()->GetPC(0, false);
+		if (!speaker) continue;
+		stat = speaker->GetStat(stat);
+		if (cmp) {
+			return stat < value ? trueStr : falseStr;
+		} else {
+			return stat == value ? trueStr : falseStr;
+		}
+	}
+	return u"";
+}
+
 String TLKImporter::ResolveTags(const String& source)
 {
 	const size_t strLen = source.length();
 	auto mystrncpy = [&source, &strLen](ieVariable& tok, size_t idx, wchar_t delim) {
-		char* dest = tok.begin();
+		auto dest = tok.begin();
 		auto maxlength = std::min(sizeof(ieVariable) - 1, strLen);
 		while (idx < source.length() && (source[idx] != delim) && maxlength) {
 			char chr = source[idx++];
@@ -292,6 +307,9 @@ String TLKImporter::ResolveTags(const String& source)
 		if (srcch == u'<') {
 			i = mystrncpy(Token, i + 1, u'>');
 			String resolvedToken = BuiltinToken(Token);
+			if (resolvedToken.empty()) {
+				resolvedToken = ExternalToken(Token);
+			}
 			if (resolvedToken.empty()) {
 				auto& tokens = core->GetTokenDictionary();
 				auto lookup = tokens.find(Token);

@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2008 Contributors to the GemRB project <https://gemrb.org>
+#
+# SPDX-License-Identifier: GPL-2.0-or-later
+
 CMAKE_MINIMUM_REQUIRED(VERSION 3.25)
 
 SET(CMAKE_CXX_STANDARD 14)
@@ -16,7 +20,6 @@ SET(CMAKE_INSTALL_MESSAGE "NEVER")
 CACHE_BUILD_TYPE()
 
 if(CMAKE_BUILD_TYPE MATCHES "Rel.*")
-	ENABLE_LINK_TIME_OPTIMIZATIONS()
 	# On Release builds cmake automatically defines NDEBUG,
 	# so we explicitly undefine it:
 	# This matches stripped (Release) and nonstripped (RelWithDebInfo) builds
@@ -32,6 +35,15 @@ PROJECT(gemrb)
 IF(APPLE)
 	enable_language(OBJC OBJCXX)
 ENDIF()
+
+OPTION(USE_LTO "Enable link-time optimization" ON)
+
+# check_ipo_supported() needs a working compiler for the language it tests, which only exists once
+# PROJECT() has run
+# Note: causes linking errors in some toolchains, so use -DUSE_LTO=OFF
+if(CMAKE_BUILD_TYPE MATCHES "Rel.*" AND USE_LTO)
+	ENABLE_LINK_TIME_OPTIMIZATIONS()
+endif()
 
 # use relative rpaths for build relocation / reproducibility
 SET(CMAKE_BUILD_RPATH_USE_ORIGIN ON)
@@ -95,7 +107,6 @@ INCLUDE_DIRECTORIES(
 	platforms/${CMAKE_SYSTEM_NAME}
 )
 
-INCLUDE(config)
 CONFIGURE_LINKING()
 CONFIGURE_COMPILER()
 CONFIGURE_PYTHON()
@@ -104,7 +115,9 @@ CONFIGURE_OPENGL(${OPENGL_BACKEND} ${SDL_BACKEND})
 INCLUDE(FindDependencies)
 CONFIGURE_FOR_SANITIZE(${SANITIZE})
 CONFIGURE_TARGET_PLATFORM_SPECIFICS()
-CONFIGURE_FMT_INCLUDES()
+CONFIGURE_FMT()
+# last, since config.h also holds results of the steps above
+INCLUDE(config)
 
 # The engine does not work without threads, enable them globally.
 FIND_PACKAGE(Threads REQUIRED)
@@ -157,6 +170,9 @@ message(STATUS "  DOC_DIR: ${DOC_DIR}")
 message(STATUS "  ICON_DIR: ${ICON_DIR}")
 message(STATUS "  SVG_DIR: ${SVG_DIR}")
 message(STATUS "  MENU_DIR: ${MENU_DIR}")
+message(STATUS "  EXAMPLE_CONF_DIR: ${EXAMPLE_CONF_DIR}")
+message(STATUS "  FONTS_DIR: ${FONTS_DIR}")
+message(STATUS "  METAINFO_DIR: ${METAINFO_DIR}")
 message(STATUS "")
 message(STATUS "Options:")
 PRINT_OPTION(LAYOUT)
@@ -169,6 +185,7 @@ PRINT_OPTION(OPENGL_BACKEND)
 PRINT_OPTION(SANITIZE)
 PRINT_OPTION(USE_TESTS)
 PRINT_OPTION(USE_TRACY)
+PRINT_OPTION(USE_LTO)
 message(STATUS "")
 message(STATUS "Build type: ${CMAKE_BUILD_TYPE}")
 message(STATUS "Target bitness: ${CMAKE_SIZEOF_VOID_P}*8")

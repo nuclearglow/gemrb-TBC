@@ -1,21 +1,6 @@
-/* GemRB - Infinity Engine Emulator
- * Copyright (C) 2003 The GemRB Project
- *
- * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
- * of the License, or (at your option) any later version.
-
- * This program is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
-
- * You should have received a copy of the GNU General Public License
- * along with this program; if not, write to the Free Software
- * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.
- *
- */
+// SPDX-FileCopyrightText: 2003 Contributors to the GemRB project <https://gemrb.org>
+//
+// SPDX-License-Identifier: GPL-2.0-or-later
 
 #include "GUI/GameControl.h"
 
@@ -154,7 +139,7 @@ GameControl::GameControl(const Region& frame)
 		screenFlags.Set(ScreenFlags::AlwaysCenter);
 	}
 	// the game always starts paused so nothing happens till we are ready
-	dialoghandler = new DialogHandler();
+	dialoghandler = std::make_unique<DialogHandler>();
 
 	EventMgr::EventCallback cb = METHOD_CALLBACK(&GameControl::OnGlobalMouseMove, this);
 	eventMonitors[0] = EventMgr::RegisterEventMonitor(cb, Event::MouseMoveMask);
@@ -183,8 +168,6 @@ GameControl::~GameControl()
 		EventMgr::UnRegisterEventMonitor(eventMonitor);
 	}
 	EventMgr::UnRegisterKeyFilter(zoomKeyFilter);
-
-	delete dialoghandler;
 }
 
 //returns a single point offset for a formation
@@ -320,7 +303,7 @@ void GameControl::ClearMouseState()
 // only PST supports RunToPoint
 void GameControl::CreateMovement(Actor* actor, const Point& p, bool append, bool tryToRun) const
 {
-	Action* action = nullptr;
+	Holder<Action> action;
 	tryToRun = tryToRun || AlwaysRun;
 
 	if (append) {
@@ -342,7 +325,7 @@ void GameControl::CreateMovement(Actor* actor, const Point& p, bool append, bool
 		}
 	}
 
-	actor->CommandActor(action, !append);
+	actor->CommandActor(std::move(action), !append);
 	actor->Destination = p; // just to force target reticle drawing if paused
 }
 
@@ -536,9 +519,7 @@ void GameControl::WillDraw(const Region& /*drawFrame*/, const Region& /*clip*/)
 	int flags = GA_NO_DEAD | GA_NO_UNSCHEDULED | GA_SELECT | GA_NO_ENEMY | GA_NO_NEUTRAL;
 	auto ab = area->GetActorsInRect(SelectionRect(), flags);
 
-	std::vector<Actor*>::iterator it = highlighted.begin();
-	for (; it != highlighted.end(); ++it) {
-		Actor* act = *it;
+	for (Actor* act : highlighted) {
 		act->SetOver(false);
 	}
 
@@ -560,7 +541,7 @@ void GameControl::OutlineInfoPoints() const
 		infoPoint->Highlight = false;
 
 		if (infoPoint->VisibleTrap(0)) {
-			if (overMe == infoPoint && targetMode != TargetMode::None) {
+			if (overMe == infoPoint.get() && targetMode != TargetMode::None) {
 				infoPoint->outlineColor = displaymsg->GetColor(GUIColors::HOVERTARGETABLE);
 			} else {
 				infoPoint->outlineColor = displaymsg->GetColor(GUIColors::TRAPCOLOR);
@@ -599,7 +580,7 @@ void GameControl::OutlineDoors() const
 			continue;
 		}
 
-		if (overMe != door) continue;
+		if (overMe != door.get()) continue;
 
 		door->Highlight = true;
 		if (targetMode != TargetMode::None) {
@@ -625,7 +606,7 @@ void GameControl::OutlineContainers() const
 			continue;
 		}
 
-		if (overMe == container) {
+		if (overMe == container.get()) {
 			container->Highlight = true;
 			if (targetMode == TargetMode::None) {
 				container->outlineColor = displaymsg->GetColor(GUIColors::HOVERCONTAINER);
@@ -652,7 +633,7 @@ void GameControl::DrawTrackingArrows()
 	if (actor) {
 		std::vector<Actor*> monsters = area->GetAllActorsInRadius(actor->Pos, GA_NO_DEAD | GA_NO_LOS | GA_NO_UNSCHEDULED, distance);
 		for (const auto& monster : monsters) {
-			if (monster->IsPartyMember()) continue;
+			if (monster->IsInExtendedParty()) continue;
 			if (monster->GetStat(IE_NOTRACKING)) continue;
 			DrawArrowMarker(monster->Pos, ColorBlack);
 		}
@@ -847,7 +828,7 @@ bool GameControl::CasterMustWalk(Actor* caster, const Actor* target, const Point
 	}
 	if (target && spellOrItem >= 0) goal = GetSpellGoalRange(spellName, caster, target);
 	unsigned int now = target ? PersonalDistance(target, caster) : PersonalDistance(dest, caster);
-	return now > range || (needsSight && !CurrentArea()->IsVisibleLOS(caster->SMPos, SearchmapPoint(dest), caster));
+	return now > range || (needsSight && !CurrentArea()->IsVisibleLOS(caster->SMPos, SearchmapPoint(dest)));
 }
 
 // the distance of AttackCore and MoveNearerTo
@@ -859,7 +840,7 @@ bool GameControl::AttackerMustWalk(Actor* attacker, const Actor* target, int& wa
 	walk = static_cast<int>(Feet2Pixels(weaponRange, AngleFromPoints(attacker->Pos, target->Pos)));
 	walk += attacker->CircleSize2Radius() * 3 + target->CircleSize2Radius() * 3;
 	goal = GetAttackGoalRange(weaponRange, attacker, target);
-	return !WithinPersonalRange(attacker, target, weaponRange) || !CurrentArea()->IsVisibleLOS(attacker->Pos, target->Pos, attacker);
+	return !WithinPersonalRange(attacker, target, weaponRange) || !CurrentArea()->IsVisibleLOS(attacker->Pos, target->Pos);
 }
 
 void GameControl::ShowButtonArea(Actor* caster, const ResRef& name, int itemHeader)
@@ -902,7 +883,7 @@ void GameControl::PlaceAfterWalk(AreaPreview::Place& place, const Actor* target,
 static bool HasClearShot(const Actor* shooter, const Actor* target)
 {
 	return WithinPersonalRange(shooter, target, shooter->GetWeaponRange(false, target)) &&
-		shooter->GetCurrentArea()->IsVisibleLOS(shooter->Pos, target->Pos, shooter) &&
+		shooter->GetCurrentArea()->IsVisibleLOS(shooter->Pos, target->Pos) &&
 		CanSee(shooter, target, !shooter->HasLongShot(target), 0);
 }
 
@@ -1116,7 +1097,7 @@ static void DisplayHeadHPNames(bool enable, const Region& vp)
 	if (!area) return;
 
 	if (!enable) {
-		auto actors = area->GetActorsInRect(vp, GA_NO_DEAD | GA_NO_UNSCHEDULED);
+		auto actors = area->GetActorsInRect(vp, GA_NO_UNSCHEDULED);
 		for (Actor* actor : actors) {
 			actor->overHead.Display(false, 0);
 		}
@@ -1124,7 +1105,7 @@ static void DisplayHeadHPNames(bool enable, const Region& vp)
 	}
 
 	if (core->HasFeature(GFFlags::NAME_EVERYONE_ON_TAB)) {
-		auto actors = area->GetActorsInRect(vp, GA_NO_DEAD | GA_NO_UNSCHEDULED);
+		auto actors = area->GetActorsInRect(vp, GA_NO_UNSCHEDULED);
 		for (Actor* actor : actors) {
 			if (actor->InParty) {
 				actor->DisplayHeadHPRatio(true);
@@ -1134,7 +1115,7 @@ static void DisplayHeadHPNames(bool enable, const Region& vp)
 		}
 	} else {
 		for (int pm = 0; pm < game->GetPartySize(false); pm++) {
-			Actor* pc = game->GetPC(pm, true);
+			Actor* pc = game->GetPC(pm, false);
 			if (!pc) continue;
 			pc->DisplayHeadHPRatio();
 		}
@@ -1374,6 +1355,9 @@ bool GameControl::OnKeyPress(const KeyboardEvent& Key, unsigned short mod)
 		// the random bitshift is to skip checking hotkeys with mods
 		// eg. ctrl-j should be ignored for keymap.ini handling and
 		// passed straight on
+		if (InDialog()) {
+			return View::OnKeyPress(Key, mod);
+		}
 		if (!core->GetKeyMap()->ResolveKey(Key.keycode, mod << 20)) {
 			game->SendHotKey(towupper(Key.character));
 			return View::OnKeyPress(Key, mod);
@@ -1635,7 +1619,15 @@ bool GameControl::OnCheatKeyRelease(const KeyboardEvent& key, unsigned short /*m
 			area->dump(true);
 			FlushLogs();
 			break;
-		// o
+		case 'o': // dump Scriptable's local vars (for Game see below)
+			if (lastActor) {
+				PrintCollection("locals", lastActor->locals);
+			} else if (overMe) {
+				PrintCollection("locals", overMe->locals);
+			} else {
+				PrintCollection("locals", area->locals);
+			}
+			break;
 		case 'p': // center on actor
 			screenFlags.Flip(ScreenFlags::CenterOnActor);
 			screenFlags.Flip(ScreenFlags::AlwaysCenter);
@@ -1651,9 +1643,9 @@ bool GameControl::OnCheatKeyRelease(const KeyboardEvent& key, unsigned short /*m
 				lastActor = area->GetActor(gameMousePos, GA_DEFAULT);
 			}
 			if (lastActor) {
-				Effect* fx = EffectQueue::CreateEffect(heal_ref, lastActor->GetStat(IE_MAXHITPOINTS), 0x30001, FX_DURATION_INSTANT_PERMANENT);
+				auto fx = EffectQueue::CreateEffect(heal_ref, lastActor->GetStat(IE_MAXHITPOINTS), 0x30001, FX_DURATION_INSTANT_PERMANENT);
 				if (fx) {
-					core->ApplyEffect(fx, lastActor, lastActor);
+					core->ApplyEffect(std::move(fx), lastActor, lastActor);
 				}
 			}
 			break;
@@ -1664,7 +1656,6 @@ bool GameControl::OnCheatKeyRelease(const KeyboardEvent& key, unsigned short /*m
 			break;
 		case 't': // advances time by 1 hour
 			game->AdvanceTime(core->Time.hour_size);
-			//refresh gui here once we got it
 			break;
 		case 'u': // dump GameScript GLOBAL vars
 			PrintCollection("locals", core->GetGame()->locals);
@@ -1691,8 +1682,8 @@ bool GameControl::OnCheatKeyRelease(const KeyboardEvent& key, unsigned short /*m
 			while (i--) {
 				Actor* victim = area->GetActor(i, false);
 				if (victim->Modified[IE_EA] == EA_ENEMY) {
-					Effect* newfx = EffectQueue::CreateEffect(damage_ref, 300, DAMAGE_MAGIC << 16, FX_DURATION_INSTANT_PERMANENT);
-					core->ApplyEffect(newfx, victim, victim);
+					auto newfx = EffectQueue::CreateEffect(damage_ref, 300, DAMAGE_MAGIC << 16, FX_DURATION_INSTANT_PERMANENT);
+					core->ApplyEffect(std::move(newfx), victim, victim);
 				}
 			}
 			// fallthrough
@@ -1702,14 +1693,13 @@ bool GameControl::OnCheatKeyRelease(const KeyboardEvent& key, unsigned short /*m
 				// correctly (synchronisation)
 				lastActor->Stop();
 
-				Effect* newfx;
-				newfx = EffectQueue::CreateEffect(damage_ref, 300, DAMAGE_MAGIC << 16, FX_DURATION_INSTANT_PERMANENT);
-				core->ApplyEffect(newfx, lastActor, lastActor);
+				auto newfx = EffectQueue::CreateEffect(damage_ref, 300, DAMAGE_MAGIC << 16, FX_DURATION_INSTANT_PERMANENT);
+				core->ApplyEffect(std::move(newfx), lastActor, lastActor);
 				if (!(lastActor->GetInternalFlag() & IF_REALLYDIED)) {
 					newfx = EffectQueue::CreateEffect(damage_ref, 300, DAMAGE_ACID << 16, FX_DURATION_INSTANT_PERMANENT);
-					core->ApplyEffect(newfx, lastActor, lastActor);
+					core->ApplyEffect(std::move(newfx), lastActor, lastActor);
 					newfx = EffectQueue::CreateEffect(damage_ref, 300, DAMAGE_CRUSHING << 16, FX_DURATION_INSTANT_PERMANENT);
-					core->ApplyEffect(newfx, lastActor, lastActor);
+					core->ApplyEffect(std::move(newfx), lastActor, lastActor);
 				}
 			} else if (!overMe) {
 				break;
@@ -2183,7 +2173,7 @@ void GameControl::UpdateCursor()
 		// point is always valid if accessible
 		// knock ignores that
 		bool blocked = bool(area->GetBlocked(gameMousePos) & (PathMapFlags::PASSABLE | PathMapFlags::TRAVEL | PathMapFlags::ACTOR));
-		bool ignoreSM = gamedata->GetSpecialSpell(spellName) & SPEC_AREA;
+		bool ignoreSM = gamedata->GetSpecialSpell(spellName) & SpecialSpell::AreaTarget;
 		if (!ignoreSM && (!blocked || (!(targetTypes & GA_POINT) && !lastActor))) {
 			nextCursor |= IE_CURSOR_GRAY;
 		}
@@ -2277,11 +2267,14 @@ bool GameControl::OnTouchDown(const TouchEvent& te, unsigned short mod)
 		DebugFlags |= DEBUG_SHOW_CONTAINERS | DEBUG_SHOW_DOORS;
 	}
 
+	if (te.numFingers == 1) {
+		HoverAtTouch(te);
+		touchDownPos = te.Pos();
+	}
+
 	// TODO: check pressure to distinguish between tooltip and HP modes
 	if (View::OnTouchDown(te, mod)) {
 		if (te.numFingers == 1) {
-			screenMousePos = te.Pos();
-
 			// if an actor is being touched show HP
 			Actor* actor = GetLastActor();
 			if (actor) {
@@ -2299,7 +2292,19 @@ bool GameControl::OnTouchUp(const TouchEvent& te, unsigned short mod)
 		DebugFlags &= ~(DEBUG_SHOW_CONTAINERS | DEBUG_SHOW_DOORS);
 	}
 
+	if (te.numFingers == 1) {
+		HoverAtTouch(te);
+	}
 	return View::OnTouchUp(te, mod);
+}
+
+// A touch has no hover, and the cursor is only refreshed when a frame is drawn, so a quick tap would
+// otherwise be judged by whatever the pointer was last over (often "blocked" by a screen edge).
+void GameControl::HoverAtTouch(const TouchEvent& te)
+{
+	screenMousePos = te.Pos();
+	OnMouseOver(MouseEventFromTouch(te, false));
+	UpdateCursor();
 }
 
 bool GameControl::OnTouchGesture(const GestureEvent& gesture)
@@ -2307,6 +2312,12 @@ bool GameControl::OnTouchGesture(const GestureEvent& gesture)
 	if (gesture.numFingers == 1) {
 		if (targetMode != TargetMode::None) {
 			// we are in a target mode; nothing here applies
+			return true;
+		}
+
+		// a finger always wobbles a little during a tap; like the mouse, only a real drag selects
+		Point moved = gesture.Pos() - touchDownPos;
+		if (!isSelectionRect && std::abs(moved.x) <= EventMgr::mouseDragRadius && std::abs(moved.y) <= EventMgr::mouseDragRadius) {
 			return true;
 		}
 
@@ -2391,6 +2402,11 @@ bool GameControl::OnGlobalMouseMove(const Event& e)
 	screenMousePos = e.mouse.Pos();
 	Point mp = ConvertPointFromScreen(e.mouse.Pos());
 	int mousescrollspd = core->GetMouseScrollSpeed();
+	// a touch screen has no hovering pointer: it rests where the last finger lifted, often by an edge,
+	// so edge scrolling would never stop; panning is done with the two finger gesture instead
+	if (EventMgr::TouchInputEnabled) {
+		mousescrollspd = 0;
+	}
 
 	if (mp.x < mask.x) {
 		vpVector.x = -mousescrollspd;
@@ -2477,6 +2493,9 @@ bool GameControl::MoveViewportTo(double x, double y, bool center)
 	zoomView.SetOrigin(x, y);
 	if (center) KeepZoomCenter(middle);
 	CameraChanged();
+	if (canMove) {
+		core->GetAudioSpatialMonitor().UpdateSoundEffects();
+	}
 	return canMove;
 }
 
@@ -2789,7 +2808,7 @@ void GameControl::TryToCast(Actor* source, const Point& tgt)
 		//using item on target
 		tmp = "UseItemPoint(\"\",[0,0],0)";
 	}
-	Action* action = GenerateAction(std::move(tmp));
+	Holder<Action> action = GenerateAction(std::move(tmp));
 	action->pointParameter = tgt;
 	if (spellOrItem >= 0) {
 		if (spellIndex < 0) {
@@ -2800,7 +2819,6 @@ void GameControl::TryToCast(Actor* source, const Point& tgt)
 			si = source->spellbook.GetMemorizedSpell(spellOrItem, spellSlot, spellIndex);
 			if (!si) {
 				ResetTargetMode();
-				delete action;
 				return;
 			}
 			action->resref0Parameter = si->SpellResRef;
@@ -2815,7 +2833,7 @@ void GameControl::TryToCast(Actor* source, const Point& tgt)
 		}
 	}
 	action->flags |= ACF_PLAYER;
-	source->AddAction(action);
+	source->AddAction(std::move(action));
 	core->tbcManager.NoteCastOrder(source);
 	if (!spellCount) {
 		ResetTargetMode();
@@ -2874,7 +2892,7 @@ void GameControl::TryToCast(Actor* source, const Actor* tgt)
 		//using item on target
 		tmp = "NIDSpecial5()";
 	}
-	Action* action = GenerateActionDirect(std::move(tmp), tgt);
+	Holder<Action> action = GenerateActionDirect(std::move(tmp), tgt);
 	if (spellOrItem >= 0) {
 		if (spellIndex < 0) {
 			action->resref0Parameter = spellName;
@@ -2884,7 +2902,6 @@ void GameControl::TryToCast(Actor* source, const Actor* tgt)
 			si = source->spellbook.GetMemorizedSpell(spellOrItem, spellSlot, spellIndex);
 			if (!si) {
 				ResetTargetMode();
-				delete action;
 				return;
 			}
 			action->resref0Parameter = si->SpellResRef;
@@ -2902,7 +2919,7 @@ void GameControl::TryToCast(Actor* source, const Actor* tgt)
 		}
 	}
 	action->flags |= ACF_PLAYER;
-	source->AddAction(action);
+	source->AddAction(std::move(action));
 	core->tbcManager.NoteCastOrder(source);
 	if (!spellCount) {
 		ResetTargetMode();
@@ -2997,9 +3014,9 @@ void GameControl::HandleDoor(Door* door, Actor* actor)
 
 	door->AddTrigger(TriggerEntry(trigger_clicked, actor->GetGlobalID()));
 	// internal gemrb toggle door action hack - should we use UseDoor instead?
-	Action* toggle = GenerateAction("NIDSpecial9()");
+	auto toggle = GenerateAction("NIDSpecial9()");
 	toggle->int0Parameter = door->GetGlobalID();
-	actor->CommandActor(toggle);
+	actor->CommandActor(std::move(toggle));
 }
 
 //generate action code for actor appropriate for the target mode when the target is an active region (infopoint, trap or travel)
@@ -3352,7 +3369,7 @@ void GameControl::PerformSelectedAction(const Point& p)
 	}
 
 	//add a check if you don't want some random monster handle doors and such
-	if (targetMode == TargetMode::Cast && !(gamedata->GetSpecialSpell(spellName) & SPEC_AREA)) {
+	if (targetMode == TargetMode::Cast && !(gamedata->GetSpecialSpell(spellName) & SpecialSpell::AreaTarget)) {
 		//the player is using an item or spell on the ground
 		// An item for a creature can target a door or a container (fx_cast_spell).
 		// A spell or an item for a creature does not target the ground: nothing happens and the cast cursor stays.
@@ -3848,9 +3865,7 @@ void GameControl::MakeSelection(bool extend)
 		game->SelectActor(nullptr, false, SELECT_NORMAL);
 	}
 
-	std::vector<Actor*>::iterator it = highlighted.begin();
-	for (; it != highlighted.end(); ++it) {
-		Actor* act = *it;
+	for (Actor* act : highlighted) {
 		act->SetOver(false);
 		game->SelectActor(act, true, SELECT_NORMAL);
 	}

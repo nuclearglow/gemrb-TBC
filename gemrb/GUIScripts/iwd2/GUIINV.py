@@ -1,20 +1,6 @@
-# GemRB - Infinity Engine Emulator
-# Copyright (C) 2003-2004 The GemRB Project
+# SPDX-FileCopyrightText: 2003 Contributors to the GemRB project <https://gemrb.org>
 #
-# This program is free software; you can redistribute it and/or
-# modify it under the terms of the GNU General Public License
-# as published by the Free Software Foundation; either version 2
-# of the License, or (at your option) any later version.
-#
-# This program is distributed in the hope that it will be useful,
-# but WITHOUT ANY WARRANTY; without even the implied warranty of
-# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
-# GNU General Public License for more details.
-#
-# You should have received a copy of the GNU General Public License
-# along with this program; if not, write to the Free Software
-# Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.
-#
+# SPDX-License-Identifier: GPL-2.0-or-later
 
 
 # GUIINV.py - scripts to control inventory windows from GUIINV winpack
@@ -25,6 +11,7 @@ import GemRB
 import GUICommon
 import GUICommonWindows
 import InventoryCommon
+import MessageWindow
 import PaperDoll
 from GUIDefines import *
 from ie_stats import *
@@ -104,12 +91,20 @@ def InitInventoryWindow (Window):
 	Label.SetTooltip (17378)
 
 	# info label, game paused, etc
-	# this is useless to us, message window is still visible
+	# the original shipped a window with a sliver of a label below it
+	# (other games have it nicely integrated into the window)
+	# because we support arbitrary resolutions, we override the MOS, since
+	# the label doesn't carry its background itself
+	# then here we reposition it and override its bg to hide the
+	# existing contents of the main message window. This way we can clear and
+	# set inventory feedback as much as we want without affecting the main log
 	Label = Window.GetControl (0x1000003f)
 	Window.RemoveSubview(Label, True)
+	MessageWindow.UpdateControlStatus ()
+
 	# resize the win to hide the baked in BG for this useless control
 	width, height = Window.GetSize()
-	height -= 167 # read from the chu
+	height -= 167
 	Window.SetSize(width, height)
 
 	SlotCount = GemRB.GetSlotType (-1)["Count"]
@@ -163,6 +158,7 @@ def UpdateInventoryWindow (Window):
 		else:
 			Button.SetState (IE_GUI_BUTTON_ENABLED)
 
+	MessageWindow.UpdateControlStatus ()
 	RefreshInventoryWindow ()
 	# populate inventory slot controls
 	SlotCount = GemRB.GetSlotType (-1)["Count"]
@@ -195,7 +191,7 @@ def RefreshInventoryWindow ():
 	Button.SetPicture (GemRB.GetPlayerPortrait (pc, 0)["Sprite"])
 
 	# encumbrance
-	GUICommon.SetEncumbranceLabels (Window, 0x10000042, None, pc)
+	InventoryCommon.SetEncumbranceLabels (Window, 0x10000042, None, pc)
 
 	# armor class
 	ac = GemRB.GetPlayerStat (pc, IE_ARMORCLASS)

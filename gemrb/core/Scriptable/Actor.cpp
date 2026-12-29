@@ -1,22 +1,6 @@
-/* GemRB - Infinity Engine Emulator
- * Copyright (C) 2003 The GemRB Project
- *
- * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
- * of the License, or (at your option) any later version.
-
- * This program is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
-
- * You should have received a copy of the GNU General Public License
- * along with this program; if not, write to the Free Software
- * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.
- *
- *
- */
+// SPDX-FileCopyrightText: 2003 Contributors to the GemRB project <https://gemrb.org>
+//
+// SPDX-License-Identifier: GPL-2.0-or-later
 
 //This class represents the .cre (creature) files.
 //Any player or non-player character is a creature.
@@ -28,7 +12,6 @@
 #include "defsounds.h"
 #include "ie_feats.h"
 #include "ie_stats.h" // using definitions as described in stats.ids
-#include "opcode_params.h"
 #include "overlays.h"
 #include "strrefs.h"
 #include "voodooconst.h"
@@ -73,9 +56,12 @@ namespace GemRB {
 static const std::string blank;
 
 //configurable?
-const ieDword ref_lightness = 43;
+constexpr int ref_lightness = 43;
+static constexpr Actor::stat_t MAX_FEATV = 4294967295U; // 1<<32-1 (used for the triple-stat feat handling)
+static constexpr Actor::stat_t CLASS_INNOCENT = 155;
+static constexpr Actor::stat_t CLASS_FLAMINGFIST = 156;
 
-static int sharexp = SX_DIVIDE | SX_COMBAT;
+// prepared values from InitActorTables
 static int classcount = -1;
 static std::vector<int> turnLevelOffset;
 static std::vector<int> bookTypes;
@@ -92,11 +78,27 @@ static std::vector<int> maxLevelForHpRoll;
 static std::map<TableMgr::index_t, std::vector<int>> skillstats;
 static std::map<int, int> stat2skill;
 static std::vector<std::vector<int>> wmLevelMods;
-static const ieVariable CounterNames[4] = { "GOOD", "LAW", "LADY", "MURDER" };
+static EnumArray<ModalFeat, ResRef> featSpells;
+// stat values are 0-255, so a byte is enough
+static EnumArray<Feat, ieByte> featStats;
+static EnumArray<Feat, ieByte> featMax;
+// iwd2 class to-hit and apr tables read into a single object
+static ResRefMap<std::vector<BABTable>> IWD2HitTable;
+static std::map<int, ResRef> BABClassMap; // maps classis (not id!) to the BAB table
+static std::map<int, ieByte> numWeaponSlots;
+// thieving skill dexterity and race boni vectors
+static std::vector<std::vector<int>> skilldex;
+static std::vector<std::vector<int>> skillrac;
+// subset of races.2da
+static std::map<unsigned int, int> favoredMap;
+static std::map<unsigned int, std::string> raceID2Name;
+// letters for char sound resolution bg1/bg2
+static EnumArray<Verbal, char> csound { '\0' };
 
 //verbal constant specific data
 static EnumArray<Verbal> VCMap;
 struct ConfigCache {
+	std::string currentGameType;
 	ieDword selectionSndFreq = 0;
 	ieDword commandSndFreq = 0;
 	ieDword boredTimeout = 3000;
@@ -110,26 +112,26 @@ struct ConfigCache {
 	int difficultyLuckMod = 0;
 	int difficultyDamageMod = 0;
 	int difficultySaveMod = 0;
+	ieDword translucentShadows = 0;
+	int fistStat = IE_CLASS;
+	Actor::stat_t stateInvisible = STATE_INVISIBLE; // used in many places, but different in engines
+	ieDword spellStatesSize = 0; // the spellStates bitfield was stored as a sequence of ints
+	int checkAbilities = false;
+	int qSlotTranslation = false;
 };
 static ConfigCache CFGCache;
 
-#define MAX_FEATV 4294967295U // 1<<32-1 (used for the triple-stat feat handling)
-
-static ResRef featSpells[ES_COUNT];
 static bool pstflags = false;
 static bool nocreate = false;
 static bool third = false;
-static bool iwd2class = false;
-//used in many places, but different in engines
-static ieDword state_invisible = STATE_INVISIBLE;
+static int IWDSound = false;
+static int ReverseToHit = true; // for every game except IWD2 we need to reverse TOHIT
 static constexpr ieWord IT_POTION = 9;
 static constexpr ieWord IT_SCROLL = 11;
 static constexpr ieWord IT_WAND = 35;
 
-static int fiststat = IE_CLASS;
-
 //conversion for 3rd ed
-static int isclass[ISCLASSES] = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 };
+static std::array<int, ISCLASSES> isclass = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 };
 
 static const int mcwasflags[ISCLASSES] = {
 	MC_WAS_FIGHTER, MC_WAS_MAGE, MC_WAS_THIEF, 0, 0, MC_WAS_CLERIC,
@@ -143,13 +145,12 @@ static const int levelslotsiwd2[ISCLASSES] = { IE_LEVELFIGHTER, IE_LEVELMAGE, IE
 					       IE_LEVELBARBARIAN, IE_LEVELBARD, IE_LEVELCLERIC, IE_LEVELDRUID, IE_LEVELMONK,
 					       IE_LEVELPALADIN, IE_LEVELRANGER, IE_LEVELSORCERER, IE_LEVELSHAMAN, IE_LEVELCLASS13 };
 
-#define BGCLASSCNT 23
 //fighter is the default level here
 //fixme, make this externalized
 //this map could probably be auto-generated BG2 class ID -> ISCLASS
-static const int levelslotsbg[BGCLASSCNT] = { ISFIGHTER, ISMAGE, ISFIGHTER, ISCLERIC, ISTHIEF,
-					      ISBARD, ISPALADIN, 0, 0, 0, 0, ISDRUID, ISRANGER, 0, 0, 0, 0, 0, 0, ISSORCERER, ISMONK,
-					      ISSHAMAN, ISCLASS13 };
+static const std::array<int, 23> levelslotsbg = { ISFIGHTER, ISMAGE, ISFIGHTER, ISCLERIC, ISTHIEF,
+						  ISBARD, ISPALADIN, 0, 0, 0, 0, ISDRUID, ISRANGER, 0, 0, 0, 0, 0, 0, ISSORCERER, ISMONK,
+						  ISSHAMAN, ISCLASS13 };
 // map isClass -> (IWD2) class ID
 static unsigned int classesiwd2[ISCLASSES] = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 };
 
@@ -169,36 +170,18 @@ static const int booksiwd2[ISCLASSES] = { -1, IE_IWD2_SPELL_WIZARD, -1, -1,
 					  IE_IWD2_SPELL_BARD, IE_IWD2_SPELL_CLERIC, IE_IWD2_SPELL_DRUID, -1,
 					  IE_IWD2_SPELL_PALADIN, IE_IWD2_SPELL_RANGER, IE_IWD2_SPELL_SORCERER, -1, -1 };
 
-//stat values are 0-255, so a byte is enough
-static EnumArray<Feat, ieByte> featStats;
-static EnumArray<Feat, ieByte> featMax;
-
-// reputation modifiers
-#define CLASS_PCCUTOFF    32
-#define CLASS_INNOCENT    155
-#define CLASS_FLAMINGFIST 156
-
 static std::vector<ActionButtonRow> GUIBTDefaults; // qslots per-class rows
 static std::vector<ActionButtonRow2> OtherGUIButtons;
 ActionButtonRow DefaultButtons = { ACT_TALK, ACT_WEAPON1, ACT_WEAPON2,
 				   ACT_QSPELL1, ACT_QSPELL2, ACT_QSPELL3, ACT_CAST, ACT_USE, ACT_QSLOT1, ACT_QSLOT2,
 				   ACT_QSLOT3, ACT_INNATE };
-static int QslotTranslation = false;
-static int DeathOnZeroStat = true;
-static int IWDSound = false;
-static ieDword TranslucentShadows = 0;
-static ieDword SpellStatesSize = 0; // the spellStates bitfield was stored as a sequence of ints
-
-//letters for char sound resolution bg1/bg2
-static EnumArray<Verbal, char> csound { '\0' };
 
 static void InitActorTables();
 
-#define DAMAGE_LEVELS 19
-
+static constexpr int DAMAGE_LEVELS = 19;
 // ANIMATION1 in dmgtypes.2da, except it only has fire, electricity, cold AND no levels
 // we have both maps in damage.2da, plus the gradient info in damageGradients
-static ResRef damageMainResources[DAMAGE_LEVELS] = {
+static std::array<ResRef, DAMAGE_LEVELS> damageMainResources = {
 	//slot 0 is not used in the original engine
 	"BLOODCR", "BLOODS", "BLOODM", "BLOODL", //blood
 	"SPFIRIMP", "SPFIRIMP", "SPFIRIMP", //fire
@@ -208,7 +191,7 @@ static ResRef damageMainResources[DAMAGE_LEVELS] = {
 	"SPDUSTY2", "SPDUSTY2", "SPDUSTY2" //disintegrate
 };
 // ANIMATION2 in dmgtypes.2da with the same limitations
-static ResRef damageSparks[DAMAGE_LEVELS] = {
+static std::array<ResRef, DAMAGE_LEVELS> damageSparks = {
 	"", "", "", "",
 	"SPBURN", "SPBURN", "SPBURN", //flames
 	"SPSPARKS", "SPSPARKS", "SPSPARKS", //sparks
@@ -217,14 +200,13 @@ static ResRef damageSparks[DAMAGE_LEVELS] = {
 	"", "", ""
 };
 
-static bool damageBlendFlags[DAMAGE_LEVELS] = { false };
+static std::array<bool, DAMAGE_LEVELS> damageBlendFlags {};
 
-#define BLOOD_GRADIENT 19
-#define FIRE_GRADIENT  19
-#define ICE_GRADIENT   71
-#define STONE_GRADIENT 93
-
-static int damageGradients[DAMAGE_LEVELS] = {
+static constexpr int BLOOD_GRADIENT = 19;
+static constexpr int FIRE_GRADIENT = 19;
+static constexpr int ICE_GRADIENT = 71;
+static constexpr int STONE_GRADIENT = 72;
+static std::array<int, DAMAGE_LEVELS> damageGradients = {
 	BLOOD_GRADIENT, BLOOD_GRADIENT, BLOOD_GRADIENT, BLOOD_GRADIENT,
 	FIRE_GRADIENT, FIRE_GRADIENT, FIRE_GRADIENT,
 	-1, -1, -1,
@@ -239,33 +221,11 @@ struct HCOverlay {
 };
 static std::array<HCOverlay, OVERLAY_COUNT> hcOverlays;
 static ieDword hcLocations = 0;
-#define HC_INVISIBLE 1
-
-// thieving skill dexterity and race boni vectors
-std::vector<std::vector<int>> skilldex;
-std::vector<std::vector<int>> skillrac;
-
-// subset of races.2da
-std::map<unsigned int, int> favoredMap;
-std::map<unsigned int, std::string> raceID2Name;
-
-// iwd2 class to-hit and apr tables read into a single object
-ResRefMap<std::vector<BABTable>> IWD2HitTable;
-std::map<int, ResRef> BABClassMap; // maps classis (not id!) to the BAB table
+constexpr int HC_INVISIBLE = 1;
 
 EnumArray<Modal, ModalStatesStruct> ModalStates;
-std::map<int, ieByte> numWeaponSlots;
-
-//for every game except IWD2 we need to reverse TOHIT
-static int ReverseToHit = true;
-static int CheckAbilities = false;
-
-// from FXOpcodes
-#define PI_DRUNK     5
-#define PI_FATIGUE   39
-#define PI_PROJIMAGE 77
 // own icon of bgturn, see BAMFontManager.cpp
-#define PI_CASTING 180
+static constexpr PI PI_CASTING = static_cast<PI>(180);
 
 static EffectRef fx_set_haste_state_ref = { "State:Hasted", -1 };
 static EffectRef fx_set_slow_state_ref = { "State:Slowed", -1 };
@@ -303,11 +263,6 @@ static EffectRef fx_animation_override_data_ref = { "AnimationOverrideData", -1 
 static EffectRef fx_save_vs_school_bonus_ref = { "SaveVsSchoolModifier", -1 };
 static EffectRef fx_set_diseased_state_ref = { "State:Diseased", -1 };
 
-//used by iwd2
-static const ResRef CripplingStrikeRef = "cripstr";
-static const ResRef DirtyFightingRef = "dirty";
-static const ResRef ArterialStrikeRef = "artstr";
-
 static int avBase, avStance;
 struct avType {
 	ResRef avresref;
@@ -327,11 +282,11 @@ Actor::Actor()
 
 	fxqueue.SetOwner(this);
 	inventory.SetOwner(this);
-	if (classcount < 0) {
-		//This block is executed only once, when the first actor is loaded
+	if (CFGCache.currentGameType != core->config.GameType) {
+		// this block is executed only once, when the first actor is loaded
+		// or in library/test mode when a new game type has been started
 		InitActorTables();
-
-		TranslucentShadows = core->GetDictionary().Get("Translucent Shadows", 0);
+		CFGCache.currentGameType = core->config.GameType;
 	}
 	static size_t maxProjectileCount = core->GetProjectileServer()->GetHighestProjectileNumber();
 	projectileImmunity.resize(maxProjectileCount);
@@ -342,40 +297,44 @@ Actor::Actor()
 	}
 
 	RollSaves();
-	spellStates = (ieDword*) calloc(SpellStatesSize, sizeof(ieDword));
+	spellStates.resize(CFGCache.spellStatesSize);
 
 	AC.SetOwner(this);
 	ToHit.SetOwner(this);
 }
 
-Actor::~Actor(void)
+Actor::~Actor()
 {
 	// The TBC initiative lists hold raw Actor*. Purge this one before it dies so no
 	// list, and neither currentTurnBasedActor/currentTurnBasedActorOld, can dangle.
 	if (core) {
 		core->tbcManager.RemoveActor(this);
 	}
+}
 
-	delete anims;
-
-	for (ScriptedAnimation* vvc : vfxQueue) {
-		delete vvc;
+FindPathRequestPriority Actor::GetFindPathRequestPriority() const
+{
+	// TBC: the rules and the shown route need the path at once
+	if (core->IsTurnBased()) {
+		return FindPathRequestPriority::Immediate;
 	}
-
-	delete attackProjectile;
-	delete polymorphCache;
-
-	free(spellStates);
+	if (IsInExtendedParty()) {
+		return FindPathRequestPriority::Highest;
+	}
+	if (IsInCombat()) {
+		return FindPathRequestPriority::High;
+	}
+	return FindPathRequestPriority::Normal;
 }
 
 void Actor::SetFistStat(ieDword stat)
 {
-	fiststat = stat;
+	CFGCache.fistStat = stat;
 }
 
 void Actor::SetDefaultActions(int qslot, ieByte slot1, ieByte slot2, ieByte slot3)
 {
-	QslotTranslation = qslot;
+	CFGCache.qSlotTranslation = qslot;
 	DefaultButtons[0] = slot1;
 	DefaultButtons[1] = slot2;
 	DefaultButtons[2] = slot3;
@@ -417,19 +376,20 @@ void Actor::SetAnimationID(stat_t animID)
 	//if the palette is locked, then it will be transferred to the new animation
 	Holder<Palette> recover = nullptr;
 	ResRef paletteResRef;
+	bool leftHandedWeapon = false;
 	ClearCurrentStanceAnims();
 	if (anims) {
+		leftHandedWeapon = anims->IsWeaponLeftHanded();
 		if (anims->lockPalette) {
-			recover = anims->PartPalettes[PAL_MAIN];
+			recover = anims->PartPalettes[PaletteType::MAIN];
 		}
 		// Take ownership so the palette won't be deleted
 		if (recover) {
-			paletteResRef = anims->PaletteResRef[PAL_MAIN];
+			paletteResRef = anims->PaletteResRef[PaletteType::MAIN];
 			if (recover->IsNamed()) {
 				recover = gamedata->GetPalette(paletteResRef);
 			}
 		}
-		delete anims;
 	}
 
 	// hacking PST no palette
@@ -440,23 +400,22 @@ void Actor::SetAnimationID(stat_t animID)
 		BaseStats[IE_COLORCOUNT] = 0;
 	}
 
-	anims = new CharAnimations(animID & 0xffff, BaseStats[IE_ARMOR_TYPE]);
+	anims = std::make_unique<CharAnimations>(animID & 0xffff, BaseStats[IE_ARMOR_TYPE]);
 	if (!anims || anims->ResRefBase.IsEmpty()) {
-		delete anims;
 		anims = nullptr;
 		Log(ERROR, "Actor", "Missing animation for {}", fmt::WideToChar { GetName() });
 		return;
 	}
 	anims->SetOffhandRef(ShieldRef);
 	anims->SetHelmetRef(HelmetRef);
-	anims->SetWeaponRef(WeaponRef);
+	anims->SetWeaponRef(WeaponRef, leftHandedWeapon);
 
 	//if we have a recovery palette, then set it back
-	assert(anims->PartPalettes[PAL_MAIN] == 0);
-	anims->PartPalettes[PAL_MAIN] = recover;
+	assert(anims->PartPalettes[PaletteType::MAIN] == nullptr);
+	anims->PartPalettes[PaletteType::MAIN] = recover;
 	if (recover) {
 		anims->lockPalette = true;
-		anims->PaletteResRef[PAL_MAIN] = paletteResRef;
+		anims->PaletteResRef[PaletteType::MAIN] = paletteResRef;
 	}
 	//bird animations are not hindered by searchmap
 	//only animations with a space of 0 in avatars.2da files use this feature
@@ -471,27 +430,30 @@ void Actor::SetAnimationID(stat_t animID)
 	// PST and EE 2.0+ use an ini to define animation data, including walk and run speed
 	// the rest had it hardcoded
 	SetBase(IE_MOVEMENTRATE, 9); // just a fallback
-	if (!core->HasFeature(GFFlags::RESDATA_INI)) {
-		// handle default speed and per-animation overrides
-		TableMgr::index_t row = TableMgr::npos;
-		static AutoTable extspeed = gamedata->LoadTable("moverate", true);
-		if (extspeed) {
-			const std::string& animHex = fmt::format("{:#04x}", animID);
-			row = extspeed->FindTableValue(0UL, animHex);
-			if (row != TableMgr::npos) {
-				int rate = extspeed->QueryFieldSigned<int>(row, 1);
-				SetBase(IE_MOVEMENTRATE, rate);
-			}
-		} else {
-			Log(MESSAGE, "Actor", "No moverate.2da found, using animation ({:#x}) for speed fallback!", animID);
+	if (core->HasFeature(GFFlags::RESDATA_INI)) {
+		SetSpeed(false);
+		return;
+	}
+
+	// handle default speed and per-animation overrides
+	TableMgr::index_t row = TableMgr::npos;
+	AutoTable extspeed = gamedata->LoadTable("moverate", true);
+	if (extspeed) {
+		const std::string& animHex = fmt::format("{:#04x}", animID);
+		row = extspeed->FindTableValue(0UL, animHex);
+		if (row != TableMgr::npos) {
+			int rate = extspeed->QueryFieldSigned<int>(row, 1);
+			SetBase(IE_MOVEMENTRATE, rate);
 		}
-		if (row == TableMgr::npos) {
-			const auto* anim = anims->GetAnimation(IE_ANI_WALK, S);
-			if (anim) {
-				SetBase(IE_MOVEMENTRATE, anim->at(0)->GetFrameCount());
-			} else {
-				Log(WARNING, "Actor", "Unable to determine movement rate for animation {:#x}!", animID);
-			}
+	} else {
+		Log(MESSAGE, "Actor", "No moverate.2da found, using animation ({:#x}) for speed fallback!", animID);
+	}
+	if (row == TableMgr::npos) {
+		const auto* anim = anims->GetAnimation(IE_ANI_WALK, S);
+		if (anim) {
+			SetBase(IE_MOVEMENTRATE, anim->at(0)->GetFrameCount());
+		} else {
+			Log(WARNING, "Actor", "Unable to determine movement rate for animation {:#x}!", animID);
 		}
 	}
 
@@ -501,14 +463,14 @@ void Actor::SetAnimationID(stat_t animID)
 
 CharAnimations* Actor::GetAnims() const
 {
-	return anims;
+	return anims.get();
 }
 
 /** Returns a Stat value (Base Value + Mod) */
 Actor::stat_t Actor::GetStat(unsigned int StatIndex) const
 {
 	if (StatIndex >= MAX_STATS) {
-		Log(ERROR, "Actor", "Invalid creature stat queried ({}), using 0!");
+		Log(ERROR, "Actor", "Invalid creature stat queried ({}), using 0!", StatIndex);
 		return 0;
 	}
 	return Modified[StatIndex];
@@ -518,7 +480,7 @@ Actor::stat_t Actor::GetStat(unsigned int StatIndex) const
 Actor::stat_t Actor::GetSafeStat(unsigned int StatIndex) const
 {
 	if (StatIndex >= MAX_STATS) {
-		Log(ERROR, "Actor", "Invalid creature stat queried ({}), using 0 instead!");
+		Log(ERROR, "Actor", "Invalid creature stat queried ({}), using 0 instead!", StatIndex);
 		return 0;
 	}
 	if (PrevStats) return PrevStats[StatIndex];
@@ -742,7 +704,9 @@ static TableMgr::index_t GetIWD2KitIndex(ieDword kit, ieDword baseclass = 0, boo
 
 		if (strict) return TableMgr::npos;
 		// this is also hit for kitted multiclasses like illusionist/thieves, who we take care of in the second loop
-		if (iwd2class) Log(DEBUG, "Actor", "GetIWD2KitIndex: didn't find kit {} at expected class {}, recalculating!", kit, baseclass);
+		if (core->HasFeature(GFFlags::LEVELSLOT_PER_CLASS)) {
+			Log(DEBUG, "Actor", "GetIWD2KitIndex: didn't find kit {} at expected class {}, recalculating!", kit, baseclass);
+		}
 	}
 
 	// no class info passed or dc/mc, so infer the kit's parent single class
@@ -762,7 +726,7 @@ TableMgr::index_t Actor::GetKitIndex(ieDword kit, ieDword baseclass) const
 {
 	TableMgr::index_t kitindex = 0;
 
-	if (iwd2class) {
+	if (creVersion == CREVersion::V2_2) {
 		return GetIWD2KitIndex(kit, baseclass);
 	}
 
@@ -781,67 +745,113 @@ TableMgr::index_t Actor::GetKitIndex(ieDword kit, ieDword baseclass) const
 	return kitindex;
 }
 
+bool Actor::IsInCombat() const
+{
+	return objects.LastTarget != 0 || // attacking someone
+		objects.LastSpellTarget != 0 || // casting at someone
+		!objects.LastTargetPos.IsInvalid() || // casting at ground
+		(Modified[IE_STATE_ID] & STATE_PANIC); // fleeing a fight
+}
+
+static ResRef GetClabIWD2(ieDword kit, ieDword baseclass)
+{
+	// callers always pass a baseclass (only exception are actions not present in iwd2: addkit and addsuperkit)
+	assert(baseclass != 0);
+
+	auto row = GetIWD2KitIndex(kit, baseclass, true);
+	bool kitMatchesClass = row != TableMgr::npos;
+
+	ResRef clab;
+	if (!kit || !kitMatchesClass) {
+		// pure class
+		clab = class2kits[baseclass].clab;
+	} else {
+		// both kit and baseclass are fine and the kit is of this baseclass
+		int idx = 0;
+		for (const auto& aKit : class2kits[baseclass].ids) {
+			if (kit & aKit) {
+				clab = class2kits[baseclass].clabs[idx];
+				break;
+			}
+			idx++;
+		}
+	}
+	assert(!clab.IsEmpty());
+	return clab;
+}
+
+// NOTE: a fighter/illusionist multiclass and illusionist/fighter dualclass would be
+// good test cases, but they don't have any clabs
+static ResRef GetClab(TableMgr::index_t row, ieDword& kitclass)
+{
+	ResRef clab;
+	auto clskit = class2kits.begin();
+	for (int cidx = 0; clskit != class2kits.end(); clskit++, cidx++) {
+		const auto& kits = class2kits[cidx].indices;
+		auto it = kits.begin();
+		for (int kidx = 0; it != kits.end(); it++, kidx++) {
+			if (row == *it) {
+				kitclass = cidx;
+				clab = class2kits[cidx].clabs[kidx];
+				return clab;
+			}
+		}
+	}
+	return clab;
+}
+
+void Actor::ApplyClab2MC(const ResRef& clab, int diff, bool remove, ieDword kitclass)
+{
+	ieDword msk = 1;
+	bool isDualClassed = IsDualClassed();
+	for (unsigned int i = 1; (i < (unsigned int) classcount) && (msk <= multiclass); i++) {
+		if (!(multiclass & msk)) {
+			msk += msk;
+			continue;
+		}
+
+		ieDword max = GetLevelInClass(i);
+		// don't apply/remove the old kit clab if the kit is disabled
+		if (i == kitclass && !IsKitInactive()) {
+			// in case of dc reactivation, we already removed the clabs on activation of new class
+			// so we shouldn't do it again as some of the effects could be permanent (oozemaster)
+			if (isDualClassed) {
+				ApplyClab(clab, max, 2, 0);
+			} else {
+				ApplyClab(clab, max, remove, diff);
+			}
+		} else {
+			ApplyClab(class2kits[i].clab, max, remove, diff);
+		}
+		msk += msk;
+	}
+}
+
 //applies a kit on the character
 bool Actor::ApplyKit(bool remove, ieDword baseclass, int diff)
 {
 	ieDword kit = GetStat(IE_KIT);
 	ieDword kitclass = 0;
 	TableMgr::index_t row = GetKitIndex(kit, baseclass);
-	ResRef clab;
-	ieDword max = 0;
 	ieDword cls = GetStat(IE_CLASS);
-	PluginHolder<TableMgr> tm;
 
 	// iwd2 has support for multikit characters, so we have more work
 	// at the same time each baseclass has its own level stat, so the logic is cleaner
 	// NOTE: in iwd2 there are no pure class options for classes with kits, a kit has to be chosen
 	// even generalist mages are a kit the same way as in the older games
-	if (iwd2class) {
-		// callers always pass a baseclass (only exception are actions not present in iwd2: addkit and addsuperkit)
-		assert(baseclass != 0);
-		row = GetIWD2KitIndex(kit, baseclass, true);
-		bool kitMatchesClass = row != TableMgr::npos;
-
-		if (!kit || !kitMatchesClass) {
-			// pure class
-			clab = class2kits[baseclass].clab;
-		} else {
-			// both kit and baseclass are fine and the kit is of this baseclass
-			int idx = 0;
-			for (const auto& aKit : class2kits[baseclass].ids) {
-				if (kit & aKit) {
-					clab = class2kits[baseclass].clabs[idx];
-					break;
-				}
-				idx++;
-			}
-		}
-		assert(!clab.IsEmpty());
+	ResRef clab;
+	if (creVersion == CREVersion::V2_2) {
+		clab = GetClabIWD2(kit, baseclass);
 		cls = baseclass;
 	} else if (row) {
 		// bg2 kit abilities
-		// this doesn't do a kitMatchesClass like above, since it is handled when applying the clab below
-		// NOTE: a fighter/illusionist multiclass and illusionist/fighter dualclass would be good test cases, but they don't have any clabs
+		// this doesn't do a kitMatchesClass like GetClabIWD2, since it is handled when applying the clab below
 		// NOTE: multiclass characters will get the clabs applied for all classes at once, so up to three times, since there are three level stats
 		// we can't rely on baseclass, since it will match only for combinations of fighters, mages and thieves.
 		// TODO: fix it — one application ensures no problems with stacking permanent effects
 		// NOTE: it can happen in normal play that we are leveling two classes at once, as some of the xp thresholds are shared (f/m at 250,000 xp).
-		bool found = false;
-		std::map<int, ClassKits>::iterator clskit = class2kits.begin();
-		for (int cidx = 0; clskit != class2kits.end(); clskit++, cidx++) {
-			std::vector<TableMgr::index_t> kits = class2kits[cidx].indices;
-			auto it = kits.begin();
-			for (int kidx = 0; it != kits.end(); it++, kidx++) {
-				if (row == *it) {
-					kitclass = cidx;
-					clab = class2kits[cidx].clabs[kidx];
-					found = true;
-					clskit = --class2kits.end(); // break out of the outer loop too
-					break;
-				}
-			}
-		}
-		if (!found) {
+		clab = GetClab(row, kitclass);
+		if (clab.IsEmpty()) {
 			Log(ERROR, "Actor", "ApplyKit: could not look up the requested kit ({}), skipping!", kit);
 			return false;
 		}
@@ -852,34 +862,17 @@ bool Actor::ApplyKit(bool remove, ieDword baseclass, int diff)
 
 	//multi class
 	if (multiclass) {
-		ieDword msk = 1;
-		for (unsigned int i = 1; (i < (unsigned int) classcount) && (msk <= multiclass); i++) {
-			if (multiclass & msk) {
-				max = GetLevelInClass(i);
-				// don't apply/remove the old kit clab if the kit is disabled
-				if (i == kitclass && !IsKitInactive()) {
-					// in case of dc reactivation, we already removed the clabs on activation of new class
-					// so we shouldn't do it again as some of the effects could be permanent (oozemaster)
-					if (IsDualClassed()) {
-						ApplyClab(clab, max, 2, 0);
-					} else {
-						ApplyClab(clab, max, remove, diff);
-					}
-				} else {
-					ApplyClab(class2kits[i].clab, max, remove, diff);
-				}
-			}
-			msk += msk;
-		}
+		ApplyClab2MC(clab, diff, remove, kitclass);
 		return true;
 	}
+
 	//single class
 	if (cls >= (ieDword) classcount) {
 		return false;
 	}
-	max = GetLevelInClass(cls);
+	ieDword max = GetLevelInClass(cls);
 	// iwd2 has clabs for kits and classes in the same table
-	if (kitclass == cls || iwd2class) {
+	if (kitclass == cls || creVersion == CREVersion::V2_2) {
 		ApplyClab(clab, max, remove, diff);
 	} else {
 		ApplyClab(class2kits[cls].clab, max, remove, diff);
@@ -1125,7 +1118,13 @@ static void pcf_class(Actor* actor, ieDword /*oldValue*/, ieDword newValue)
 	//in case of iwd2. Maybe we need a custom quickslots flag here.
 	// also ensure multiclass is set early, since GetActiveClass relies on it
 	actor->ResetMC();
-	actor->InitButtons(actor->GetActiveClass(), !iwd2class || actor->Ticks == 0);
+	actor->InitButtons(actor->GetActiveClass(), actor->creVersion != CREVersion::V2_2);
+	if (actor->creVersion == CREVersion::V2_2 && actor->Ticks == 0 && actor->PCStats) {
+		// force reset only the first 3 hardcoded action buttons
+		actor->PCStats->QSlots[0] = DefaultButtons[0];
+		actor->PCStats->QSlots[1] = DefaultButtons[1];
+		actor->PCStats->QSlots[2] = DefaultButtons[2];
+	}
 	actor->ChangeSorcererType(newValue);
 }
 
@@ -1214,6 +1213,12 @@ static void pcf_extstate(Actor* actor, ieDword oldValue, ieDword State)
 	}
 }
 
+// just for easier debugging
+static void SetBaseHP(Actor* actor, ieDword hp)
+{
+	actor->BaseStats[IE_HITPOINTS] = hp;
+}
+
 static void pcf_hitpoint(Actor* actor, ieDword oldValue, ieDword hp)
 {
 	if (actor->Timers.checkHP == 2) return;
@@ -1230,7 +1235,7 @@ static void pcf_hitpoint(Actor* actor, ieDword oldValue, ieDword hp)
 		hp = minhp;
 	}
 	if ((signed) hp <= 0) {
-		actor->Die(NULL);
+		actor->Die(nullptr);
 	} else {
 		// in testing it popped up somewhere between 39% and 25.3% (single run) -> 1/3
 		if (signed(3 * oldValue) > maxhp && signed(3 * hp) < maxhp) {
@@ -1238,7 +1243,7 @@ static void pcf_hitpoint(Actor* actor, ieDword oldValue, ieDword hp)
 		}
 	}
 
-	actor->BaseStats[IE_HITPOINTS] = hp;
+	SetBaseHP(actor, hp);
 	actor->Modified[IE_HITPOINTS] = hp;
 	// don't fire off events if nothing changed, which can happen when called indirectly
 	if (oldValue != hp && actor->InParty) {
@@ -1257,7 +1262,7 @@ static void pcf_maxhitpoint(Actor* actor, ieDword /*oldValue*/, ieDword /*newVal
 static void pcf_minhitpoint(Actor* actor, ieDword /*oldValue*/, ieDword hp)
 {
 	if ((signed) hp > (signed) actor->BaseStats[IE_HITPOINTS]) {
-		actor->BaseStats[IE_HITPOINTS] = hp;
+		SetBaseHP(actor, hp);
 		//passing 0 because it is ignored anyway
 		pcf_hitpoint(actor, 0, hp);
 	}
@@ -1267,8 +1272,8 @@ static void pcf_stat(Actor* actor, ieDword newValue, ieDword stat)
 {
 	if ((signed) newValue <= 0) {
 		static EffectRef fx_minimum_base_stats_ref = { "MinimumBaseStats", -1 };
-		if (DeathOnZeroStat && !actor->fxqueue.HasEffectWithParam(fx_minimum_base_stats_ref, 1)) {
-			actor->Die(NULL);
+		if (core->HasFeature(GFFlags::DEATH_ON_ZERO_STAT) && !actor->fxqueue.HasEffectWithParam(fx_minimum_base_stats_ref, 1)) {
+			actor->Die(nullptr);
 		} else {
 			actor->Modified[stat] = 1;
 		}
@@ -1291,12 +1296,13 @@ static void pcf_stat_wis(Actor* actor, ieDword oldValue, ieDword newValue)
 	if (third) {
 		int oldBonus = actor->GetAbilityBonus(IE_WIS, oldValue);
 		actor->Modified[IE_SAVEWILL] += actor->GetAbilityBonus(IE_WIS) - oldBonus;
-	} else if (pstflags) {
+	} else {
 		// also gives a +1 Luck bonus at 15, 18, and 25
-		AutoTable luckbon = gamedata->LoadTable("luckbon", true);
-		assert(luckbon);
-		int oldBonus = luckbon->QueryFieldSigned<int>(oldValue, 0);
-		actor->BaseStats[IE_LUCK] += luckbon->QueryFieldSigned<int>(newValue, 0) - oldBonus;
+		static AutoTable luckbon = gamedata->LoadTable("luckbon", true);
+		if (luckbon) {
+			int oldBonus = luckbon->QueryFieldSigned<int>(oldValue, 0);
+			actor->Modified[IE_LUCK] += luckbon->QueryFieldSigned<int>(newValue, 0) - oldBonus;
+		}
 	}
 }
 
@@ -1330,7 +1336,7 @@ static void pcf_xp(Actor* actor, ieDword /*oldValue*/, ieDword /*newValue*/)
 {
 	// check if we reached a new level
 	ieDword pc = actor->InParty;
-	if (pc && !actor->GotLUFeedback) {
+	if (pc && !actor->GotLUFeedback && core->GetGUIScriptEngine()) {
 		auto ret = core->GetGUIScriptEngine()->RunFunction("LUCommon", "CanLevelUp", pc, true);
 		if (!ret.Value<bool>()) return;
 
@@ -1349,7 +1355,8 @@ static void pcf_gold(Actor* actor, ieDword /*oldValue*/, ieDword /*newValue*/)
 {
 	//this function will make a party member automatically donate their
 	//gold to the party pool, not the same as in the original engine
-	if (actor->InParty) {
+	// disable for test runners, so saves appear identical
+	if (actor->InParty && !core->config.UseAsLibrary) {
 		Game* game = core->GetGame();
 		game->AddGold(actor->BaseStats[IE_GOLD]);
 		actor->BaseStats[IE_GOLD] = 0;
@@ -1396,7 +1403,7 @@ static void handle_overlay(Actor* actor, ieDword idx)
 	if (idx >= OVERLAY_COUNT || actor->FindOverlay(idx)) return;
 
 	ResRef overlayGfx = OverrideVVC(actor, idx);
-	ScriptedAnimation* sca = gamedata->GetScriptedAnimation(overlayGfx, false);
+	auto sca = gamedata->GetScriptedAnimation(overlayGfx, false);
 
 	if (!sca) {
 		return;
@@ -1408,8 +1415,7 @@ static void handle_overlay(Actor* actor, ieDword idx)
 	// this is just a guess, maybe there are extra conditions
 	// IE_AVATARREMOVAL and unscheduled get handled by not drawing anything at all
 	// MC_ENABLED is not perfectly understood
-	if (!actor->InParty && actor->Modified[IE_STATE_ID] & state_invisible && !(hcOverlays[idx].flags & HC_INVISIBLE)) {
-		delete sca;
+	if (!actor->InParty && actor->Modified[IE_STATE_ID] & CFGCache.stateInvisible && !(hcOverlays[idx].flags & HC_INVISIBLE)) {
 		return;
 	}
 
@@ -1417,7 +1423,7 @@ static void handle_overlay(Actor* actor, ieDword idx)
 	if (flag) {
 		sca->ZOffset = -1;
 	}
-	actor->AddVVCell(sca);
+	actor->AddVVCell(std::move(sca));
 }
 
 //de/activates the entangle overlay
@@ -1504,11 +1510,12 @@ static void pcf_web(Actor* actor, ieDword oldValue, ieDword newValue)
 //de/activates the spell bounce background
 static void pcf_bounce(Actor* actor, ieDword oldValue, ieDword newValue)
 {
-	if (newValue) {
+	// there is none for those that just bounce whole spell levels
+	if (newValue & ~BNC_LEVEL) {
 		handle_overlay(actor, OV_BOUNCE);
 		return;
 	}
-	if (oldValue) {
+	if (oldValue & ~BNC_LEVEL) {
 		actor->RemoveVVCells(OV_BOUNCE);
 	}
 }
@@ -1520,7 +1527,7 @@ static void pcf_alignment(Actor* actor, ieDword /*oldValue*/, ieDword /*newValue
 
 static void pcf_avatarremoval(Actor* actor, ieDword /*oldValue*/, ieDword newValue)
 {
-	const Map* map = actor->GetCurrentArea();
+	Map* map = actor->GetCurrentArea();
 	if (!map) return;
 
 	if (newValue) {
@@ -1539,9 +1546,21 @@ static void pcf_dbutton(Actor* actor, ieDword /*oldValue*/, ieDword /*newValue*/
 }
 
 //no separate values (changes are permanent)
-static void pcf_intoxication(Actor* actor, ieDword /*oldValue*/, ieDword newValue)
+static void pcf_intoxication(Actor* actor, ieDword oldValue, ieDword newValue)
 {
-	actor->BaseStats[IE_INTOXICATION] = newValue;
+	AutoTable intoxCon = gamedata->LoadTable("intoxcon", true);
+	ieDword maxIntox = 100; // maximum_values[IE_INTOXICATION]
+	int diff = static_cast<int>(newValue - oldValue);
+
+	if (intoxCon) {
+		const std::string& con = fmt::format("{}", actor->GetStat(IE_CON));
+		maxIntox = intoxCon->QueryFieldUnsigned<ieDword>(con, "INTOXICATION_CAP");
+		int intoxRate = intoxCon->QueryFieldSigned<int>(con, "INTOXICATION_RATE");
+		// not capped for negatives (curing), so it can happen faster during rest
+		diff = std::min(diff, intoxRate);
+	}
+	actor->BaseStats[IE_INTOXICATION] = std::min<ieDword>(std::max(0, static_cast<int>(oldValue) + diff), maxIntox);
+	actor->Modified[IE_INTOXICATION] = actor->BaseStats[IE_INTOXICATION];
 }
 
 static void pcf_color(Actor* actor, ieDword /*oldValue*/, ieDword /*newValue*/)
@@ -1618,11 +1637,6 @@ static const PostChangeFunctionType post_change_functions[MAX_STATS] = {
 	nullptr, nullptr, nullptr, nullptr, pcf_morale, pcf_bounce, nullptr, nullptr //ff
 };
 
-#define COL_MAIN     0
-#define COL_SPARKS   1
-#define COL_GRADIENT 2
-#define COL_BLEND    3
-
 /* returns the ISCLASS for the class based on name */
 static int IsClassFromName(const std::string& name)
 {
@@ -1694,6 +1708,7 @@ GEM_EXPORT void UpdateActorConfig()
 
 	// iwd has a config option for leniency
 	CFGCache.noExtraDifficultyDmg = core->GetDictionary().Get("Suppress Extra Difficulty Damage", 0);
+	CFGCache.translucentShadows = core->GetDictionary().Get("Translucent Shadows", 0);
 }
 
 static void ReadModalStates()
@@ -1722,7 +1737,7 @@ static void InitActorTables()
 	pstflags = core->HasFeature(GFFlags::PST_STATE_FLAGS) != 0;
 	nocreate = core->HasFeature(GFFlags::NO_NEW_VARIABLES) != 0;
 	third = core->HasFeature(GFFlags::RULES_3ED) != 0;
-	iwd2class = core->HasFeature(GFFlags::LEVELSLOT_PER_CLASS) != 0;
+	bool iwd2class = core->HasFeature(GFFlags::LEVELSLOT_PER_CLASS) != 0;
 	// iwd2 has some different base class names
 	if (iwd2class) {
 		isclassnames[ISTHIEF] = "ROGUE";
@@ -1730,24 +1745,20 @@ static void InitActorTables()
 	}
 
 	if (pstflags) {
-		state_invisible = STATE_PST_INVIS;
+		CFGCache.stateInvisible = STATE_PST_INVIS;
 	} else {
-		state_invisible = STATE_INVISIBLE;
+		CFGCache.stateInvisible = STATE_INVISIBLE;
 	}
 
-	if (core->HasFeature(GFFlags::CHALLENGERATING)) {
-		sharexp = SX_DIVIDE | SX_COMBAT | SX_CR;
-	} else {
-		sharexp = SX_DIVIDE | SX_COMBAT;
-	}
 	ReverseToHit = core->HasFeature(GFFlags::REVERSE_TOHIT);
-	CheckAbilities = core->HasFeature(GFFlags::CHECK_ABILITIES);
-	DeathOnZeroStat = core->HasFeature(GFFlags::DEATH_ON_ZERO_STAT);
+	CFGCache.checkAbilities = core->HasFeature(GFFlags::CHECK_ABILITIES);
 	IWDSound = core->HasFeature(GFFlags::SOUNDS_INI);
 
 	//this table lists skill groups assigned to classes
 	//it is theoretically possible to create hybrid classes
 	AutoTable tm = gamedata->LoadTable("clskills");
+	AutoTable weaponMisc = gamedata->LoadTable("clswpbon", true);
+	assert(weaponMisc);
 	if (tm) {
 		classcount = tm->GetRowCount();
 		noProfPenalty.resize(classcount);
@@ -1755,6 +1766,8 @@ static void InitActorTables()
 		bookTypes.resize(classcount);
 		castingStat.resize(classcount);
 		iwd2SPLTypes.resize(classcount);
+		class2kits.clear();
+		isclass.fill(0);
 
 		ieDword bitmask = 1;
 
@@ -1826,7 +1839,8 @@ static void InitActorTables()
 			class2kits[i].clab = ResRef(field);
 			class2kits[i].className = rowname;
 
-			noProfPenalty[i] = tm->QueryFieldSigned<int>(rowname, "NO_PROF");
+			// ignoring kits, since nobody cares about this
+			noProfPenalty[i] = -1 * weaponMisc->QueryFieldSigned<int>(rowname, "ZERO_SKILL_THAC0");
 
 			bitmask <<= 1;
 		}
@@ -1850,19 +1864,20 @@ static void InitActorTables()
 	tm = gamedata->LoadTable("damage");
 	if (tm) {
 		for (int i = 0; i < DAMAGE_LEVELS; i++) {
-			ResRef tmp = tm->QueryField(i, COL_MAIN);
+			const auto& rowName = tm->GetRowName(i);
+			ResRef tmp = tm->QueryField(rowName, "MAIN");
 			damageMainResources[i] = tmp;
 			if (IsStar(damageMainResources[i])) {
 				damageMainResources[i].Reset();
 			}
-			tmp = tm->QueryField(i, COL_SPARKS);
+			tmp = tm->QueryField(rowName, "SPARKS");
 			damageSparks[i] = tmp;
 			if (IsStar(damageSparks[i])) {
 				damageSparks[i].Reset();
 			}
-			damageGradients[i] = tm->QueryFieldSigned<int>(i, COL_GRADIENT);
+			damageGradients[i] = tm->QueryFieldSigned<int>(rowName, "GRADIENT");
 
-			uint8_t value = tm->QueryFieldUnsigned<uint8_t>(i, COL_BLEND);
+			uint8_t value = tm->QueryFieldUnsigned<uint8_t>(rowName, "BLEND");
 			damageBlendFlags[i] = value > 0;
 		}
 	}
@@ -1931,8 +1946,8 @@ static void InitActorTables()
 
 	tm = gamedata->LoadTable("mdfeats", true);
 	if (tm) {
-		for (int i = 0; i < ES_COUNT; i++) {
-			featSpells[i] = tm->QueryField(i, 0);
+		for (const ModalFeat i : EnumIterator<ModalFeat>()) {
+			featSpells[i] = tm->QueryField(static_cast<int>(i), 0);
 		}
 	}
 
@@ -1964,19 +1979,22 @@ static void InitActorTables()
 	if (!tm) {
 		error("Actor", "Missing classes.2da!");
 	}
+
 	if (iwd2class) {
 		// we need to set up much less here due to a saner class/level system in 3ed
 		Log(MESSAGE, "Actor", "Examining IWD2-style classes.2da");
 		AutoTable tht;
+		IWD2HitTable.clear();
+		BABClassMap.clear();
 		for (int i = 0; i < (int) tm->GetRowCount(); i++) {
 			const auto& classname = tm->GetRowName(i);
 			int classis = IsClassFromName(classname);
-			ieDword classID = tm->QueryFieldUnsigned<ieDword>(classname, "ID");
+			ieDword classID = tm->QueryFieldUnsigned<ieDword>(classname, "CLASSID");
 			ieDword classcol = tm->QueryFieldUnsigned<ieDword>(classname, "CLASS"); // only real classes have this column at 0
 			ResRef clab = tm->QueryField(classname, "CLAB");
 			if (classcol) {
 				// kit ids are in hex
-				classID = strtounsigned<ieDword>(tm->QueryField(classname, "ID").c_str(), nullptr, 16);
+				classID = strtounsigned<ieDword>(tm->QueryField(classname, "CLASSID").c_str(), nullptr, 16);
 				class2kits[classcol].indices.push_back(i);
 				class2kits[classcol].ids.push_back(classID);
 				class2kits[classcol].clabs.emplace_back(clab);
@@ -1985,7 +2003,7 @@ static void InitActorTables()
 			} else if (i < classcount) {
 				// populate classesiwd2
 				// we need the id of the isclass name, not the current one
-				ieDword cid = tm->QueryFieldUnsigned<ieDword>(isclassnames[i], "ID");
+				ieDword cid = tm->QueryFieldUnsigned<ieDword>(isclassnames[i], "CLASSID");
 				classesiwd2[i] = cid;
 
 				class2kits[classID].clab = clab;
@@ -2028,10 +2046,11 @@ static void InitActorTables()
 			AppendFormat(buffer, "ToHit: {} ", tohit);
 			AppendFormat(buffer, "XPCap: {}", xpCap[classis]);
 
-			Log(DEBUG, "Actor", "{}", buffer);
+			Log(MESSAGE, "Actor", "{}", buffer);
 		}
 	} else {
 		AutoTable hptm;
+		AutoTable clasText = gamedata->LoadTable("clastext", true);
 
 		Log(MESSAGE, "Actor", "Examining classes.2da");
 		// iwd2 just uses levelslotsiwd2 instead
@@ -2044,7 +2063,7 @@ static void InitActorTables()
 			const std::string& classname = tm->GetRowName(i);
 			//make sure we have a valid classid, then decrement
 			//it to get the correct array index
-			tmpindex = tm->QueryFieldUnsigned<ieDword>(classname, "ID");
+			tmpindex = clasText->QueryFieldUnsigned<ieDword>(classname, "CLASSID");
 			if (!tmpindex)
 				continue;
 			className2ID[classname] = tmpindex;
@@ -2056,7 +2075,7 @@ static void InitActorTables()
 			//i.e. barbarians would overwrite fighters in bg2
 			if (!levelStats[tmpindex].empty()) {
 				AppendFormat(buffer, "Already Found!");
-				Log(DEBUG, "Actor", "{}", buffer);
+				Log(MESSAGE, "Actor", "{}", buffer);
 				continue;
 			}
 
@@ -2086,7 +2105,7 @@ static void InitActorTables()
 					AppendFormat(buffer, "HPROLLMAXLVL: {}", conBonLevel);
 					if (conBonLevel) maxLevelForHpRoll[tmpindex] = conBonLevel;
 				}
-				Log(DEBUG, "Actor", "{}", buffer);
+				Log(MESSAGE, "Actor", "{}", buffer);
 				continue;
 			}
 
@@ -2104,7 +2123,7 @@ static void InitActorTables()
 					break;
 				if ((1 << j) & tmpclass) {
 					//save the IE_LEVEL information
-					const std::string& currentname = tm->GetRowName(tm->FindTableValue("ID", j + 1));
+					const std::string& currentname = clasText->GetRowName(clasText->FindTableValue("CLASSID", j + 1));
 					classis = IsClassFromName(currentname);
 					if (classis >= 0) {
 						//search for the current class in the split of the names to get it's
@@ -2149,7 +2168,7 @@ static void InitActorTables()
 			AppendFormat(buffer, "HPROLLMAXLVL: {} ", maxLevelForHpRoll[tmpindex]);
 			AppendFormat(buffer, "DS: {} ", dualSwap[tmpindex]);
 			AppendFormat(buffer, "MULTI: {}", multiclassIDs[tmpindex]);
-			Log(DEBUG, "Actor", "{}", buffer);
+			Log(MESSAGE, "Actor", "{}", buffer);
 		}
 	}
 	Log(MESSAGE, "Actor", "Finished examining classes.2da");
@@ -2158,13 +2177,14 @@ static void InitActorTables()
 	if (!iwd2class) {
 		tm = gamedata->LoadTable("numwslot", true);
 		if (tm) {
+			numWeaponSlots.clear();
 			TableMgr::index_t rowcount = tm->GetRowCount();
 			for (TableMgr::index_t i = 0; i < rowcount; i++) {
 				const auto& cls = tm->GetRowName(i);
 				auto it = className2ID.find(cls);
 				int id = 0;
 				if (it != className2ID.end()) id = it->second;
-				numWeaponSlots[id] = std::min<ieByte>(4, tm->QueryFieldUnsigned<ieByte>(i, 0));
+				numWeaponSlots[id] = std::min<ieByte>(4, tm->QueryFieldUnsigned<ieByte>(cls, "SLOTS"));
 			}
 		}
 	}
@@ -2180,7 +2200,7 @@ static void InitActorTables()
 			const std::string& rowName = fmt::to_string(i);
 			// kit usability is in hex and is sometimes used as the kit ID,
 			// while other times ID is the baseclass constant or-ed with the index
-			ieDword kitUsability = strtounsigned<ieDword>(tm->QueryField(rowName, "UNUSABLE").c_str(), NULL, 16);
+			ieDword kitUsability = strtounsigned<ieDword>(tm->QueryField(rowName, "UNUSABLE").c_str(), nullptr, 16);
 			int classID = tm->QueryFieldSigned<int>(rowName, "CLASS");
 			ResRef clab = tm->QueryField(rowName, "ABILITIES");
 			const std::string& kitName = tm->QueryField(rowName, "ROWNAME");
@@ -2229,6 +2249,8 @@ static void InitActorTables()
 	if (tm) {
 		TableMgr::index_t rowcount = tm->GetRowCount();
 		TableMgr::index_t colcount = tm->GetColumnCount();
+		stat2skill.clear();
+		skillstats.clear();
 		for (TableMgr::index_t i = 0; i < rowcount; i++) {
 			skillstats[i] = std::vector<int>();
 			for (TableMgr::index_t j = 0; j < colcount; j++) {
@@ -2252,6 +2274,7 @@ static void InitActorTables()
 	if (tm) {
 		TableMgr::index_t skilldexNCols = tm->GetColumnCount();
 		TableMgr::index_t skilldexNRows = tm->GetRowCount();
+		skilldex.clear();
 		skilldex.reserve(skilldexNRows);
 
 		for (TableMgr::index_t i = 0; i < skilldexNRows; i++) {
@@ -2280,6 +2303,7 @@ static void InitActorTables()
 	if (tm) {
 		TableMgr::index_t cols = tm->GetColumnCount();
 		TableMgr::index_t rows = tm->GetRowCount();
+		skillrac.clear();
 		skillrac.reserve(rows);
 
 		for (TableMgr::index_t i = 0; i < rows; i++) {
@@ -2306,9 +2330,9 @@ static void InitActorTables()
 	tm = gamedata->LoadTable("avprefix");
 	avBase = 0;
 	if (tm) {
-		TableMgr::index_t count = tm->GetRowCount();
-		if (count > 0 && count < 8) {
-			avPrefix.resize(count - 1);
+		TableMgr::index_t avpCount = tm->GetRowCount();
+		if (avpCount > 0 && avpCount < 8) {
+			avPrefix.resize(avpCount - 1);
 			avBase = tm->QueryFieldSigned<int>(0, 0);
 			const auto& poi = tm->QueryField(0, 1);
 			if (poi[0] != '*') {
@@ -2327,14 +2351,16 @@ static void InitActorTables()
 	}
 
 	// races table
-	tm = gamedata->LoadTable("races");
+	tm = gamedata->LoadTable("racetext");
 	if (tm && !pstflags) {
 		TableMgr::index_t racesNRows = tm->GetRowCount();
 
+		favoredMap.clear();
+		raceID2Name.clear();
 		for (TableMgr::index_t i = 0; i < racesNRows; i++) {
-			int raceID = tm->QueryFieldSigned<int>(i, 3);
-			int favClass = tm->QueryFieldSigned<int>(i, 8);
 			const auto& raceName = tm->GetRowName(i);
+			int raceID = tm->QueryFieldSigned<int>(raceName, "ID");
+			int favClass = tm->QueryFieldSigned<int>(raceName, "FAVORED_CLASS");
 			favoredMap.emplace(raceID, favClass);
 			raceID2Name.emplace(raceID, raceName);
 		}
@@ -2348,20 +2374,20 @@ static void InitActorTables()
 		if (numstates > 0) {
 			//rounding up
 			// iwd1 has a practically empty ids though, so force a minimum
-			SpellStatesSize = std::max(6, (numstates >> 5) + 1);
+			CFGCache.spellStatesSize = std::max(6, (numstates >> 5) + 1);
 		}
 	} else {
-		SpellStatesSize = 6;
+		CFGCache.spellStatesSize = 6;
 	}
 
 	// modal actions/state data
 	ReadModalStates();
 }
 
-void Actor::SetLockedPalette(const ieDword* gradients)
+void Actor::SetLockedPalette(const ieDword* gradients, bool equipment)
 {
 	if (!anims) return; //cannot apply it (yet)
-	anims->LockPalette(gradients);
+	anims->LockPalette(gradients, equipment);
 }
 
 void Actor::UnlockPalette()
@@ -2373,7 +2399,7 @@ void Actor::UnlockPalette()
 
 void Actor::AddAnimation(const ResRef& resource, int gradient, int height, int flags)
 {
-	ScriptedAnimation* sca = gamedata->GetScriptedAnimation(resource, false);
+	auto sca = gamedata->GetScriptedAnimation(resource, false);
 	if (!sca)
 		return;
 	sca->ZOffset = height;
@@ -2387,7 +2413,7 @@ void Actor::AddAnimation(const ResRef& resource, int gradient, int height, int f
 	if (gradient != -1) {
 		sca->SetPalette(gradient, 4);
 	}
-	AddVVCell(sca);
+	AddVVCell(std::move(sca));
 }
 
 ieDword Actor::GetSpellFailure(bool arcana) const
@@ -2497,7 +2523,6 @@ void Actor::PlayDamageAnimation(int type, bool hit)
 		flags |= AA_BLEND;
 	}
 
-	Log(COMBAT, "Actor", "Damage animation type: {}", type);
 	const Effect* fx;
 	int sparkType = 0;
 	int gradientType = damageGradients[type];
@@ -2543,6 +2568,9 @@ void Actor::PlayDamageAnimation(int type, bool hit)
 		case 17:
 		case 18: //disintegrate
 			break;
+		default:
+			Log(ERROR, "Actor", "Unknown damage animation type: {} ({})!", type & 255, type);
+			return;
 	}
 
 	if (hit) {
@@ -2584,12 +2612,10 @@ bool Actor::SetStat(unsigned int StatIndex, stat_t Value, int pcf)
 	if (Modified[StatIndex] != Value) {
 		Modified[StatIndex] = Value;
 	}
-	if (previous != Value) {
-		if (pcf) {
-			PostChangeFunctionType f = post_change_functions[StatIndex];
-			if (f) {
-				(*f)(this, previous, Value);
-			}
+	if (previous != Value && pcf) {
+		PostChangeFunctionType f = post_change_functions[StatIndex];
+		if (f) {
+			(*f)(this, previous, Value);
 		}
 	}
 	return true;
@@ -2634,8 +2660,6 @@ bool Actor::SetBaseNoPCF(unsigned int StatIndex, stat_t Value)
 	Value = ClampStat(StatIndex, Value);
 	BaseStats[StatIndex] = Value;
 
-	//if already initialized, then the modified stats
-	//might need to run the post change function (stat change can kill actor)
 	SetStat(StatIndex, Value + diff, 0);
 	return true;
 }
@@ -2660,10 +2684,10 @@ bool Actor::SetBaseBit(unsigned int StatIndex, stat_t Value, bool setreset)
 	return true;
 }
 
-void Actor::AddPortraitIcon(ieByte icon)
+void Actor::AddPortraitIcon(PI icon)
 {
 	if (!InParty && applyingEffect && KnowsEffect(*applyingEffect)) {
-		PCStatsStruct::state_t state = icon;
+		PCStatsStruct::state_t state = static_cast<PCStatsStruct::state_t>(icon);
 		if (std::find(knownStates.begin(), knownStates.end(), state) == knownStates.end() && knownStates.size() < MAX_PORTRAIT_ICONS) {
 			knownStates.push_back(state);
 		}
@@ -2671,17 +2695,17 @@ void Actor::AddPortraitIcon(ieByte icon)
 	if (!PCStats) {
 		return;
 	}
-	PCStats->EnableState(icon);
+	PCStats->EnableState(UnderType(icon));
 }
 
-void Actor::DisablePortraitIcon(ieByte icon)
+void Actor::DisablePortraitIcon(PI icon)
 {
-	PCStatsStruct::state_t state = icon;
+	PCStatsStruct::state_t state = static_cast<PCStatsStruct::state_t>(icon);
 	knownStates.erase(std::remove(knownStates.begin(), knownStates.end(), state), knownStates.end());
 	if (!PCStats) {
 		return;
 	}
-	PCStats->DisableState(icon);
+	PCStats->DisableState(UnderType(icon));
 }
 
 std::string Actor::GetStateString() const
@@ -2783,7 +2807,7 @@ void Actor::CheckPuppet(Actor* puppet, ieDword type)
 
 	switch (type) {
 		case 1:
-			Modified[IE_STATE_ID] |= state_invisible;
+			Modified[IE_STATE_ID] |= CFGCache.stateInvisible;
 			//also set the improved invisibility flag where available
 			if (!pstflags) {
 				Modified[IE_STATE_ID] |= STATE_INVIS2;
@@ -2796,8 +2820,11 @@ void Actor::CheckPuppet(Actor* puppet, ieDword type)
 				return;
 			}
 			Modified[IE_HELD] = 1;
-			AddPortraitIcon(PI_PROJIMAGE);
+			AddPortraitIcon(PI::PROJIMAGE);
 			Modified[IE_STATE_ID] |= STATE_HELPLESS;
+			break;
+		default:
+			Log(ERROR, "Actor", "Unknown puppet type: {}!", type);
 			break;
 	}
 	Modified[IE_PUPPETTYPE] = type;
@@ -2819,9 +2846,7 @@ Actor::stats_t Actor::ResetStats(bool init)
 	}
 	knownStates.clear();
 	ForgetEndedEffects();
-	if (SpellStatesSize) {
-		memset(spellStates, 0, sizeof(ieDword) * SpellStatesSize);
-	}
+	spellStates.assign(CFGCache.spellStatesSize, 0);
 	AC.ResetAll();
 	ToHit.ResetAll(); // effects can result in the change of any of the boni, so we need to reset all
 
@@ -2849,9 +2874,7 @@ void Actor::AddEffects(EffectQueue&& fx)
 	fx.SetOwner(this);
 	fx.AddAllEffects(this, Pos);
 
-	if (SpellStatesSize) {
-		memset(spellStates, 0, sizeof(ieDword) * SpellStatesSize);
-	}
+	spellStates.assign(CFGCache.spellStatesSize, 0);
 	//also clear the spell bonuses just given, they will be
 	//recalculated below again
 	spellbook.ClearBonus();
@@ -2861,10 +2884,31 @@ void Actor::AddEffects(EffectQueue&& fx)
 	RefreshEffects(first, prev);
 }
 
+// add wisdom/casting_ability bonus spells
+static void AddBonusSpells(Actor* actor)
+{
+	if (actor->spellbook.IsIWDSpellBook()) {
+		// check each class separately for the casting stat and booktype (luckily there is no bonus for domain spells)
+		for (int i = 0; i < ISCLASSES; ++i) {
+			int level = actor->GetClassLevel(i);
+			int booktype = booksiwd2[i]; // ieIWD2SpellType
+			if (!level || booktype == -1) {
+				continue;
+			}
+			level = actor->Modified[castingStat[classesiwd2[i]]];
+			actor->spellbook.BonusSpells(booktype, level);
+		}
+	} else if (actor->GetClericLevel() || actor->GetDruidLevel() || (!actor->GetPaladinLevel() && !actor->GetRangerLevel())) {
+		// paladins and rangers get no bonus spells for wisdom (B254)
+		int level = actor->Modified[IE_WIS];
+		actor->spellbook.BonusSpells(IE_SPELL_TYPE_PRIEST, level);
+	}
+}
+
 void Actor::RefreshEffects(bool first, const stats_t& previous)
 {
 	// some VVCs are controlled by stats (and so by PCFs), the rest have 'effect_owned' set
-	for (ScriptedAnimation* vvc : vfxQueue) {
+	for (auto& vvc : vfxQueue) {
 		if (vvc->effect_owned) vvc->active = false;
 	}
 
@@ -2903,7 +2947,7 @@ void Actor::RefreshEffects(bool first, const stats_t& previous)
 	}
 
 	//move this further down if needed
-	PrevStats = NULL;
+	PrevStats = nullptr;
 
 	for (auto& trigger : triggers) {
 		trigger.flags |= TEF_PROCESSED_EFFECTS;
@@ -2962,7 +3006,15 @@ void Actor::RefreshEffects(bool first, const stats_t& previous)
 		Timers.checkHPTime = game->GetGameTime();
 	} else if (Timers.checkHP && Timers.checkHPTime != game->GetGameTime()) {
 		Timers.checkHP = 0;
-		if (!(BaseStats[IE_STATE_ID] & STATE_DEAD)) pcf_hitpoint(this, 0, BaseStats[IE_HITPOINTS]);
+		ieDword newHP = BaseStats[IE_HITPOINTS];
+		// almost all games start their clocks at 2100 GameTime seconds
+		// only fix up the bonus after character generation, not after every load
+		if (core->GetGame()->GameTime <= core->Time.startingTime * core->Time.defaultTicksPerSec + 1) {
+			newHP += Timers.lastConBonus;
+		}
+		if (!(BaseStats[IE_STATE_ID] & STATE_DEAD)) {
+			pcf_hitpoint(this, 0, newHP);
+		}
 	}
 
 	// apply haste bonuses to attacks per round, possibly exceeding the limit of 5
@@ -3006,29 +3058,18 @@ void Actor::RefreshEffects(bool first, const stats_t& previous)
 		}
 	}
 
+	// new avatars, eg. after a change of shape, start with the base colours
+	if (anims && anims->Colors != &Modified[IE_COLORS]) {
+		anims->SetColors(&Modified[IE_COLORS]);
+	}
+
 	// manually update the overlays
 	// we make sure to set them without pcfs, since they would trample each other otherwise
 	if (Modified[IE_SANCTUARY] != BaseStats[IE_SANCTUARY]) {
 		pcf_sanctuary(this, BaseStats[IE_SANCTUARY], Modified[IE_SANCTUARY]);
 	}
 
-	//add wisdom/casting_ability bonus spells
-	if (spellbook.IsIWDSpellBook()) {
-		// check each class separately for the casting stat and booktype (luckily there is no bonus for domain spells)
-		for (int i = 0; i < ISCLASSES; ++i) {
-			int level = GetClassLevel(i);
-			int booktype = booksiwd2[i]; // ieIWD2SpellType
-			if (!level || booktype == -1) {
-				continue;
-			}
-			level = Modified[castingStat[classesiwd2[i]]];
-			spellbook.BonusSpells(booktype, level);
-		}
-	} else if (GetClericLevel() || GetDruidLevel() || (!GetPaladinLevel() && !GetRangerLevel())) {
-		// paladins and rangers get no bonus spells for wisdom (B254)
-		int level = Modified[IE_WIS];
-		spellbook.BonusSpells(IE_SPELL_TYPE_PRIEST, level);
-	}
+	AddBonusSpells(this);
 
 	// iwd2 barbarian speed increase isn't handled like for monks (normal clab)!?
 	if (third && GetBarbarianLevel()) {
@@ -3183,7 +3224,7 @@ void Actor::RefreshHP()
 	// temporary con bonuses also modify current HP; this can kill! (EE behavior)
 	// but skip on game load, while old bonuses are still re-applied
 	if (!(BaseStats[IE_STATE_ID] & STATE_DEAD) && Timers.checkHP != 2 && bonus != Timers.lastConBonus) {
-		BaseStats[IE_HITPOINTS] += bonus - Timers.lastConBonus;
+		SetBaseHP(this, BaseStats[IE_HITPOINTS] + bonus - Timers.lastConBonus);
 	}
 	Timers.lastConBonus = bonus;
 }
@@ -3198,18 +3239,30 @@ void Actor::RefreshAfterLevelUp()
 	if (!(BaseStats[IE_STATE_ID] & STATE_DEAD)) pcf_hitpoint(this, Modified[IE_HITPOINTS], BaseStats[IE_HITPOINTS]);
 }
 
-int Actor::GetStyleExtraAPR(ieDword& warriorLevel) const
+int Actor::GetStyleExtraAPR(bool& isEligible) const
 {
-	if (third) return 0;
+	if (third || weaponInfo[0].wflags & WEAPON_RANGED) return 0;
 
 	ieDword stars = GetProficiency(weaponInfo[0].prof) & PROFS_MASK;
 	// tenser's transformation ensures the actor is at least proficient with any weapon
 	if (!stars && HasSpellState(SS_TENSER)) stars = 1;
 	if (!stars) return 0;
+	// ... except monks are marked as receiving the warrior apr bonus, but don't actually get it
+	if (weaponInfo[0].prof == 254) return 0;
 
-	warriorLevel = GetWarriorLevel();
-	if (warriorLevel) {
-		return gamedata->GetWeaponStyleAPRBonus(stars, warriorLevel - 1);
+	AutoTable weaponMisc = gamedata->LoadTable("clswpbon", true);
+	assert(weaponMisc);
+	// if a kit is not present in the table, check its class
+	// unfortunately it has a non-distinct default value, so it's hard to be smart about it
+	// we support kits enabling the bonus for classes that don't have it, but not disabling for those that do
+	const std::string& className = GetClassName(GetActiveClass());
+	isEligible = weaponMisc->QueryFieldSigned<int>(className, "GETS_PROF_APR") != 0;
+	if (BaseStats[IE_KIT] != KIT_BASECLASS) {
+		const std::string& kitName = GetKitName(BaseStats[IE_KIT]);
+		isEligible = isEligible || weaponMisc->QueryFieldSigned<int>(kitName, "GETS_PROF_APR") != 0;
+	}
+	if (isEligible) {
+		return gamedata->GetWeaponStyleAPRBonus(stars, GetHighestLevel() - 1);
 	} else {
 		return gamedata->GetWeaponStyleAPRBonus(stars, 0);
 	}
@@ -3221,15 +3274,40 @@ void Actor::RefreshPCStats()
 {
 	RefreshHP();
 
+	// handle intoxication
 	const Game* game = core->GetGame();
+	static AutoTable intoxMod = gamedata->LoadTable("intoxmod", true);
+	static AutoTable intoxCon = gamedata->LoadTable("intoxcon", true);
+	int intoxLuck = 0; // applied further down with other luck modifiers
+	int intoxMorale = 0;
+	if (BaseStats[IE_INTOXICATION] > 0 && intoxCon) {
+		const std::string& con = fmt::format("{}", GetStat(IE_CON));
+		int rate = std::min(100, intoxCon->QueryFieldSigned<int>(con, "RECOVERY_RATE"));
+		// TBC: this function runs many times while the game clock stands
+		if (!core->IsTurnBased() && !(game->GetGameTime() % (core->Time.defaultTicksPerSec * rate))) {
+			BaseStats[IE_INTOXICATION]--;
+		}
+	}
+	if (BaseStats[IE_INTOXICATION] > 0 && intoxMod) {
+		const std::string& intoxLevel = fmt::format("{}", BaseStats[IE_INTOXICATION]);
+		intoxLuck = intoxMod->QueryFieldSigned<int>(intoxLevel, "LUCK");
+		intoxMorale = intoxMod->QueryFieldSigned<int>(intoxLevel, "MORALE");
+	}
+	// the cutoff is at half of max, coinciding with where the intoxmod penalties start
+	if (BaseStats[IE_INTOXICATION] >= 50) {
+		AddPortraitIcon(PI::DRUNK);
+	} else {
+		DisablePortraitIcon(PI::DRUNK);
+	}
+
 	//morale recovery every xth AI cycle ... except for pst pcs
 	int mrec = GetStat(IE_MORALERECOVERYTIME);
 	if (mrec) {
 		if (ShouldModifyMorale() && IsTimeStep(mrec)) {
 			int morale = (signed) BaseStats[IE_MORALE];
 			if (morale < 10) {
-				NewBase(IE_MORALE, 1, MOD_ADDITIVE);
-			} else if (morale > 10) {
+				NewBase(IE_MORALE, 1 + intoxMorale, MOD_ADDITIVE);
+			} else if (morale > 10 + intoxMorale) {
 				SetBase(IE_MORALE, GetBase(IE_MORALE) - 1);
 			}
 		}
@@ -3237,23 +3315,14 @@ void Actor::RefreshPCStats()
 		SetBase(IE_MORALE, 10);
 	}
 
-	// handle intoxication
-	// the cutoff is at half of max, coinciding with where the intoxmod penalties start
-	// TODO: intoxmod, intoxcon
-	if (BaseStats[IE_INTOXICATION] >= 50) {
-		AddPortraitIcon(PI_DRUNK);
-	} else {
-		DisablePortraitIcon(PI_DRUNK);
-	}
-
 	//get the wspattack bonuses for proficiencies
 	const ITMExtHeader* header = GetWeapon(false);
 
-	if (header) {
+	if (header && !third) {
 		// haste and monk bonuses are added on top, later
 		int defaultattacks = 2 + 2 * IsDualWielding();
-		ieDword warriorLevel = 0;
-		int bonus = GetStyleExtraAPR(warriorLevel);
+		bool eligibleForFullBonus = false;
+		int bonus = GetStyleExtraAPR(eligibleForFullBonus);
 		if (bonus) {
 			// In bg2 the proficiency and warrior level bonus is added after effects, so also ranged weapons are affected,
 			// since their rate of fire (apr) is set using an effect with a flat modifier.
@@ -3263,7 +3332,7 @@ void Actor::RefreshPCStats()
 			// instead of 4+[0-3] = 4-7
 			// For a master ranger at level 14, the difference ends up as 2 (1 apr).
 			defaultattacks += bonus;
-			if (warriorLevel) {
+			if (eligibleForFullBonus) {
 				int mod = Modified[IE_NUMBEROFATTACKS] - BaseStats[IE_NUMBEROFATTACKS];
 				BaseStats[IE_NUMBEROFATTACKS] = defaultattacks;
 				if (fxqueue.HasEffectWithParam(fx_attacks_per_round_modifier_ref, 1)) { // launcher sets base APR
@@ -3285,8 +3354,8 @@ void Actor::RefreshPCStats()
 
 	UpdateFatigue();
 
-	// add luck bonus from difficulty
-	Modified[IE_LUCK] += CFGCache.difficultyLuckMod;
+	// add luck bonus from difficulty and drinking
+	Modified[IE_LUCK] += CFGCache.difficultyLuckMod + intoxLuck;
 
 	// regenerate actors with high enough constitution
 	int rate = GetConHealAmount();
@@ -3301,7 +3370,7 @@ void Actor::RefreshPCStats()
 
 	// adjust thieving skills with dex and race
 	// table header is in this order:
-	// PICK_POCKETS  OPEN_LOCKS  FIND_TRAPS  MOVE_SILENTLY  HIDE_IN_SHADOWS  DETECT_ILLUSION  SET_TRAPS
+	// (name) PICK_POCKETS  OPEN_LOCKS  FIND_TRAPS  MOVE_SILENTLY  HIDE_IN_SHADOWS  DETECT_ILLUSION  SET_TRAPS
 	Modified[IE_PICKPOCKET] += GetSkillBonus(1);
 	if (Modified[IE_RACE] == 153 && !third) { // sigh, tieflings had hardcoded bonuses instead of a table entry
 		Modified[IE_PICKPOCKET] += 20;
@@ -3380,18 +3449,18 @@ void Actor::UpdateFatigue()
 		}
 	}
 
-	int LuckMod = core->ResolveStatBonus(this, "fatigue"); // fatigmod.2da
+	int LuckMod = core->ResolveStatBonus(this, "luck"); // fatigmod.2da
 	Modified[IE_LUCK] += LuckMod;
 	if (LuckMod < 0) {
-		AddPortraitIcon(PI_FATIGUE);
+		AddPortraitIcon(PI::FATIGUE);
 		if (updated) {
 			// stagger the complaint, so long travels don't cause a fatigue choir
 			Timers.fatigueComplaintDelay = core->Roll(3, core->Time.round_size, 0) * 5;
 		}
 	} else {
 		// the icon can be added manually; eg. by spcl321 in bg2 (berserker enrage)
-		if (!fxqueue.HasEffectWithParam(fx_display_portrait_icon_ref, PI_FATIGUE)) {
-			DisablePortraitIcon(PI_FATIGUE);
+		if (!fxqueue.HasEffectWithParam(fx_display_portrait_icon_ref, static_cast<ieDword>(PI::FATIGUE))) {
+			DisablePortraitIcon(PI::FATIGUE);
 		}
 		Timers.fatigueComplaintDelay = 0;
 	}
@@ -3698,7 +3767,6 @@ int Actor::NewBase(unsigned int StatIndex, stat_t ModifierValue, ieDword Modifie
 void Actor::Interact(int type) const
 {
 	EnumIterator<Verbal> start;
-	int count;
 	bool queue = false;
 
 	switch (type & 0xff) {
@@ -3722,15 +3790,17 @@ void Actor::Interact(int type) const
 		default:
 			return;
 	}
+
+	int choices;
 	if (type & 0xff00) {
 		//PST style fixed slots
 		start = start + (((type & 0xff00) >> 8) - 1);
-		count = 1;
+		choices = 1;
 	} else {
 		//BG1 style random slots
-		count = 3;
+		choices = 3;
 	}
-	VerbalConstant(*start, count, queue ? DS_QUEUE : 0);
+	VerbalConstant(*start, choices, queue ? DS_QUEUE : 0);
 }
 
 ieStrRef Actor::GetVerbalConstant(Verbal index) const
@@ -3762,8 +3832,8 @@ bool Actor::VerbalConstant(Verbal start, int count, int flags) const
 	assert(count > 0);
 	start = VCMap[start];
 	if (start != Verbal::Die) {
-		//can't talk when dead
-		if (Modified[IE_STATE_ID] & (STATE_CANTLISTEN)) return false;
+		//can't talk when dead or silenced
+		if (Modified[IE_STATE_ID] & (STATE_CANTLISTEN | STATE_SILENCED)) return false;
 	}
 
 	flags ^= DS_CONSOLE | DS_SPEECH | DS_CIRCLE;
@@ -3903,9 +3973,9 @@ bool Actor::GetPartyComment(const Actor* target)
 	// V2 interact - banter dialog interaction
 	if (type == I_DIALOG) {
 		objects.LastTalker = target->GetGlobalID();
-		Action* action = GenerateActionDirect("Interact([-1])", target);
+		Holder<Action> action = GenerateActionDirect("Interact([-1])", target);
 		assert(action);
-		AddActionInFront(action);
+		AddActionInFront(std::move(action));
 		return true;
 	}
 
@@ -3928,6 +3998,8 @@ bool Actor::GetPartyComment(const Actor* target)
 void Actor::PlaySelectionSound(bool force)
 {
 	playedCommandSound = false;
+	// don't fall back to the 2da/ini sounds either
+	if (Modified[IE_STATE_ID] & STATE_SILENCED) return;
 	// pst uses a slider in lieu of buttons, so the frequency value is off by 1
 	unsigned int frequency = CFGCache.selectionSndFreq + pstflags;
 	if (force || (!pstflags && frequency > 2)) frequency = 5;
@@ -3977,6 +4049,7 @@ void Actor::PlaySelectionSound(bool force)
 void Actor::PlayWarCry(int range) const
 {
 	if (!CFGCache.warCries) return;
+	if (Modified[IE_STATE_ID] & STATE_SILENCED) return;
 
 	bool found = VerbalConstant(Verbal::BattleCry, range, DS_CIRCLE);
 	// for monsters also try their 2da/ini file sounds
@@ -3988,18 +4061,19 @@ void Actor::PlayWarCry(int range) const
 }
 
 //call this when a PC receives a command from GUI
-void Actor::CommandActor(Action* action, bool clearPath)
+void Actor::CommandActor(Holder<Action> action, bool clearPath)
 {
 	// TBC: an order does not change a free attack (docs/RULES.md, B70)
 	// All missiles of the round fly: an order does not stop them (docs/RULES.md, B235)
 	if (core->tbcManager.MakesFreeAttack(this) || core->tbcManager.VolleyRuns(this)) {
-		delete action;
 		return;
 	}
 	ClearActions(); // stop what you were doing
-	if (clearPath) ClearPath(true);
+	if (clearPath) {
+		ClearPath(true);
+	}
 	if (action) action->flags |= ACF_PLAYER;
-	AddAction(action); // now do this new thing
+	AddAction(std::move(action)); // now do this new thing
 
 	// pst uses a slider in lieu of buttons, so the frequency value is off by 1
 	switch (CFGCache.commandSndFreq + pstflags) {
@@ -4092,39 +4166,61 @@ void Actor::PlayExistenceSounds()
 	auto audio = core->GetAudioDrv();
 	auto audioPoint = audio->GetListenerPosition();
 	Point listener = { audioPoint.x, audioPoint.y };
+	auto delayComment = [&]() {
+		Timers.nextComment = time + RAND_COSMETIC(delay * 1 / 4, delay * 7 / 4);
+	};
 
-	if (Timers.nextComment && !Immobile() && WithinAudibleRange(this, listener)) {
+	if (Immobile() || !WithinAudibleRange(this, listener)) {
+		delayComment();
+		return;
+	}
+
+	// iwds and pst don't have these stored in the CRE (know list end sooner plus most entries are empty)
+	// they do have (empty) Verbal::Bored, but we play those only for pcs
+	ResRef sound;
+	if (core->HasFeature(GFFlags::RESDATA_INI)) {
+		GetSoundFromFile(sound, Verbal::Existence1);
+	} else if (core->HasFeature(GFFlags::SOUNDS_INI)) {
+		// only happens under fog!? Sort of an ambient to give enemies away
+		// if you stand besides them while invisible, they remain silent (tested in Targos)
+		if (area->IsVisible(Pos)) {
+			delayComment();
+			return;
+		}
+		GetSoundFromFile(sound, Verbal::Existence1);
+	} else {
 		ieStrRef strref = GetVerbalConstant(Verbal::Existence1, 5);
 		if (strref == ieStrRef::INVALID) {
-			Timers.nextComment = time + RAND_COSMETIC(delay * 1 / 4, delay * 7 / 4);
+			delayComment();
 			return;
 		}
 
 		StringBlock sb = core->strings->GetStringBlock(strref);
 		if (sb.Sound.IsEmpty()) {
-			Timers.nextComment = time + RAND_COSMETIC(delay * 1 / 4, delay * 7 / 4);
+			delayComment();
 			return;
 		}
+		sound = sb.Sound;
+	}
 
-		auto handle = core->GetAudioPlayback().Play(sb.Sound, AudioPreset::SpatialVoice, SFXChannel::Char0, Pos);
-		if (handle) {
-			auto length = handle->GetLengthMs();
-			if (length > 0) {
-				SetAnimatedTalking(length);
-			}
+	auto handle = core->GetAudioPlayback().Play(sound, AudioPreset::SpatialVoice, SFXChannel::Char0, Pos);
+	if (handle) {
+		auto length = handle->GetLengthMs();
+		if (length > 0) {
+			SetAnimatedTalking(length);
 		}
 	}
 
-	Timers.nextComment = time + RAND_COSMETIC(delay * 1 / 4, delay * 7 / 4);
+	delayComment();
 }
 
 static void ForceOverrideAction(Actor* actor, std::string actionString, const Scriptable* target = nullptr)
 {
-	Action* action = target ? GenerateActionDirect(std::move(actionString), target) : GenerateAction(std::move(actionString));
+	Holder<Action> action = target ? GenerateActionDirect(std::move(actionString), target) : GenerateAction(std::move(actionString));
 	assert(action);
 	// the original was as aggressive, clearing the queue and stopping movement
 	actor->Stop();
-	actor->AddAction(action);
+	actor->AddAction(std::move(action));
 }
 
 // A dire charm or a domination of an enemy, not a regular charm
@@ -4412,7 +4508,7 @@ void Actor::Panic(const Scriptable* attacker, PanicMode mode, bool extraFeedback
 	}
 	VerbalConstant(Verbal::Panic, gamedata->GetVBData("SPECIAL_COUNT"));
 
-	Action* action;
+	Holder<Action> action;
 	if (mode == PanicMode::RunAway && (!attacker || attacker->Type != ST_ACTOR)) {
 		mode = PanicMode::RandomWalk;
 	}
@@ -4440,7 +4536,7 @@ void Actor::Panic(const Scriptable* attacker, PanicMode mode, bool extraFeedback
 	}
 	if (action) {
 		ReleaseCurrentAction(); // iwd2 even cleared the queue
-		AddActionInFront(action);
+		AddActionInFront(std::move(action));
 	} else {
 		Log(ERROR, "Actor", "Cannot generate panic action");
 	}
@@ -4490,8 +4586,8 @@ void Actor::GetHit(int damage, bool killingBlow)
 		if (staysAsleep) {
 			return;
 		}
-		Effect* fx = EffectQueue::CreateEffect(fx_cure_sleep_ref, 0, 0, FX_DURATION_INSTANT_PERMANENT);
-		fxqueue.AddEffect(fx);
+		auto fx = EffectQueue::CreateEffect(fx_cure_sleep_ref, 0, 0, FX_DURATION_INSTANT_PERMANENT);
+		fxqueue.AddEffect(std::move(fx));
 	}
 	if (CheckSpellDisruption(damage)) {
 		InterruptCasting = true;
@@ -4608,10 +4704,10 @@ void Actor::CheckCleave()
 		cleave = 0;
 	}
 	if (cleave) {
-		Effect* fx = EffectQueue::CreateEffect(fx_cleave_ref, attackcount + 1, 0, FX_DURATION_INSTANT_LIMITED);
+		auto fx = EffectQueue::CreateEffect(fx_cleave_ref, attackcount + 1, 0, FX_DURATION_INSTANT_LIMITED);
 		if (fx) {
 			fx->Duration = core->Time.round_sec;
-			core->ApplyEffect(fx, this, this);
+			core->ApplyEffect(std::move(fx), this, this);
 		}
 	}
 }
@@ -4619,7 +4715,8 @@ void Actor::CheckCleave()
 // NOTE: only does the visual part of chunking
 static void ChunkActor(Actor* actor)
 {
-	const Map* map = actor->GetCurrentArea();
+	// non-const: ClearSearchMapFor mutates the searchmap now
+	Map* map = actor->GetCurrentArea();
 	if (!map) return;
 	if (!map->IsVisible(actor->Pos)) return; // protect against ctrl-shift-y
 
@@ -4648,10 +4745,10 @@ static void ChunkActor(Actor* actor)
 
 		// make it expire
 		copy->SetInternalFlag(IF_REALLYDIED, BitOp::OR);
-		Effect* fx = EffectQueue::CreateEffect(fx_remove_creature_ref, 0, 0, FX_DURATION_DELAY_PERMANENT);
+		auto fx = EffectQueue::CreateEffect(fx_remove_creature_ref, 0, 0, FX_DURATION_DELAY_PERMANENT);
 		fx->Target = FX_TARGET_SELF;
 		fx->Duration = core->GetGame()->GetGameTime() + core->Time.round_size / 2 + RAND(-30, 30);
-		copy->fxqueue.AddEffect(fx, true);
+		copy->fxqueue.AddEffect(std::move(fx), true);
 	}
 	for (uint8_t i = 0; i < MAX_SCRIPTS; ++i) {
 		actor->SetScript(ResRef {}, i, false);
@@ -4830,9 +4927,9 @@ int Actor::Damage(int damage, int damagetype, Scriptable* hitter, int modtype, i
 			if (sleep) {
 				sleep->Duration += below1hp * 15;
 			} else {
-				Effect* fx = EffectQueue::CreateEffect(fx_sleep_ref, 0, 0, FX_DURATION_INSTANT_LIMITED);
+				auto fx = EffectQueue::CreateEffect(fx_sleep_ref, 0, 0, FX_DURATION_INSTANT_LIMITED);
 				fx->Duration = 2 * core->Time.round_sec + below1hp * 15; // 2 rounds + 15s per hp below 1
-				core->ApplyEffect(fx, this, this);
+				core->ApplyEffect(std::move(fx), this, this);
 			}
 			//reduce damage to keep 1 hp
 			damage = Modified[IE_HITPOINTS] - 1;
@@ -5291,6 +5388,7 @@ void Actor::PlayHitSound(const DataFileMgr* resdata, int damagetype, bool suffix
 			Sound.Format("HIT_0{}{:c}", type, suffix ? '1' : 0);
 		}
 	}
+
 	core->GetAudioPlayback().Play(Sound, AudioPreset::Spatial, SFXChannel::Hits, Pos);
 }
 
@@ -5372,6 +5470,7 @@ void Actor::PlaySwingSound(const WeaponInfo& wi) const
 		int isChoice = core->Roll(1, isCount, -1) + 2;
 		if (!gamedata->GetItemSound(sound, itemType, AnimRef(), isChoice)) return;
 	}
+
 	core->GetAudioPlayback().Play(sound, AudioPreset::Spatial, SFXChannel::Swings, Pos);
 }
 
@@ -5395,7 +5494,7 @@ std::string Actor::dump() const
 	std::string buffer;
 	AppendFormat(buffer, "Debugdump of Actor {} ({}, {}):\n", fmt::WideToChar { GetName() }, fmt::WideToChar { GetShortName() }, fmt::WideToChar { GetDefaultName() });
 	buffer.append("Scripts:");
-	for (const auto script : Scripts) {
+	for (const auto& script : Scripts) {
 		ResRef poi = "<none>";
 		if (script) {
 			poi = script->GetName();
@@ -5406,20 +5505,20 @@ std::string Actor::dump() const
 	AppendFormat(buffer, "Area:       {} {} Dest: {}\n", AreaName, Pos, Destination);
 	AppendFormat(buffer, "Dialog:     {}    TalkCount:  {}\n", Dialog, TalkCount);
 	AppendFormat(buffer, "Global ID:  {}   PartySlot: {}\n", GetGlobalID(), InParty);
-	AppendFormat(buffer, "Script name:{:<32}    Current action: {}    Total: {}\n", scriptName, CurrentAction ? CurrentAction->actionID : -1, actionQueue.size());
+	AppendFormat(buffer, "Script name: {:<32}    Current action: {}    Total: {}\n", scriptName, CurrentAction ? CurrentAction->actionID : -1, actionQueue.size());
 	AppendFormat(buffer, "Int. Flags: {:#x}    ", InternalFlags);
 	AppendFormat(buffer, "MC Flags: {:#x}    \n", Modified[IE_MC_FLAGS]);
 	AppendFormat(buffer, "State: {:#x}     current state: {:#x}\n", BaseStats[IE_STATE_ID], Modified[IE_STATE_ID]);
-	AppendFormat(buffer, "Allegiance: {}   current allegiance:{}\n", BaseStats[IE_EA], Modified[IE_EA]);
-	AppendFormat(buffer, "Class:      {}   current class:{}    Kit: {} (base: {})\n", BaseStats[IE_CLASS], Modified[IE_CLASS], Modified[IE_KIT], BaseStats[IE_KIT]);
-	AppendFormat(buffer, "Race:       {}   current race:{}\n", BaseStats[IE_RACE], Modified[IE_RACE]);
-	AppendFormat(buffer, "Gender:     {}   current gender:{}\n", BaseStats[IE_SEX], Modified[IE_SEX]);
-	AppendFormat(buffer, "Specifics:  {}   current specifics:{}\n", BaseStats[IE_SPECIFIC], Modified[IE_SPECIFIC]);
-	AppendFormat(buffer, "Alignment:  {:#x}   current alignment:{:#x}\n", BaseStats[IE_ALIGNMENT], Modified[IE_ALIGNMENT]);
-	AppendFormat(buffer, "Morale:     {}   current morale:{}\n", BaseStats[IE_MORALE], Modified[IE_MORALE]);
-	AppendFormat(buffer, "Moralebreak:{}   Morale recovery:{}\n", Modified[IE_MORALEBREAK], Modified[IE_MORALERECOVERYTIME]);
-	AppendFormat(buffer, "Visualrange:{} (Explorer: {})\n", Modified[IE_VISUALRANGE], Modified[IE_EXPLORE]);
-	AppendFormat(buffer, "Fatigue: {} (current: {})   Luck: {}\n", BaseStats[IE_FATIGUE], Modified[IE_FATIGUE], Modified[IE_LUCK]);
+	AppendFormat(buffer, "Allegiance: {}   current allegiance: {}\n", BaseStats[IE_EA], Modified[IE_EA]);
+	AppendFormat(buffer, "Class:      {}   current class: {}    Kit: {} (base: {})\n", BaseStats[IE_CLASS], Modified[IE_CLASS], Modified[IE_KIT], BaseStats[IE_KIT]);
+	AppendFormat(buffer, "Race:       {}   current race: {}\n", BaseStats[IE_RACE], Modified[IE_RACE]);
+	AppendFormat(buffer, "Gender:     {}   current gender: {}\n", BaseStats[IE_SEX], Modified[IE_SEX]);
+	AppendFormat(buffer, "Specifics:  {}   current specifics: {}\n", BaseStats[IE_SPECIFIC], Modified[IE_SPECIFIC]);
+	AppendFormat(buffer, "Alignment:  {:#x}   current alignment: {:#x}\n", BaseStats[IE_ALIGNMENT], Modified[IE_ALIGNMENT]);
+	AppendFormat(buffer, "Morale:     {}   current morale: {}\n", BaseStats[IE_MORALE], Modified[IE_MORALE]);
+	AppendFormat(buffer, "Moralebreak: {}   Morale recovery: {}\n", Modified[IE_MORALEBREAK], Modified[IE_MORALERECOVERYTIME]);
+	AppendFormat(buffer, "Visualrange: {} (Explorer: {})\n", Modified[IE_VISUALRANGE], Modified[IE_EXPLORE]);
+	AppendFormat(buffer, "Fatigue: {}   Luck: {}   Intoxication: {}\n", BaseStats[IE_FATIGUE], signed(Modified[IE_LUCK]), BaseStats[IE_INTOXICATION]);
 	AppendFormat(buffer, "Movement rate: {} (current: {})\n\n", BaseStats[IE_MOVEMENTRATE], Modified[IE_MOVEMENTRATE]);
 
 	//this works for both level slot style
@@ -5432,8 +5531,8 @@ std::string Actor::dump() const
 	}
 	buffer.append("\n");
 
-	AppendFormat(buffer, "current HP:{}\n", BaseStats[IE_HITPOINTS]);
-	AppendFormat(buffer, "Mod[IE_ANIMATION_ID]: 0x{:^4X} ResRef:{} Stance: {}\n", Modified[IE_ANIMATION_ID], anims ? anims->ResRefBase : "unknown", GetStance());
+	AppendFormat(buffer, "current HP: {}\n", BaseStats[IE_HITPOINTS]);
+	AppendFormat(buffer, "Mod[IE_ANIMATION_ID]: 0x{:^4X} ResRef: {} Stance: {}\n", Modified[IE_ANIMATION_ID], anims ? anims->ResRefBase : "unknown", GetStance());
 	AppendFormat(buffer, "TURNUNDEADLEVEL: {} current: {}\n", BaseStats[IE_TURNUNDEADLEVEL], Modified[IE_TURNUNDEADLEVEL]);
 	AppendFormat(buffer, "Colors:    ");
 	if (core->HasFeature(GFFlags::ONE_BYTE_ANIMID)) {
@@ -5533,7 +5632,7 @@ void Actor::SetPosition(const Point& nmptTarget, bool jump, const Size& radius, 
 
 	SearchmapPoint q = p;
 	if (jump && !(Modified[IE_DONOTJUMP] & DNJ_FIT) && size) {
-		const Map* map = GetCurrentArea();
+		Map* map = GetCurrentArea();
 		//clear searchmap so we won't block ourselves
 		map->ClearSearchMapFor(this);
 		map->AdjustPosition(p, radius, size);
@@ -5541,8 +5640,7 @@ void Actor::SetPosition(const Point& nmptTarget, bool jump, const Size& radius, 
 	if (p == q) {
 		MoveTo(nmptTarget);
 	} else {
-		Point nmpt { p.x * 16 + 8, p.y * 12 + 6 };
-		MoveTo(nmpt);
+		MoveTo(p.ToNavmapCenter());
 	}
 }
 
@@ -5554,7 +5652,7 @@ ieDword Actor::GetXPLevel(int modified) const
 	const stats_t& stats = modified ? Modified : BaseStats;
 
 	stat_t average = 0;
-	if (iwd2class) {
+	if (creVersion == CREVersion::V2_2) {
 		// iwd2
 		return stats[IE_CLASSLEVELSUM];
 	} else {
@@ -5801,15 +5899,15 @@ void Actor::Turn(Scriptable* cleric, ieDword turnlevel)
 	//this is safely hardcoded i guess
 	if (Modified[IE_GENERAL] != GEN_UNDEAD) {
 		level = GetPaladinLevel();
-		if (evilcleric && level) {
-			AddTrigger(TriggerEntry(trigger_turnedby, cleric->GetGlobalID()));
-			if (turnlevel >= level + turnDeathLevelMod) {
-				if (gamedata->Exists("panic", IE_SPL_CLASS_ID)) {
-					core->ApplySpell(ResRef("panic"), this, cleric, level);
-				} else {
-					Log(DEBUG, "Actor", "Panic from turning!");
-					Panic(cleric, PanicMode::RunAway);
-				}
+		if (!(evilcleric && level)) return;
+
+		AddTrigger(TriggerEntry(trigger_turnedby, cleric->GetGlobalID()));
+		if (turnlevel >= level + turnDeathLevelMod) {
+			if (gamedata->Exists("panic", IE_SPL_CLASS_ID)) {
+				core->ApplySpell("panic", this, cleric, level);
+			} else {
+				Log(DEBUG, "Actor", "Panic from turning!");
+				Panic(cleric, PanicMode::RunAway);
 			}
 		}
 		return;
@@ -5823,14 +5921,14 @@ void Actor::Turn(Scriptable* cleric, ieDword turnlevel)
 	//we get the modified level
 	if (turnlevel >= level + turnDeathLevelMod) {
 		if (evilcleric) {
-			Effect* fx = EffectQueue::CreateEffect(control_creature_ref, GEN_UNDEAD, 3, FX_DURATION_INSTANT_LIMITED);
+			auto fx = EffectQueue::CreateEffect(control_creature_ref, GEN_UNDEAD, 3, FX_DURATION_INSTANT_LIMITED);
 			if (!fx) {
 				fx = EffectQueue::CreateEffect(control_undead_ref, GEN_UNDEAD, 3, FX_DURATION_INSTANT_LIMITED);
 			}
 			if (fx) {
 				fx->Duration = core->Time.round_sec * 10;
 				fx->Target = FX_TARGET_PRESET;
-				core->ApplyEffect(fx, this, cleric);
+				core->ApplyEffect(std::move(fx), this, cleric);
 				return;
 			}
 			//fallthrough for bg1
@@ -5952,22 +6050,12 @@ void Actor::SendDiedTrigger() const
 
 static void UpdateOrCreateVariable(ieVarsMap& vars, const ieVariable& key, ieDword value)
 {
-	auto lookup = vars.find(key);
-	if (lookup != vars.cend()) {
-		lookup->second = value;
-	} else if (!nocreate) {
-		vars[key] = value;
-	}
+	vars.UpdateOrCreate(key, value, nocreate);
 }
 
 static void IncrementOrCreateVariable(ieVarsMap& vars, const ieVariable& key, ieDword value)
 {
-	auto lookup = vars.find(key);
-	if (lookup != vars.cend()) {
-		lookup->second += value;
-	} else if (!nocreate) {
-		vars[key] = value;
-	}
+	vars.IncrementOrCreate(key, value, nocreate);
 }
 
 bool Actor::ProcessKillXP(const Actor* killerActor, bool grantXP)
@@ -6002,7 +6090,11 @@ bool Actor::ProcessKillXP(const Actor* killerActor, bool grantXP)
 	if (!grantXP) return false;
 
 	// finally give experience to party, taking CR into account if needed
-	core->GetGame()->ShareXP(Modified[IE_XPVALUE], sharexp);
+	int shareXP = SX_DIVIDE | SX_COMBAT;
+	if (core->HasFeature(GFFlags::CHALLENGERATING)) {
+		shareXP |= SX_CR;
+	}
+	core->GetGame()->ShareXP(Modified[IE_XPVALUE], shareXP);
 	return true;
 }
 
@@ -6025,26 +6117,25 @@ void Actor::Die(Scriptable* killer, bool grantXP)
 	}
 
 	// remove poison, hold, casterhold, stun and its icon
-	Effect* newfx;
 	static EffectRef fx_cure_poisoned_state_ref = { "Cure:Poison", -1 };
-	newfx = EffectQueue::CreateEffect(fx_cure_poisoned_state_ref, 0, 0, FX_DURATION_INSTANT_PERMANENT);
-	core->ApplyEffect(newfx, this, this);
+	auto newfx = EffectQueue::CreateEffect(fx_cure_poisoned_state_ref, 0, 0, FX_DURATION_INSTANT_PERMANENT);
+	core->ApplyEffect(std::move(newfx), this, this);
 
 	static EffectRef fx_cure_hold_state_ref = { "Cure:Hold", -1 };
 	newfx = EffectQueue::CreateEffect(fx_cure_hold_state_ref, 0, 0, FX_DURATION_INSTANT_PERMANENT);
-	core->ApplyEffect(newfx, this, this);
+	core->ApplyEffect(std::move(newfx), this, this);
 
 	static EffectRef fx_unpause_caster_ref = { "Cure:CasterHold", -1 };
 	newfx = EffectQueue::CreateEffect(fx_unpause_caster_ref, 0, 100, FX_DURATION_INSTANT_PERMANENT);
-	core->ApplyEffect(newfx, this, this);
+	core->ApplyEffect(std::move(newfx), this, this);
 
 	static EffectRef fx_cure_stun_state_ref = { "Cure:Stun", -1 };
 	newfx = EffectQueue::CreateEffect(fx_cure_stun_state_ref, 0, 0, FX_DURATION_INSTANT_PERMANENT);
-	core->ApplyEffect(newfx, this, this);
+	core->ApplyEffect(std::move(newfx), this, this);
 
 	static EffectRef fx_remove_portrait_icon_ref = { "Icon:Remove", -1 };
 	newfx = EffectQueue::CreateEffect(fx_remove_portrait_icon_ref, 0, 37, FX_DURATION_INSTANT_PERMANENT);
-	core->ApplyEffect(newfx, this, this);
+	core->ApplyEffect(std::move(newfx), this, this);
 
 	// clearing the search map here means it's not blocked during death animations
 	// this is perhaps not ideal, but matches other searchmap code which uses
@@ -6061,7 +6152,7 @@ void Actor::Die(Scriptable* killer, bool grantXP)
 	ieDword gore = core->GetDictionary().Get("Gore", 0);
 	if (LastDamageType & DAMAGE_CHUNKING && gore) {
 		ChunkActor(this);
-	} else if (GetStance() != IE_ANI_DIE) {
+	} else if (GetStance() != IE_ANI_DIE && !(Modified[IE_STATE_ID] & STATE_FROZEN)) {
 		SetStance(IE_ANI_DIE);
 	}
 	BaseStats[IE_GENERAL] = GEN_DEAD;
@@ -6201,7 +6292,7 @@ bool Actor::CheckOnDeath()
 			inventory.DestroyItem("", IE_INV_ITEM_DESTRUCTIBLE, (ieDword) ~0);
 		}
 		// drop everything remaining, but ignore TNO, as he needs to keep his gear
-		if (game->protagonist != PM_NO || GetScriptName() != game->GetPC(0, false)->GetScriptName()) {
+		if (game->protagonist != ProtagonistMode::No || GetScriptName() != game->GetPC(0, false)->GetScriptName()) {
 			DropItem("", 0);
 			KeepLootOwner(this, LastDamageType & (DAMAGE_CHUNKING | DAMAGE_DISINTEGRATE));
 		}
@@ -6283,7 +6374,9 @@ bool Actor::CheckOnDeath()
 	}
 
 	// death counters for PST: APP_GOOD, APP_LAW, APP_LADY, APP_MURDER
-	for (int i = 0, j = APP_GOOD; i < 4; i++) {
+	static const std::array<ieVariable, 4> CounterNames = { "GOOD", "LAW", "LADY", "MURDER" };
+	assert(CounterNames.size() == DeathCounters.size());
+	for (size_t i = 0, j = APP_GOOD; i < DeathCounters.size(); i++) {
 		if (AppearanceFlags & j) {
 			IncrementOrCreateVariable(game->locals, CounterNames[i], DeathCounters[i]);
 		}
@@ -6381,6 +6474,8 @@ void Actor::GetItemSlotInfo(ItemExtHeader* item, int which, int header) const
 	if (headerindex >= slot->Usages.size()) {
 		item->Charges = 0;
 	} else {
+		// bg2 plot01q is meant to be used but has no charges ...
+		// 0 charges actually means the item isn't destroyed after use (handled elsewhere)
 		item->Charges = slot->Usages[headerindex];
 	}
 	gamedata->FreeItem(itm, slot->ItemResRef, false);
@@ -6506,26 +6601,23 @@ void Actor::CheckWeaponQuickSlot(unsigned int which) const
 	if (inventory.IsSlotEmpty(slot) || header == 0xffff) {
 		//a quiver just went dry, falling back to fist
 		empty = true;
-	} else {
+	} else if (core->QuerySlotEffects(slot) == SLOT_EFFECT_MISSILE) {
 		// If current quickweaponslot contains ammo, and bow not found, reset
-
-		if (core->QuerySlotEffects(slot) == SLOT_EFFECT_MISSILE) {
-			const CREItem* slotitm = inventory.GetSlotItem(slot);
-			assert(slotitm);
-			const Item* itm = gamedata->GetItem(slotitm->ItemResRef, true);
-			assert(itm);
-			const ITMExtHeader* ext_header = itm->GetExtHeader(header);
-			if (ext_header) {
-				int type = ext_header->ProjectileQualifier;
-				int weaponslot = inventory.FindTypedRangedWeapon(type);
-				if (weaponslot == Inventory::GetFistSlot()) {
-					empty = true;
-				}
-			} else {
+		const CREItem* slotitm = inventory.GetSlotItem(slot);
+		assert(slotitm);
+		const Item* itm = gamedata->GetItem(slotitm->ItemResRef, true);
+		assert(itm);
+		const ITMExtHeader* ext_header = itm->GetExtHeader(header);
+		if (ext_header) {
+			int type = ext_header->ProjectileQualifier;
+			int weaponslot = inventory.FindTypedRangedWeapon(type);
+			if (weaponslot == Inventory::GetFistSlot()) {
 				empty = true;
 			}
-			gamedata->FreeItem(itm, slotitm->ItemResRef, false);
+		} else {
+			empty = true;
 		}
+		gamedata->FreeItem(itm, slotitm->ItemResRef, false);
 	}
 
 	if (empty)
@@ -6538,7 +6630,8 @@ int Actor::GetHpAdjustment(int multiplier, bool modified) const
 	int val;
 
 	// only player classes get this bonus
-	if (!HasPlayerClass()) {
+	// skip dead actors on load, so we don't screw their hp
+	if (!HasPlayerClass() || (BaseStats[IE_STATE_ID] & _DEAD_STATES && Timers.checkHP == 2)) {
 		return 0;
 	}
 
@@ -6597,16 +6690,22 @@ void Actor::InitStatsOnLoad()
 	if (oldHP > 0 && hp <= 0 && !(BaseStats[IE_STATE_ID] & STATE_DEAD)) {
 		hp = level;
 	}
-	BaseStats[IE_HITPOINTS] = hp;
+	SetBaseHP(this, hp);
 
 	SetupFist();
 	//initial setup of modified stats
 	Modified = BaseStats;
+
+	// add wisdom/casting_ability bonus spells
+	// this is typically done by RefreshEffects, but it won't run for liminal global actors in save tests
+	AddBonusSpells(this);
 }
 
 //most feats are simulated via spells (feat<xx>)
 void Actor::ApplyFeats()
 {
+	if (!core->GetGUIScriptEngine()) return;
+
 	//apply scripted feats
 	if (InParty) {
 		core->GetGUIScriptEngine()->RunFunction("LUCommon", "ApplyFeats", ieDword(InParty), true);
@@ -6618,10 +6717,10 @@ void Actor::ApplyFeats()
 void Actor::ApplyExtraSettings()
 {
 	if (!PCStats) return;
-	for (int i = 0; i < ES_COUNT; i++) {
-		if (!featSpells[i].IsEmpty() && !IsStar(featSpells[i])) {
-			if (PCStats->ExtraSettings[i]) {
-				core->ApplySpell(featSpells[i], this, this, PCStats->ExtraSettings[i]);
+	for (const ModalFeat mf : EnumIterator<ModalFeat>()) {
+		if (!featSpells[mf].IsEmpty() && !IsStar(featSpells[mf])) {
+			if (PCStats->ExtraSettings[mf]) {
+				core->ApplySpell(featSpells[mf], this, this, PCStats->ExtraSettings[mf]);
 			}
 		}
 	}
@@ -6647,9 +6746,7 @@ bool Actor::ValidTarget(int ga_flags, const Scriptable* checker) const
 		if (Modified[IE_AVATARREMOVAL]) return false;
 
 		const Game* game = core->GetGame();
-		if (game) {
-			if (!Schedule(game->GetGameTime(), true)) return false;
-		}
+		if (game && !Schedule(game->GetGameTime(), true)) return false;
 	}
 
 	if (ga_flags & GA_NO_HIDDEN) {
@@ -6680,6 +6777,8 @@ bool Actor::ValidTarget(int ga_flags, const Scriptable* checker) const
 			if (Modified[IE_EA] >= EA_EVILCUTOFF) return false;
 			// neither to bats and birds
 			if (anims && anims->GetCircleSize() == 0) return false;
+			break;
+		default:
 			break;
 	}
 	if (ga_flags & GA_NO_DEAD) {
@@ -6803,7 +6902,7 @@ int Actor::LearnSpell(const ResRef& spellname, ieDword flags, int bookmask, int 
 			return LSR_KNOWN;
 		}
 	}
-	Spell* spell = gamedata->GetSpell(spellname);
+	const Spell* spell = gamedata->GetSpell(spellname);
 	if (!spell) {
 		return LSR_INVALID; //not existent spell
 	}
@@ -7012,12 +7111,16 @@ void Actor::CreateStats()
 	}
 }
 
-ResRef Actor::GetScript(int ScriptIndex) const
+ResRef Actor::GetScript(int ScriptIndex, bool empty, bool skipNone) const
 {
 	if (Scripts[ScriptIndex]) {
-		return Scripts[ScriptIndex]->GetName();
+		ResRef scriptRef = Scripts[ScriptIndex]->GetName();
+		if (skipNone && scriptRef == "none") return "";
+		return scriptRef;
+	} else if (empty) {
+		return "";
 	} else {
-		return "NONE";
+		return "None";
 	}
 }
 
@@ -7199,7 +7302,7 @@ ieDword Actor::GetNumberOfAttacks()
 	} else {
 		base = GetStat(IE_NUMBEROFATTACKS);
 		if (inventory.FistsEquipped()) {
-			bonus = gamedata->GetMonkBonus(0, GetMonkLevel());
+			bonus = gamedata->GetMonkBonus(0, GetMonkLevel(), this);
 		}
 	}
 	return base + bonus;
@@ -7531,7 +7634,8 @@ int Actor::GetProficiencyBonus(int& style, bool leftOrRight, int& damageBonus, i
 		// +2 main, +2 off with two weapon fighting
 		// +2 main, +2 off with a simple weapon in the off hand
 		// so a minimum penalty of -2, -2
-		static AutoTable modifierTable = gamedata->LoadTable("dwmods");
+		AutoTable modifierTable = gamedata->LoadTable("dwmods");
+		assert(modifierTable);
 		std::string hand = "RIGHT";
 		if (wi.wflags & WEAPON_LEFTHAND) hand = "LEFT";
 
@@ -7550,19 +7654,20 @@ int Actor::GetProficiencyBonus(int& style, bool leftOrRight, int& damageBonus, i
 		return prof;
 	}
 
-	int styleIdx = -1;
+	WS styleIdx = WS::None;
 	int stars = 0;
 	if (dualWielding) {
 		// add dual wielding penalty
 		stars = GetStars(IE_PROFICIENCY2WEAPON);
 		style = 1000 * stars + IE_PROFICIENCY2WEAPON;
-		styleIdx = 0;
-		prof += gamedata->GetWeaponStyleBonus(0, stars, leftOrRight ? 4 : 3);
+		styleIdx = WS::TwoWeapons;
+		prof += gamedata->GetWeaponStyleBonus(styleIdx, stars, leftOrRight ? WSB::THAC0Left : WSB::THAC0Right);
+		damageBonus += gamedata->GetWeaponStyleBonus(styleIdx, stars, leftOrRight ? WSB::DamageLeft : WSB::DamageRight);
 	} else if (wi.itemflags & IE_INV_ITEM_TWOHANDED && wi.wflags & WEAPON_MELEE) {
 		// add two handed profs bonus
 		stars = GetStars(IE_PROFICIENCY2HANDED);
 		style = 1000 * stars + IE_PROFICIENCY2HANDED;
-		styleIdx = 1;
+		styleIdx = WS::TwoHanded;
 	} else if (wi.wflags & WEAPON_MELEE) {
 		int slot;
 		const CREItem* weapon = inventory.GetUsedWeapon(true, slot);
@@ -7570,24 +7675,25 @@ int Actor::GetProficiencyBonus(int& style, bool leftOrRight, int& damageBonus, i
 			// no weapon means no shield slot
 			stars = GetStars(IE_PROFICIENCYSINGLEWEAPON);
 			style = 1000 * stars + IE_PROFICIENCYSINGLEWEAPON;
-			styleIdx = 3;
+			styleIdx = WS::SingleWeapon;
 		} else {
 			// sword and shield
 			stars = GetStars(IE_PROFICIENCYSWORDANDSHIELD);
 			style = 1000 * stars + IE_PROFICIENCYSWORDANDSHIELD;
-			styleIdx = 2;
+			styleIdx = WS::SwordAndShield;
 		}
 	} else {
 		// ranged - no bonus
 	}
 
-	if (styleIdx != -1) {
-		damageBonus += gamedata->GetWeaponStyleBonus(styleIdx, stars, 2);
-		speedBonus += gamedata->GetWeaponStyleBonus(styleIdx, stars, 5);
-		criticalBonus = gamedata->GetWeaponStyleBonus(styleIdx, stars, 1);
-		if (styleIdx != 0) {
+	if (styleIdx != WS::None) {
+		damageBonus += gamedata->GetWeaponStyleBonus(styleIdx, stars, WSB::DamageLeft);
+		speedBonus += gamedata->GetWeaponStyleBonus(styleIdx, stars, WSB::Speed);
+		criticalBonus = gamedata->GetWeaponStyleBonus(styleIdx, stars, WSB::CriticalRoll);
+		if (styleIdx != WS::TwoWeapons) {
 			// right hand bonus; dualwielding was already considered above
-			prof += gamedata->GetWeaponStyleBonus(styleIdx, stars, 3);
+			prof += gamedata->GetWeaponStyleBonus(styleIdx, stars, WSB::THAC0Right);
+			damageBonus += gamedata->GetWeaponStyleBonus(styleIdx, stars, WSB::DamageRight);
 		}
 	}
 
@@ -7656,13 +7762,17 @@ bool Actor::GetCombatDetails(int& toHit, bool leftOrRight, int& damageBonus,
 	}
 	ToHit.SetProficiencyBonus(prof);
 
+	if (third) {
+		damageBonus += PCStats ? PCStats->ExtraSettings[ModalFeat::POWERATTACK] : 0;
+	}
+
 	// get the remaining boni
 	// FIXME: merge
 	toHit = GetToHit(wi.wflags, target);
 
 	//pst increased critical hits
 	if (pstflags && (Modified[IE_STATE_ID] & STATE_CRIT_ENH)) {
-		criticalBonus--;
+		criticalBonus++;
 	}
 	return true;
 }
@@ -7711,6 +7821,8 @@ int Actor::GetToHit(ieDword Flags, const Actor* target)
 		case WEAPON_RANGED:
 			generic += GetStat(IE_MISSILEHITBONUS);
 			break;
+		default:
+			break;
 	}
 
 	if (target) {
@@ -7746,6 +7858,21 @@ int Actor::GetToHit(ieDword Flags, const Actor* target)
 		return ToHit.GetTotal();
 	} else {
 		ToHit.SetGenericBonus(generic); // flat out cumulative
+		// rapid shot gives an extra attack at full BAB!
+		// but also doesn't count when cascading, so make sure that if
+		// there are more attacks afterwads, they don't have a double step
+		// do we need to limit this more?
+		bool rapid = HasSpellState(SS_RAPIDSHOT);
+		rapid = rapid && (Flags & WEAPON_STYLEMASK) == WEAPON_RANGED;
+		if (rapid) {
+			rapid = attackcount + 1 == attacksperround;
+			// an attack later than the extra one?
+			if (!rapid && attacksperround > 2 && attacknum > 2) {
+				attacknum--;
+			} else if (rapid) {
+				attacknum = 0; // get max to hit
+			}
+		}
 		return ToHit.GetTotalForAttackNum(attacknum);
 	}
 }
@@ -7789,12 +7916,19 @@ void Actor::GetTHAbilityBonus(ieDword Flags)
 			// WEAPON_USESTRENGTH only affects weapon damage, WEAPON_USESTRENGTH_HIT unknown
 			strbonus = 0;
 			break;
-			// no ability tohit bonus for WEAPON_FIST
+		// no ability tohit bonus for WEAPON_FIST
+		default:
+			break;
 	}
 
 	// both strength and dex bonus are stored positive only in iwd2
 	if (third) {
-		ToHit.SetAbilityBonus(dexbonus + strbonus);
+		int modalFeatBonus = 0;
+		if (PCStats) {
+			modalFeatBonus -= PCStats->ExtraSettings[ModalFeat::EXPERTISE];
+			modalFeatBonus -= PCStats->ExtraSettings[ModalFeat::POWERATTACK];
+		}
+		ToHit.SetAbilityBonus(dexbonus + strbonus + modalFeatBonus);
 	} else {
 		ToHit.SetAbilityBonus(-(dexbonus + strbonus));
 	}
@@ -7834,14 +7968,14 @@ int Actor::GetDefense(int headerDamageType, ieDword wflags, const Actor* attacke
 		if (header && (header->AttackType == ITEM_AT_MELEE)) {
 			int slot;
 			ieDword stars;
-			if (inventory.GetUsedWeapon(true, slot) == NULL) {
+			if (inventory.GetUsedWeapon(true, slot) == nullptr) {
 				//single-weapon style applies to all ac
 				stars = GetStars(IE_PROFICIENCYSINGLEWEAPON);
-				defense += gamedata->GetWeaponStyleBonus(3, stars, 0);
+				defense += gamedata->GetWeaponStyleBonus(WS::SingleWeapon, stars, WSB::ACBase);
 			} else if (ConvertDamageType(headerDamageType) == DAMAGE_MISSILE) {
 				//sword-shield style applies only to missile ac
 				stars = GetStars(IE_PROFICIENCYSWORDANDSHIELD);
-				defense += gamedata->GetWeaponStyleBonus(2, stars, 6);
+				defense += gamedata->GetWeaponStyleBonus(WS::SwordAndShield, stars, WSB::ACMissile);
 			}
 		}
 	}
@@ -7980,7 +8114,7 @@ void Actor::PerformAttack(ieDword gameTime)
 	// this check shouldn't be necessary, but it causes a divide-by-zero below,
 	// so i would like it to be clear if it ever happens
 	if (attacksperround == 0) {
-		Log(ERROR, "Actor", "APR was 0 in PerformAttack!");
+		Log(COMBAT, "Actor", "APR was 0 in PerformAttack!");
 		return;
 	}
 
@@ -7994,23 +8128,23 @@ void Actor::PerformAttack(ieDword gameTime)
 
 	if (ShouldStopAttack()) {
 		// this should be avoided by the AF_ALIVE check by all the calling actions
-		Log(ERROR, "Actor", "Attack by dead actor!");
+		Log(COMBAT, "Actor", "Attack by dead actor!");
 		return;
 	}
 
 	if (!objects.LastTarget) {
-		Log(ERROR, "Actor", "Attack without valid target ID!");
+		Log(COMBAT, "Actor", "Attack without valid target ID!");
 		return;
 	}
 	//get target
 	Actor* target = area->GetActorByGlobalID(objects.LastTarget);
 	if (!target) {
-		Log(WARNING, "Actor", "Attack without valid target!");
+		Log(COMBAT, "Actor", "Attack without valid target!");
 		return;
 	}
 
 	// also start CombatCounter if a pc is attacked
-	if (!InParty && target->IsPartyMember()) {
+	if (!InParty && target->IsInExtendedParty()) {
 		core->GetGame()->PartyAttack = true;
 	}
 
@@ -8021,7 +8155,7 @@ void Actor::PerformAttack(ieDword gameTime)
 		BaseStats[IE_CHECKFORBERSERK] = 3;
 	}
 
-	Log(DEBUG, "Actor", "Performattack for {}, target is: {}", fmt::WideToChar { GetShortName() }, fmt::WideToChar { target->GetShortName() });
+	Log(COMBAT, "Actor", "Performattack for {}, target is: {}", fmt::WideToChar { GetShortName() }, fmt::WideToChar { target->GetShortName() });
 
 	//which hand is used
 	//we do apr - attacksleft so we always use the main hand first
@@ -8050,7 +8184,7 @@ void Actor::PerformAttack(ieDword gameTime)
 	}
 
 	if (PCStats) {
-		PCStats->RegisterFavourite(weaponInfo[usedLeftHand].item->Name, FAV_WEAPON);
+		PCStats->RegisterFavourite(weaponInfo[usedLeftHand].item->Name, Favourite::Weapon);
 	}
 
 	//if this is the first call of the round, we need to update next attack
@@ -8073,7 +8207,7 @@ void Actor::PerformAttack(ieDword gameTime)
 
 	if (!WithinPersonalRange(this, target, GetWeaponRange(usedLeftHand)) || GetCurrentArea() != target->GetCurrentArea()) {
 		// this is a temporary double-check, remove when bugfixed
-		Log(ERROR, "Actor", "Attack action didn't bring us close enough!");
+		Log(COMBAT, "Actor", "Attack action didn't bring us close enough!");
 		return;
 	}
 
@@ -8126,13 +8260,13 @@ void Actor::PerformAttack(ieDword gameTime)
 	}
 
 	// iwd2 rerolls to check for criticals (cf. manual page 45) - the second roll just needs to hit; on miss, it degrades to a normal hit
-	// CriticalBonus is negative, it is added to the minimum roll needed for a critical hit
+	// CriticalBonus is positive, it is added to the minimum roll needed for a critical hit
 	// IE_CRITICALHITBONUS is positive, it is subtracted
 	int roll = AttackDieRoll(attackRollDiceSides);
-	int criticalroll = roll + (int) GetStat(IE_CRITICALHITBONUS) - CriticalBonus;
+	int criticalroll = roll + (int) GetStat(IE_CRITICALHITBONUS) + CriticalBonus;
 	if (third) {
 		int ThreatRangeMin = wi.critrange;
-		ThreatRangeMin -= ((int) GetStat(IE_CRITICALHITBONUS) - CriticalBonus);
+		ThreatRangeMin -= ((int) GetStat(IE_CRITICALHITBONUS));
 		criticalroll = LuckyRoll(1, attackRollDiceSides, 0, LR_CRITICAL);
 		if (criticalroll < ThreatRangeMin || GetStat(IE_SPECFLAGS) & SPECF_CRITIMMUNITY) {
 			// make it an ordinary hit
@@ -8349,7 +8483,7 @@ void Actor::CalculateAttackResult()
 	}
 
 	if (PCStats) {
-		PCStats->RegisterFavourite(weaponInfo[usedLeftHand && IsDualWielding()].item->Name, FAV_WEAPON);
+		PCStats->RegisterFavourite(weaponInfo[usedLeftHand && IsDualWielding()].item->Name, Favourite::Weapon);
 	}
 
 	std::string buffer;
@@ -8394,13 +8528,13 @@ void Actor::CalculateAttackResult()
 	}
 
 	// iwd2 rerolls to check for criticals (cf. manual page 45) - the second roll just needs to hit; on miss, it degrades to a normal hit
-	// CriticalBonus is negative, it is added to the minimum roll needed for a critical hit
+	// CriticalBonus is positive, it is added to the minimum roll needed for a critical hit
 	// IE_CRITICALHITBONUS is positive, it is subtracted
 	int roll = AttackDieRoll(attackRollDiceSides);
-	int criticalroll = roll + (int) GetStat(IE_CRITICALHITBONUS) - CriticalBonus;
+	int criticalroll = roll + (int) GetStat(IE_CRITICALHITBONUS) + CriticalBonus;
 	if (third) {
 		int ThreatRangeMin = wi.critrange;
-		ThreatRangeMin -= ((int) GetStat(IE_CRITICALHITBONUS) - CriticalBonus);
+		ThreatRangeMin -= ((int) GetStat(IE_CRITICALHITBONUS));
 		criticalroll = LuckyRoll(1, attackRollDiceSides, 0, LR_CRITICAL);
 		if (criticalroll < ThreatRangeMin || GetStat(IE_SPECFLAGS) & SPECF_CRITIMMUNITY) {
 			// make it an ordinary hit
@@ -8650,7 +8784,7 @@ void Actor::AttackTurnBased()
 	core->tbcManager.lastTurnBasedTarget = targetID;
 
 	// also start CombatCounter if a pc is attacked
-	if (!InParty && target->IsPartyMember()) {
+	if (!InParty && target->IsInExtendedParty()) {
 		core->GetGame()->PartyAttack = true;
 	}
 
@@ -8743,11 +8877,8 @@ int Actor::GetDamageReduction(int resist_stat, ieDword weaponEnchantment) const
 	static EffectRef fx_damage_reduction_ref = { "DamageReduction", -1 };
 	static EffectRef fx_missile_damage_reduction_ref = { "MissileDamageReduction", -1 };
 
-	// this is the total, but some of it may have to be discarded
+	// this is from non-reduction effects, so it ignores enchantment
 	int resisted = (signed) GetSafeStat(resist_stat);
-	if (!resisted) {
-		return 0;
-	}
 	int remaining = 0;
 	int total = 0;
 	if (resist_stat == IE_RESISTMISSILE) {
@@ -8758,20 +8889,15 @@ int Actor::GetDamageReduction(int resist_stat, ieDword weaponEnchantment) const
 	}
 
 	if (remaining == -1) {
-		// no relevant effects were found, so the whole resistance value ignores enchantment checks
-		return resisted;
-	}
-	if (remaining == resisted) {
-		Log(COMBAT, "DamageReduction", "Damage resistance ({}) is completely from damage reduction.", resisted);
+		// no reduction effects were found, so only use resistance
 		return resisted;
 	}
 	if (remaining == total) {
 		Log(COMBAT, "DamageReduction", "No weapon enchantment breach — full damage reduction and resistance used.");
-		return resisted;
 	} else {
 		Log(COMBAT, "DamageReduction", "Ignoring {} of {} damage reduction due to weapon enchantment breach.", total - remaining, total);
-		return resisted - (total - remaining);
 	}
+	return resisted + remaining;
 }
 
 /*Always call this on the suffering actor */
@@ -9004,7 +9130,7 @@ void Actor::UpdateActorState()
 			// attacking enemies when they turned neutral — which is worse
 			// but it's also needed for cleave and now the counter case above works with LastTargetPersistent as well,
 			// as ClearActions resets attackProjectile
-			GetCurrentArea()->AddProjectile(attackProjectile, Pos, objects.LastTargetPersistent, false);
+			GetCurrentArea()->AddProjectile(std::move(attackProjectile), Pos, objects.LastTargetPersistent, false);
 			attackProjectile = nullptr;
 		}
 	}
@@ -9027,7 +9153,7 @@ void Actor::UpdateActorState()
 		return;
 	}
 
-	Animation* first = anim[0].first;
+	auto first = anim[0].first;
 
 	if (first->endReached) {
 		// possible stance change
@@ -9037,7 +9163,7 @@ void Actor::UpdateActorState()
 			first->endReached = false;
 			first->SetFrame(0);
 
-			Animation* firstShadow = currentStance.shadow.empty() ? nullptr : currentStance.shadow[0].first;
+			auto firstShadow = currentStance.shadow.empty() ? nullptr : currentStance.shadow[0].first;
 			if (firstShadow) {
 				firstShadow->endReached = false;
 				firstShadow->SetFrame(0);
@@ -9100,7 +9226,7 @@ void Actor::UpdateModalState(ieDword gameTime)
 	//apply the modal effect about every second (pst and iwds have round sizes that are not multiples of 15)
 	// FIXME: split dayblindness out of detect.spl and only run that each tick + simplify this check
 	if (InParty && core->HasFeature(GFFlags::AUTOSEARCH_HIDDEN) && (third || (roundFraction % core->Time.defaultTicksPerSec == 0))) {
-		core->ApplySpell(ResRef("detect"), this, this, 0);
+		core->ApplySpell("detect", this, this, 0);
 	}
 
 	// this is a HACK, fuzzie can't work out where else to do this for now
@@ -9173,7 +9299,7 @@ void Actor::FinishModalCheck(bool passed)
 	const auto& modal = ModalStates[Modal.State];
 	// some modals notify each round, some only initially
 	bool feedback = !passed || modal.repeat_msg || Modal.FirstApply;
-	if (IsPartyMember() && feedback && core->HasFeedback(FT_MISC)) {
+	if (IsInExtendedParty() && feedback && core->HasFeedback(FT_MISC)) {
 		ieStrRef result = PersonalizePSTString(passed ? modal.entering_str : modal.failed_str, this);
 		displaymsg->DisplayStringName(result, GUIColors::WHITE, this, STRING_FLAGS::SOUND | STRING_FLAGS::SPEECH);
 	}
@@ -9225,12 +9351,12 @@ void Actor::SetColor(ieDword idx, ieDword grd)
 	ieDword value;
 
 	//invalid value, would crash original IE
-	if (index > 6) {
+	if (index > 6 && shift != 15) {
 		return;
 	}
 
 	//Don't modify the modified stats if the colors were locked (for this ai cycle)
-	if (anims && anims->lockPalette) {
+	if (anims && anims->lockPalette && (anims->lockEquipment || shift == 0 || shift == 15)) {
 		return;
 	}
 
@@ -9277,6 +9403,9 @@ void Actor::SetColorMod(ieDword location, RGBModifier::Type type, int speed,
 	if (location & 0xffffffc8) return; //invalid location
 	location = (location & 7) | ((location >> 1) & 0x18);
 	if (phase && ca->ColorMods[location].locked) return;
+	// nothing hides a glow
+	uint8_t& last = ca->lastColorMods[location >> 3];
+	if (type == RGBModifier::ADD || ca->ColorMods[(location & 0x18) | last].type != RGBModifier::ADD) last = location & 7;
 	ca->ColorMods[location].type = type;
 	ca->ColorMods[location].speed = speed;
 	ca->ColorMods[location].rgb = color;
@@ -9402,10 +9531,8 @@ int Actor::GetFavoredPenalties() const
 
 bool Actor::Schedule(ieDword gametime, bool checkhide) const
 {
-	if (checkhide) {
-		if (!(InternalFlags & IF_VISIBLE)) {
-			return false;
-		}
+	if (checkhide && !(InternalFlags & IF_VISIBLE)) {
+		return false;
 	}
 
 	//check for schedule
@@ -9436,23 +9563,23 @@ void Actor::NewPath()
 	// And we don't want to modify Destination so we use a temporary
 	Point savedDest = Destination;
 	if (GetPathTries() > MAX_PATH_TRIES) {
+		LogDebugPathfinder("Actor::NewPath", "{}: PATH-TRIES ABANDON at {} dest={} after {} tries (max {}), actionID={}",
+				   GetScriptName(), Pos, savedDest, GetPathTries(), MAX_PATH_TRIES,
+				   CurrentAction ? int(CurrentAction->actionID) : -1);
 		ClearPath(true);
 		ResetPathTries();
 		return;
 	}
-	// A new path keeps the distance that the walk asked for (0 for a plain walk), not pathfindingDistance.
-	unsigned int requested = requestedGoalDistance;
-	GoalRange range = goalRange;
-	WalkTo(savedDest, InternalFlags, pathfindingDistance, range);
-	if (!GetPath()) {
-		IncrementPathTries();
-	} else {
-		requestedGoalDistance = requested;
-	}
+	// WalkTo can clear goalRange: use a copy
+	const GoalRange range = goalRange;
+	LogDebugPathfinder("Actor::NewPath", "{}: re-path at {} dest={} minDist={} (requestedDist={}), tries={}, state={}",
+			   GetScriptName(), Pos, savedDest, pathfindingDistance, requestedGoalDistance, GetPathTries(),
+			   int(GetMovementState()));
+	WalkTo(savedDest, InternalFlags, pathfindingDistance, range, FindPathRequestType::WalkToFromNewPath);
 }
 
 
-void Actor::WalkTo(const Point& Des, ieDword flags, int MinDistance, const GoalRange& range)
+void Actor::WalkTo(const Point& Des, ieDword flags, int MinDistance, const GoalRange& range, FindPathRequestType InRequestType)
 {
 	ResetPathTries();
 	if (InternalFlags & IF_REALLYDIED || walkScale == 0) {
@@ -9460,7 +9587,7 @@ void Actor::WalkTo(const Point& Des, ieDword flags, int MinDistance, const GoalR
 	}
 	SetRunFlags(flags);
 	ResetCommentTime();
-	Movable::WalkTo(Des, MinDistance, range);
+	Movable::WalkTo(Des, MinDistance, range, InRequestType);
 }
 
 void Actor::DrawActorSprite(const Point& p, BlitFlags flags,
@@ -9468,22 +9595,19 @@ void Actor::DrawActorSprite(const Point& p, BlitFlags flags,
 {
 	if (tint.a == 0) return;
 
-	if (!anims->lockPalette) {
-		flags |= BlitFlags::COLOR_MOD;
-
-		if (tint.a < 255) {
-			flags |= BlitFlags::ALPHA_MOD;
-		}
+	flags |= BlitFlags::COLOR_MOD;
+	if (tint.a < 255) {
+		flags |= BlitFlags::ALPHA_MOD;
 	}
 
 	for (const auto& part : animParts) {
-		const Animation* anim = part.first;
-		Holder<Palette> palette = part.second;
+		const auto& anim = part.first;
+		auto& palette = part.second;
 
 		Holder<Sprite2D> currentFrame = anim->CurrentFrame();
 		if (currentFrame) {
 			if (palette) {
-				palette->TranslucentShadowColor(TranslucentShadows);
+				palette->TranslucentShadowColor(CFGCache.translucentShadows);
 				VideoDriver->BlitGameSpriteWithPalette(currentFrame, palette, p, flags, tint);
 			} else {
 				VideoDriver->BlitGameSpriteWithPalette(currentFrame, palette, p, flags, tint);
@@ -9562,28 +9686,28 @@ bool Actor::AdvanceAnimations()
 
 	const auto* shadows = anims->GetShadowAnimation(stanceID, face);
 
-	const auto count = anims->GetTotalPartCount();
+	const int partCount = anims->GetTotalPartCount();
 	const auto zOrder = anims->GetZOrder(face);
 
 	// display current frames in the right order
-	for (int part = 0; part < count; ++part) {
+	for (int part = 0; part < partCount; ++part) {
 		int partnum = part;
 		if (zOrder) partnum = zOrder[part];
-		Animation* anim = stanceAnim->at(partnum).get();
+		auto anim = stanceAnim->at(partnum);
 		if (anim) {
 			currentStance.anim.emplace_back(anim, anims->GetPartPalette(partnum));
 		}
 
 		if (shadows) {
-			Animation* shadowAnim = shadows->at(partnum).get();
+			auto shadowAnim = shadows->at(partnum);
 			if (shadowAnim) {
 				currentStance.shadow.emplace_back(shadowAnim, anims->GetShadowPalette());
 			}
 		}
 	}
 
-	Animation* first = currentStance.anim[0].first;
-	Animation* firstShadow = currentStance.shadow.empty() ? nullptr : currentStance.shadow[0].first;
+	const auto& first = currentStance.anim[0].first;
+	auto firstShadow = currentStance.shadow.empty() ? nullptr : currentStance.shadow[0].first;
 
 	// The animations keep the frame of their last use. A fall, a death and a rise start at the first frame.
 	bool newStance = currentStance.stance != stanceID;
@@ -9598,7 +9722,7 @@ bool Actor::AdvanceAnimations()
 	}
 
 	// A creature that lies on the ground does not fall again, also when its animation is new.
-	auto lastFrame = [](Animation* fall) {
+	auto lastFrame = [](const Holder<Animation>& fall) {
 		if (fall && fall->GetCurrentFrameIndex() + 1 < fall->GetFrameCount()) {
 			fall->SetFrame(fall->GetFrameCount() - 1);
 		}
@@ -9640,13 +9764,13 @@ bool Actor::AdvanceAnimations()
 	// update all other animation parts, in sync with the first part
 	auto it = currentStance.anim.begin() + 1;
 	for (; it != currentStance.anim.end(); ++it) {
-		it->first->GetSyncedNextFrame(first);
+		it->first->GetSyncedNextFrame(*first);
 	}
 
 	it = currentStance.shadow.begin();
 	if (it != currentStance.shadow.end()) {
 		for (++it; it != currentStance.shadow.end(); ++it) {
-			it->first->GetSyncedNextFrame(firstShadow);
+			it->first->GetSyncedNextFrame(*firstShadow);
 		}
 	}
 
@@ -9671,10 +9795,8 @@ bool Actor::ShouldDrawCircle() const
 	}
 
 	//adjust invisibility for enemies
-	if (Modified[IE_EA] > EA_GOODCUTOFF) {
-		if (State & state_invisible) {
-			return false;
-		}
+	if (Modified[IE_EA] > EA_GOODCUTOFF && State & CFGCache.stateInvisible) {
+		return false;
 	}
 
 	const GameControl* gc = core->GetGameControl();
@@ -9750,7 +9872,7 @@ int Actor::GetElevation() const
 bool Actor::UpdateDrawingState()
 {
 	for (auto it = vfxQueue.cbegin(); it != vfxQueue.cend();) {
-		ScriptedAnimation* vvc = *it;
+		auto& vvc = *it;
 
 		// skip two overlays if fx_disable_overlay_modifier is in effect
 		// add a flags field if this ever starts being used heavily (currently only bg2 demi-liches)
@@ -9767,7 +9889,6 @@ bool Actor::UpdateDrawingState()
 		if (endReached) {
 			vfxDict.erase(vfxDict.find(vvc->ResName)); // make sure to delete only one element
 			it = vfxQueue.erase(it);
-			delete vvc;
 			continue;
 		}
 
@@ -9792,7 +9913,7 @@ void Actor::UpdateDrawingRegion()
 
 	auto ExpandBoxForAnimationParts = [&box, this](const std::vector<AnimationPart>& parts) {
 		for (const auto& part : parts) {
-			const Animation* anim = part.first;
+			const auto anim = part.first;
 			Holder<Sprite2D> animframe = anim->CurrentFrame();
 			if (!animframe) continue;
 			Region partBBox = animframe->Frame;
@@ -9823,13 +9944,10 @@ void Actor::UpdateDrawingRegion()
 	}
 
 	if (Modified[IE_STATE_ID] & STATE_BLUR) {
-		orient_t face = GetOrientation();
-		int blurx = (OrientdX[face] * (int) Modified[IE_MOVEMENTRATE]) / 20;
-		int blury = (OrientdY[face] * (int) Modified[IE_MOVEMENTRATE]) / 20;
-
 		Region blurBox = BBox;
-		blurBox.x -= blurx * 3;
-		blurBox.y -= blury * 3;
+		const Point step = GetBlurStep();
+		blurBox.x += step.x * 3;
+		blurBox.y += step.y * 3;
 
 		box.ExpandToRegion(blurBox);
 	}
@@ -9843,6 +9961,31 @@ void Actor::UpdateDrawingRegion()
 
 	// drawingRegion is the the box containing all gfx attached to the actor
 	drawingRegion = box;
+}
+
+// The distance from one copy of a blurred actor to the next. They lie behind
+// the actor and further apart, the faster it can move.
+Point Actor::GetBlurStep() const
+{
+	const orient_t face = GetOrientation();
+	int rate = Modified[IE_MOVEMENTRATE];
+	// haste and slowness only change the distance in iwd2
+	const bool paced = Modified[IE_STATE_ID] & (STATE_HASTED | STATE_SLOWED);
+	if (paced && !core->HasFeature(GFFlags::RULES_3ED)) {
+		rate = BaseStats[IE_MOVEMENTRATE];
+	}
+
+	// north-south distances are foreshortened to three quarters
+	if (IsInMovingStance()) {
+		return Point(-OrientdX[face] * rate / 20, -OrientdY[face] * rate * 3 / 80);
+	}
+
+	// those who stand only use the eight main directions
+	const orient_t main = ReduceToHalf(face);
+	Point step;
+	if (OrientdX[main]) step.x = OrientdX[main] < 0 ? (rate + 1) / 2 : -(rate / 2);
+	if (OrientdY[main]) step.y = OrientdY[main] < 0 ? rate * 3 / 8 : -(rate * 3 / 8);
+	return step;
 }
 
 Region Actor::DrawingRegion() const
@@ -9902,7 +10045,7 @@ bool Actor::IsOverSprite(const Point& p, bool anyFrame) const
 		case IE_ANI_READY:
 		case IE_ANI_CAST:
 			for (const auto& part : currentStance.anim) {
-				if (IsOverAnyFrame(part.first)) return true;
+				if (IsOverAnyFrame(part.first.get())) return true;
 			}
 			break;
 		default:
@@ -9938,7 +10081,7 @@ void Actor::Draw(const Region& vp, Color baseTint, Color tint, BlitFlags flags, 
 	if (Modified[IE_AVATARREMOVAL]) {
 		// TBC: Maze and Imprisonment remove the creature at once. The animation of the spell still plays (B215, B219).
 		if (core->IsTurnBased() && (fxqueue.HasEffect(fx_maze_ref) || fxqueue.HasEffect(fx_imprisonment_ref))) {
-			for (const ScriptedAnimation* vvc : vfxQueue) {
+			for (const auto& vvc : vfxQueue) {
 				if (vvc->SequenceFlags & IE_VVC_LOOP) continue;
 				vvc->Draw(vp, baseTint, BBox.h, vvcFlags);
 			}
@@ -9957,12 +10100,18 @@ void Actor::Draw(const Region& vp, Color baseTint, Color tint, BlitFlags flags, 
 	int State = Modified[IE_STATE_ID];
 
 	//adjust invisibility for enemies
-	if (Modified[IE_EA] > EA_GOODCUTOFF && (State & state_invisible)) {
-		trans = 255;
+	if (State & CFGCache.stateInvisible) {
+		if (Modified[IE_EA] > EA_GOODCUTOFF) trans = 255;
 	} else if (State & STATE_BLUR) {
 		//can't move this, because there is permanent blur state where
 		//there is no effect (just state bit)
-		trans = 160;
+		trans = std::max<uint8_t>(trans, 180);
+	}
+
+	// slimes, air elementals and shadows are half transparent by themselves;
+	// invisibility, blur and other effects come on top of it
+	if (anims->GetFlags() & AV_TRANSLUCENT) {
+		trans = 255 - (255 - trans) / 2;
 	}
 
 	tint.a = 255 - trans;
@@ -9977,7 +10126,7 @@ void Actor::Draw(const Region& vp, Color baseTint, Color tint, BlitFlags flags, 
 	// - mirror images: drawn
 	auto it = vfxQueue.cbegin();
 	for (; it != vfxQueue.cend(); ++it) {
-		const ScriptedAnimation* vvc = *it;
+		const auto& vvc = *it;
 		if (vvc->YOffset >= 0) {
 			break;
 		}
@@ -10000,20 +10149,18 @@ void Actor::Draw(const Region& vp, Color baseTint, Color tint, BlitFlags flags, 
 	}
 
 	if (force) {
-		Point p(vp.origin.x + vp.size.w / 2, vp.origin.y + vp.size.h / 1.5);
 		DrawActorSprite(vp.origin, flags, currentStance.anim, tint);
 	} else {
-		orient_t face = GetOrientation();
 		// Drawing the actor:
 		// * mirror images:
 		//     Drawn without transparency, unless fully invisible.
 		//     Order: W, E, N, S, NW, SE, NE, SW
+		// * actor itself
 		// * blurred copies (3 of them)
 		//     Drawn with transparency.
 		//     distance between copies depends on IE_MOVEMENTRATE
 		//     TODO: actually, the direction is the real movement direction,
 		//	not the (rounded) direction given Face
-		// * actor itself
 		//
 		//comments by Avenger:
 		// currently we don't have a real direction, but the orientation field
@@ -10044,23 +10191,12 @@ void Actor::Draw(const Region& vp, Color baseTint, Color tint, BlitFlags flags, 
 			}
 		}
 
-		// blur sprites behind the actor
-		int blurdx = (OrientdX[face] * (int) Modified[IE_MOVEMENTRATE]) / 20;
-		int blurdy = (OrientdY[face] * (int) Modified[IE_MOVEMENTRATE]) / 20;
-		Point blurPos = drawPos;
-		if (State & STATE_BLUR) {
-			if (face < 4 || face >= 12) {
-				blurPos -= Point(4 * blurdx, 4 * blurdy);
-				for (int i = 0; i < 3; ++i) {
-					blurPos += Point(blurdx, blurdy);
-					// FIXME: I don't think we ought to draw blurs that are behind a wall that the actor is in front of
-					DrawActorSprite(blurPos, flags, currentStance.anim, tint);
-				}
-			}
-		}
+		// shadows with pictures of their own (bg1) never become translucent
+		Color shadowTint = tint;
+		if (tint.a) shadowTint.a = 255;
 
 		if (!currentStance.shadow.empty()) {
-			DrawActorSprite(drawPos, flags, currentStance.shadow, tint);
+			DrawActorSprite(drawPos, flags, currentStance.shadow, shadowTint);
 		}
 
 		// infravision, independent of light map and global light
@@ -10079,13 +10215,15 @@ void Actor::Draw(const Region& vp, Color baseTint, Color tint, BlitFlags flags, 
 		// actor itself
 		DrawActorSprite(drawPos, flags, currentStance.anim, tint);
 
-		// blur sprites in front of the actor
+		// blur sprites are drawn over the actor, even if they lie behind it
 		if (State & STATE_BLUR) {
-			if (face >= 4 && face < 12) {
-				for (int i = 0; i < 3; ++i) {
-					blurPos -= Point(blurdx, blurdy);
-					DrawActorSprite(blurPos, flags, currentStance.anim, tint);
-				}
+			const Point blurStep = GetBlurStep();
+			Point blurPos = drawPos;
+			for (int i = 0; i < 3; ++i) {
+				blurPos += blurStep;
+				// FIXME: I don't think we ought to draw blurs that are behind a wall that the actor is in front of
+				DrawActorSprite(blurPos, flags, currentStance.shadow, shadowTint);
+				DrawActorSprite(blurPos, flags, currentStance.anim, tint);
 			}
 		}
 
@@ -10110,7 +10248,7 @@ void Actor::Draw(const Region& vp, Color baseTint, Color tint, BlitFlags flags, 
 
 	//draw videocells over the actor
 	for (; it != vfxQueue.cend(); ++it) {
-		const ScriptedAnimation* vvc = *it;
+		const auto& vvc = *it;
 		vvc->Draw(vp, baseTint, BBox.h, vvcFlags);
 	}
 }
@@ -10153,7 +10291,7 @@ bool Actor::GetSoundFromFile(ResRef& sound, Verbal index) const
 		if (Modified[IE_STATE_ID] & STATE_CANTLISTEN) return false;
 	}
 
-	if (core->HasFeature(GFFlags::RESDATA_INI)) {
+	if (core->GetResDataINI()) {
 		return GetSoundFromINI(sound, index);
 	} else {
 		return GetSoundFrom2DA(sound, index);
@@ -10168,7 +10306,8 @@ bool Actor::GetSoundFrom2DA(ResRef& sound, Verbal index) const
 	// check if there is an override (ToBExAL),
 	// otherwise use the base animation prefix
 	ResRef prefix = anims->ResRefBase;
-	static AutoTable aniSndOverride = gamedata->LoadTable("anisndex", true);
+	AutoTable aniSndOverride = gamedata->LoadTable("anisndex", true);
+	assert(aniSndOverride);
 	const std::string& row = fmt::format("0x{:4X}", Modified[IE_ANIMATION_ID]);
 	ResRef file = aniSndOverride->QueryField(row, "File");
 	if (!IsStar(file)) {
@@ -10237,19 +10376,21 @@ bool Actor::GetSoundFromINI(ResRef& sound, Verbal index) const
 	}
 
 	std::string section = fmt::to_string(animid);
+	if (IWDSound) {
+		// not labeled by animation id, but by its resref
+		if (!anims) return false;
+		section = anims->ResRefBase.c_str();
+	}
 	/* TODO: pst also has these, but we currently ignore them:
 	 * Another form of randomization for attack animations (random pick of Attack1-3 [if defined] and this is its sound)
 	 *    1x at2sound for each at1sound
 	 *    2x at3sound
 	 * Others:
-	 *   33x cf1sound (stance (combat) fidget)
 	 *    2x ms1sound (misc; both hammers hitting metal; ambient sounds for idle animations? Likely doesn't fit here)
-	 *   19x sf1sound (stand (normal) fidget)
 	 * 
 	 * TODO: iwd:
 	 *   att2-att4 used for 2nd-4th attack in the round?
 	 *   fall mentioned as optional "falling down" in sndlist.txt
-	 *   fidget (on IE_ANI_HEAD_TURN?)
 	 */
 	StringView resource;
 	switch (index) {
@@ -10271,6 +10412,18 @@ bool Actor::GetSoundFromINI(ResRef& sound, Verbal index) const
 				resource = core->GetResDataINI()->GetKeyAsString(section, "selected");
 			}
 			break;
+		case Verbal::Existence1:
+			// iwd fidget, pst sf1sound / cf1sound
+			if (IWDSound) {
+				resource = core->GetResDataINI()->GetKeyAsString(section, "fidget");
+			} else {
+				if (core->GetGame()->CombatCounter) {
+					resource = core->GetResDataINI()->GetKeyAsString(section, "cf1sound");
+				} else {
+					resource = core->GetResDataINI()->GetKeyAsString(section, "sf1sound");
+				}
+			}
+			break;
 		case Verbal::BattleCry:
 			if (IWDSound) {
 				resource = core->GetResDataINI()->GetKeyAsString(section, "btlcry");
@@ -10289,10 +10442,12 @@ bool Actor::GetSoundFromINI(ResRef& sound, Verbal index) const
 	}
 
 	auto elements = Explode<StringView, ResRef>(resource);
-	size_t count = elements.size();
-	if (count == 0) return false;
+	// iwd2 has a bunch of "blank" entries — we assume they're there to reduce frequency
+	// and should not be culled
+	size_t soundCount = elements.size();
+	if (soundCount == 0) return false;
 
-	int choice = core->Roll(1, int(count), -1);
+	int choice = core->Roll(1, int(soundCount), -1);
 	sound = elements[choice];
 	// highly unlikely, but this way we match the expectations from GetSoundFrom2DA
 	if (IsStar(sound) || sound == "nosound") sound.Reset();
@@ -10337,7 +10492,7 @@ void Actor::GetVerbalConstantSound(ResRef& Sound, Verbal index, bool resolved) c
 
 	Sound.Reset();
 
-	if (core->HasFeature(GFFlags::RESDATA_INI)) {
+	if (core->GetResDataINI()) {
 		GetSoundFromINI(Sound, Verbal(idx));
 	} else {
 		GetSoundFrom2DA(Sound, Verbal(idx));
@@ -10371,7 +10526,7 @@ int Actor::Gemrb2IWD2Qslot(ieByte actslot, int slotindex) const
 		13, 5, 119, 0, 0, 0, 0, 0 // 24
 	};
 
-	if (QslotTranslation && slotindex > 2) {
+	if (CFGCache.qSlotTranslation && slotindex > 2) {
 		if (actslot == ACT_NONE) {
 			actslot = ACT_NONE; // do nothing
 		} else if (actslot >= ACT_IWDQSONG) { // quick songs
@@ -10407,7 +10562,7 @@ ieByte Actor::IWD2GemrbQslot(int slotIndex) const
 	ieByte qslot = PCStats->QSlots[slotIndex];
 	//the first three buttons are hardcoded in gemrb
 	//don't mess with them
-	if (QslotTranslation && slotIndex > 2) {
+	if (CFGCache.qSlotTranslation && slotIndex > 2) {
 		if (qslot == 119) { // yep...
 			qslot = ACT_WILDERNESS;
 		} else if (qslot == ACT_NONE) {
@@ -10509,7 +10664,7 @@ bool Actor::HasVVCCell(const ResRef& resource) const
 	return GetVVCCells(resource).first != vfxDict.end();
 }
 
-bool VVCSort(const ScriptedAnimation* lhs, const ScriptedAnimation* rhs)
+bool VVCSort(const std::unique_ptr<ScriptedAnimation>& lhs, const std::unique_ptr<ScriptedAnimation>& rhs)
 {
 	return lhs->YOffset < rhs->YOffset;
 }
@@ -10534,7 +10689,7 @@ void Actor::RemoveVVCells(int vvcIdx)
 
 void Actor::HoldCastingGlow(bool hold)
 {
-	for (ScriptedAnimation* vvc : vfxQueue) {
+	for (const auto& vvc : vfxQueue) {
 		const auto& glows = gamedata->castingGlows;
 		if (std::find(glows.begin(), glows.end(), vvc->ResName) == glows.end()) {
 			continue;
@@ -10554,18 +10709,18 @@ void Actor::HoldCastingGlow(bool hold)
 //use this for the seven eyes overlay
 ScriptedAnimation* Actor::FindOverlay(int index) const
 {
-	if (index >= OVERLAY_COUNT) return NULL;
+	if (index >= OVERLAY_COUNT) return nullptr;
 
 	auto it = vfxDict.find(OverrideVVC(this, index));
 	return (it != vfxDict.end()) ? it->second : nullptr;
 }
 
-void Actor::AddVVCell(ScriptedAnimation* vvc)
+void Actor::AddVVCell(std::unique_ptr<ScriptedAnimation> vvc)
 {
 	assert(vvc);
 	vvc->SetPos(Pos);
-	vfxDict.emplace(vvc->ResName, vvc);
-	vfxQueue.insert(vvc);
+	vfxDict.emplace(vvc->ResName, vvc.get());
+	vfxQueue.insert(std::move(vvc));
 	assert(vfxDict.size() == vfxQueue.size());
 }
 
@@ -10600,8 +10755,15 @@ void Actor::Rest(int hours)
 	if (hours < 8) {
 		// partial (interrupted) rest does not affect fatigue
 		//do remove effects
+		AutoTable intoxCon = gamedata->LoadTable("intoxcon", true);
 		int remaining = hours * 10;
-		NewStat(IE_INTOXICATION, -remaining, MOD_ADDITIVE);
+		int detox = hours * 25; // 300 / 12
+		if (intoxCon) {
+			const std::string& con = fmt::format("{}", GetStat(IE_CON));
+			int rate = std::min(100, intoxCon->QueryFieldSigned<int>(con, "RECOVERY_RATE"));
+			detox = hours * core->Time.hour_sec / rate;
+		}
+		NewBase(IE_INTOXICATION, -detox, MOD_ADDITIVE);
 		//restore hours*10 spell levels
 		//rememorization starts with the lower spell levels?
 		inventory.ChargeAllItems(remaining);
@@ -10866,7 +11028,7 @@ bool Actor::UseItemPoint(ieDword slot, int header, const Point& target, ieDword 
 		return false;
 	}
 
-	Projectile* pro = itm->GetProjectile(this, header, target, slot, flags & UI_MISS);
+	auto pro = itm->GetProjectile(this, header, target, slot, flags & UI_MISS);
 	ChargeItem(slot, header, item, itm, flags & UI_SILENT, !(flags & UI_NOCHARGE));
 	if (!(flags & UI_NOAURA) && !core->IsTurnBased()) {
 		AuraCooldown = core->Time.attack_round_size;
@@ -10879,7 +11041,7 @@ bool Actor::UseItemPoint(ieDword slot, int header, const Point& target, ieDword 
 	if (pro) {
 		pro->SetCaster(GetGlobalID(), gamedata->GetMiscRule("ITEM_CASTERLEVEL"));
 		SetOrientation(Pos, target, false);
-		GetCurrentArea()->AddProjectile(pro, Pos, target);
+		GetCurrentArea()->AddProjectile(std::move(pro), Pos, target);
 		return true;
 	}
 	return false;
@@ -11008,12 +11170,12 @@ void Actor::ModifyWeaponDamage(const WeaponInfo& wi, Actor* target, int& damage,
 		} else if (CFGCache.preferSneakAttack) {
 			// Crippling Strike causes the victim to suffer a -1 to hit and damage rolls. The effect expires one turn later.
 			int malus = -int((level - 1) / 4);
-			Effect* fx = EffectQueue::CreateEffect(fx_to_hit_modifier_ref, malus, MOD_ADDITIVE, FX_DURATION_INSTANT_LIMITED);
+			auto fx = EffectQueue::CreateEffect(fx_to_hit_modifier_ref, malus, MOD_ADDITIVE, FX_DURATION_INSTANT_LIMITED);
 			fx->Duration = core->Time.turn_sec;
-			core->ApplyEffect(fx, target, this);
-			Effect* fx2 = EffectQueue::CreateEffect(fx_damage_bonus_modifier1_ref, malus, MOD_ADDITIVE, FX_DURATION_INSTANT_LIMITED);
-			fx2->Duration = core->Time.turn_sec;
-			core->ApplyEffect(fx2, target, this);
+			core->ApplyEffect(std::move(fx), target, this);
+			fx = EffectQueue::CreateEffect(fx_damage_bonus_modifier1_ref, malus, MOD_ADDITIVE, FX_DURATION_INSTANT_LIMITED);
+			fx->Duration = core->Time.turn_sec;
+			core->ApplyEffect(std::move(fx), target, this);
 		}
 	}
 
@@ -11047,7 +11209,7 @@ void Actor::ModifyWeaponDamage(const WeaponInfo& wi, Actor* target, int& damage,
 
 			//apply the dirty fighting spell
 			if (HasFeat(Feat::DirtyFighting)) {
-				core->ApplySpell(DirtyFightingRef, target, this, multiplier);
+				core->ApplySpell("dirty", target, this, multiplier);
 			}
 		}
 	}
@@ -11058,7 +11220,7 @@ void Actor::ModifyWeaponDamage(const WeaponInfo& wi, Actor* target, int& damage,
 int Actor::GetSneakAttackDamage(Actor* target, const WeaponInfo& wi, int& multiplier, bool weaponImmunity)
 {
 	ieDword always = Modified[IE_ALWAYSBACKSTAB];
-	bool invisible = Modified[IE_STATE_ID] & state_invisible;
+	bool invisible = Modified[IE_STATE_ID] & CFGCache.stateInvisible;
 	int sneakAttackDamage = 0;
 
 	// TODO: should be rate limited (web says to once per 4 rounds?)
@@ -11089,12 +11251,12 @@ int Actor::GetSneakAttackDamage(Actor* target, const WeaponInfo& wi, int& multip
 	// special effects on hit for arterial strike (-1d6) and hamstring (-2d6)
 	// both are available at level 10+ (5d6), so it's safe to decrease multiplier without checking
 	if (!IsStar(BackstabResRef)) {
-		if (BackstabResRef != ArterialStrikeRef) {
+		if (HasSpellState(SS_HAMSTRING)) {
 			// ~Sneak attack for %d inflicts hamstring damage (Slowed)~
 			multiplier -= 2;
 			sneakAttackDamage = LuckyRoll(multiplier, 6, 0, 0, target);
 			displaymsg->DisplayRollStringName(ieStrRef::ROLL18, GUIColors::LIGHTGREY, this, sneakAttackDamage);
-		} else {
+		} else if (HasSpellState(SS_ARTERIAL)) {
 			// ~Sneak attack for %d scores arterial strike (Inflicts bleeding wound)~
 			multiplier--;
 			sneakAttackDamage = LuckyRoll(multiplier, 6, 0, 0, target);
@@ -11105,7 +11267,7 @@ int Actor::GetSneakAttackDamage(Actor* target, const WeaponInfo& wi, int& multip
 		// do we need this?
 		BackstabResRef.Reset();
 		if (HasFeat(Feat::CripplingStrike)) {
-			core->ApplySpell(CripplingStrikeRef, target, this, multiplier);
+			core->ApplySpell("cripstr", target, this, multiplier);
 		}
 	}
 
@@ -11122,7 +11284,7 @@ int Actor::GetSneakAttackDamage(Actor* target, const WeaponInfo& wi, int& multip
 int Actor::GetBackstabDamage(const Actor* target, const WeaponInfo& wi, int multiplier, int damage) const
 {
 	ieDword always = Modified[IE_ALWAYSBACKSTAB];
-	bool invisible = Modified[IE_STATE_ID] & state_invisible;
+	bool invisible = Modified[IE_STATE_ID] & CFGCache.stateInvisible;
 	int backstabDamage = damage;
 
 	//ToBEx compatibility in the ALWAYSBACKSTAB field:
@@ -11213,7 +11375,7 @@ bool Actor::UseItem(ieDword slot, int header, const Scriptable* target, ieDword 
 		return false;
 	}
 
-	Projectile* pro = itm->GetProjectile(this, header, target->Pos, slot, flags & UI_MISS);
+	auto pro = itm->GetProjectile(this, header, target->Pos, slot, flags & UI_MISS);
 
 	// ChargeItem can break the item, now invalidating everything, so look things up in advance
 	int weaponTypeIdx = 0;
@@ -11242,9 +11404,9 @@ bool Actor::UseItem(ieDword slot, int header, const Scriptable* target, ieDword 
 	pro->SetCaster(GetGlobalID(), gamedata->GetMiscRule("ITEM_CASTERLEVEL"));
 	pro->SFlags &= ~PSF_FLYING;
 	if (flags & UI_FAKE) {
-		delete pro;
+		return true;
 	} else if (header < 0 && !(flags & UI_MISS)) { // using a weapon
-		Effect* AttackEffect = EffectQueue::CreateEffect(fx_damage_ref, damage, ConvertDamageType(weaponTypeIdx) << 16, FX_DURATION_INSTANT_LIMITED);
+		auto AttackEffect = EffectQueue::CreateEffect(fx_damage_ref, damage, ConvertDamageType(weaponTypeIdx) << 16, FX_DURATION_INSTANT_LIMITED);
 		AttackEffect->Projectile = projectileAnim;
 		AttackEffect->Target = FX_TARGET_PRESET;
 		AttackEffect->Parameter3 = 1;
@@ -11257,7 +11419,7 @@ bool Actor::UseItem(ieDword slot, int header, const Scriptable* target, ieDword 
 		} else {
 			AttackEffect->IsVariable = flags & UI_CRITICAL;
 		}
-		pro->GetEffects().AddEffect(AttackEffect, true);
+		pro->GetEffects().AddEffect(std::move(AttackEffect), true);
 		if (ranged) {
 			fxqueue.AddWeaponEffects(&pro->GetEffects(), fx_ranged_ref);
 		} else {
@@ -11265,9 +11427,9 @@ bool Actor::UseItem(ieDword slot, int header, const Scriptable* target, ieDword 
 			int param2 = (inventory.FistsEquipped() && GetMonkLevel()) ? 4 : 0;
 			fxqueue.AddWeaponEffects(&pro->GetEffects(), fx_melee_ref, param2);
 			// ignore timestop
-			pro->TFlags |= PTF_TIMELESS;
+			pro->travelData.flags |= TravelData::PTF_TIMELESS;
 		}
-		attackProjectile = pro;
+		attackProjectile = std::move(pro);
 		// check if critical hit needs a screenshake
 		bool pm = InParty || (target->Type == ST_ACTOR && Scriptable::As<Actor>(target)->InParty);
 		if (flags & UI_CRITICAL && CFGCache.critHitShake && pm) {
@@ -11275,7 +11437,7 @@ bool Actor::UseItem(ieDword slot, int header, const Scriptable* target, ieDword 
 		}
 	} else { // launch it now as we are not attacking
 		SetOrientation(Pos, target->Pos, false);
-		GetCurrentArea()->AddProjectile(pro, Pos, tar->GetGlobalID(), false);
+		GetCurrentArea()->AddProjectile(std::move(pro), Pos, tar->GetGlobalID(), false);
 	}
 	return true;
 }
@@ -11395,13 +11557,13 @@ void Actor::ClearCurrentStanceAnims()
 	currentStance.shadow.clear();
 }
 
-void Actor::SetUsedWeapon(AnimRef AnimationType, const std::array<ieWord, 3>& meleeAnimation, unsigned char wt)
+void Actor::SetUsedWeapon(AnimRef AnimationType, const std::array<ieWord, 3>& meleeAnimation, unsigned char wt, bool leftHanded)
 {
 	WeaponRef = AnimationType;
 	if (!anims)
 		return;
 
-	anims->SetWeaponRef(AnimationType);
+	anims->SetWeaponRef(AnimationType, leftHanded);
 	anims->SetWeaponType(wt);
 	SetAttackMoveChances(meleeAnimation);
 	if (InParty) {
@@ -11461,8 +11623,11 @@ void Actor::SetupFist()
 {
 	int slot = core->QuerySlot(0);
 	assert(core->QuerySlotEffects(slot) == SLOT_EFFECT_FIST);
-	int row = GetBase(fiststat);
+	int row = GetBase(CFGCache.fistStat);
 	int col = GetXPLevel(false);
+	// workaround for monk multiclasses to consider just their monk level, not the average
+	int monkLevel = GetMonkLevel();
+	if (monkLevel) col = monkLevel;
 	col = Clamp(col, 1, MAX_LEVEL);
 
 	ResRef ItemResRef = gamedata->GetFist(row, col);
@@ -11477,20 +11642,47 @@ static ieDword ResolveTableValue(const ResRef& resref, ieDword stat, ieDword mco
 {
 	//don't close this table, it can mess with the guiscripts
 	auto tm = gamedata->LoadTable(resref);
-	if (tm) {
-		TableMgr::index_t row;
-		if (mcol == 0xff) {
-			row = stat;
+	if (!tm) return 0;
+
+	TableMgr::index_t row;
+	std::string rowName;
+	bool rowKnown = false;
+
+	if (mcol == 0xff) {
+		row = stat;
+		rowKnown = true;
+	} else {
+		// fix lookup, since now the values are split across two tables
+		// we assume that the first entry found is always the super class
+		if (resref == "classes") {
+			AutoTable table = gamedata->LoadTable("clastext", true);
+			assert(table);
+			row = table->FindTableValue(mcol, stat);
+			rowName = table->GetRowName(row);
+		} else if (resref == "racetext") {
+			AutoTable table = gamedata->LoadTable("racedata", true);
+			assert(table);
+			row = table->FindTableValue(mcol, stat);
+			rowName = table->GetRowName(row);
 		} else {
 			row = tm->FindTableValue(mcol, stat);
-			if (row == 0xffffffff) {
-				return 0;
-			}
+			rowKnown = true;
 		}
-		ieDword ret;
-		if (valid_unsignednumber(tm->QueryField(row, vcol).c_str(), ret)) {
-			return ret;
+		if (row == 0xffffffff) {
+			return 0;
 		}
+	}
+
+	if (!rowKnown) {
+		if (rowName.empty()) {
+			return 0;
+		}
+		row = tm->GetRowIndex(rowName);
+	}
+
+	ieDword ret;
+	if (valid_unsignednumber(tm->QueryField(row, vcol).c_str(), ret)) {
+		return ret;
 	}
 
 	return 0;
@@ -11508,7 +11700,7 @@ HCStrings Actor::CheckUsability(const Item* item) const
 		ieDword mcol = itemUse[i].mcol;
 		//if we have a kit, we just use its index for the lookup
 		if (itemUse[i].stat == IE_KIT) {
-			if (!iwd2class) {
+			if (creVersion != CREVersion::V2_2) {
 				if (IsKitInactive()) continue;
 
 				stat = GetKitIndex(stat);
@@ -11522,12 +11714,12 @@ HCStrings Actor::CheckUsability(const Item* item) const
 			}
 		}
 
-		if (!iwd2class && itemUse[i].stat == IE_CLASS) {
+		if (creVersion != CREVersion::V2_2 && itemUse[i].stat == IE_CLASS) {
 			// account for inactive duals
 			stat = GetActiveClass();
 		}
 
-		if (iwd2class && itemUse[i].stat == IE_CLASS) {
+		if (creVersion == CREVersion::V2_2 && itemUse[i].stat == IE_CLASS) {
 			// in iwd2 any class mixin can enable the use, but the stat only holds the first class;
 			// it also means we shouldn't check all kits (which we do last)!
 			// Eg. a paladin of Mystra/sorcerer is allowed to use wands,
@@ -11608,12 +11800,23 @@ HCStrings Actor::Unusable(const Item* item) const
 		}
 	}
 
-	// iesdp says this is always checked?
+	// iesdp says the level is always checked?
+	// iwd2 has a table that determines it for level and all 6 main stats
+	// but they forgot to add a header row, so the first item is erroneously ignored
+	if (third && item->Name != "00ax2h94") {
+		static AutoTable table = gamedata->LoadTable("itemabil", true);
+		// look up by index, so any fixpacks addressing the bug won't break this
+		auto row = table->GetRowIndex(item->Name);
+		if (row == TableMgr::npos || table->QueryFieldSigned<int>(row, 0) == 0) {
+			return HCStrings::count;
+		}
+	}
+
 	if (item->MinLevel > GetXPLevel(true)) {
 		return HCStrings::CantUseItem;
 	}
 
-	if (!CheckAbilities) {
+	if (!CFGCache.checkAbilities) {
 		return HCStrings::count;
 	}
 
@@ -11621,11 +11824,9 @@ HCStrings Actor::Unusable(const Item* item) const
 		return HCStrings::CantUseItem;
 	}
 
-	if (item->MinStrength == 18) {
-		if (GetStat(IE_STR) == 18) {
-			if (item->MinStrengthBonus > GetStat(IE_STREXTRA)) {
-				return HCStrings::CantUseItem;
-			}
+	if (item->MinStrength == 18 && GetStat(IE_STR) == 18) {
+		if (item->MinStrengthBonus > GetStat(IE_STREXTRA)) {
+			return HCStrings::CantUseItem;
 		}
 	}
 
@@ -11668,9 +11869,9 @@ void Actor::SetOverlay(unsigned int overlay)
 }
 
 //returns true if spell state is already set or illegal
-bool Actor::SetSpellState(ieDword spellstate) const
+bool Actor::SetSpellState(ieDword spellstate)
 {
-	if (spellstate >= SpellStatesSize << 5) return true;
+	if (spellstate >= CFGCache.spellStatesSize << 5) return true;
 	ieDword pos = spellstate >> 5;
 	ieDword bit = 1 << (spellstate & 31);
 	if (spellStates[pos] & bit) return true;
@@ -11681,7 +11882,7 @@ bool Actor::SetSpellState(ieDword spellstate) const
 //returns true if spell state is already set
 bool Actor::HasSpellState(ieDword spellstate) const
 {
-	if (spellstate >= SpellStatesSize << 5) return false;
+	if (spellstate >= CFGCache.spellStatesSize << 5) return false;
 	ieDword pos = spellstate >> 5;
 	ieDword bit = 1 << (spellstate & 31);
 	if (spellStates[pos] & bit) return true;
@@ -11691,6 +11892,12 @@ bool Actor::HasSpellState(ieDword spellstate) const
 int Actor::GetMaxEncumbrance() const
 {
 	int max = core->GetStrengthBonus(3, GetStat(IE_STR), GetStat(IE_STREXTRA));
+	AutoTable encMod = gamedata->LoadTable("encmod", true);
+	if (encMod) {
+		ieDword kit = GetStat(IE_KIT);
+		int mod = encMod->QueryFieldSigned<int>(GetKitName(kit), "ENCUMBRANCE_MOD_PERCENT");
+		max = (max * (mod + 100)) / 100;
+	}
 	if (HasFeat(Feat::StrongBack)) max += max / 2;
 	return max;
 }
@@ -11789,7 +11996,7 @@ void Actor::CreateDerivedStatsBG()
 	static int defaultAC = gamedata->GetMiscRule("DEFAULT_AC");
 
 	//this works only for PC classes
-	if (classid >= CLASS_PCCUTOFF) return;
+	if (classid >= classcount) return;
 
 	//recalculate all level based changes
 	pcf_level(this, 0, 0);
@@ -11855,7 +12062,7 @@ void Actor::CreateDerivedStatsIWD2()
 	int classid = BaseStats[IE_CLASS];
 
 	// this works only for PC classes
-	if (classid >= CLASS_PCCUTOFF) return;
+	if (classid >= classcount) return;
 
 	// recalculate all level based changes
 	pcf_level(this, 0, 0, classid);
@@ -11886,7 +12093,7 @@ void Actor::CreateDerivedStatsIWD2()
 
 void Actor::ResetMC()
 {
-	if (iwd2class) {
+	if (creVersion == CREVersion::V2_2) {
 		multiclass = 0;
 	} else {
 		ieDword cls = BaseStats[IE_CLASS] - 1;
@@ -12049,7 +12256,7 @@ ieDword Actor::GetLevelInClass(ieDword classid) const
 		return 0;
 	}
 
-	if (classid >= BGCLASSCNT) {
+	if (classid >= levelslotsbg.size()) {
 		classid = 0;
 	}
 	//other, levelslotsbg starts at 0 classid
@@ -12077,7 +12284,7 @@ ieDword Actor::GetClassLevel(const ieDword isClass) const
 
 	// handle TNO's special case, a fake multiclass
 	// he always has a single class set, which throws off the level stat mapping
-	if (pstflags && GetStat(IE_SPECIFIC) == 2) {
+	if (pstflags && BaseStats[IE_SPECIFIC] == 2) {
 		classID = 10 - 1; // use F/M/T to be able to look up all three levels
 		// should we return 0 for some callers instead, emulating IsDualClassed?
 	}
@@ -12117,13 +12324,12 @@ bool Actor::IsDualSwap() const
 	return (ieDword) dualSwap[tmpclass] == (Modified[IE_MC_FLAGS] & MC_WAS_ANY);
 }
 
-ieDword Actor::GetWarriorLevel() const
+ieDword Actor::GetHighestLevel() const
 {
-	std::array<ieDword, 4> warriorlevels = {
-		GetBarbarianLevel(),
-		GetFighterLevel(),
-		GetPaladinLevel(),
-		GetRangerLevel()
+	std::array<ieDword, 3> warriorlevels = {
+		BaseStats[IE_LEVEL],
+		BaseStats[IE_LEVEL2],
+		BaseStats[IE_LEVEL3],
 	};
 
 	ieDword highest = *std::max_element(warriorlevels.begin(), warriorlevels.end());
@@ -12205,23 +12411,6 @@ int Actor::LuckyRoll(int dice, int size, int add, ieDword flags, const Actor* op
 		return (add + luck > 1 ? add + luck : 1);
 	}
 
-	ieDword critical = flags & LR_CRITICAL;
-
-	if (dice > 100) {
-		int bonus;
-		if (std::abs(luck) > size) {
-			bonus = luck / std::abs(luck) * size;
-		} else {
-			bonus = luck;
-		}
-		int roll = RAND(1, dice * size);
-		if (critical && (roll == 1 || roll == size)) {
-			return roll;
-		} else {
-			return add + dice * (size + bonus) / 2;
-		}
-	}
-
 	int roll, result = 0, misses = 0, hits = 0;
 	for (int i = 0; i < dice; i++) {
 		roll = RAND(1, size);
@@ -12240,6 +12429,7 @@ int Actor::LuckyRoll(int dice, int size, int add, ieDword flags, const Actor* op
 	}
 
 	// ensure we can still return a critical failure/success
+	ieDword critical = flags & LR_CRITICAL;
 	if (critical && dice == misses) return 1;
 	if (critical && dice == hits) return size * dice;
 
@@ -12273,14 +12463,12 @@ int Actor::AttackDieRoll(int sides) const
 // removes the (normal) invisibility state
 void Actor::CureInvisibility()
 {
-	if (Modified[IE_STATE_ID] & state_invisible) {
-		Effect* newfx;
-
-		newfx = EffectQueue::CreateEffect(fx_remove_invisible_state_ref, 0, 0, FX_DURATION_INSTANT_PERMANENT);
-		core->ApplyEffect(newfx, this, this);
+	if (Modified[IE_STATE_ID] & CFGCache.stateInvisible) {
+		auto newfx = EffectQueue::CreateEffect(fx_remove_invisible_state_ref, 0, 0, FX_DURATION_INSTANT_PERMANENT);
+		core->ApplyEffect(std::move(newfx), this, this);
 
 		//not sure, but better than nothing
-		if (!(Modified[IE_STATE_ID] & state_invisible)) {
+		if (!(Modified[IE_STATE_ID] & CFGCache.stateInvisible)) {
 			AddTrigger(TriggerEntry(trigger_becamevisible));
 		}
 	}
@@ -12307,9 +12495,8 @@ void Actor::CureSanctuary()
 	// clear the overlay immediately
 	pcf_sanctuary(this, Modified[IE_SANCTUARY], Modified[IE_SANCTUARY] & ~(1 << OV_SANCTUARY));
 
-	Effect* newfx;
-	newfx = EffectQueue::CreateEffect(fx_remove_sanctuary_ref, 0, 0, FX_DURATION_INSTANT_PERMANENT);
-	core->ApplyEffect(newfx, this, this);
+	auto newfx = EffectQueue::CreateEffect(fx_remove_sanctuary_ref, 0, 0, FX_DURATION_INSTANT_PERMANENT);
+	core->ApplyEffect(std::move(newfx), this, this);
 }
 
 void Actor::ResetState()
@@ -12366,7 +12553,9 @@ bool Actor::ModalSpellSkillCheck()
 	switch (Modal.State) {
 		case Modal::BattleSong:
 			if (GetBardLevel()) {
-				return !CheckSilenced();
+				bool silenced = CheckSilenced();
+				if (silenced) displaymsg->DisplayConstantStringName(HCStrings::BardSongSilenced, GUIColors::WHITE, this);
+				return !silenced;
 			}
 			return false;
 		case Modal::DetectTraps:
@@ -12388,10 +12577,9 @@ bool Actor::ModalSpellSkillCheck()
 
 inline void HideFailed(Actor* actor, int reason = -1, int skill = 0, int roll = 0, int targetDC = 0)
 {
-	Effect* newfx;
-	newfx = EffectQueue::CreateEffect(fx_disable_button_ref, 0, ACT_STEALTH, FX_DURATION_INSTANT_LIMITED);
+	auto newfx = EffectQueue::CreateEffect(fx_disable_button_ref, 0, ACT_STEALTH, FX_DURATION_INSTANT_LIMITED);
 	newfx->Duration = core->Time.round_sec; // 90 ticks, 1 round
-	core->ApplyEffect(newfx, actor, actor);
+	core->ApplyEffect(std::move(newfx), actor, actor);
 
 	if (!third) {
 		return;
@@ -12459,7 +12647,7 @@ bool Actor::TryToHide()
 	}
 
 	// iwd2 is like the others only when trying to hide for the first time
-	bool continuation = Modified[IE_STATE_ID] & state_invisible;
+	bool continuation = Modified[IE_STATE_ID] & CFGCache.stateInvisible;
 	if (third && continuation) {
 		return TryToHideIWD2();
 	}
@@ -12497,7 +12685,7 @@ bool Actor::TryToHide()
 
 	const Game* game = core->GetGame();
 	// check how bright our spot is
-	ieDword lightness = game->GetCurrentArea()->GetLightLevel(Pos); // 0-100
+	int lightness = static_cast<int>(game->GetCurrentArea()->GetLightLevel(Pos)); // 0-100
 	// seems to be the color overlay at midnight; lightness of a point with rgb (200, 100, 100)
 	// TODO: but our NightTint computes to a higher value, which one is bad?
 	// A place darker than the reference gives no bonus. The difference can be negative: calculate it signed.
@@ -12682,7 +12870,7 @@ int Actor::GetSkillBonus(unsigned int col) const
 	// race
 	int lookup = GetSubRace();
 	int bonus = 0;
-	std::vector<std::vector<int>>::iterator it = skillrac.begin();
+	auto it = skillrac.begin();
 	// make sure we have a column, since the games have different amounts of thieving skills
 	if (col < it->size()) {
 		for (; it != skillrac.end(); it++) {
@@ -12708,7 +12896,7 @@ int Actor::GetSkillBonus(unsigned int col) const
 	return bonus;
 }
 
-bool Actor::IsPartyMember() const
+bool Actor::IsInExtendedParty() const
 {
 	if (Modified[IE_EA] <= EA_FAMILIAR) return true;
 	return InParty > 0;
@@ -12862,7 +13050,7 @@ bool Actor::IsInvisibleTo(const Scriptable* checker, int flags) const
 	}
 	if (canSeeInvisibles) return false;
 
-	if (flags & 1 && GetSafeStat(IE_STATE_ID) & state_invisible) return true;
+	if (flags & 1 && GetSafeStat(IE_STATE_ID) & CFGCache.stateInvisible) return true;
 	if (flags & 2 && GetSafeStat(IE_STATE_ID) & STATE_INVIS2) return true;
 	if (flags & 4 && HasSpellState(SS_SANCTUARY)) return true;
 
@@ -12983,7 +13171,7 @@ bool Actor::ConcentrationCheck() const
 // shorthand wrapper for throw-away effects
 void Actor::ApplyEffectCopy(const Effect* oldfx, EffectRef& newref, Scriptable* Owner, ieDword param1, ieDword param2)
 {
-	Effect* newfx = EffectQueue::CreateEffectCopy(oldfx, newref, param1, param2);
+	auto newfx = EffectQueue::CreateEffectCopy(oldfx, newref, param1, param2);
 	if (newfx) {
 		newfx->ProbabilityRangeMin = 0;
 		newfx->ProbabilityRangeMax = 100;
@@ -12991,7 +13179,7 @@ void Actor::ApplyEffectCopy(const Effect* oldfx, EffectRef& newref, Scriptable* 
 		newfx->MaxAffectedLevel = 0;
 		newfx->SavingThrowType = 0;
 		newfx->Resistance = FX_NO_RESIST_CAN_DISPEL;
-		core->ApplyEffect(newfx, this, Owner);
+		core->ApplyEffect(std::move(newfx), this, Owner);
 	} else {
 		Log(ERROR, "Actor", "Failed to create effect copy for {}! Target: {}, Owner: {}", newref.Name, fmt::WideToChar { GetName() }, fmt::WideToChar { Owner->GetName() });
 	}
@@ -13001,7 +13189,7 @@ void Actor::ApplyEffectCopy(const Effect* oldfx, EffectRef& newref, Scriptable* 
 // NOTE: does not ignore disabled dual classes!
 bool Actor::WasClass(ieDword oldClassID) const
 {
-	if (oldClassID >= BGCLASSCNT) return false;
+	if (oldClassID >= levelslotsbg.size()) return false;
 
 	int mcWas = BaseStats[IE_MC_FLAGS] & MC_WAS_ANY;
 	if (!mcWas) {
@@ -13210,15 +13398,6 @@ const std::string& Actor::GetRaceName() const
 	}
 }
 
-void Actor::UpdatePosCounter(bool increase)
-{
-	if (increase) {
-		Timers.lastPosTicks++;
-	} else {
-		Timers.lastPosTicks = 0;
-	}
-}
-
 bool Actor::TouchAttack(const Projectile* pro) const
 {
 	if (!(pro->ExtFlags & PEF_TOUCH)) {
@@ -13265,8 +13444,9 @@ bool Actor::TouchAttack(const Projectile* pro) const
 	return !fail;
 }
 
-Actor::BlockingSizeCategory Actor::getSizeCategory() const
+uint8_t Actor::getSizeCategory() const
 {
 	return this->circleSize;
 }
+
 }

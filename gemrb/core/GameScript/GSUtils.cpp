@@ -1,22 +1,6 @@
-/* GemRB - Infinity Engine Emulator
- * Copyright (C) 2003-2005 The GemRB Project
- *
- * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
- * of the License, or (at your option) any later version.
- *
- * This program is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
- *
- * You should have received a copy of the GNU General Public License
- * along with this program; if not, write to the Free Software
- * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.
- *
- *
- */
+// SPDX-FileCopyrightText: 2003 Contributors to the GemRB project <https://gemrb.org>
+//
+// SPDX-License-Identifier: GPL-2.0-or-later
 
 #include "GameScript/GSUtils.h"
 
@@ -81,14 +65,12 @@ std::vector<ResRef> DialogObjectIDSTableNames;
 int ObjectFieldsCount = 7;
 int ExtraParametersCount = 0;
 int RandomNumValue;
-int NextTriggerObjectID;
-Gem_Polygon** polygons;
 
 int GetReaction(const Actor* target, const Scriptable* Sender)
 {
 	int reaction = 10;
 
-	static AutoTable repModTable = gamedata->LoadTable("rmodrep", true);
+	AutoTable repModTable = gamedata->LoadTable("rmodrep", true);
 	if (repModTable) {
 		int rep;
 		if (target->GetStat(IE_EA) == EA_PC) {
@@ -100,10 +82,10 @@ int GetReaction(const Actor* target, const Scriptable* Sender)
 		reaction += repModTable->QueryFieldSigned<int>(0, rep);
 	}
 
-	static AutoTable chrModTable = gamedata->LoadTable("rmodchr", true);
+	AutoTable chrModTable = gamedata->LoadTable("rmodchr", true);
 	if (chrModTable) {
-		int chr = Clamp<int>(target->GetStat(IE_CHR) - 1, 0, 24);
-		reaction += repModTable->QueryFieldSigned<int>(0, chr);
+		int chr = Clamp<int>(0, target->GetStat(IE_CHR) - 1, 24);
+		reaction += chrModTable->QueryFieldSigned<int>(0, chr);
 	}
 
 	// add -4 penalty when dealing with racial enemies
@@ -129,9 +111,9 @@ ieWordSigned GetHappiness(const Scriptable* Sender, int reputation)
 	}
 	reputation = Clamp(reputation, 10, 200);
 
-	static AutoTable happyTable = gamedata->LoadTable("happy", true);
+	AutoTable happyTable = gamedata->LoadTable("happy", true);
 	if (happyTable) {
-		return happyTable->QueryFieldSigned<ieWordSigned>(alignment - 1, reputation / 10 - 1);
+		return happyTable->QueryFieldSigned<ieWordSigned>(reputation / 10 - 1, alignment - 1);
 	}
 	return 0;
 }
@@ -166,7 +148,7 @@ static const StringView spell_suffices[] = { "SPIT", "SPPR", "SPWI", "SPIN", "SP
 
 //this function handles the polymorphism of Spell[RES] actions
 //it returns spellres
-bool ResolveSpellName(ResRef& spellRes, const Action* parameters)
+bool ResolveSpellName(ResRef& spellRes, const Holder<Action>parameters)
 {
 	if (!parameters->resref0Parameter.IsEmpty()) {
 		spellRes = parameters->resref0Parameter;
@@ -320,7 +302,7 @@ void ClickCore(Scriptable* Sender, const MouseEvent& me, int speed)
 	Sender->ReleaseCurrentAction();
 }
 
-void PlaySequenceCore(Scriptable* Sender, const Action* parameters, Animation::index_t value)
+void PlaySequenceCore(Scriptable* Sender, const Holder<Action>parameters, Animation::index_t value)
 {
 	Scriptable* tar;
 
@@ -369,15 +351,19 @@ void PlaySequenceCore(Scriptable* Sender, const Action* parameters, Animation::i
 	// give some time for 1 cycle of the new stance animation to play out
 	// interestingly 16==our sleep crashes; seq.ids has sleep at our IE_ANI_GET_UP though
 	CharAnimations* ca = actor->GetAnims();
+	if (!ca) return;
 	orient_t face = actor->GetOrientation();
-	const Animation* stanceAnim = ca->GetAnimation(value, face)->at(0).get();
+	// nullptr if the stance's BAM is missing (already logged), so don't wait
+	const auto* stanceAnims = ca->GetAnimation(value, face);
+	if (!stanceAnims) return;
+	const Animation* stanceAnim = stanceAnims->at(0).get();
 
 	int duration = stanceAnim->GetFrameCount() * core->Time.defaultTicksPerSec / stanceAnim->fps;
 	// 0x7F06 djinnis don't have any twitch frames, but it doesn't matter for the (only?) use in 61cefsum
 	actor->SetWait(duration);
 }
 
-void TransformItemCore(Actor* actor, const Action* parameters, bool onlyone)
+void TransformItemCore(Actor* actor, const Holder<Action> parameters, bool onlyone)
 {
 	int i = actor->inventory.GetSlotCount();
 	while (i--) {
@@ -628,7 +614,7 @@ int CanSee(const Scriptable* Sender, const Scriptable* target, bool range, int s
 
 	// Near a wall, the line can be free in one direction only. Use the direction of the object
 	// matching and of the attack. If not, an enemy finds a target that it cannot see (B109).
-	return map->IsVisibleLOS(Sender->SMPos, target->SMPos, snd);
+	return map->IsVisibleLOS(Sender->SMPos, target->SMPos);
 }
 
 //non actors can see too (reducing function to LOS)
@@ -878,7 +864,7 @@ static Point FindOffScreenPoint(const Scriptable* Sender, int flags, int phase)
 	}
 }
 
-void CreateCreatureCore(Scriptable* Sender, Action* parameters, int flags)
+void CreateCreatureCore(Scriptable* Sender, Holder<Action> parameters, int flags)
 {
 	Scriptable* tmp = GetScriptableFromObject(Sender, parameters);
 	//if there is nothing to copy, don't spawn anything
@@ -962,13 +948,13 @@ void CreateCreatureCore(Scriptable* Sender, Action* parameters, int flags)
 	}
 }
 
-static ScriptedAnimation* GetVVCEffect(const ResRef& effect, int iterations)
+static std::unique_ptr<ScriptedAnimation> GetVVCEffect(const ResRef& effect, int iterations)
 {
 	if (effect.IsEmpty()) {
 		return nullptr;
 	}
 
-	ScriptedAnimation* vvc = gamedata->GetScriptedAnimation(effect, false);
+	auto vvc = gamedata->GetScriptedAnimation(effect, false);
 	if (!vvc) {
 		Log(ERROR, "GameScript", "Failed to create effect.");
 		return nullptr;
@@ -983,9 +969,9 @@ static ScriptedAnimation* GetVVCEffect(const ResRef& effect, int iterations)
 
 void CreateVisualEffectCore(Actor* target, const ResRef& effect, int iterations)
 {
-	ScriptedAnimation* vvc = GetVVCEffect(effect, iterations);
+	auto vvc = GetVVCEffect(effect, iterations);
 	if (vvc) {
-		target->AddVVCell(vvc);
+		target->AddVVCell(std::move(vvc));
 	}
 }
 
@@ -998,14 +984,14 @@ void CreateVisualEffectCore(const Scriptable* Sender, const Point& position, con
 	}
 
 	if (gamedata->Exists(effect, IE_VEF_CLASS_ID, true)) {
-		VEFObject* vef = gamedata->GetVEFObject(effect, false);
+		auto vef = gamedata->GetVEFObject(effect, false);
 		vef->Pos = position;
-		area->AddVVCell(vef);
+		area->AddVVCell(std::move(vef));
 	} else {
-		ScriptedAnimation* vvc = GetVVCEffect(effect, iterations);
+		auto vvc = GetVVCEffect(effect, iterations);
 		if (vvc) {
 			vvc->SetPos(position);
-			area->AddVVCell(vvc);
+			area->AddVVCell(std::move(vvc));
 		}
 	}
 }
@@ -1014,19 +1000,36 @@ void CreateVisualEffectCore(const Scriptable* Sender, const Point& position, con
 void ChangeAnimationCore(Actor* src, const ResRef& replacement, bool effect)
 {
 	Actor* tar = gamedata->GetCreature(replacement);
-	if (tar) {
-		Map* map = src->GetCurrentArea();
-		Point pos = src->Pos;
-		// make sure to copy the HP, to avoid things like magically-healing trolls
-		tar->BaseStats[IE_HITPOINTS] = src->BaseStats[IE_HITPOINTS];
-		tar->SetOrientation(src->GetOrientation(), false);
-		src->DestroySelf();
-		// can't SetPosition while the old actor is taking the spot
-		map->AddActor(tar, true);
-		tar->SetPosition(pos, true, Size(8 * effect, 8 * effect));
-		if (effect) {
-			CreateVisualEffectCore(tar, tar->Pos, "spsmpuff", 1);
-		}
+	if (!tar) {
+		return;
+	}
+
+	// bg1 copied just the position, hp and non-equipping effects
+	// iwds added more fields, but we copy them over in bg1 too
+	// those are: removal time, destination, orientation, appearance schedule
+	// and two movement restriction fields (one skipped in AREImporter)
+	Map* map = src->GetCurrentArea();
+	Point pos = src->Pos;
+	// make sure to copy the HP, to avoid things like magically-healing trolls
+	tar->BaseStats[IE_HITPOINTS] = src->BaseStats[IE_HITPOINTS];
+	tar->Destination = src->Destination;
+	tar->SetOrientation(src->GetOrientation(), false);
+	tar->Timers.removalTime = src->Timers.removalTime;
+	tar->appearance = src->appearance;
+	tar->maxWalkDistance = src->maxWalkDistance;
+	// equipping effects don't expire on their own here, so do it manually
+	tar->fxqueue = src->fxqueue;
+	tar->fxqueue.SetOwner(tar);
+	tar->fxqueue.RemoveEquippingEffects(0xffffffff);
+
+	src->DestroySelf();
+
+	// can't SetPosition while the old actor is taking the spot
+	map->AddActor(tar, true);
+	tar->SetPosition(pos, true, Size(8 * effect, 8 * effect));
+
+	if (effect) {
+		CreateVisualEffectCore(tar, tar->Pos, "spsmpuff", 1);
 	}
 }
 
@@ -1069,8 +1072,8 @@ void EscapeAreaCore(Scriptable* Sender, const Point& p, const ResRef& area, cons
 		Sender->SetWait(wait);
 	}
 	Sender->ReleaseCurrentAction();
-	Action* action = GenerateAction(std::move(Tmp));
-	Sender->AddActionInFront(action);
+	auto action = GenerateAction(std::move(Tmp));
+	Sender->AddActionInFront(std::move(action));
 }
 
 static void GetTalkPositionFromScriptable(Scriptable* scr, Point& position)
@@ -1138,7 +1141,7 @@ void GetPositionFromScriptable(const Scriptable* scr, Point& position, bool dest
 	}
 }
 
-void BeginDialog(Scriptable* Sender, const Action* parameters, int Flags)
+void BeginDialog(Scriptable* Sender, const Holder<Action> parameters, int Flags)
 {
 	Scriptable* tar = nullptr;
 	Scriptable* scr = nullptr;
@@ -1323,7 +1326,7 @@ void BeginDialog(Scriptable* Sender, const Action* parameters, int Flags)
 	// moved this here from InitDialog, because InitDialog doesn't know which side is which
 	// post-swap (and non-actors always have IF_NOINT set) .. also added a check that it's
 	// actually busy doing something, for the same reason
-	const Action* curact = target->GetCurrentAction();
+	Holder<Action> curact = target->GetCurrentAction();
 	if ((speaker != target) && (target->GetInternalFlag() & IF_NOINT) &&
 	    (!curact && target->GetNextAction())) {
 		core->GetTokenDictionary()["TARGET"] = target->GetName();
@@ -1426,11 +1429,11 @@ bool CreateMovementEffect(Actor* actor, const ResRef& area, const Point& positio
 		return true;
 	}
 
-	Effect* fx = EffectQueue::CreateEffect(fx_movetoarea_ref, 0, face, FX_DURATION_INSTANT_PERMANENT);
+	auto fx = EffectQueue::CreateEffect(fx_movetoarea_ref, 0, face, FX_DURATION_INSTANT_PERMANENT);
 	if (!fx) return false;
 	fx->SetPosition(position);
 	fx->Resource = area;
-	core->ApplyEffect(fx, actor, actor);
+	core->ApplyEffect(std::move(fx), actor, actor);
 	return true;
 }
 
@@ -1446,6 +1449,10 @@ void MoveBetweenAreasCore(Actor* actor, const ResRef& area, const Point& positio
 		//we have to change the pathfinder
 		//to the target area if adjust==true
 		map2 = game->GetMap(area, false);
+		if (!map2) {
+			Log(ERROR, "GameScript", "MoveBetweenAreas: missing or bad target map {}", area);
+			return;
+		}
 		if (map1) {
 			map1->RemoveActor(actor);
 		}
@@ -1477,7 +1484,7 @@ void MoveBetweenAreasCore(Actor* actor, const ResRef& area, const Point& positio
 //if int0parameter is !=0, then it will try only x times
 // for this family of actions, familiars cannot walk through a transition (that's flagged to allow NPCs to pass)
 // ... but we don't check areas/chasing here anyway
-void MoveToObjectCore(Scriptable* Sender, Action* parameters, ieDword flags, bool untilsee)
+void MoveToObjectCore(Scriptable* Sender, Holder<Action> parameters, ieDword flags, bool untilsee)
 {
 	Actor* actor = Scriptable::As<Actor>(Sender);
 	if (!actor) {
@@ -1629,7 +1636,7 @@ void AttackCore(Scriptable* Sender, Scriptable* target, int flags)
 	}
 
 	if (tar) {
-		// release if target is invisible to sender (because of death or invisbility spell)
+		// release if target is invisible to sender (because of death or invisibility spell)
 		// the original didn't check for dead directly, but it did check area match (we move instead, below)
 		// only for Attack, AttackNoSound, AttackOneRound, maybe not AttackReevaluate
 		if (tar->IsInvisibleTo(Sender) ||
@@ -1683,7 +1690,7 @@ void AttackCore(Scriptable* Sender, Scriptable* target, int flags)
 	float_t angle = AngleFromPoints(attacker->Pos, target->Pos);
 	if (attacker->GetCurrentArea() != target->GetCurrentArea() ||
 	    !WithinPersonalRange(attacker, target, weaponRange) ||
-	    !attacker->GetCurrentArea()->IsVisibleLOS(attacker->Pos, target->Pos, attacker) ||
+	    !attacker->GetCurrentArea()->IsVisibleLOS(attacker->Pos, target->Pos) ||
 	    !CanSee(attacker, target, !(tar && attacker->HasLongShot(tar)), 0)) {
 		// TBC: the last missile is used up and the other weapon is in the hand. The order was for the missiles (B235).
 		const InitiativeSlot* slot = core->IsTurnBased() ? core->tbcManager.GetCurrentTurnBasedSlot() : nullptr;
@@ -1790,6 +1797,10 @@ void MoveNearerTo(Scriptable* Sender, const Scriptable* target, int distance, MN
 			return;
 		}
 		mover->UseExit(target->GetGlobalID());
+
+		// if we're aiming at the exit, and not the original target, do not set
+		// any stopping distance
+		distance = 0;
 	} else {
 		mover->UseExit(0);
 	}
@@ -1817,7 +1828,7 @@ void ShowTurnBasedMessage(Actor* actor, const String& text, bool refused)
 	// The script of a summoned creature also gives orders out of its turn: this is no order of the player
 	if (!actor->InParty && core->IsTurnBased() && actor != core->tbcManager.currentTurnBasedActor) return;
 	// An AI script gives the same order again and again: one message in each turn
-	const Action* order = actor->GetCurrentAction();
+	const Holder<Action> order = actor->GetCurrentAction();
 	if (core->IsTurnBased() && !(order && order->flags & ACF_PLAYER)) {
 		if (actor != core->tbcManager.currentTurnBasedActor || core->tbcManager.scriptMessageShown) return;
 		core->tbcManager.scriptMessageShown = true;
@@ -1859,7 +1870,7 @@ bool WalkInsteadOfCast(Actor* actor, const Point& p, int distance, bool takesRou
 {
 	const TurnBasedCombatManager& tbc = core->tbcManager;
 	if (!actor || !actor->IsPC() || !core->IsTurnBased() || !actor->InInitiativeList()) return false;
-	const Action* order = actor->GetCurrentAction();
+	const Holder<Action> order = actor->GetCurrentAction();
 	if (order && order->flags & ACF_EFFECT_CAST) return false;
 	if (actor != tbc.currentTurnBasedActor || tbc.currentTurnBasedList != 0 || tbc.currentTurnBasedActorOld) return false;
 	if (actor->InMove()) return false;
@@ -1950,6 +1961,10 @@ MNT MoveNearerTo(Scriptable* Sender, const Point& p, int distance, MNT flags, co
 			return flags;
 		}
 		// we can't walk any nearer to destination, give up
+		LogDebugPathfinder("MoveNearerTo", "{}: ACTION ABANDON, not moving after WalkTo, releasing actionID={} "
+						   "(at {}, dest={}, dist={}, wanted={}, state={})",
+				   Sender->GetScriptName(), Sender->GetCurrentAction() ? int(Sender->GetCurrentAction()->actionID) : -1,
+				   actor->Pos, p, Distance(p, actor), distance, int(actor->GetMovementState()));
 		Sender->ReleaseCurrentAction();
 	}
 	return MNT::None;
@@ -1981,10 +1996,10 @@ bool IsInObjectRect(const Point& pos, const Region& rect)
 	}
 }
 
-static Object* ObjectCopy(const Object* object)
+static Holder<Object> ObjectCopy(const Object* object)
 {
 	if (!object) return nullptr;
-	Object* newObject = new Object();
+	auto newObject = MakeHolder<Object>();
 	memcpy(newObject->objectFields, object->objectFields, sizeof(newObject->objectFields));
 	memcpy(newObject->objectFilters, object->objectFilters, sizeof(newObject->objectFilters));
 	newObject->objectRect = object->objectRect;
@@ -1992,9 +2007,9 @@ static Object* ObjectCopy(const Object* object)
 	return newObject;
 }
 
-Action* ParamCopy(const Action* parameters)
+Holder<Action> ParamCopy(const Holder<Action>parameters)
 {
-	Action* newAction = new Action(true);
+	Holder<Action> newAction = Action::MakeAction();
 	newAction->actionID = parameters->actionID;
 	newAction->int0Parameter = parameters->int0Parameter;
 	newAction->int1Parameter = parameters->int1Parameter;
@@ -2003,14 +2018,14 @@ Action* ParamCopy(const Action* parameters)
 	newAction->string0Parameter = parameters->string0Parameter;
 	newAction->string1Parameter = parameters->string1Parameter;
 	for (int c = 0; c < 3; c++) {
-		newAction->objects[c] = ObjectCopy(parameters->objects[c]);
+		newAction->objects[c] = ObjectCopy(parameters->objects[c].get());
 	}
 	return newAction;
 }
 
-Action* ParamCopyNoOverride(const Action* parameters)
+Holder<Action> ParamCopyNoOverride(const Holder<Action>parameters)
 {
-	Action* newAction = new Action(true);
+	Holder<Action>newAction = Action::MakeAction();
 	newAction->actionID = parameters->actionID;
 	newAction->int0Parameter = parameters->int0Parameter;
 	newAction->int1Parameter = parameters->int1Parameter;
@@ -2019,8 +2034,8 @@ Action* ParamCopyNoOverride(const Action* parameters)
 	newAction->string0Parameter = parameters->string0Parameter;
 	newAction->string1Parameter = parameters->string1Parameter;
 	newAction->objects[0] = nullptr;
-	newAction->objects[1] = ObjectCopy(parameters->objects[1]);
-	newAction->objects[2] = ObjectCopy(parameters->objects[2]);
+	newAction->objects[1] = ObjectCopy(parameters->objects[1].get());
+	newAction->objects[2] = ObjectCopy(parameters->objects[2].get());
 	return newAction;
 }
 
@@ -2029,13 +2044,7 @@ void SetVariable(Scriptable* Sender, const StringParam& VarName, ieDword value, 
 	ieVariable key { VarName };
 
 	auto SetLocalVariable = [=](ieVarsMap& vars, const ieVariable& key, ieDword value) {
-		auto lookup = vars.find(key);
-
-		if (lookup != vars.cend()) {
-			lookup->second = value;
-		} else if (!NoCreate) {
-			vars[key] = value;
-		}
+		vars.UpdateOrCreate(key, value, NoCreate);
 	};
 
 	if (context.IsEmpty()) {
@@ -2218,7 +2227,7 @@ Actor* GetNearestEnemyOf(const Map* map, const Actor* origin, int whoseeswho)
 		return nullptr;
 	}
 
-	Targets* tgts = new Targets();
+	Targets tgts;
 
 	int i = map->GetActorCount(true);
 	Actor* ac;
@@ -2240,22 +2249,21 @@ Actor* GetNearestEnemyOf(const Map* map, const Actor* origin, int whoseeswho)
 		int distance = Distance(ac, origin);
 		if (type == GroupType::PC) {
 			if (ac->GetStat(IE_EA) >= EA_EVILCUTOFF) {
-				tgts->AddTarget(ac, distance, GA_NO_DEAD | GA_NO_UNSCHEDULED);
+				tgts.AddTarget(ac, distance, GA_NO_DEAD | GA_NO_UNSCHEDULED);
 			}
 		} else { // GroupType::Enemy
 			if (ac->GetStat(IE_EA) <= EA_GOODCUTOFF) {
-				tgts->AddTarget(ac, distance, GA_NO_DEAD | GA_NO_UNSCHEDULED);
+				tgts.AddTarget(ac, distance, GA_NO_DEAD | GA_NO_UNSCHEDULED);
 			}
 		}
 	}
-	ac = static_cast<Actor*>(tgts->GetTarget(0, ST_ACTOR));
-	delete tgts;
+	ac = static_cast<Actor*>(tgts.GetTarget(0, ST_ACTOR));
 	return ac;
 }
 
 Actor* GetNearestOf(const Map* map, const Actor* origin, int whoseeswho)
 {
-	Targets* tgts = new Targets();
+	Targets tgts;
 
 	int i = map->GetActorCount(true);
 	Actor* ac;
@@ -2275,10 +2283,9 @@ Actor* GetNearestOf(const Map* map, const Actor* origin, int whoseeswho)
 		}
 
 		int distance = Distance(ac, origin);
-		tgts->AddTarget(ac, distance, GA_NO_DEAD | GA_NO_UNSCHEDULED);
+		tgts.AddTarget(ac, distance, GA_NO_DEAD | GA_NO_UNSCHEDULED);
 	}
-	ac = static_cast<Actor*>(tgts->GetTarget(0, ST_ACTOR));
-	delete tgts;
+	ac = static_cast<Actor*>(tgts.GetTarget(0, ST_ACTOR));
 	return ac;
 }
 
@@ -2407,7 +2414,7 @@ void SetupWishCore(Scriptable* Sender, TableMgr::index_t column, int picks)
 	}
 }
 
-void AmbientActivateCore(const Scriptable* Sender, const Action* parameters, bool flag)
+void AmbientActivateCore(const Scriptable* Sender, Holder<Action> parameters, bool flag)
 {
 	AreaAnimation* anim = Sender->GetCurrentArea()->GetAnimation(parameters->variable0Parameter);
 	if (!anim) {
@@ -2431,22 +2438,19 @@ void AmbientActivateCore(const Scriptable* Sender, const Action* parameters, boo
 	}
 }
 
-#define MAX_ISLAND_POLYGONS 10
-
 //read a polygon 2da
-Gem_Polygon* GetPolygon2DA(ieDword index)
+const Gem_Polygon* GetPolygon2DA(ieDword index)
 {
 	ResRef resRef;
 
+	constexpr int MAX_ISLAND_POLYGONS = 10;
 	if (index >= MAX_ISLAND_POLYGONS) {
 		return nullptr;
 	}
 
-	if (!polygons) {
-		polygons = (Gem_Polygon**) calloc(MAX_ISLAND_POLYGONS, sizeof(Gem_Polygon*));
-	}
-	if (polygons[index]) {
-		return polygons[index];
+	static std::array<Gem_Polygon, MAX_ISLAND_POLYGONS> polygons;
+	if (polygons[index].Count() > 0) {
+		return &polygons[index];
 	}
 	resRef.Format("ISLAND{:02d}", index);
 	AutoTable tm = gamedata->LoadTable(resRef);
@@ -2464,8 +2468,8 @@ Gem_Polygon* GetPolygon2DA(ieDword index)
 		p[cnt].y = tm->QueryFieldSigned<int>(cnt, 1);
 	}
 
-	polygons[index] = new Gem_Polygon(std::move(p), nullptr);
-	return polygons[index];
+	polygons[index] = Gem_Polygon(std::move(p), nullptr);
+	return &polygons[index];
 }
 
 static bool InterruptSpellcasting(Scriptable* Sender)
@@ -2615,7 +2619,7 @@ static bool WaitForFreeAttacks(Scriptable* Sender, int flags)
 }
 
 // shared spellcasting action code for casting on scriptables
-void SpellCore(Scriptable* Sender, Action* parameters, int flags)
+void SpellCore(Scriptable* Sender, Holder<Action>parameters, int flags)
 {
 	ResRef spellResRef;
 	int level = 0;
@@ -2664,7 +2668,10 @@ void SpellCore(Scriptable* Sender, Action* parameters, int flags)
 
 	Actor* act = Scriptable::As<Actor>(Sender);
 	// handle also held enemies, since their scripts still run
-	if (act && act->Immobile()) {
+	// plus prevent mazed actors from casting
+	// attacking is already blocked, but we can't skip script processing or the effect would never end
+	static EffectRef fx_maze_ref = { "Maze", -1 };
+	if (act && (act->Immobile() || act->fxqueue.HasEffect(fx_maze_ref))) {
 		Sender->ReleaseCurrentAction();
 		if (core->IsTurnBased() && act->GetStance() == IE_ANI_CAST) {
 			act->SetStance(IE_ANI_READY);
@@ -2749,7 +2756,7 @@ void SpellCore(Scriptable* Sender, Action* parameters, int flags)
 				gamedata->FreeSpell(spl, Sender->SpellResRef, false);
 				return;
 			}
-			if (!Sender->GetCurrentArea()->IsVisibleLOS(Sender->SMPos, tar->SMPos, act)) {
+			if (!Sender->GetCurrentArea()->IsVisibleLOS(Sender->SMPos, tar->SMPos)) {
 				if (!(spl->Flags & SF_NO_LOS)) {
 					gamedata->FreeSpell(spl, Sender->SpellResRef, false);
 					if (WalkInsteadOfCast(act, tar->Pos, dist, SpellTakesRound(spellResRef, act), GetSpellGoalRange(spellResRef, Sender, tar))) return;
@@ -2871,7 +2878,7 @@ void SpellCore(Scriptable* Sender, Action* parameters, int flags)
 
 
 // shared spellcasting action code for casting on the ground
-void SpellPointCore(Scriptable* Sender, Action* parameters, int flags)
+void SpellPointCore(Scriptable* Sender, Holder<Action>parameters, int flags)
 {
 	ResRef spellResRef;
 	int level = 0;
@@ -2914,7 +2921,10 @@ void SpellPointCore(Scriptable* Sender, Action* parameters, int flags)
 	}
 	if (act) {
 		// handle also held enemies, since their scripts still run
-		if (act->Immobile()) {
+		// plus prevent mazed actors from casting
+		// attacking is already blocked, but we can't skip script processing or the effect would never end
+		static EffectRef fx_maze_ref = { "Maze", -1 };
+		if (act->Immobile() || act->fxqueue.HasEffect(fx_maze_ref)) {
 			Sender->ReleaseCurrentAction();
 			if (core->IsTurnBased() && act->GetStance() == IE_ANI_CAST) {
 				act->SetStance(IE_ANI_READY);
@@ -2941,7 +2951,7 @@ void SpellPointCore(Scriptable* Sender, Action* parameters, int flags)
 				}
 				return;
 			}
-			if (!Sender->GetCurrentArea()->IsVisibleLOS(Sender->SMPos, SearchmapPoint(parameters->pointParameter), act)) {
+			if (!Sender->GetCurrentArea()->IsVisibleLOS(Sender->SMPos, SearchmapPoint(parameters->pointParameter))) {
 				const Spell* spl = gamedata->GetSpell(Sender->SpellResRef, true);
 				if (!(spl->Flags & SF_NO_LOS)) {
 					gamedata->FreeSpell(spl, Sender->SpellResRef, false);
@@ -3046,7 +3056,7 @@ void SpellPointCore(Scriptable* Sender, Action* parameters, int flags)
 	Sender->ReleaseCurrentAction();
 }
 
-void AddXPCore(const Action* parameters, bool divide)
+void AddXPCore(const Holder<Action>parameters, bool divide)
 {
 	AutoTable xptable;
 
@@ -3175,7 +3185,7 @@ static void RunAwayInTurn(Actor* actor, const Point& source)
 	actor->WalkTo(dest, IF_NORETICLE);
 }
 
-void RunAwayFromCore(Scriptable* Sender, const Action* parameters, int flags)
+void RunAwayFromCore(Scriptable* Sender, const Holder<Action> parameters, int flags)
 {
 	Actor* actor = Scriptable::As<Actor>(Sender);
 	if (!actor) {
@@ -3248,7 +3258,7 @@ void RunAwayFromCore(Scriptable* Sender, const Action* parameters, int flags)
 	}
 }
 
-void MoveGlobalObjectCore(Scriptable* Sender, const Action* parameters, int flags)
+void MoveGlobalObjectCore(Scriptable* Sender, const Holder<Action> parameters, int flags)
 {
 	Scriptable* tar = GetScriptableFromObject(Sender, parameters);
 	Actor* actor = Scriptable::As<Actor>(tar);

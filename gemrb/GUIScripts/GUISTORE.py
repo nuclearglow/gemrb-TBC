@@ -1,20 +1,6 @@
-# GemRB - Infinity Engine Emulator
-# Copyright (C) 2003-2005 The GemRB Project
+# SPDX-FileCopyrightText: 2003 Contributors to the GemRB project <https://gemrb.org>
 #
-# This program is free software; you can redistribute it and/or
-# modify it under the terms of the GNU General Public License
-# as published by the Free Software Foundation; either version 2
-# of the License, or (at your option) any later version.
-#
-# This program is distributed in the hope that it will be useful,
-# but WITHOUT ANY WARRANTY; without even the implied warranty of
-# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
-# GNU General Public License for more details.
-#
-# You should have received a copy of the GNU General Public License
-# along with this program; if not, write to the Free Software
-# Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.
-#
+# SPDX-License-Identifier: GPL-2.0-or-later
 
 
 # GUISTORE.py - script to open the store/inn/temple windows
@@ -25,6 +11,7 @@ import GemRB
 import GameCheck
 import GUICommon
 import GUICommonWindows
+import InventoryCommon
 from CommonWindow import AddScrollbarProxy
 from GUIDefines import *
 from ie_stats import *
@@ -781,7 +768,8 @@ def UpdateStoreHealWindow (Window):
 			dead = GemRB.GetPlayerStat (pc, IE_STATE_ID) & STATE_DEAD
 			# toggle raise dead/resurrect based on state
 			# unfortunately the flags are not set properly in iwd
-			if not GameCheck.IsIWD1() and not GameCheck.IsPST() and (  # 3 - non-living
+			badData = GameCheck.IsIWD1 () or GameCheck.IsIWD2 () or GameCheck.IsPST ()
+			if not badData and (  # 3 - non-living
 							 (dead and Spell["SpellTargetType"] != 3) or \
 							 (not dead and Spell["SpellTargetType"] == 3)):
 				# locked and shaded
@@ -1321,9 +1309,9 @@ def RedrawStoreShoppingWindow (Window):
 		SetupItems (pc, Slot, Button, Label, i, ITEM_BAG if Bag else ITEM_PC)
 
 	if GameCheck.IsPST():
-		GUICommon.SetEncumbranceLabels (Window, 25, None, pc)
+		InventoryCommon.SetEncumbranceLabels (Window, 25, None, pc)
 	else:
-		GUICommon.SetEncumbranceLabels (Window, 0x10000043, 0x10000044, pc)
+		InventoryCommon.SetEncumbranceLabels (Window, 0x10000043, 0x10000044, pc)
 	return
 
 def OpenItemAmountWindow (ShopWin, store = STORE_MAIN):
@@ -1664,9 +1652,9 @@ def RedrawStoreStealWindow (Window):
 		LeftButton.SetState (IE_GUI_BUTTON_DISABLED)
 
 	if GameCheck.IsPST():
-		GUICommon.SetEncumbranceLabels (Window, 22, None, pc)
+		InventoryCommon.SetEncumbranceLabels (Window, 22, None, pc)
 	else:
-		GUICommon.SetEncumbranceLabels (Window, 0x10000043, 0x10000044, pc)
+		InventoryCommon.SetEncumbranceLabels (Window, 0x10000043, 0x10000044, pc)
 	return
 
 def SetupItems (pc, Slot, Button, Label, i, storetype, steal = False):
@@ -1779,7 +1767,9 @@ def GetRealPrice (pc, mode, Item, Slot):
 
 	if Item['MaxStackAmount']>1:
 		price = price * Slot['Usages0']
-	elif Item['MaxCharge']>0:
+	elif Item['MaxCharge'] > 0 and Slot['Usages0'] > 0:
+		# the price for wands and similar depends on their charge depletion
+		# but ignore things like weapons with extra abilities (e.g. iwd2 11swdtws)
 		price = price * Slot['Usages0'] // Item['MaxCharge']
 
 	# modifier from store properties (in percent)
@@ -1938,7 +1928,7 @@ def GulpDrink (btn):
 	TextArea = Window.GetControl (13)
 	TextArea.SetFlags (IE_GUI_TEXTAREA_AUTOSCROLL)
 	pc = GemRB.GameGetSelectedPCSingle ()
-	intox = GemRB.GetPlayerStat (pc, IE_INTOXICATION)
+	intox = GemRB.GetPlayerStat (pc, IE_INTOXICATION, 1)
 	if intox > 80:
 		TextArea.Append (strrefs["toodrunk"])
 		TextArea.Append ("\n\n")

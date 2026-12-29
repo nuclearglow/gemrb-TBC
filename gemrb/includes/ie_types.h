@@ -1,22 +1,6 @@
-/* GemRB - Infinity Engine Emulator
- * Copyright (C) 2003 The GemRB Project
- *
- * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
- * of the License, or (at your option) any later version.
-
- * This program is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
- * GNU General Public License for more details.
-
- * You should have received a copy of the GNU General Public License
- * along with this program; if not, write to the Free Software
- * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.
- *
- *
- */
+// SPDX-FileCopyrightText: 2003 Contributors to the GemRB project <https://gemrb.org>
+//
+// SPDX-License-Identifier: GPL-2.0-or-later
 
 /**
  * @file ie_types.h
@@ -34,6 +18,7 @@
 #include "Strings/StringView.h"
 
 #include <cstdint>
+#include <list>
 #include <unordered_map>
 
 namespace GemRB {
@@ -118,7 +103,91 @@ enum class ieStrRef : ieDword {
 using ieVariable = FixedSizeString<32, strnicmp>;
 using ResRef = FixedSizeString<8, strnicmp>;
 
-using ieVarsMap = std::unordered_map<ieVariable, ieDword, CstrHashCI>;
+// needs to be insertion ordered
+class ieVarsMap {
+	std::unordered_map<ieVariable, ieDword, CstrHashCI> data;
+	std::list<ieVariable> order;
+
+	using iterator = std::unordered_map<ieVariable, ieDword, CstrHashCI>::iterator;
+	using const_iterator = std::unordered_map<ieVariable, ieDword, CstrHashCI>::const_iterator;
+
+public:
+	iterator begin() noexcept
+	{
+		return data.begin();
+	}
+	const_iterator begin() const noexcept
+	{
+		return data.begin();
+	}
+	const_iterator cbegin() const noexcept
+	{
+		return data.cbegin();
+	}
+	iterator end() noexcept
+	{
+		return data.end();
+	}
+	const_iterator end() const noexcept
+	{
+		return data.end();
+	}
+	const_iterator cend() const noexcept
+	{
+		return data.cend();
+	}
+	iterator find(const ieVariable& key)
+	{
+		return data.find(key);
+	}
+	const_iterator find(const ieVariable& key) const
+	{
+		return data.find(key);
+	}
+	size_t size() const noexcept
+	{
+		return data.size();
+	}
+	ieDword& operator[](const ieVariable& key)
+	{
+		CreateIfNew(key, 0);
+		return data.operator[](key);
+	}
+	void Create(const ieVariable& key, ieDword value = 0)
+	{
+		data[key] = value;
+		order.push_back(key);
+	}
+	void CreateIfNew(const ieVariable& key, ieDword value)
+	{
+		auto lookup = data.find(key);
+		if (lookup == data.cend()) {
+			Create(key, value);
+		}
+	}
+	void UpdateOrCreate(const ieVariable& key, ieDword value, bool noCreate)
+	{
+		auto lookup = data.find(key);
+		if (lookup != data.cend()) {
+			lookup->second = value;
+		} else if (!noCreate) {
+			Create(key, value);
+		}
+	}
+	void IncrementOrCreate(const ieVariable& key, ieDword value, bool noCreate)
+	{
+		auto lookup = data.find(key);
+		if (lookup != data.cend()) {
+			lookup->second += value;
+		} else if (!noCreate) {
+			Create(key, value);
+		}
+	}
+	const std::list<ieVariable>& keys() const
+	{
+		return order;
+	}
+};
 
 template<typename STR>
 inline bool IsStar(const STR& str)
@@ -129,13 +198,11 @@ inline bool IsStar(const STR& str)
 inline ieVariable MakeVariable(const StringView& sv)
 {
 	ieVariable var;
-	uint8_t count = ieVariable::Size - 1;
+	uint8_t count = ieVariable::Size;
 	auto dest = var.begin();
 	auto source = sv.begin();
 	while (count-- && source != sv.end()) {
-		// TODO: we shouldnt call towlower here. ieVariable is case insensitive
-		// we probably should be calling WriteVariableLC in the writers instead
-		char c = std::towlower(*source++);
+		char c = *source++;
 		if (!std::isspace(c)) { // the originals ignored whitespace too
 			*dest++ = c;
 		}

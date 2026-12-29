@@ -1,22 +1,6 @@
-/* GemRB - Infinity Engine Emulator
- * Copyright (C) 2003 The GemRB Project
- *
- * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
- * of the License, or (at your option) any later version.
-
- * This program is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
-
- * You should have received a copy of the GNU General Public License
- * along with this program; if not, write to the Free Software
- * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.
- *
- *
- */
+// SPDX-FileCopyrightText: 2003 Contributors to the GemRB project <https://gemrb.org>
+//
+// SPDX-License-Identifier: GPL-2.0-or-later
 
 #include "CharAnimations.h"
 
@@ -61,6 +45,18 @@ static const int zOrder_8[8][4] = {
 	{ 2, 0, 3, 1 },
 	{ 2, 0, 3, 1 },
 	{ 2, 0, 3, 1 }
+};
+
+// for weapons that are held in the left hand (bows)
+static const int zOrder_8Left[8][4] = {
+	{ 0, 3, 2, 1 },
+	{ 0, 3, 2, 1 },
+	{ 0, 3, 2, 1 },
+	{ 0, 3, 2, 1 },
+	{ 1, 2, 0, 3 },
+	{ 1, 0, 3, 2 },
+	{ 1, 0, 3, 2 },
+	{ 1, 0, 3, 2 }
 };
 
 struct EquipResRefData {
@@ -292,19 +288,33 @@ unsigned char CharAnimations::MaybeOverrideStance(unsigned char stance) const
 }
 /*
  * For some actors (Arundel, FFG, fire giants) a new stance requires a
- * different palette to use. Presumably, this is relevant for PAL_MAIN only.
+ * different palette to use. The same goes for the weapons they hold, if these have colors of their own.
  */
-void CharAnimations::MaybeUpdateMainPalette(const Animation& anim)
+void CharAnimations::MaybeUpdatePalette(PaletteType type, const Animation& anim)
 {
 	if (previousStanceID != stanceID && GetAnimType() != IE_ANI_TWO_PIECE) {
 		// Test if the palette in question is actually different to the one loaded.
 		Holder<Palette> palette = anim.GetFrame(0)->GetPalette();
-		if (!PartPalettes[PAL_MAIN] || *PartPalettes[PAL_MAIN] != *palette) {
-			PaletteResRef[PAL_MAIN].Reset();
+		if (!PartPalettes[type] || *PartPalettes[type] != *palette) {
+			PaletteResRef[UnderType(type)].Reset();
 
-			if (palette) PartPalettes[PAL_MAIN] = MakeHolder<Palette>(*palette);
-			SetupColors(PAL_MAIN);
+			if (palette) PartPalettes[type] = MakeHolder<Palette>(*palette);
+			SetupColors(type);
 		}
+	}
+}
+
+// the weapons of some monsters have pictures of their own, which are not dyed
+bool CharAnimations::HasOwnWeapons() const
+{
+	switch (GetAnimType()) {
+		case IE_ANI_CODE_MIRROR_2:
+		case IE_ANI_CODE_MIRROR_3:
+		case IE_ANI_TWO_FILES_3:
+		case IE_ANI_TWO_FILES_3B:
+			return true;
+		default:
+			return false;
 	}
 }
 
@@ -353,6 +363,10 @@ int CharAnimations::GetTotalPartCount() const
 	switch (AvatarTable[AvatarsRowNum].AnimationType) {
 		case IE_ANI_FOUR_FILES:
 		case IE_ANI_FOUR_FILES_2:
+		case IE_ANI_CODE_MIRROR_2:
+		case IE_ANI_CODE_MIRROR_3:
+		case IE_ANI_TWO_FILES_3:
+		case IE_ANI_TWO_FILES_3B:
 			return GetActorPartCount() + 1; // only weapon
 		case IE_ANI_CODE_MIRROR:
 			return GetActorPartCount() + 3; // equipment
@@ -422,24 +436,33 @@ void CharAnimations::SetWeaponType(unsigned char wt)
 
 void CharAnimations::SetHelmetRef(AnimRef ref)
 {
+	// iwd1 items still number the helmets like in bg1, but the newer avatars have other pictures
+	// of them, eg. H4 with a plume instead of wings. The original shows the most similar one.
+	static const AnimRef similarHelmets[] = { "H1", "H1", "H2", "H4", "H2", "H2", "H1", "H3" };
+	if (core->HasFeature(GFFlags::IWD_REST_SPAWNS) && GetAnimType() == IE_ANI_CODE_MIRROR) {
+		if (toupper(ref[0]) == 'H' && ref[1] >= '0' && ref[1] <= '7') {
+			ref = similarHelmets[ref[1] - '0'];
+		}
+	}
 	HelmetRef = ref;
 
 	// Only drop helmet anims?
 	// Note: this doesn't happen "often", so this isn't a performance
 	//       bottleneck. (wjp)
 	DropAnims();
-	PartPalettes[PAL_HELMET] = nullptr;
-	ModPartPalettes[PAL_HELMET] = nullptr;
+	PartPalettes[PaletteType::HELMET] = nullptr;
+	ModPartPalettes[PaletteType::HELMET] = nullptr;
 }
 
-void CharAnimations::SetWeaponRef(AnimRef ref)
+void CharAnimations::SetWeaponRef(AnimRef ref, bool leftHanded)
 {
 	WeaponRef = ref;
+	leftHandedWeapon = leftHanded;
 
 	// TODO: Only drop weapon anims?
 	DropAnims();
-	PartPalettes[PAL_WEAPON] = nullptr;
-	ModPartPalettes[PAL_WEAPON] = nullptr;
+	PartPalettes[PaletteType::WEAPON] = nullptr;
+	ModPartPalettes[PaletteType::WEAPON] = nullptr;
 }
 
 void CharAnimations::SetOffhandRef(AnimRef ref)
@@ -448,22 +471,23 @@ void CharAnimations::SetOffhandRef(AnimRef ref)
 
 	// TODO: Only drop shield/offhand anims?
 	DropAnims();
-	PartPalettes[PAL_OFFHAND] = nullptr;
-	ModPartPalettes[PAL_OFFHAND] = nullptr;
+	PartPalettes[PaletteType::OFFHAND] = nullptr;
+	ModPartPalettes[PaletteType::OFFHAND] = nullptr;
 }
 
-void CharAnimations::LockPalette(const ieDword* gradients)
+// lasts until the next ai cycle, then CheckColorMod releases it
+void CharAnimations::LockPalette(const ieDword* gradients, bool equipment)
 {
 	if (lockPalette) return;
 	//cannot lock colors for PST animations
 	if (GetAnimType() >= IE_ANI_PST_ANIMATION_1) {
 		return;
 	}
-	//force initialisation of animation
-	SetColors(gradients);
-	GetAnimation(stanceID, S);
-	if (PartPalettes[PAL_MAIN]) {
-		lockPalette = true;
+	lockPalette = true;
+	lockEquipment = equipment;
+	lockedColors = gradients;
+	for (bool& c : change) {
+		c = true;
 	}
 }
 
@@ -478,14 +502,33 @@ static const unsigned int CycleOffset[] = { 0, 0, 0, 0, 0, 9, 0, 0, 0, 18, 0, 0,
 void CharAnimations::SetColors(const ieDword* arg)
 {
 	Colors = arg;
-	SetupColors(PAL_MAIN);
-	SetupColors(PAL_MAIN_2);
-	SetupColors(PAL_MAIN_3);
-	SetupColors(PAL_MAIN_4);
-	SetupColors(PAL_MAIN_5);
-	SetupColors(PAL_WEAPON);
-	SetupColors(PAL_OFFHAND);
-	SetupColors(PAL_HELMET);
+	SetupColors(PaletteType::MAIN);
+	SetupColors(PaletteType::MAIN_2);
+	SetupColors(PaletteType::MAIN_3);
+	SetupColors(PaletteType::MAIN_4);
+	SetupColors(PaletteType::MAIN_5);
+	SetupColors(PaletteType::WEAPON);
+	SetupColors(PaletteType::OFFHAND);
+	SetupColors(PaletteType::HELMET);
+}
+
+// the colour location of a palette: 0 for the body, 1 weapon, 2 offhand, 3 helmet
+// (the byte of the colour stats and the high nibble of the effect location)
+static unsigned int ColorLocation(PaletteType type)
+{
+	if (type < PaletteType::WEAPON) {
+		return 0;
+	}
+	return UnderType(type) - UnderType(PaletteType::WEAPON) + 1;
+}
+
+static void MarkLocationChanged(EnumArray<PaletteType, bool>& change, size_t location)
+{
+	for (PaletteType type : EnumIterator<PaletteType>()) {
+		if (ColorLocation(type) == location) {
+			change[type] = true;
+		}
+	}
 }
 
 void CharAnimations::CheckColorMod()
@@ -498,15 +541,42 @@ void CharAnimations::CheckColorMod()
 		}
 	}
 
-	for (unsigned int location = 0; location < PAL_MAX * 8; ++location) {
+	for (unsigned int location = 0; location < UnderType(PaletteType::MAX) * 8; ++location) {
 		if (!ColorMods[location].phase && ColorMods[location].type != RGBModifier::NONE) {
 			ColorMods[location].type = RGBModifier::NONE;
 			ColorMods[location].speed = 0;
-			change[location >> 3] = true;
+			MarkLocationChanged(change, location >> 3);
 		}
 	}
 	//this is set by sanctuary and stoneskin (override global colors)
-	lockPalette = false;
+	if (lockPalette) {
+		lockPalette = false;
+		for (bool& c : change) {
+			c = true;
+		}
+	}
+}
+
+// Gradient palettes have 12 shades for each of 7 materials, starting at 0x04. The rest is for pixels
+// that show two materials at once: 8 shades for each of the 21 pairs, half of either material.
+static void MixMaterials(Palette& pal) noexcept
+{
+	constexpr size_t numMaterials = 7;
+	constexpr size_t numCols = 12;
+	std::array<Color, 21 * 8> mixed;
+
+	size_t pos = 0;
+	for (size_t i = 0; i < numMaterials; ++i) {
+		for (size_t j = i + 1; j < numMaterials; ++j) {
+			// skip the two brightest and the two darkest shades
+			for (size_t shade = 2; shade < numCols - 2; ++shade) {
+				const Color& a = pal[0x04 + i * numCols + shade];
+				const Color& b = pal[0x04 + j * numCols + shade];
+				mixed[pos++] = Color((a.r + b.r) / 2, (a.g + b.g) / 2, (a.b + b.b) / 2, a.a);
+			}
+		}
+	}
+	pal.CopyColors(0x58, mixed.cbegin(), mixed.cend());
 }
 
 void CharAnimations::SetupColors(PaletteType type)
@@ -517,15 +587,22 @@ void CharAnimations::SetupColors(PaletteType type)
 		return;
 	}
 
+	// tints and light on everything don't reach the weapons of monsters, glows do
+	if (type == PaletteType::WEAPON && HasOwnWeapons() && (GlobalColorMod.type == RGBModifier::TINT || GlobalColorMod.type == RGBModifier::BRIGHTEN)) {
+		ModPartPalettes[type] = nullptr;
+		return;
+	}
+
 	if (!Colors) {
 		return;
 	}
 
 	const ResRef& paletteType = GetPaletteType();
+	bool gradients = false;
 
 	if (GetAnimType() >= IE_ANI_PST_ANIMATION_1) {
 		// Only do main palette
-		if (type != PAL_MAIN) {
+		if (type != PaletteType::MAIN) {
 			return;
 		}
 
@@ -543,14 +620,14 @@ void CharAnimations::SetupColors(PaletteType type)
 
 		for (int i = 0; i < colorcount; i++) {
 			const auto& pal32 = core->GetPalette32(static_cast<uint8_t>(Colors[i]));
-			PartPalettes[PAL_MAIN]->CopyColors(dest, pal32.cbegin(), pal32.cend());
+			PartPalettes[PaletteType::MAIN]->CopyColors(dest, pal32.cbegin(), pal32.cend());
 			dest += size;
 		}
-	} else if (type <= PAL_MAIN_5 && paletteType != "0" && !paletteType.IsEmpty()) {
+	} else if ((type <= PaletteType::MAIN_5 || HasOwnWeapons()) && paletteType != "0" && !paletteType.IsEmpty()) {
 		//handling special palettes like MBER_BL (black bear)
-		if (paletteType != "1") {
+		if (type <= PaletteType::MAIN_5 && paletteType != "1") {
 			if (GetAnimType() == IE_ANI_NINE_FRAMES) {
-				PaletteResRef[type].Format("{:.4}_{:.2}{:c}", ResRefBase, paletteType, '1' + type);
+				PaletteResRef[type].Format("{:.4}_{:.2}{:c}", ResRefBase, paletteType, '1' + UnderType(type));
 			} else if (ResRefBase == "MFIE") { // hack for magic golems
 				PaletteResRef[type].Format("{:.4}{:.2}B", ResRefBase, paletteType);
 			} else {
@@ -564,23 +641,25 @@ void CharAnimations::SetupColors(PaletteType type)
 			}
 		}
 	} else {
-		*pal = SetupPaperdollColours(Colors, type);
-		if (lockPalette) {
-			return;
+		const unsigned int location = ColorLocation(type);
+		if (lockPalette && lockedColors && (location == 0 || lockEquipment)) {
+			*pal = SetupPaperdollColours(lockedColors, 0);
+		} else {
+			*pal = SetupPaperdollColours(Colors, location);
 		}
+		gradients = true;
 	}
 
 	// handle color mods
-	bool needMod = false;
-	if (GlobalColorMod.type != RGBModifier::NONE) {
-		needMod = true;
-	} else {
-		for (size_t i = 0; i < PAL_MAX; ++i) {
-			if (ColorMods[i + 8 * type].type != RGBModifier::NONE) {
-				needMod = true;
-				break;
-			}
-		}
+	const RGBModifier* mods = ColorMods + 8 * ColorLocation(type);
+	const auto isSet = [](const RGBModifier& mod) { return mod.type != RGBModifier::NONE; };
+	const bool needMod = isSet(GlobalColorMod) || std::any_of(mods, mods + 8, isSet);
+	RGBModifier wholeMod = GlobalColorMod;
+	if (needMod && !isSet(wholeMod) && !gradients) {
+		// palettes that aren't made of the creature's colours have no materials, so they are changed
+		// as a whole, no matter which location the effects ask for; the last effect wins, or the last glow
+		wholeMod = mods[lastColorMods[ColorLocation(type)]];
+		if (!isSet(wholeMod)) wholeMod = *std::find_if(mods, mods + 8, isSet);
 	}
 
 	if (needMod) {
@@ -588,10 +667,14 @@ void CharAnimations::SetupColors(PaletteType type)
 			ModPartPalettes[type] = MakeHolder<Palette>();
 		}
 
-		if (GlobalColorMod.type != RGBModifier::NONE) {
-			*ModPartPalettes[type] = SetupGlobalRGBModification(PartPalettes[type], GlobalColorMod);
+		if (wholeMod.type != RGBModifier::NONE) {
+			*ModPartPalettes[type] = SetupGlobalRGBModification(PartPalettes[type], wholeMod);
 		} else {
 			*ModPartPalettes[type] = SetupRGBModification(PartPalettes[type], ColorMods, type);
+			if (gradients) {
+				// the materials are modified first and mixed last
+				MixMaterials(*ModPartPalettes[type]);
+			}
 		}
 	} else {
 		ModPartPalettes[type] = nullptr;
@@ -601,21 +684,20 @@ void CharAnimations::SetupColors(PaletteType type)
 Holder<Palette> CharAnimations::GetPartPalette(int part) const
 {
 	int actorPartCount = GetActorPartCount();
-	PaletteType type = PAL_MAIN;
+	PaletteType type = PaletteType::MAIN;
 	if (GetAnimType() == IE_ANI_NINE_FRAMES) {
 		//these animations use several palettes
 		type = NINE_FRAMES_PALETTE(stanceID);
-	} else if (GetAnimType() == IE_ANI_FOUR_FRAMES_2)
-		return nullptr;
+	}
 	// always use unmodified BAM palette for the supporting part
 	else if (GetAnimType() == IE_ANI_TWO_PIECE && part == 1)
 		return nullptr;
 	else if (part == actorPartCount)
-		type = PAL_WEAPON;
+		type = PaletteType::WEAPON;
 	else if (part == actorPartCount + 1)
-		type = PAL_OFFHAND;
+		type = PaletteType::OFFHAND;
 	else if (part == actorPartCount + 2)
-		type = PAL_HELMET;
+		type = PaletteType::HELMET;
 
 	if (ModPartPalettes[type])
 		return ModPartPalettes[type];
@@ -634,7 +716,7 @@ CharAnimations::CharAnimations(unsigned int AnimID, ieDword ArmourLevel)
 		c = true;
 	}
 
-	for (size_t i = 0; i < PAL_MAX * 8; ++i) {
+	for (size_t i = 0; i < UnderType(PaletteType::MAX) * 8; ++i) {
 		// make initial phase depend on location to make the pulse appear
 		// less even
 		ColorMods[i].phase = 5 * i;
@@ -665,13 +747,8 @@ void CharAnimations::DropAnims()
 
 CharAnimations::~CharAnimations(void)
 {
-	int i;
-	for (i = 0; i <= PAL_MAIN_5; ++i)
-		PartPalettes[i] = nullptr;
-	for (; i < PAL_MAX; ++i)
-		PartPalettes[i] = nullptr;
-	for (i = 0; i < PAL_MAX; ++i)
-		ModPartPalettes[i] = nullptr;
+	PartPalettes.fill(nullptr);
+	ModPartPalettes.fill(nullptr);
 
 	if (shadowPalette) {
 		shadowPalette = nullptr;
@@ -838,14 +915,14 @@ const CharAnimations::PartAnim* CharAnimations::GetLoadedAnimation(unsigned char
 	return parts.empty() ? nullptr : &parts;
 }
 
-const CharAnimations::PartAnim* CharAnimations::GetAnimation(unsigned char Stance, orient_t Orient)
+const CharAnimations::PartAnim* CharAnimations::GetAnimation(unsigned char stance, orient_t Orient)
 {
-	if (Stance >= MAX_ANIMS) {
+	if (stance >= MAX_ANIMS) {
 		error("CharAnimation", "Illegal stance ID");
 	}
 
 	//for paletted dragon animations, we need the stance id
-	stanceID = nextStanceID = Stance;
+	stanceID = nextStanceID = stance;
 	int AnimType = GetAnimType();
 
 	//alter stance here if it is missing and you know a substitute
@@ -927,15 +1004,18 @@ const CharAnimations::PartAnim* CharAnimations::GetAnimation(unsigned char Stanc
 
 	bool lastFrameOnly = false;
 	//pst (and some other) animations don't have separate animations for sleep/die
-	if (Stance == IE_ANI_TWITCH &&
+	if (stance == IE_ANI_TWITCH &&
 	    (AnimType >= IE_ANI_PST_ANIMATION_1 || MaybeOverrideStance(IE_ANI_DIE) == stanceID)) {
 		lastFrameOnly = true;
 	}
 
 	PartAnim& anims = Anims[stanceID][Orient];
 	if (!anims.empty()) {
-		const SharedAnim& anim = anims[0];
-		MaybeUpdateMainPalette(*anim);
+		const auto& anim = anims[0];
+		MaybeUpdatePalette(PaletteType::MAIN, *anim);
+		if (HasOwnWeapons() && anims.back()) {
+			MaybeUpdatePalette(PaletteType::WEAPON, *anims.back());
+		}
 		previousStanceID = stanceID;
 
 		if (lastFrameOnly) {
@@ -983,7 +1063,7 @@ const CharAnimations::PartAnim* CharAnimations::GetAnimation(unsigned char Stanc
 					GetEquipmentResRef(OffhandRef, true, NewResRef, Cycle, equipment);
 				}
 			} else if (part == actorPartCount + 2) {
-				if (HelmetRef[0] == 0) continue;
+				if (HelmetRef[0] == 0 || GetFlags() & AV_NO_HELMET) continue;
 				// helmet
 				GetEquipmentResRef(HelmetRef, false, NewResRef, Cycle, equipment);
 			}
@@ -1002,7 +1082,7 @@ const CharAnimations::PartAnim* CharAnimations::GetAnimation(unsigned char Stanc
 			}
 		}
 
-		SharedAnim newanim(af->GetCycle(Cycle));
+		auto newanim = af->GetCycle(Cycle);
 
 		if (!newanim) {
 			if (part < actorPartCount) {
@@ -1015,7 +1095,7 @@ const CharAnimations::PartAnim* CharAnimations::GetAnimation(unsigned char Stanc
 		}
 
 		if (part < actorPartCount) {
-			PaletteType ptype = PAL_MAIN;
+			PaletteType ptype = PaletteType::MAIN;
 			if (AnimType == IE_ANI_NINE_FRAMES) {
 				//these animations use several palettes
 				ptype = NINE_FRAMES_PALETTE(stanceID);
@@ -1032,23 +1112,25 @@ const CharAnimations::PartAnim* CharAnimations::GetAnimation(unsigned char Stanc
 				if (palette) PartPalettes[ptype] = MakeHolder<Palette>(*palette);
 				// ...and setup the colours properly
 				SetupColors(ptype);
-			} else if (ptype == PAL_MAIN) {
-				MaybeUpdateMainPalette(*newanim);
+			} else if (ptype == PaletteType::MAIN) {
+				MaybeUpdatePalette(PaletteType::MAIN, *newanim);
 			}
 		} else if (part == actorPartCount) {
-			if (!PartPalettes[PAL_WEAPON]) {
-				PartPalettes[PAL_WEAPON] = MakeHolder<Palette>(*newanim->GetFrame(0)->GetPalette());
-				SetupColors(PAL_WEAPON);
+			if (!PartPalettes[PaletteType::WEAPON]) {
+				PartPalettes[PaletteType::WEAPON] = MakeHolder<Palette>(*newanim->GetFrame(0)->GetPalette());
+				SetupColors(PaletteType::WEAPON);
+			} else if (HasOwnWeapons()) {
+				MaybeUpdatePalette(PaletteType::WEAPON, *newanim);
 			}
 		} else if (part == actorPartCount + 1) {
-			if (!PartPalettes[PAL_OFFHAND]) {
-				PartPalettes[PAL_OFFHAND] = MakeHolder<Palette>(*newanim->GetFrame(0)->GetPalette());
-				SetupColors(PAL_OFFHAND);
+			if (!PartPalettes[PaletteType::OFFHAND]) {
+				PartPalettes[PaletteType::OFFHAND] = MakeHolder<Palette>(*newanim->GetFrame(0)->GetPalette());
+				SetupColors(PaletteType::OFFHAND);
 			}
 		} else if (part == actorPartCount + 2) {
-			if (!PartPalettes[PAL_HELMET]) {
-				PartPalettes[PAL_HELMET] = MakeHolder<Palette>(*newanim->GetFrame(0)->GetPalette());
-				SetupColors(PAL_HELMET);
+			if (!PartPalettes[PaletteType::HELMET]) {
+				PartPalettes[PaletteType::HELMET] = MakeHolder<Palette>(*newanim->GetFrame(0)->GetPalette());
+				SetupColors(PaletteType::HELMET);
 			}
 		}
 
@@ -1234,7 +1316,7 @@ const CharAnimations::PartAnim* CharAnimations::GetShadowAnimation(unsigned char
 		return nullptr;
 	}
 
-	SharedAnim animation(af->GetCycle(cycle));
+	auto animation = af->GetCycle(cycle);
 	if (!animation) {
 		return nullptr;
 	}
@@ -1275,25 +1357,25 @@ const CharAnimations::PartAnim* CharAnimations::GetShadowAnimation(unsigned char
 
 static const int one_file[MAX_ANIMS] = { 2, 1, 0, 0, 2, 3, 0, 1, 0, 4, 1, 0, 0, 0, 3, 1, 4, 4, 4 };
 
-void CharAnimations::GetAnimResRef(unsigned char stanceID,
+void CharAnimations::GetAnimResRef(unsigned char stance,
 				   orient_t Orient, ResRef& NewResRef, unsigned char& Cycle,
 				   int Part, EquipResRefData& EquipData) const
 {
 	switch (GetAnimType()) {
 		case IE_ANI_FOUR_FRAMES:
-			AddFFSuffix(NewResRef, stanceID, Cycle, Orient, Part);
+			AddFFSuffix(NewResRef, stance, Cycle, Orient, Part);
 			break;
 
 		case IE_ANI_FOUR_FRAMES_2:
-			AddFF2Suffix(NewResRef, stanceID, Cycle, Orient, Part);
+			AddFF2Suffix(NewResRef, stance, Cycle, Orient, Part);
 			break;
 
 		case IE_ANI_NINE_FRAMES:
-			AddNFSuffix(NewResRef, stanceID, Cycle, Orient, Part);
+			AddNFSuffix(NewResRef, stance, Cycle, Orient, Part);
 			break;
 
 		case IE_ANI_CODE_MIRROR:
-			AddVHRSuffix(NewResRef, stanceID, Cycle, Orient, EquipData);
+			AddVHRSuffix(NewResRef, stance, Cycle, Orient, EquipData);
 			break;
 
 		case IE_ANI_BIRD:
@@ -1312,31 +1394,35 @@ void CharAnimations::GetAnimResRef(unsigned char stanceID,
 			break;
 
 		case IE_ANI_ONE_FILE:
-			Cycle = (ieByte) (one_file[stanceID] * 16 + Orient);
+			Cycle = (ieByte) (one_file[stance] * 16 + Orient);
 			break;
 
 		case IE_ANI_SIX_FILES:
-			AddSixSuffix(NewResRef, stanceID, Cycle, Orient);
+			AddSixSuffix(NewResRef, stance, Cycle, Orient);
 			break;
 
 		case IE_ANI_TWENTYTWO: //5+3 animations
-			AddMHRSuffix(NewResRef, stanceID, Cycle, Orient, EquipData);
+			AddMHRSuffix(NewResRef, stance, Cycle, Orient, EquipData);
 			break;
 
 		case IE_ANI_TWO_FILES_2: //4+4 animations
-			AddLR2Suffix(NewResRef, stanceID, Cycle, Orient);
+			AddLR2Suffix(NewResRef, stance, Cycle, Orient);
 			break;
 
 		case IE_ANI_TWO_FILES_3: //IWD style anims
-			AddMMRSuffix(NewResRef, stanceID, Cycle, Orient, false);
+			AddMMRSuffix(NewResRef, stance, Cycle, Orient, false);
+			EquipData.Suffix = SubStr(NewResRef, ResRefBase.length());
+			EquipData.Cycle = Cycle;
 			break;
 
 		case IE_ANI_TWO_FILES_3B: //IWD style anims
-			AddMMR2Suffix(NewResRef, stanceID, Cycle, Orient);
+			AddMMR2Suffix(NewResRef, stance, Cycle, Orient);
+			EquipData.Suffix = SubStr(NewResRef, ResRefBase.length());
+			EquipData.Cycle = Cycle;
 			break;
 
 		case IE_ANI_TWO_FILES_3C: //IWD style anims
-			AddMMRSuffix(NewResRef, stanceID, Cycle, Orient, true);
+			AddMMRSuffix(NewResRef, stance, Cycle, Orient, true);
 			break;
 
 		case IE_ANI_TWO_FILES_4:
@@ -1345,45 +1431,49 @@ void CharAnimations::GetAnimResRef(unsigned char stanceID,
 			break;
 
 		case IE_ANI_TWO_FILES_5:
-			AddTwoFiles5Suffix(NewResRef, stanceID, Cycle, Orient);
+			AddTwoFiles5Suffix(NewResRef, stance, Cycle, Orient);
 			break;
 
 		case IE_ANI_TWO_FILES:
-			AddTwoFileSuffix(NewResRef, stanceID, Cycle, Orient);
+			AddTwoFileSuffix(NewResRef, stance, Cycle, Orient);
 			break;
 
 		case IE_ANI_FOUR_FILES:
-			AddLRSuffix(NewResRef, stanceID, Cycle, Orient, EquipData);
+			AddLRSuffix(NewResRef, stance, Cycle, Orient, EquipData);
 			break;
 
 		case IE_ANI_FOUR_FILES_2:
-			AddLRSuffix2(NewResRef, stanceID, Cycle, Orient, EquipData);
+			AddLRSuffix2(NewResRef, stance, Cycle, Orient, EquipData);
 			break;
 
 		case IE_ANI_FOUR_FILES_3:
-			AddHLSuffix(NewResRef, stanceID, Cycle, Orient);
+			AddHLSuffix(NewResRef, stance, Cycle, Orient);
 			break;
 
 		case IE_ANI_SIX_FILES_2: //MOGR (variant of FOUR_FILES)
-			AddLR3Suffix(NewResRef, stanceID, Cycle, Orient);
+			AddLR3Suffix(NewResRef, stance, Cycle, Orient);
 			break;
 
 		case IE_ANI_TWO_PIECE: //MAKH
-			AddTwoPieceSuffix(NewResRef, stanceID, Cycle, Orient, Part);
+			AddTwoPieceSuffix(NewResRef, stance, Cycle, Orient, Part);
 			break;
 
 		case IE_ANI_CODE_MIRROR_2: //9 orientations
-			AddVHR2Suffix(NewResRef, stanceID, Cycle, Orient);
+			AddVHR2Suffix(NewResRef, stance, Cycle, Orient);
+			EquipData.Suffix = SubStr(NewResRef, ResRefBase.length(), 2);
+			EquipData.Cycle = Cycle;
 			break;
 
 		case IE_ANI_CODE_MIRROR_3: // like IE_ANI_CODE_MIRROR_2 but with fewer cycles in g26
-			AddVHR3Suffix(NewResRef, stanceID, Cycle, Orient);
+			AddVHR3Suffix(NewResRef, stance, Cycle, Orient);
+			EquipData.Suffix = SubStr(NewResRef, ResRefBase.length(), 2);
+			EquipData.Cycle = Cycle;
 			break;
 
 		case IE_ANI_PST_ANIMATION_1:
 		case IE_ANI_PST_ANIMATION_2:
 		case IE_ANI_PST_ANIMATION_3:
-			AddPSTSuffix(NewResRef, stanceID, Cycle, Orient);
+			AddPSTSuffix(NewResRef, stance, Cycle, Orient);
 			break;
 
 		case IE_ANI_PST_STAND:
@@ -1412,6 +1502,18 @@ void CharAnimations::GetEquipmentResRef(AnimRef equipRef, bool offhand,
 		case IE_ANI_CODE_MIRROR:
 			GetVHREquipmentRef(dest, Cycle, equipRef, offhand, equip);
 			break;
+		case IE_ANI_CODE_MIRROR_2:
+		case IE_ANI_CODE_MIRROR_3:
+			// the weapon keeps the cycles of a whole group in one file, eg. msahg1sp for a spear
+			dest.Format("{}{}{}", ResRefBase, equip.Suffix, equipRef);
+			Cycle = equip.Cycle;
+			break;
+		case IE_ANI_TWO_FILES_3:
+		case IE_ANI_TWO_FILES_3B:
+			// only the first letter of the look is part of the name, eg. mskassd for a sword (S1)
+			dest.Format("{}{}{}", ResRefBase, equipRef[0], equip.Suffix);
+			Cycle = equip.Cycle;
+			break;
 		case IE_ANI_TWENTYTWO:
 			GetMHREquipmentRef(dest, Cycle, equipRef, offhand, equip);
 			break;
@@ -1424,30 +1526,48 @@ const int* CharAnimations::GetZOrder(unsigned char Orient) const
 {
 	switch (GetAnimType()) {
 		case IE_ANI_CODE_MIRROR:
+			// the eastern orientations are mirrored, so the left hand is always the near one
+			if (leftHandedWeapon && Orient != 8) return zOrder_Mirror16[0];
 			return zOrder_Mirror16[Orient];
 		case IE_ANI_TWENTYTWO:
+			if (leftHandedWeapon) return zOrder_8Left[Orient / 2];
 			return zOrder_8[Orient / 2];
 		case IE_ANI_FOUR_FILES:
-			return nullptr; // FIXME
+		case IE_ANI_FOUR_FILES_2:
+			// there are pictures of only 8 directions
+			Orient &= ~1;
+			// the weapon is behind the body when it is in the far hand or when the actor is seen from behind;
+			// bows are held in the left hand, everything else in the right one
+			if (Orient == 8 || (toupper(WeaponRef[0]) == 'B' ? Orient > 8 : Orient > 2 && Orient < 8)) {
+				return zOrder_TwoPiece;
+			}
+			return nullptr;
 		case IE_ANI_TWO_PIECE:
 			return zOrder_TwoPiece;
+		case IE_ANI_TWO_FILES_3:
+		case IE_ANI_TWO_FILES_3B:
+			// bg2 draws the weapon behind the body when it is in the far hand or when the actor is seen from behind,
+			// the iwds always draw it on top; there are pictures of only 8 directions
+			if (core->HasFeature(GFFlags::IWD_REST_SPAWNS) || core->HasFeature(GFFlags::RULES_3ED)) return nullptr;
+			Orient &= ~1;
+			return Orient > 2 && Orient < 10 ? zOrder_TwoPiece : nullptr;
 		default:
 			return nullptr;
 	}
 }
 
 
-void CharAnimations::AddPSTSuffix(ResRef& dest, unsigned char stanceID,
+void CharAnimations::AddPSTSuffix(ResRef& dest, unsigned char stance,
 				  unsigned char& Cycle, orient_t Orient) const
 {
 	const char* Prefix;
 	static const char prefixes[2][4] = { "sf2", "sf1" };
 	int flip = RandomFlipCosmetic();
-	if (stanceID == IE_ANI_RUN && !AvatarTable[AvatarsRowNum].RunScale) {
-		stanceID = IE_ANI_WALK;
+	if (stance == IE_ANI_RUN && !AvatarTable[AvatarsRowNum].RunScale) {
+		stance = IE_ANI_WALK;
 	}
 
-	switch (stanceID) {
+	switch (stance) {
 		case IE_ANI_ATTACK:
 		case IE_ANI_ATTACK_SLASH:
 		case IE_ANI_ATTACK_JAB:
@@ -1505,8 +1625,8 @@ void CharAnimations::AddPSTSuffix(ResRef& dest, unsigned char stanceID,
 			}
 
 			// nothing was found, try with IE_ANI_READY
-			stanceID = MaybeOverrideStance(IE_ANI_READY);
-			AddPSTSuffix(dest, stanceID, Cycle, Orient);
+			stance = MaybeOverrideStance(IE_ANI_READY);
+			AddPSTSuffix(dest, stance, Cycle, Orient);
 			return;
 		case IE_ANI_PST_START:
 			Cycle = 0;
@@ -1515,18 +1635,18 @@ void CharAnimations::AddPSTSuffix(ResRef& dest, unsigned char stanceID,
 		default: //just in case
 			Cycle = SixteenToFive[Orient];
 			Prefix = "stc";
-			Log(DEBUG, "CharAnimation", "Unhandled pst stance: {}", stanceID);
+			Log(DEBUG, "CharAnimation", "Unhandled pst stance: {}", stance);
 			break;
 	}
 	dest.Format("{}{}{}", ResRefBase[0], Prefix, ResRefBase.begin() + 1);
 }
 
-void CharAnimations::AddVHR2Suffix(ResRef& dest, unsigned char stanceID,
+void CharAnimations::AddVHR2Suffix(ResRef& dest, unsigned char stance,
 				   unsigned char& Cycle, orient_t Orient) const
 {
 	Cycle = SixteenToNine[Orient];
 
-	switch (stanceID) {
+	switch (stance) {
 		case IE_ANI_ATTACK: //temporarily
 		case IE_ANI_ATTACK_BACKSLASH:
 			dest.Append("g21");
@@ -1595,16 +1715,16 @@ void CharAnimations::AddVHR2Suffix(ResRef& dest, unsigned char stanceID,
 			dest.Append("g22");
 			break;
 		default:
-			error("CharAnimation", "VHR2 Animation: unhandled stance: {} {}", dest, stanceID);
+			error("CharAnimation", "VHR2 Animation: unhandled stance: {} {}", dest, stance);
 	}
 }
 
-void CharAnimations::AddVHR3Suffix(ResRef& dest, unsigned char stanceID,
+void CharAnimations::AddVHR3Suffix(ResRef& dest, unsigned char stance,
 				   unsigned char& Cycle, orient_t Orient) const
 {
 	Cycle = SixteenToNine[Orient];
 
-	switch (stanceID) {
+	switch (stance) {
 		case IE_ANI_ATTACK: //temporarily
 		case IE_ANI_ATTACK_BACKSLASH:
 			dest.Append("g21");
@@ -1666,16 +1786,16 @@ void CharAnimations::AddVHR3Suffix(ResRef& dest, unsigned char stanceID,
 			dest.Append("g11");
 			break;
 		default:
-			error("CharAnimation", "VHR3 Animation: unhandled stance: {} {}", dest, stanceID);
+			error("CharAnimation", "VHR3 Animation: unhandled stance: {} {}", dest, stance);
 	}
 }
 
 // Note: almost like SixSuffix
-void CharAnimations::AddFFSuffix(ResRef& dest, unsigned char stanceID,
+void CharAnimations::AddFFSuffix(ResRef& dest, unsigned char stance,
 				 unsigned char& Cycle, orient_t Orient, int Part) const
 {
 	Cycle = SixteenToNine[Orient];
-	switch (stanceID) {
+	switch (stance) {
 		case IE_ANI_WALK:
 			dest.Append("g1");
 			break;
@@ -1729,17 +1849,17 @@ void CharAnimations::AddFFSuffix(ResRef& dest, unsigned char stanceID,
 			break;
 
 		default:
-			error("CharAnimation", "Four frames Animation: unhandled stance: {} {}", dest, stanceID);
+			error("CharAnimation", "Four frames Animation: unhandled stance: {} {}", dest, stance);
 	}
 	dest[dest.length()] = static_cast<char>(Part + '1');
 }
 
 // demigorgon's 4-part animation
-void CharAnimations::AddFF2Suffix(ResRef& dest, unsigned char stanceID,
+void CharAnimations::AddFF2Suffix(ResRef& dest, unsigned char stance,
 				  unsigned char& Cycle, orient_t Orient, int Part) const
 {
 	Cycle = SixteenToNine[Orient];
-	switch (stanceID) {
+	switch (stance) {
 		case IE_ANI_HEAD_TURN:
 			dest.Append("g101");
 			break;
@@ -1790,31 +1910,31 @@ void CharAnimations::AddFF2Suffix(ResRef& dest, unsigned char stanceID,
 			break;
 
 		default:
-			error("CharAnimation", "Four frames 2 Animation: unhandled stance: {} {}", dest, stanceID);
+			error("CharAnimation", "Four frames 2 Animation: unhandled stance: {} {}", dest, stance);
 	}
 
 	// change the placeholder 0 to a part number
 	dest[dest.length() - 2] = static_cast<char>(Part + '1');
 }
 
-void CharAnimations::AddNFSuffix(ResRef& dest, unsigned char stanceID,
+void CharAnimations::AddNFSuffix(ResRef& dest, unsigned char stance,
 				 unsigned char& Cycle, orient_t Orient, int Part) const
 {
 	Cycle = SixteenToNine[Orient];
 
-	std::string prefix = fmt::format("{}{}{}{}{}", dest, StancePrefix[stanceID], (Part + 1) % 100, CyclePrefix[stanceID], Cycle);
+	std::string prefix = fmt::format("{}{}{}{}{}", dest, StancePrefix[stance], (Part + 1) % 100, CyclePrefix[stance], Cycle);
 	if (prefix.length() > 8) {
 		prefix.resize(8);
 	}
 	StringToLower(prefix.begin(), prefix.end(), dest.begin());
-	Cycle = (ieByte) (Cycle + CycleOffset[stanceID]);
+	Cycle = (ieByte) (Cycle + CycleOffset[stance]);
 }
 
-void CharAnimations::AddVHRSuffix(ResRef& dest, unsigned char stanceID,
+void CharAnimations::AddVHRSuffix(ResRef& dest, unsigned char stance,
 				  unsigned char& Cycle, orient_t Orient, EquipResRefData& EquipData) const
 {
 	Cycle = SixteenToNine[Orient];
-	switch (stanceID) {
+	switch (stance) {
 		case IE_ANI_ATTACK:
 		case IE_ANI_ATTACK_SLASH:
 			dest.Append(SlashPrefix[WeaponType]);
@@ -1913,7 +2033,7 @@ void CharAnimations::AddVHRSuffix(ResRef& dest, unsigned char stanceID,
 			break;
 
 		default:
-			error("CharAnimation", "VHR Animation: unhandled stance: {} {}", dest, stanceID);
+			error("CharAnimation", "VHR Animation: unhandled stance: {} {}", dest, stance);
 	}
 	EquipData.Cycle = Cycle;
 }
@@ -1931,10 +2051,10 @@ void CharAnimations::GetVHREquipmentRef(ResRef& dest, unsigned char& Cycle,
 	dest.Append(equip.Suffix);
 }
 
-void CharAnimations::AddSixSuffix(ResRef& dest, unsigned char stanceID,
+void CharAnimations::AddSixSuffix(ResRef& dest, unsigned char stance,
 				  unsigned char& Cycle, orient_t Orient) const
 {
-	switch (stanceID) {
+	switch (stance) {
 		case IE_ANI_WALK:
 			dest.Append("g1");
 			Cycle = Orient;
@@ -1990,19 +2110,19 @@ void CharAnimations::AddSixSuffix(ResRef& dest, unsigned char stanceID,
 			break;
 
 		default:
-			error("CharAnimation", "Six Animation: unhandled stance: {} {}", dest, stanceID);
+			error("CharAnimation", "Six Animation: unhandled stance: {} {}", dest, stance);
 	}
 	if (Orient > 9) {
 		dest.Append("e");
 	}
 }
 
-void CharAnimations::AddLR2Suffix(ResRef& dest, unsigned char stanceID,
+void CharAnimations::AddLR2Suffix(ResRef& dest, unsigned char stance,
 				  unsigned char& Cycle, orient_t Orient) const
 {
 	Orient = orient_t(Orient / 2);
 
-	switch (stanceID) {
+	switch (stance) {
 		case IE_ANI_READY:
 		case IE_ANI_CAST: //looping
 		case IE_ANI_CONJURE: //ending
@@ -2037,7 +2157,7 @@ void CharAnimations::AddLR2Suffix(ResRef& dest, unsigned char stanceID,
 			Cycle = 32 + Orient;
 			break;
 		default:
-			error("CharAnimation", "LR2 Animation: unhandled stance: {} {}", dest, stanceID);
+			error("CharAnimation", "LR2 Animation: unhandled stance: {} {}", dest, stance);
 	}
 	if (Orient >= 4) {
 		dest.Append("g1e");
@@ -2046,12 +2166,12 @@ void CharAnimations::AddLR2Suffix(ResRef& dest, unsigned char stanceID,
 	}
 }
 
-void CharAnimations::AddMHRSuffix(ResRef& dest, unsigned char stanceID,
+void CharAnimations::AddMHRSuffix(ResRef& dest, unsigned char stance,
 				  unsigned char& Cycle, orient_t Orient, EquipResRefData& EquipData) const
 {
 	Orient = orient_t(Orient / 2);
 
-	switch (stanceID) {
+	switch (stance) {
 		case IE_ANI_ATTACK:
 		case IE_ANI_ATTACK_SLASH:
 			dest.Append(SlashPrefix[WeaponType]);
@@ -2148,7 +2268,7 @@ void CharAnimations::AddMHRSuffix(ResRef& dest, unsigned char stanceID,
 			Cycle = Orient;
 			break;
 		default:
-			error("CharAnimation", "MHR Animation: unhandled stance: {} {}", dest, stanceID);
+			error("CharAnimation", "MHR Animation: unhandled stance: {} {}", dest, stance);
 	}
 	if (Orient >= 5) {
 		dest.Append("e");
@@ -2174,10 +2294,10 @@ void CharAnimations::GetMHREquipmentRef(ResRef& dest, unsigned char& Cycle,
 	}
 }
 
-void CharAnimations::AddTwoFileSuffix(ResRef& dest, unsigned char stanceID,
+void CharAnimations::AddTwoFileSuffix(ResRef& dest, unsigned char stance,
 				      unsigned char& Cycle, orient_t Orient) const
 {
-	switch (stanceID) {
+	switch (stance) {
 		case IE_ANI_HEAD_TURN:
 			Cycle = 16 + Orient / 2;
 			break;
@@ -2207,12 +2327,12 @@ void CharAnimations::AddTwoFileSuffix(ResRef& dest, unsigned char stanceID,
 	}
 }
 
-void CharAnimations::AddTwoFiles5Suffix(ResRef& dest, unsigned char stanceID,
+void CharAnimations::AddTwoFiles5Suffix(ResRef& dest, unsigned char stance,
 					unsigned char& Cycle, orient_t Orient) const
 {
 	Cycle = SixteenToNine[Orient];
 
-	switch (stanceID) {
+	switch (stance) {
 		case IE_ANI_WALK:
 			dest.Append("g1");
 			break;
@@ -2224,49 +2344,46 @@ void CharAnimations::AddTwoFiles5Suffix(ResRef& dest, unsigned char stanceID,
 			Cycle += 27;
 			dest.Append("g1");
 			break;
-		case IE_ANI_DIE:
-			Cycle += 36;
-			dest.Append("g1");
-			break;
 		case IE_ANI_SLEEP:
 		case IE_ANI_TWITCH:
 			Cycle += 45;
 			dest.Append("g1");
 			break;
-		// dead but not quite dead...
-		//	Cycle += 54;
-		//	suffix = "g1";
-		//	break;
+		case IE_ANI_DIE: // 36 is kneeling, not used in the original
+			// dead but not quite dead...
+			Cycle += 54;
+			dest.Append("g1");
+			break;
 		case IE_ANI_GET_UP:
 		case IE_ANI_EMERGE:
 			Cycle += 63;
 			dest.Append("g1");
 			break;
 		case IE_ANI_ATTACK:
+		case IE_ANI_ATTACK_SLASH:
 			dest.Append("g2");
 			break;
-		case IE_ANI_SHOOT:
+		case IE_ANI_ATTACK_BACKSLASH:
 			Cycle += 9;
 			dest.Append("g2");
 			break;
-		// yet another attack
-		//	Cycle += 18;
-		//	suffix = "g2";
-		//	break;
-		case IE_ANI_ATTACK_BACKSLASH:
+		case IE_ANI_ATTACK_JAB:
+			Cycle += 18;
+			dest.Append("g2");
+			break;
+		case IE_ANI_SHOOT:
 			Cycle += 27;
 			dest.Append("g2");
 			break;
-		case IE_ANI_ATTACK_JAB:
-			Cycle += 36;
-			dest.Append("g2");
-			break;
-		case IE_ANI_CONJURE:
+		// yet another attack
+		//	Cycle += 36;
+		//	suffix = "g2";
+		//	break;
+		case IE_ANI_CAST: //looping
 			Cycle += 45;
 			dest.Append("g2");
 			break;
-		case IE_ANI_ATTACK_SLASH:
-		case IE_ANI_CAST:
+		case IE_ANI_CONJURE: //ending
 			Cycle += 54;
 			dest.Append("g2");
 			break;
@@ -2277,10 +2394,10 @@ void CharAnimations::AddTwoFiles5Suffix(ResRef& dest, unsigned char stanceID,
 	}
 }
 
-void CharAnimations::AddLRSuffix2(ResRef& dest, unsigned char stanceID,
+void CharAnimations::AddLRSuffix2(ResRef& dest, unsigned char stance,
 				  unsigned char& Cycle, orient_t Orient, EquipResRefData& EquipData) const
 {
-	switch (stanceID) {
+	switch (stance) {
 		case IE_ANI_ATTACK:
 		case IE_ANI_ATTACK_BACKSLASH:
 		case IE_ANI_ATTACK_SLASH:
@@ -2333,7 +2450,7 @@ void CharAnimations::AddLRSuffix2(ResRef& dest, unsigned char stanceID,
 			Cycle = 40 + Orient / 2;
 			break;
 		default:
-			error("CharAnimation", "LRSuffix2 Animation: unhandled stance: {} {}", dest, stanceID);
+			error("CharAnimation", "LRSuffix2 Animation: unhandled stance: {} {}", dest, stance);
 	}
 	if (Orient > 9) {
 		dest.Append("e");
@@ -2342,14 +2459,14 @@ void CharAnimations::AddLRSuffix2(ResRef& dest, unsigned char stanceID,
 	EquipData.Cycle = Cycle;
 }
 
-void CharAnimations::AddTwoPieceSuffix(ResRef& dest, unsigned char stanceID,
+void CharAnimations::AddTwoPieceSuffix(ResRef& dest, unsigned char stance,
 				       unsigned char& Cycle, orient_t Orient, int Part) const
 {
 	if (Part == 1) {
 		dest.Append("d");
 	}
 
-	switch (stanceID) {
+	switch (stance) {
 		case IE_ANI_DIE:
 			dest.Append("g1");
 			Cycle = 8 + Orient / 2;
@@ -2393,17 +2510,17 @@ void CharAnimations::AddTwoPieceSuffix(ResRef& dest, unsigned char stanceID,
 			Cycle = 8 + Orient / 2;
 			break;
 		default:
-			error("CharAnimation", "Two-piece Animation: unhandled stance: {} {}", dest, stanceID);
+			error("CharAnimation", "Two-piece Animation: unhandled stance: {} {}", dest, stance);
 	}
 	if (Orient > 9) {
 		dest.Append("e");
 	}
 }
 
-void CharAnimations::AddLRSuffix(ResRef& dest, unsigned char stanceID,
+void CharAnimations::AddLRSuffix(ResRef& dest, unsigned char stance,
 				 unsigned char& Cycle, orient_t Orient, EquipResRefData& EquipData) const
 {
-	switch (stanceID) {
+	switch (stance) {
 		case IE_ANI_ATTACK:
 		case IE_ANI_ATTACK_BACKSLASH:
 			dest.Append("g2");
@@ -2460,7 +2577,7 @@ void CharAnimations::AddLRSuffix(ResRef& dest, unsigned char stanceID,
 			Cycle = 40 + Orient / 2;
 			break;
 		default:
-			error("CharAnimation", "LR Animation: unhandled stance: {} {}", dest, stanceID);
+			error("CharAnimation", "LR Animation: unhandled stance: {} {}", dest, stance);
 	}
 	if (Orient > 9) {
 		dest.Append("e");
@@ -2473,15 +2590,22 @@ void CharAnimations::GetLREquipmentRef(ResRef& dest, unsigned char& Cycle,
 				       AnimRef equipRef, bool /*offhand*/,
 				       const EquipResRefData& equip) const
 {
+	// the only swords are long ones (S1) and, in the hands of kobolds, short ones (SS)
+	// there are no pictures for anything else with that letter, eg. slings (SL) or spears (SP)
+	if (equipRef[0] == 'S' && equipRef[1] != (ResRefBase == "MKOB" ? 'S' : '1')) return;
+	// claws and fists (H6) aren't halberds (HB)
+	if (equipRef[0] == 'H' && equipRef[1] != 'B') return;
+
 	Cycle = equip.Cycle;
-	dest.Format("{}{}{}", ResRefBase, equipRef, equip.Suffix);
+	// only the first letter of the look is part of the name, eg. mhobbg1 for a bow (BW)
+	dest.Format("{}{}{}", ResRefBase, equipRef[0], equip.Suffix);
 }
 
 //Only for the ogre animation (MOGR)
-void CharAnimations::AddLR3Suffix(ResRef& dest, unsigned char stanceID,
+void CharAnimations::AddLR3Suffix(ResRef& dest, unsigned char stance,
 				  unsigned char& Cycle, orient_t Orient) const
 {
-	switch (stanceID) {
+	switch (stance) {
 		case IE_ANI_ATTACK:
 		case IE_ANI_ATTACK_BACKSLASH:
 			dest.Append("g2");
@@ -2529,7 +2653,7 @@ void CharAnimations::AddLR3Suffix(ResRef& dest, unsigned char stanceID,
 			Cycle = 24 + Orient / 2;
 			break;
 		default:
-			error("CharAnimation", "LR3 Animation: unhandled stance: {} {}", dest, stanceID);
+			error("CharAnimation", "LR3 Animation: unhandled stance: {} {}", dest, stance);
 	}
 	if (Orient > 9) {
 		dest.Append("e");
@@ -2543,10 +2667,10 @@ void CharAnimations::AddLR3Suffix(ResRef& dest, unsigned char stanceID,
 // 2 - a4 - ranged
 // 4 - a3
 // 8 - a2
-void CharAnimations::AddMMR2Suffix(ResRef& dest, unsigned char stanceID,
+void CharAnimations::AddMMR2Suffix(ResRef& dest, unsigned char stance,
 				   unsigned char& Cycle, orient_t Orient) const
 {
-	switch (stanceID) {
+	switch (stance) {
 		case IE_ANI_ATTACK:
 		case IE_ANI_ATTACK_SLASH:
 		case IE_ANI_ATTACK_BACKSLASH:
@@ -2609,14 +2733,14 @@ void CharAnimations::AddMMR2Suffix(ResRef& dest, unsigned char stanceID,
 			Cycle = (Orient / 2);
 			break;
 		default:
-			error("CharAnimation", "MMR Animation: unhandled stance: {} {}", dest, stanceID);
+			error("CharAnimation", "MMR Animation: unhandled stance: {} {}", dest, stance);
 	}
 	if (Orient > 9) {
 		dest.Append("e");
 	}
 }
 
-void CharAnimations::AddMMRSuffix(ResRef& dest, unsigned char stanceID,
+void CharAnimations::AddMMRSuffix(ResRef& dest, unsigned char stance,
 				  unsigned char& Cycle, orient_t Orient, bool mirror) const
 {
 	if (mirror) {
@@ -2624,7 +2748,7 @@ void CharAnimations::AddMMRSuffix(ResRef& dest, unsigned char stanceID,
 	} else {
 		Cycle = Orient / 2;
 	}
-	switch (stanceID) {
+	switch (stance) {
 		case IE_ANI_ATTACK:
 		case IE_ANI_ATTACK_SLASH:
 		case IE_ANI_ATTACK_BACKSLASH:
@@ -2686,14 +2810,14 @@ void CharAnimations::AddMMRSuffix(ResRef& dest, unsigned char stanceID,
 			dest.Append("wk");
 			break;
 		default:
-			error("CharAnimation", "MMR Animation: unhandled stance: {} {}", dest, stanceID);
+			error("CharAnimation", "MMR Animation: unhandled stance: {} {}", dest, stance);
 	}
 	if (!mirror && Orient > 9) {
 		dest.Append("e");
 	}
 }
 
-void CharAnimations::AddHLSuffix(ResRef& dest, unsigned char stanceID,
+void CharAnimations::AddHLSuffix(ResRef& dest, unsigned char stance,
 				 unsigned char& Cycle, orient_t Orient) const
 {
 	//even orientations in 'h', odd in 'l', and since the WALK animation
@@ -2701,7 +2825,7 @@ void CharAnimations::AddHLSuffix(ResRef& dest, unsigned char stanceID,
 	//file need to be offset by those cycles
 	unsigned char offset = ((Orient % 2) ^ 1) * 8;
 
-	switch (stanceID) {
+	switch (stance) {
 		case IE_ANI_WALK:
 			//only available in 8 orientations instead of the usual 16
 			Cycle = 0 + Orient / 2;
@@ -2742,7 +2866,7 @@ void CharAnimations::AddHLSuffix(ResRef& dest, unsigned char stanceID,
 			break;
 
 		default:
-			error("CharAnimation", "HL Animation: unhandled stance: {} {}", dest, stanceID);
+			error("CharAnimation", "HL Animation: unhandled stance: {} {}", dest, stance);
 	}
 	if (offset) {
 		dest.Append("hg1");
@@ -2781,10 +2905,10 @@ void CharAnimations::PulseRGBModifiers()
 		}
 	}
 
-	for (size_t i = 0; i < PAL_MAX * 8; ++i) {
+	for (size_t i = 0; i < UnderType(PaletteType::MAX) * 8; ++i) {
 		if (ColorMods[i].type != RGBModifier::NONE &&
 		    ColorMods[i].speed > 0) {
-			change[i >> 3] = true;
+			MarkLocationChanged(change, i >> 3);
 			ColorMods[i].phase += inc;
 			if (ColorMods[i].phase > 2 * ColorMods[i].speed) {
 				ColorMods[i].type = RGBModifier::NONE;
@@ -2795,7 +2919,7 @@ void CharAnimations::PulseRGBModifiers()
 		}
 	}
 
-	for (const PaletteType i : EnumIterator<PaletteType, PAL_MAIN, PAL_MAX>()) {
+	for (const PaletteType i : EnumIterator<PaletteType>()) {
 		if (change[i]) {
 			change[i] = false;
 			SetupColors(i);
@@ -2803,6 +2927,12 @@ void CharAnimations::PulseRGBModifiers()
 	}
 
 	lastModUpdate += inc * 40;
+}
+
+// lightens towards white, so bright colours change less than dark ones
+static inline uint8_t AddGlow(uint8_t src, unsigned int glow) noexcept
+{
+	return 255 - (((255 - src) * (255 - glow)) >> 8);
 }
 
 static inline void applyMod(const Color& src, Color& dest, const RGBModifier& mod) noexcept
@@ -2827,17 +2957,9 @@ static inline void applyMod(const Color& src, Color& dest, const RGBModifier& mo
 			if (b & (~0x7FF)) b = 0x7FF;
 			dest.b = b >> 3;
 		} else if (mod.type == RGBModifier::ADD) {
-			unsigned int r = (unsigned int) src.r + mod.rgb.r;
-			if (r & (~0xFF)) r = 0xFF;
-			dest.r = r;
-
-			unsigned int g = (unsigned int) src.g + mod.rgb.g;
-			if (g & (~0xFF)) g = 0xFF;
-			dest.g = g;
-
-			unsigned int b = (unsigned int) src.b + mod.rgb.b;
-			if (b & (~0xFF)) b = 0xFF;
-			dest.b = b;
+			dest.r = AddGlow(src.r, mod.rgb.r);
+			dest.g = AddGlow(src.g, mod.rgb.g);
+			dest.b = AddGlow(src.b, mod.rgb.b);
 		} else {
 			dest = src;
 		}
@@ -2867,17 +2989,9 @@ static inline void applyMod(const Color& src, Color& dest, const RGBModifier& mo
 			if (b & (~0x7FFFF)) b = 0x7FFFF;
 			dest.b = b >> 11;
 		} else if (mod.type == RGBModifier::ADD) {
-			unsigned int r = src.r + ((phase * mod.rgb.r) >> 8);
-			if (r & (~0xFF)) r = 0xFF;
-			dest.r = r;
-
-			unsigned int g = src.g + ((phase * mod.rgb.g) >> 8);
-			if (g & (~0xFF)) g = 0xFF;
-			dest.g = g;
-
-			unsigned int b = src.b + ((phase * mod.rgb.b) >> 8);
-			if (b & (~0xFF)) b = 0xFF;
-			dest.b = b;
+			dest.r = AddGlow(src.r, (phase * mod.rgb.r) >> 8);
+			dest.g = AddGlow(src.g, (phase * mod.rgb.g) >> 8);
+			dest.b = AddGlow(src.b, (phase * mod.rgb.b) >> 8);
 		} else {
 			dest = src;
 		}
@@ -2887,12 +3001,12 @@ static inline void applyMod(const Color& src, Color& dest, const RGBModifier& mo
 }
 
 Palette SetupRGBModification(const Holder<Palette>& src, const RGBModifier* mods,
-			     unsigned int type) noexcept
+			     PaletteType type) noexcept
 {
 	Palette pal;
 	Palette::Colors buffer;
 
-	const RGBModifier* tmods = mods + (8 * type);
+	const RGBModifier* tmods = mods + (8 * ColorLocation(type));
 	int i;
 
 	std::copy(src->cbegin(), src->cbegin() + 4, buffer.begin());
@@ -2936,7 +3050,7 @@ Palette SetupRGBModification(const Holder<Palette>& src, const RGBModifier* mods
 	for (i = 0; i < 72; ++i)
 		applyMod(srcData[0xB8 + i], buffer[0xB8 + i], tmods[4]);
 
-	pal.CopyColors(0, buffer.cbegin(), buffer.cend());
+	pal.CopyColors(buffer);
 
 	return pal;
 }
@@ -2956,7 +3070,7 @@ Palette SetupGlobalRGBModification(const Holder<Palette>& src, const RGBModifier
 		applyMod(srcData[i], buffer[i], mod);
 	}
 
-	pal.CopyColors(0, buffer.cbegin(), buffer.cend());
+	pal.CopyColors(buffer);
 
 	return pal;
 }
@@ -2968,7 +3082,7 @@ Palette SetupPaperdollColours(const ieDword* colors, unsigned int type) noexcept
 	Palette pal;
 	Palette::Colors buffer;
 
-	enum PALETTES : uint8_t {
+	enum class PALETTES : uint8_t {
 		METAL = 0,
 		MINOR,
 		MAJOR,
@@ -2979,44 +3093,18 @@ Palette SetupPaperdollColours(const ieDword* colors, unsigned int type) noexcept
 		END
 	};
 
-	for (uint8_t idx = METAL; idx < END; ++idx) {
+	for (uint8_t idx = 0; idx < UnderType(PALETTES::END); ++idx) {
 		const auto& pal16 = core->GetPalette16(colors[idx] >> s);
-		// FIXME: is this 0x04 an error? sizeof Color is 4, so that only skips the transparency color
-		// the shadow color we manually reset below, but doesn't this offset all the palettes by 1 slot?
 		std::copy(&pal16[0], &pal16[numCols], buffer.begin() + 0x04 + (idx * 12));
 	}
 
-	//minor
-	memcpy(&buffer[0x58], &buffer[0x11], 8 * sizeof(Color));
-	//major
-	memcpy(&buffer[0x60], &buffer[0x1d], 8 * sizeof(Color));
-	//minor
-	memcpy(&buffer[0x68], &buffer[0x11], 8 * sizeof(Color));
-	//metal
-	memcpy(&buffer[0x70], &buffer[0x05], 8 * sizeof(Color));
-	//leather
-	memcpy(&buffer[0x78], &buffer[0x35], 8 * sizeof(Color));
-	//leather
-	memcpy(&buffer[0x80], &buffer[0x35], 8 * sizeof(Color));
-	//minor
-	memcpy(&buffer[0x88], &buffer[0x11], 8 * sizeof(Color));
-
-	for (int i = 0x90; i < 0xA8; i += 0x08) {
-		//leather
-		memcpy(&buffer[i], &buffer[0x35], 8 * sizeof(Color));
-	}
-
-	//skin
-	memcpy(&buffer[0xB0], &buffer[0x29], 8 * sizeof(Color));
-
-	for (int i = 0xB8; i < 0xFF; i += 0x08) {
-		//leather
-		memcpy(&buffer[i], &buffer[0x35], 8 * sizeof(Color));
-	}
-
 	buffer[1] = Color(0, 0, 0, 255); // shadows, will be half-trans'ed when required
+	// just black, but in use: eg. at the knees of CEFC4 in bg2
+	buffer[2] = Color(0, 0, 0, 255);
+	buffer[3] = Color(0, 0, 0, 255);
 
-	pal.CopyColors(0, buffer.cbegin(), buffer.cend());
+	pal.CopyColors(buffer);
+	MixMaterials(pal);
 	return pal;
 }
 

@@ -1,25 +1,12 @@
-/* GemRB - Infinity Engine Emulator
- * Copyright (C) 2009 The GemRB Project
- *
- * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
- * of the License, or (at your option) any later version.
- *
- * This program is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
- * GNU General Public License for more details.
- *
- * You should have received a copy of the GNU General Public License
- * along with this program; if not, write to the Free Software
- * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.
- *
- *
- */
+// SPDX-FileCopyrightText: Michael Niedermayer <michaelni@gmx.at>
+// SPDX-FileCopyrightText: Copyright (c) 2007-2009 Peter Ross (pross@xvid.org)
+// SPDX-FileCopyrightText: Copyright (c) 2009 Daniel Verkamp (daniel@drv.nu)
+// SPDX-FileCopyrightText: Copyright (c) 2009 Konstantin Shishkov
+// SPDX-FileCopyrightText: 2009 Contributors to the GemRB project <https://gemrb.org>
+//
+// SPDX-License-Identifier: GPL-2.0-or-later
 
-/*
- * code derived from FFMPeg
+/* code derived from FFMPeg
  * @author Michael Niedermayer <michaelni@gmx.at>
  *
  * code derived from Bink Audio decoder
@@ -626,7 +613,8 @@ int BIKPlayer::DecodeAudioFrame(void* data, int data_size)
 	//ret is a better value here as it provides almost perfect sound.
 	//Original ffmpeg code produces worse results with reported_size.
 	//Ideally ret == reported_size
-	QueueBuffer(16, s_channels, samples, ret, header.samplerate);
+	//the samples are interleaved in both variants, while s_channels is 1 for RDFT
+	QueueBuffer(16, header.channels, samples, ret, header.samplerate);
 
 	free(samples);
 	return reported_size != ret;

@@ -1,22 +1,6 @@
-/* GemRB - Infinity Engine Emulator
- * Copyright (C) 2003 The GemRB Project
- *
- * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
- * of the License, or (at your option) any later version.
-
- * This program is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
-
- * You should have received a copy of the GNU General Public License
- * along with this program; if not, write to the Free Software
- * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.
- *
- *
- */
+// SPDX-FileCopyrightText: 2003 Contributors to the GemRB project <https://gemrb.org>
+//
+// SPDX-License-Identifier: GPL-2.0-or-later
 
 #include "ie_stats.h"
 
@@ -180,14 +164,14 @@ int fx_play_bam_blended(Scriptable* Owner, Actor* target, Effect* fx)
 
 	//play once set to true
 	//check tearring.itm (0xbb effect)
-	ScriptedAnimation* sca = gamedata->GetScriptedAnimation(fx->Resource, true);
+	auto sca = gamedata->GetScriptedAnimation(fx->Resource, true);
 	if (!sca)
 		return FX_NOT_APPLIED;
 
 	sca->SetBlend();
 	//the transparency is based on the original palette
 	if (fx->Parameter1) {
-		SetRGBMod(fx->Parameter1, sca);
+		SetRGBMod(fx->Parameter1, sca.get());
 	}
 	if ((fx->TimingMode == FX_DURATION_INSTANT_LIMITED) && (fx->Parameter2 & 1)) {
 		playonce = false;
@@ -211,14 +195,14 @@ int fx_play_bam_blended(Scriptable* Owner, Actor* target, Effect* fx)
 
 	if (fx->Parameter2 & 2) {
 		sca->SetPos(fx->Pos);
-		area->AddVVCell(sca);
+		area->AddVVCell(std::move(sca));
 	} else {
 		assert(target);
-		ScriptedAnimation* twin = sca->DetachTwin();
+		auto twin = sca->DetachTwin();
 		if (twin) {
-			target->AddVVCell(twin);
+			target->AddVVCell(std::move(twin));
 		}
-		target->AddVVCell(sca);
+		target->AddVVCell(std::move(sca));
 	}
 	return FX_NOT_APPLIED;
 }
@@ -253,7 +237,7 @@ int fx_play_bam_not_blended(Scriptable* Owner, Actor* target, Effect* fx)
 	} else {
 		doublehint = false;
 	}
-	ScriptedAnimation* sca = gamedata->GetScriptedAnimation(fx->Resource, doublehint);
+	auto sca = gamedata->GetScriptedAnimation(fx->Resource, doublehint);
 	if (!sca)
 		return FX_NOT_APPLIED;
 
@@ -270,7 +254,7 @@ int fx_play_bam_not_blended(Scriptable* Owner, Actor* target, Effect* fx)
 			break;
 		default:
 			if (fx->Parameter1) {
-				SetRGBMod(fx->Parameter1, sca);
+				SetRGBMod(fx->Parameter1, sca.get());
 			}
 	}
 	if (fx->TimingMode == FX_DURATION_INSTANT_LIMITED) {
@@ -301,13 +285,13 @@ int fx_play_bam_not_blended(Scriptable* Owner, Actor* target, Effect* fx)
 	} else {
 		sca->SetDefaultDuration(fx->Duration - core->GetGame()->Ticks);
 	}
-	ScriptedAnimation* twin = sca->DetachTwin();
+	auto twin = sca->DetachTwin();
 
 	if (target && (fx->Parameter2 & 4096)) {
 		if (twin) {
-			target->AddVVCell(twin);
+			target->AddVVCell(std::move(twin));
 		}
-		target->AddVVCell(sca);
+		target->AddVVCell(std::move(sca));
 	} else {
 		//the random placement works only when it is not sticky
 		int x = 0;
@@ -326,9 +310,9 @@ int fx_play_bam_not_blended(Scriptable* Owner, Actor* target, Effect* fx)
 			twin->SetPos(fx->Pos);
 			twin->XOffset -= x;
 			twin->YOffset -= y;
-			area->AddVVCell(twin);
+			area->AddVVCell(std::move(twin));
 		}
-		area->AddVVCell(sca);
+		area->AddVVCell(std::move(sca));
 	}
 	return FX_NOT_APPLIED;
 }
@@ -658,9 +642,9 @@ int fx_multiple_vvc(Scriptable* Owner, Actor* /*target*/, Effect* fx)
 	if (!area)
 		return FX_NOT_APPLIED;
 
-	VEFObject* vef = gamedata->GetVEFObject(fx->Resource, true);
+	auto vef = gamedata->GetVEFObject(fx->Resource, true);
 	if (vef) {
-		area->AddVVCell(vef);
+		area->AddVVCell(std::move(vef));
 	}
 	/*
 	AutoTable tab(fx->Resource);
@@ -733,11 +717,11 @@ static inline int DamageLastHitter(Effect* fx, Actor* target, int param1, int pa
 	if (actor && PersonalDistance(target, actor) < 30) {
 		const TriggerEntry* entry = target->GetMatchingTrigger(trigger_hitby, TEF_PROCESSED_EFFECTS);
 		if (entry) {
-			Effect* newFX = EffectQueue::CreateEffect(fx_damage_opcode_ref, param1, param2 << 16, FX_DURATION_INSTANT_PERMANENT);
+			auto newFX = EffectQueue::CreateEffect(fx_damage_opcode_ref, param1, param2 << 16, FX_DURATION_INSTANT_PERMANENT);
 			newFX->Target = FX_TARGET_PRESET;
 			newFX->Power = fx->Power;
 			newFX->Source = fx->Source;
-			core->ApplyEffect(newFX, actor, target);
+			core->ApplyEffect(std::move(newFX), actor, target);
 			if (fx->Parameter3 != 0xffffffff) {
 				fx->Parameter3--;
 			}
@@ -769,13 +753,15 @@ int fx_overlay(Scriptable* Owner, Actor* target, Effect* fx)
 	int terminate = FX_APPLIED;
 	bool playonce = false;
 	ieDword tint = 0;
-	Effect* newfx;
+	std::unique_ptr<Effect> newfx;
 	ieDword tmp;
 
 	//special effects based on fx_param2
 	// PST:EE also exploded this into separate opcodes with more parameters and using a bam/vvc instead of an internal projectile
 	if (fx->FirstApply) {
 		switch (fx->Parameter2) {
+			default:
+				break;
 			case 0: //cloak of warding
 				ConvertTiming(fx, 5 * fx->CasterLevel);
 				fx->Parameter3 = RAND(3, 12) + fx->CasterLevel;
@@ -814,7 +800,8 @@ int fx_overlay(Scriptable* Owner, Actor* target, Effect* fx)
 				// should be 5d4 + 10 per level, but the original spell doesn't use the opcode
 				// unhardcoded in our sshadow.spl with 10s as the flat bonus instead of rolling
 				break;
-			case 6: //duplication
+			case 6:
+				//duplication
 				core->GetAudioPlayback().Play("magic02", AudioPreset::Spatial, SFXChannel::Hits, target->Pos);
 				break;
 			case 7: //armor
@@ -826,14 +813,14 @@ int fx_overlay(Scriptable* Owner, Actor* target, Effect* fx)
 					newfx->Duration = 0xffff; // just something big to mimic permanence
 					newfx->Resistance = FX_NO_RESIST_CAN_DISPEL;
 					newfx->Parameter3 = 8 + fx->CasterLevel;
-					core->ApplyEffect(newfx, target, Owner);
+					core->ApplyEffect(std::move(newfx), target, Owner);
 				}
 				break;
 			case 8: //antimagic shell
 				{
 					newfx = EffectQueue::CreateEffectCopy(fx, fx_dispel_ref, 100, 0);
 					newfx->Power = 10;
-					core->ApplyEffect(newfx, target, Owner);
+					core->ApplyEffect(std::move(newfx), target, Owner);
 
 					for (int i = 0; i < 2; i++) {
 						target->ApplyEffectCopy(fx, fx_miscast_ref, Owner, 100, i);
@@ -848,7 +835,6 @@ int fx_overlay(Scriptable* Owner, Actor* target, Effect* fx)
 				break;
 			case 9:
 			case 10: //unused
-			default:
 				break;
 			case 11: //flame walk
 				ConvertTiming(fx, 10 + 10 * fx->CasterLevel);
@@ -858,7 +844,7 @@ int fx_overlay(Scriptable* Owner, Actor* target, Effect* fx)
 				newfx = EffectQueue::CreateEffectCopy(fx, fx_colorchange_ref, 0x64FA00, 0x50005);
 				newfx->IsVariable = 0x23; // delay for 35 ticks
 				newfx->TimingMode = FX_DURATION_DELAY_LIMITED;
-				core->ApplyEffect(newfx, target, Owner);
+				core->ApplyEffect(std::move(newfx), target, Owner);
 
 				target->ApplyEffectCopy(fx, fx_resistfire_ref, Owner, 50, 1);
 				target->ApplyEffectCopy(fx, fx_resistmfire_ref, Owner, 50, 1);
@@ -951,10 +937,10 @@ int fx_overlay(Scriptable* Owner, Actor* target, Effect* fx)
 		}
 
 		if (!target->HasVVCCell(fx->Resource)) {
-			ScriptedAnimation* sca = gamedata->GetScriptedAnimation(fx->Resource, true);
+			auto sca = gamedata->GetScriptedAnimation(fx->Resource, true);
 			if (sca) {
 				if (tint) {
-					SetRGBMod(tint, sca);
+					SetRGBMod(tint, sca.get());
 				}
 				sca->SetBlend();
 				if (playonce) {
@@ -963,11 +949,11 @@ int fx_overlay(Scriptable* Owner, Actor* target, Effect* fx)
 					sca->SetDefaultDuration(fx->Duration - core->GetGame()->Ticks);
 				}
 				sca->SetEffectOwned(true);
-				ScriptedAnimation* twin = sca->DetachTwin();
+				auto twin = sca->DetachTwin();
 				if (twin) {
-					target->AddVVCell(twin);
+					target->AddVVCell(std::move(twin));
 				}
-				target->AddVVCell(sca);
+				target->AddVVCell(std::move(sca));
 			}
 		}
 	}
@@ -1014,10 +1000,10 @@ int fx_overlay(Scriptable* Owner, Actor* target, Effect* fx)
 			break;
 		case 8: //antimagic shell
 			if (!target->HasVVCCell("S061GLWB")) {
-				ScriptedAnimation* sca = gamedata->GetScriptedAnimation("S061GLWB", false);
+				auto sca = gamedata->GetScriptedAnimation("S061GLWB", false);
 				if (sca) {
 					sca->SetDefaultDuration(fx->Duration - core->GetGame()->Ticks);
-					target->AddVVCell(sca);
+					target->AddVVCell(std::move(sca));
 				}
 			}
 			break;
@@ -1112,10 +1098,10 @@ int fx_prayer(Scriptable* Owner, Actor* target, Effect* fx)
 		//lets assume it is never resisted
 		//the effect will be destructed by ApplyEffect (not anymore)
 		//the effect is copied to a new memory area
-		Effect* newfx = EffectQueue::CreateEffect(type ? fx_curse_ref : fx_bless_ref, fx->Parameter1, fx->Parameter2, FX_DURATION_INSTANT_LIMITED);
+		auto newfx = EffectQueue::CreateEffect(type ? fx_curse_ref : fx_bless_ref, fx->Parameter1, fx->Parameter2, FX_DURATION_INSTANT_LIMITED);
 		newfx->Source = fx->Source;
 		newfx->Duration = 60;
-		core->ApplyEffect(newfx, tar, Owner);
+		core->ApplyEffect(std::move(newfx), tar, Owner);
 	}
 	return FX_APPLIED;
 }
@@ -1205,12 +1191,12 @@ int fx_detect_evil(Scriptable* Owner, Actor* target, Effect* fx)
 		ieDword color = fx->Parameter1;
 		//default is magenta (rgba)
 		if (!color) color = 0xff00ff00;
-		Effect* newfx = EffectQueue::CreateEffect(fx_single_color_pulse_ref, color, speed << 16, FX_DURATION_INSTANT_PERMANENT_AFTER_BONUSES);
+		auto newfx = EffectQueue::CreateEffect(fx_single_color_pulse_ref, color, speed << 16, FX_DURATION_INSTANT_PERMANENT_AFTER_BONUSES);
 		newfx->Target = FX_TARGET_PRESET;
 
 		EffectQueue fxqueue;
 		fxqueue.SetOwner(Owner);
-		fxqueue.AddEffect(newfx);
+		fxqueue.AddEffect(std::move(newfx));
 
 		//don't detect self? if yes, then use NULL as last parameter
 		fxqueue.AffectAllInRange(target->GetCurrentArea(), target->Pos, (type & 0xff000000) >> 24, (type & 0xff0000) >> 16, (type & 0xff) * 10, target);

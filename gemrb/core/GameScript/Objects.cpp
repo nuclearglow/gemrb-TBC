@@ -1,22 +1,6 @@
-/* GemRB - Infinity Engine Emulator
- * Copyright (C) 2003 The GemRB Project
- *
- * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
- * of the License, or (at your option) any later version.
- *
- * This program is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
- *
- * You should have received a copy of the GNU General Public License
- * along with this program; if not, write to the Free Software
- * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.
- *
- *
- */
+// SPDX-FileCopyrightText: 2003 Contributors to the GemRB project <https://gemrb.org>
+//
+// SPDX-License-Identifier: GPL-2.0-or-later
 
 #include "ie_stats.h"
 
@@ -657,7 +641,7 @@ Targets* GameScript::StrongestOfMale(const Scriptable* Sender, Targets* paramete
 {
 	const Map* area = Sender->GetCurrentArea();
 	const Game* game = core->GetGame();
-	Scriptable* scr = NULL;
+	Scriptable* scr = nullptr;
 	int besthp = 0;
 	int i = game->GetPartySize(false);
 	while (i--) {
@@ -681,7 +665,7 @@ Targets* GameScript::StrongestOf(const Scriptable* Sender, Targets* parameters, 
 {
 	const Map* area = Sender->GetCurrentArea();
 	const Game* game = core->GetGame();
-	Scriptable* scr = NULL;
+	Scriptable* scr = nullptr;
 	int besthp = 0;
 	int i = game->GetPartySize(false);
 	while (i--) {
@@ -704,7 +688,7 @@ Targets* GameScript::WeakestOf(const Scriptable* Sender, Targets* parameters, in
 {
 	const Map* area = Sender->GetCurrentArea();
 	const Game* game = core->GetGame();
-	Scriptable* scr = NULL;
+	Scriptable* scr = nullptr;
 	int worsthp = 0;
 	int i = game->GetPartySize(false);
 	while (i--) {
@@ -727,7 +711,7 @@ Targets* GameScript::BestAC(const Scriptable* Sender, Targets* parameters, int g
 {
 	const Map* area = Sender->GetCurrentArea();
 	const Game* game = core->GetGame();
-	Scriptable* scr = NULL;
+	Scriptable* scr = nullptr;
 	int bestac = 0;
 	int i = game->GetPartySize(false);
 	while (i--) {
@@ -750,7 +734,7 @@ Targets* GameScript::WorstAC(const Scriptable* Sender, Targets* parameters, int 
 {
 	const Map* area = Sender->GetCurrentArea();
 	const Game* game = core->GetGame();
-	Scriptable* scr = NULL;
+	Scriptable* scr = nullptr;
 	int worstac = 0;
 	int i = game->GetPartySize(false);
 	while (i--) {
@@ -773,7 +757,7 @@ Targets* GameScript::MostDamagedOf(const Scriptable* Sender, Targets* parameters
 {
 	const Map* area = Sender->GetCurrentArea();
 	const Game* game = core->GetGame();
-	Scriptable* scr = NULL;
+	Scriptable* scr = nullptr;
 	int worsthp = 0;
 	int i = game->GetPartySize(false);
 	while (i--) {
@@ -797,7 +781,7 @@ Targets* GameScript::LeastDamagedOf(const Scriptable* Sender, Targets* parameter
 {
 	const Map* area = Sender->GetCurrentArea();
 	const Game* game = core->GetGame();
-	Scriptable* scr = NULL;
+	Scriptable* scr = nullptr;
 	int besthp = 0;
 	int i = game->GetPartySize(false);
 	while (i--) {
@@ -1038,7 +1022,7 @@ Targets* GameScript::NearestPC(const Scriptable* Sender, Targets* parameters, in
 	const Game* game = core->GetGame();
 	int i = game->GetPartySize(true);
 	int mindist = -1;
-	Actor* ac = NULL;
+	Actor* ac = nullptr;
 	while (i--) {
 		Actor* newactor = game->GetPC(i, true);
 		//NearestPC for PC's will not give themselves as a result

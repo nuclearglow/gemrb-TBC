@@ -21,7 +21,7 @@
 0x1206     MDR1       MDR1       MDR1       MDR1       12         7          BR         *
 0x1207     MDR1       MDR1       MDR1       MDR1       12         7          MC         *
 0x1208     MDR1       MDR1       MDR1       MDR1       12         7          PU         *
-0x1300     MDEM       MDEM       MDEM       MDEM       20         4          0          *
+0x1300     MDEM       MDEM       MDEM       MDEM       20         4          1          *
 0x2000     MSIR       MSIR       MSIR       MSIR       2          2          0          +
 0x2100     UVOL       UVOL       UVOL       UVOL       2          2          1          *
 0x2200     MOGM       MOGM       MOGM       MOGM       2          2          0          S
@@ -328,8 +328,8 @@
 0xE900     MSAL       MSAL       MSAL       MSAL       9          2          1          *
 0xE910     MSA2       MSA2       MSA2       MSA2       9          2          1          *
 0xEA00     MSHR       MSHR       MSHR       MSHR       9          2          1          *
-0xEA10     MSH1       MSH1       MSH1       MSH1       9          2          1          *
-0xEA20     MSH2       MSH2       MSH2       MSH2       9          2          1          *
+0xEA10     MSHD       MSHD       MSHD       MSHD       4          2          1          *
+0xEA20     MSHD       MSHD       MSHD       MSHD       4          2          1          *
 0xEB00     MSKT       MSKT       MSKT       MSKT       9          2          1          *
 0xEB10     MSKA       MSKA       MSKA       MSKA       9          2          1          *
 0xEB20     MSKB       MSKB       MSKB       MSKB       9          2          1          *

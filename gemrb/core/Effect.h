@@ -1,22 +1,6 @@
-/* GemRB - Infinity Engine Emulator
- * Copyright (C) 2003 The GemRB Project
- *
- * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
- * of the License, or (at your option) any later version.
- *
- * This program is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
- * GNU General Public License for more details.
- *
- * You should have received a copy of the GNU General Public License
- * along with this program; if not, write to the Free Software
- * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.
- *
- *
- */
+// SPDX-FileCopyrightText: 2003 Contributors to the GemRB project <https://gemrb.org>
+//
+// SPDX-License-Identifier: GPL-2.0-or-later
 
 /**
  * @file Effect.h
@@ -32,10 +16,6 @@
 #include "Region.h"
 
 namespace GemRB {
-
-//local variables in creatures are stored in fake opcodes
-#define FAKE_VARIABLE_OPCODE 187
-#define FAKE_VARIABLE_MARKER 1
 
 // Effect target types
 #define FX_TARGET_UNKNOWN       0
@@ -79,8 +59,9 @@ namespace GemRB {
 // Effect save flags (ToBEx, EE)
 #define SF_LINE_PRO_NO_PRIMARY   0x400 // TODO:  ee, ignore primary target, line AoE projectile doesn’t affect end target
 #define SF_LINE_PRO_NO_SECONDARY 0x800 // TODO: ee, ignore secondary target, line AoE projectile doesn’t affect targets in the line
+#define SF_LIMIT_EFFECT_STACKING 0x800000 // internal bit for TobEx Limit effect stacking, set in the importer
 #define SF_BYPASS_MIRROR_IMAGE   0x1000000
-#define SF_IGNORE_DIFFICULTY     0x2000000
+#define SF_IGNORE_DIFFICULTY     0x2000000 // EE, while TobEx had our SF_LIMIT_EFFECT_STACKING here
 
 /**
  * @class Effect
@@ -138,6 +119,7 @@ struct GEM_EXPORT Effect {
 
 	// EFF V2.0 fields:
 	ieDword PrimaryType = 0; //school
+	ieDword JeremyIsAnIdiot = 0; // name from the original, actually used in iwd1 data
 	ieDword MinAffectedLevel = 0;
 	ieDword MaxAffectedLevel = 0;
 	ieDword Parameter3 = 0;
@@ -186,7 +168,7 @@ public:
 	bool HasDuration() const;
 
 	//returns true if the effect must be saved
-	bool Persistent() const;
+	bool Persistent(ieDword gameTime) const;
 
 	void PrepareDuration(ieDword gameTime);
 };

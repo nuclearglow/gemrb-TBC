@@ -1,21 +1,6 @@
-/* GemRB - Infinity Engine Emulator
- * Copyright (C) 2025 The GemRB Project
- *
- * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
- * of the License, or (at your option) any later version.
- *
- * This program is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
- * GNU General Public License for more details.
- *
- * You should have received a copy of the GNU General Public License
- * along with this program; if not, write to the Free Software
- * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.
- *
- */
+// SPDX-FileCopyrightText: 2025 Contributors to the GemRB project <https://gemrb.org>
+//
+// SPDX-License-Identifier: GPL-2.0-or-later
 
 #include "MVEPlayer.h"
 
@@ -64,7 +49,7 @@ bool MVEPlayer::Import(DataStream* str)
 	endAfterNextFrame = false;
 
 	// Assumed to cover A/V setup
-	return ProcessChunk() == FrameResult::OK && ProcessChunk() == FrameResult::OK;
+	return ProcessChunk() == FrameResult::OK && ProcessChunk() != FrameResult::ERROR;
 }
 
 bool MVEPlayer::DecodeFrame(VideoBuffer& videoBuffer)
@@ -425,10 +410,13 @@ MVEPlayer::FrameResult MVEPlayer::RenderFrame(uint16_t size)
 		return FrameResult::ERROR;
 	}
 
-	uint16_t flags = 0;
-	if (str->Read(&flags, 2) != 2) {
+	std::array<uint8_t, 2> flagBytes;
+	if (str->Read(flagBytes.data(), flagBytes.size()) != static_cast<strret_t>(flagBytes.size())) {
 		return FrameResult::ERROR;
 	}
+
+	// MVE flags are stored little endian, independent of host byte order.
+	uint16_t flags = GST_READ_UINT16_LE(flagBytes.data());
 
 	size -= 14;
 	if (flags & MVE_VIDEO_DELTA_FRAME) {

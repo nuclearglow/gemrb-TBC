@@ -1,22 +1,6 @@
-/* GemRB - Infinity Engine Emulator
- * Copyright (C) 2003-2012 The GemRB Project
- *
- * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
- * of the License, or (at your option) any later version.
- *
- * This program is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
- * GNU General Public License for more details.
- *
- * You should have received a copy of the GNU General Public License
- * along with this program; if not, write to the Free Software
- * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.
- *
- *
- */
+// SPDX-FileCopyrightText: 2003 Contributors to the GemRB project <https://gemrb.org>
+//
+// SPDX-License-Identifier: GPL-2.0-or-later
 
 #include "SDL20Video.h"
 
@@ -30,6 +14,8 @@
 #include <cstdlib>
 #include <unordered_set>
 #include <vector>
+
+#include <cmath>
 
 #ifdef USE_TRACY
 	#include <tracy/TracyOpenGL.hpp>
@@ -900,14 +886,21 @@ Holder<Sprite2D> SDL20VideoDriver::GetScreenshot(Region r, const VideoBufferPtr&
 int SDL20VideoDriver::GetTouchFingers(TouchEvent::Finger (&fingers)[FINGER_MAX], SDL_TouchID device) const
 {
 	int numf = SDL_GetNumTouchFingers(device);
+	int winW = 0;
+	int winH = 0;
+	SDL_GetWindowSize(window, &winW, &winH);
 
 	for (int i = 0; i < numf; ++i) {
 		const SDL_Finger* finger = SDL_GetTouchFinger(device, i);
 		assert(finger);
 
 		fingers[i].id = finger->id;
-		fingers[i].x = finger->x * screenSize.w;
-		fingers[i].y = finger->y * screenSize.h;
+		// unlike touch events, SDL_GetTouchFinger is not mapped into the letterboxed logical viewport
+		float x = 0;
+		float y = 0;
+		SDL_RenderWindowToLogical(renderer, static_cast<int>(finger->x * winW), static_cast<int>(finger->y * winH), &x, &y);
+		fingers[i].x = static_cast<int>(x);
+		fingers[i].y = static_cast<int>(y);
 
 		const TouchEvent::Finger* current = EventMgr::FingerState(finger->id);
 		if (current) {
@@ -1122,7 +1115,25 @@ int SDL20VideoDriver::ProcessEvent(const SDL_Event& event)
 				case SDL_WINDOWEVENT_FOCUS_LOST:
 					if (core->GetKeyActions()) core->GetKeyActions()->FocusLost();
 					break;
-				// SDL_WINDOWEVENT_RESIZED and SDL_WINDOWEVENT_SIZE_CHANGED are handled automatically
+				case SDL_WINDOWEVENT_SIZE_CHANGED:
+					// the same region is elsewhere in the resized window
+					if (!textInputRegion.size.IsInvalid()) {
+						SetTextInputRegion(textInputRegion);
+					}
+#if SDL_VERSION_ATLEAST(2, 0, 18)
+					// a switch can resize in several steps, so follow each of them for a while
+					if (!mouseWarpPos.IsInvalid() && SDL_TICKS_PASSED(event.window.timestamp, mouseWarpDeadline)) {
+						mouseWarpPos.Invalidate();
+					}
+					if (!mouseWarpPos.IsInvalid()) {
+						int x = 0;
+						int y = 0;
+						SDL_RenderLogicalToWindow(renderer, mouseWarpPos.x, mouseWarpPos.y, &x, &y);
+						SDL_WarpMouseInWindow(window, x, y);
+					}
+#endif
+					break;
+				// SDL_WINDOWEVENT_RESIZED is handled automatically
 				default:
 					break;
 			}
@@ -1190,6 +1201,24 @@ void SDL20VideoDriver::StopTextInput()
 	SDL_StopTextInput();
 }
 
+void SDL20VideoDriver::SetTextInputRegion(const Region& screenRgn)
+{
+	textInputRegion = screenRgn;
+	SDL_Rect rect = RectFromRegion(screenRgn);
+#if SDL_VERSION_ATLEAST(2, 0, 18)
+	// SDL wants window coordinates and converts them for the current target
+	SDL_Texture* target = SDL_GetRenderTarget(renderer);
+	SDL_SetRenderTarget(renderer, nullptr);
+	SDL_Point end = { rect.x + rect.w, rect.y + rect.h };
+	SDL_RenderLogicalToWindow(renderer, rect.x, rect.y, &rect.x, &rect.y);
+	SDL_RenderLogicalToWindow(renderer, end.x, end.y, &end.x, &end.y);
+	SDL_SetRenderTarget(renderer, target);
+	rect.w = end.x - rect.x;
+	rect.h = end.y - rect.y;
+#endif
+	SDL_SetTextInputRect(&rect);
+}
+
 void SDL20VideoDriver::StartTextInput()
 {
 	if (!dPadSoftKeyboard.IsInputActive()) {
@@ -1236,12 +1265,48 @@ void SDL20VideoDriver::SetGamma(int newBrightness, int newContrast)
 
 bool SDL20VideoDriver::SetFullscreenMode(bool set)
 {
+	// the new window size changes the scaling and letterboxing, so the pointer
+	// would end up over a different part of the game (or outside of it)
+#if SDL_VERSION_ATLEAST(2, 0, 18)
+	// SDL's mouse focus is not reliable here (it can be unset while the
+	// pointer is over the window), so compare positions instead
+	Point mouse;
+	Region winRgn;
+	SDL_GetGlobalMouseState(&mouse.x, &mouse.y);
+	SDL_GetWindowPosition(window, &winRgn.x, &winRgn.y);
+	SDL_GetWindowSize(window, &winRgn.w, &winRgn.h);
+	mouseWarpPos.Invalidate();
+	if (renderer && set != fullscreen && winRgn.PointInside(mouse)) {
+		mouseWarpDeadline = SDL_GetTicks() + 500;
+		float logicalX = 0;
+		float logicalY = 0;
+		SDL_RenderWindowToLogical(renderer, mouse.x - winRgn.x, mouse.y - winRgn.y, &logicalX, &logicalY);
+		mouseWarpPos = Point(std::lround(logicalX), std::lround(logicalY));
+		// a pointer in a letterbox bar goes to the centre: on the edge it would scroll
+		if (!screenSize.PointInside(mouseWarpPos)) {
+			mouseWarpPos = screenSize.Center();
+		}
+	}
+#endif
+
 	Uint32 flags = 0;
 	if (customFullscreenSize.IsInvalid()) {
 		if (set) {
 			flags = SDL_WINDOW_FULLSCREEN_DESKTOP | SDL_WINDOW_BORDERLESS;
+#ifdef _WIN32
+			if (!fullscreen) {
+				SDL_GetWindowSize(window, &windowedSize.w, &windowedSize.h);
+			}
+#endif
 		}
 		if (SDL_SetWindowFullscreen(window, flags) == GEM_OK) {
+#ifdef _WIN32
+			// SDL sizes the restored window by the frame Windows reports, so with
+			// a larger real frame (window skinners) it would shrink on every round trip
+			if (!set && fullscreen && !(SDL_GetWindowFlags(window) & SDL_WINDOW_MAXIMIZED)) {
+				SDL_SetWindowSize(window, windowedSize.w, windowedSize.h);
+			}
+#endif
 			fullscreen = set;
 			return true;
 		}
@@ -1258,6 +1323,9 @@ bool SDL20VideoDriver::SetFullscreenMode(bool set)
 		return true;
 	}
 
+#if SDL_VERSION_ATLEAST(2, 0, 18)
+	mouseWarpPos.Invalidate();
+#endif
 	return false;
 }
 

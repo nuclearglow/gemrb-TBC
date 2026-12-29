@@ -1,27 +1,13 @@
-# GemRB - Infinity Engine Emulator
-# Copyright (C) 2003 The GemRB Project
+# SPDX-FileCopyrightText: 2003 Contributors to the GemRB project <https://gemrb.org>
 #
-# This program is free software; you can redistribute it and/or
-# modify it under the terms of the GNU General Public License
-# as published by the Free Software Foundation; either version 2
-# of the License, or (at your option) any later version.
-#
-# This program is distributed in the hope that it will be useful,
-# but WITHOUT ANY WARRANTY; without even the implied warranty of
-# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-# GNU General Public License for more details.
-#
-# You should have received a copy of the GNU General Public License
-# along with this program; if not, write to the Free Software
-# Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
-#
-#
+# SPDX-License-Identifier: GPL-2.0-or-later
+
 #character generation, color (GUICG13)
 import GemRB
 
 import CharOverview
 import PaperDoll
-import Portrait
+import GUIPortraitCommon
 from GUIDefines import *
 from ie_stats import IE_SEX
 
@@ -36,10 +22,8 @@ def OnLoad():
 
 	#set these colors to some default
 	Gender = GemRB.GetPlayerStat (pc, IE_SEX)
-	Portrait.Init (Gender)
-	Portrait.Set (GemRB.GetPlayerPortrait (pc)["ResRef"])
-	PortraitName = Portrait.Name () # strips the last char like the table needs
-
+	PortraitsTable = GemRB.LoadTable("PICTURES")
+	PortraitName = GUIPortraitCommon.FindPortraitTableRowName(PortraitsTable, GemRB.GetPlayerPortrait (pc)["ResRef"], Gender)
 	stats = PaperDoll.ColorStatsFromPortrait (PortraitName)
 	ColorWindow = PaperDoll.OpenPaperDollWindow (pc, "GUICG", stats)
 	CharOverview.PositionCharGenWin (ColorWindow)

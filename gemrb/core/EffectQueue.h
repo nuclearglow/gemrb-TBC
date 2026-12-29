@@ -1,22 +1,6 @@
-/* GemRB - Infinity Engine Emulator
- * Copyright (C) 2003 The GemRB Project
- *
- * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
- * of the License, or (at your option) any later version.
-
- * This program is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
-
- * You should have received a copy of the GNU General Public License
- * along with this program; if not, write to the Free Software
- * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.
- *
- *
- */
+// SPDX-FileCopyrightText: 2003 Contributors to the GemRB project <https://gemrb.org>
+//
+// SPDX-License-Identifier: GPL-2.0-or-later
 
 /**
  * @file EffectQueue.h
@@ -32,8 +16,10 @@
 
 #include "Effect.h"
 
+#include <array>
 #include <cstdlib>
 #include <list>
+#include <memory>
 
 namespace GemRB {
 
@@ -202,6 +188,38 @@ void EffectQueue_RegisterOpcodes(int count, const EffectDesc* opcodes);
 /** Check if opcode is for an effect that takes a color slot as parameter. */
 bool IsColorslotEffect(int opcode);
 
+/** Initializes table of available spell Effects used by all the queues. */
+/** The available effects should already be registered by the effect plugins */
+struct GEM_EXPORT Globals {
+	static constexpr int MAX_EFFECTS = 512;
+	std::array<EffectDesc, MAX_EFFECTS> Opcodes;
+
+	int pstflags = false;
+	bool iwd2fx = false;
+
+	static Globals& Get()
+	{
+		static Globals globs;
+		return globs;
+	}
+
+	static void ResolveEffectRef(EffectRef& effectReference)
+	{
+		Get().ResolveEffectRefImp(effectReference);
+	}
+
+	void Init(bool clear);
+
+private:
+	Globals()
+	{
+		Init(false);
+	}
+
+	// nonstatic, this actually depends on Globals() indirectly
+	void ResolveEffectRefImp(EffectRef& effectReference) const;
+};
+
 /**
  * @class EffectQueue
  * Class holding and processing spell Effects on a single Actor
@@ -229,10 +247,10 @@ public:
 	Scriptable* GetOwner() const { return Owner; }
 
 	/** adds an effect to the queue, */
-	void AddEffect(Effect* fx, bool insert = false);
+	void AddEffect(std::unique_ptr<Effect> fx, bool insert = false);
 	/** Adds an Effect to the queue, subject to level and other checks.
 	 * Returns FX_ABORT if unsuccessful. */
-	int AddEffect(Effect* fx, Scriptable* self, Actor* pretarget, const Point& dest) const;
+	int AddEffect(std::unique_ptr<Effect> fx, Scriptable* self, Actor* pretarget, const Point& dest) const;
 	/** Removes first Effect matching fx from the queue.
 	 * Effects are matched based on their contents */
 	bool RemoveEffect(const Effect* fx);
@@ -300,9 +318,9 @@ public:
 	unsigned int GetEffectOrder(EffectRef& effectReference, const Effect* fx2) const;
 	/* this method hacks the offhand weapon color effects */
 	static void HackColorEffects(const Actor* Owner, Effect* fx);
-	static Effect* CreateEffect(EffectRef& effectReference, ieDword param1, ieDword param2, ieWord timing);
-	static Effect* CreateEffectCopy(const Effect* oldfx, EffectRef& effectReference, ieDword param1, ieDword param2);
-	static Effect* CreateUnsummonEffect(const Effect* fx);
+	static std::unique_ptr<Effect> CreateEffect(EffectRef& effectReference, ieDword param1, ieDword param2, ieWord timing);
+	static std::unique_ptr<Effect> CreateEffectCopy(const Effect* oldfx, EffectRef& effectReference, ieDword param1, ieDword param2);
+	static std::unique_ptr<Effect> CreateUnsummonEffect(const Effect* fx);
 	//locating opcodes
 	Effect* HasEffect(EffectRef& effectReference);
 	const Effect* HasEffect(EffectRef& effectReference) const;
@@ -350,8 +368,8 @@ private:
 	ieDword CountEffects(ieDword opcode, ieDword param1, ieDword param2, const ResRef& = ResRef(), const ResRef& = ResRef()) const;
 	void ModifyEffectPoint(ieDword opcode, ieDword x, ieDword y);
 	//use the effect reference style calls from outside
-	static Effect* CreateEffect(ieDword opcode, ieDword param1, ieDword param2, ieWord timing);
-	static Effect* CreateEffectCopy(const Effect* oldfx, ieDword opcode, ieDword param1, ieDword param2);
+	static std::unique_ptr<Effect> CreateEffect(ieDword opcode, ieDword param1, ieDword param2, ieWord timing);
+	static std::unique_ptr<Effect> CreateEffectCopy(const Effect* oldfx, ieDword opcode, ieDword param1, ieDword param2);
 	void RemoveAllDetrimentalEffects(ieDword opcode, ieDword current);
 	void RemoveAllEffectsWithParamAndResource(ieDword opcode, ieDword param2, const ResRef& resource);
 	Effect* HasOpcode(ieDword opcode);
@@ -360,7 +378,7 @@ private:
 	const Effect* HasOpcodeWithParamPair(ieDword opcode, ieDword param1, ieDword param2) const;
 	const Effect* HasOpcodeWithResource(ieDword opcode, const ResRef& resource) const;
 	const Effect* HasOpcodeWithPower(ieDword opcode, ieDword power) const;
-	const Effect* HasOpcodeWithSource(ieDword opcode, const ResRef& source) const;
+	const Effect* HasOpcodeWithSource(ieDword opcode, const ResRef& source, const Effect* sourceFx = nullptr) const;
 	bool DecreaseParam1OfEffect(ieDword opcode, ieDword amount);
 	int DecreaseParam3OfEffect(ieDword opcode, ieDword amount, ieDword param2);
 	int BonusForParam2(ieDword opcode, ieDword param2) const;

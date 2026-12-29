@@ -1,22 +1,6 @@
-/* GemRB - Infinity Engine Emulator
- * Copyright (C) 2003 The GemRB Project
- *
- * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
- * of the License, or (at your option) any later version.
-
- * This program is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
- * GNU General Public License for more details.
-
- * You should have received a copy of the GNU General Public License
- * along with this program; if not, write to the Free Software
- * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.
- *
- *
- */
+// SPDX-FileCopyrightText: 2003 Contributors to the GemRB project <https://gemrb.org>
+//
+// SPDX-License-Identifier: GPL-2.0-or-later
 
 /**
  * @file Button.h
@@ -77,7 +61,7 @@ struct ButtonBorder {
 	bool enabled;
 };
 
-#define MAX_NUM_BORDERS 3
+constexpr int MAX_NUM_BORDERS = 3;
 
 enum class ButtonImage : unsigned int {
 	Unpressed,
@@ -97,11 +81,11 @@ enum class ButtonImage : unsigned int {
 class GEM_EXPORT Button : public Control {
 public:
 	struct Action {
-		static const Control::Action EndReached = ACTION_CUSTOM(0); // animation has finsihed
+		static const Control::Action EndReached = ACTION_CUSTOM(0); // animation has finished
 	};
 
 	// NOTE: keep these synchronized with GUIDefines.py!!!
-	enum State : uint8_t {
+	enum class State : uint8_t {
 		UNPRESSED,
 		PRESSED,
 		SELECTED,
@@ -132,7 +116,7 @@ public:
 	static Holder<Sprite2D> FitPicture(Holder<Sprite2D> picture, int width);
 	/** Sets the Picture */
 	void SetPicture(Holder<Sprite2D> Picture);
-	void SetAnimation(SpriteAnimation* anim);
+	void SetAnimation(Holder<SpriteAnimation> anim);
 	/** Clears the list of Pictures */
 	void ClearPictureList();
 	/** Add picture to the end of the list of Pictures */
@@ -183,11 +167,11 @@ private: // Private attributes
 	EnumArray<ButtonImage, Holder<Sprite2D>> buttonImages {};
 	/** Pictures to Apply when the hasPicture flag is set */
 	Holder<Sprite2D> Picture = nullptr;
-	SpriteAnimation* animation = nullptr;
+	Holder<SpriteAnimation> animation = nullptr;
 	/** If non-empty, list of Pictures to draw when hasPicture is set */
 	std::vector<Holder<Sprite2D>> PictureList;
 	/** The current state of the Button */
-	State ButtonState = UNPRESSED;
+	State ButtonState = State::UNPRESSED;
 	double Clipping = 1.0;
 	/** HP Bar over portraits */
 	ColorAnimation overlayAnim;

@@ -1,28 +1,14 @@
-/* GemRB - Infinity Engine Emulator
- * Copyright (C) 2003 The GemRB Project
- *
- * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
- * of the License, or (at your option) any later version.
-
- * This program is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
-
- * You should have received a copy of the GNU General Public License
- * along with this program; if not, write to the Free Software
- * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.
- *
- *
- */
+// SPDX-FileCopyrightText: 2003 Contributors to the GemRB project <https://gemrb.org>
+//
+// SPDX-License-Identifier: GPL-2.0-or-later
 
 #ifndef PCSTATSTRUCT_H
 #define PCSTATSTRUCT_H
 
 #include "exports.h"
 #include "ie_types.h"
+
+#include "EnumIndex.h"
 
 #include "Strings/String.h"
 
@@ -69,6 +55,7 @@ namespace GemRB {
 #define ACT_SKILLS     25
 #define ACT_WILDERNESS 26
 #define ACT_DANCE      27
+#define ACT_OFFHAND    28
 //gui navigation (scrolling button rows left or right)
 #define ACT_LEFT      32
 #define ACT_RIGHT     33
@@ -87,14 +74,34 @@ namespace GemRB {
 #define ACT_IWDQSPEC  70
 #define ACT_IWDQSONG  80
 
-#define MAX_ACT_COUNT 100
+// these settings are saved in the V2.2 chr struct in IWD2
+enum class ModalFeat : ieDword {
+	ES_0,
+	ES_1,
+	ES_2,
+	EXPERTISE,
+	POWERATTACK,
+	ARTERIAL,
+	HAMSTRING,
+	RAPIDSHOT,
+	ES_8,
+	ES_9,
+	ES_10,
+	ES_11,
+	ES_12,
+	ES_13,
+	ES_14,
+	ES_15,
 
-#define ES_COUNT 16 //number of iwd2 persistent feat preset values (original iwd2 had only 5)
+	count // number of iwd2 modal feat preset values (original iwd2 had only 5)
+};
 
 #define GUIBT_COUNT (MAX_QSLOTS + 3)
 
-#define FAV_SPELL  0
-#define FAV_WEAPON 1
+enum class Favourite {
+	Spell,
+	Weapon,
+};
 
 class GEM_EXPORT PCStatsStruct {
 public:
@@ -127,7 +134,7 @@ public:
 	FavoriteList FavouriteWeapons;
 	ResRef SoundSet;
 	String SoundFolder;
-	std::array<ieDword, ES_COUNT> ExtraSettings { 0 }; //iwd2 - expertise, hamstring, arterial strike, etc
+	EnumArray<ModalFeat, ieDword> ExtraSettings {}; // iwd2 - expertise, hamstring, arterial strike, etc
 	std::array<ResRef, MAX_QSLOTS> QuickSpells; //iwd2 uses 9, others use only 3
 	std::array<ieWord, MAX_QUICKWEAPONSLOT> QuickWeaponSlots { 0xffff }; //iwd2 uses 8, others use only 4
 	std::array<ieWord, MAX_QUICKWEAPONSLOT> QuickWeaponHeaders { 0xffff };
@@ -150,7 +157,7 @@ public:
 	void SetSlotIndex(unsigned int which, ieWord headerindex);
 	void GetSlotAndIndex(unsigned int which, ieWord& slot, ieWord& headerindex) const;
 	int GetHeaderForSlot(int slot) const;
-	void RegisterFavourite(const ResRef& fav, int what);
+	void RegisterFavourite(const ResRef& fav, Favourite what);
 
 	std::string GetStateString() const;
 	void EnableState(state_t state);

@@ -1,21 +1,7 @@
-# GemRB - Infinity Engine Emulator
-# Copyright (C) 2003 The GemRB Project
+# SPDX-FileCopyrightText: 2003 Contributors to the GemRB project <https://gemrb.org>
 #
-# This program is free software; you can redistribute it and/or
-# modify it under the terms of the GNU General Public License
-# as published by the Free Software Foundation; either version 2
-# of the License, or (at your option) any later version.
-#
-# This program is distributed in the hope that it will be useful,
-# but WITHOUT ANY WARRANTY; without even the implied warranty of
-# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-# GNU General Public License for more details.
-#
-# You should have received a copy of the GNU General Public License
-# along with this program; if not, write to the Free Software
-# Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
-#
-#
+# SPDX-License-Identifier: GPL-2.0-or-later
+
 # Some small attempt to re-use code in character generation.
 # Attempting to emulate lynx's loop method from BG2 GUI
 
@@ -62,15 +48,15 @@ def UpdateOverview(CurrentStep):
 	GlobalStep = CurrentStep
 	
 	CharGenWindow = GemRB.LoadWindow(0, "GUICG")
-	CharGenWindow.SetFlags (IE_GUI_VIEW_IGNORE_EVENTS, OP_OR)
 
 	PortraitButton = CharGenWindow.GetControl(12)
 	PortraitButton.SetFlags(IE_GUI_BUTTON_PICTURE|IE_GUI_BUTTON_NO_IMAGE,OP_SET)
 	
 	# Handle portrait
 	PortraitName = GemRB.GetToken('LargePortrait')
-	if PortraitName != '' and CurrentStep > 1:
+	if CurrentStep > 1:
 		PortraitButton.SetPicture(PortraitName, 'NOPORTLG')
+		PortraitButton.SetState (IE_GUI_BUTTON_DISABLED)
 	
 	# Handle step buttons
 	TextLookup = [11956, 11957, 11959, 11958, 11960, 11983, 11961, 11963]
@@ -137,8 +123,8 @@ def UpdateOverview(CurrentStep):
 	TextAreaControl = CharGenWindow.GetControl(9)
 	CharGenWindow.SetEventProxy (TextAreaControl)
 
-	Tables = []
-	for tbl in ['races', 'classes', 'aligns', 'ability', 'skillsta', 'skills', 'featreq', 'feats']:
+	Tables = [None, None, None, None]
+	for tbl in ['skillsta', 'skills', 'featreq', 'feats']:
 		Tables.append(GemRB.LoadTable(tbl))
 	
 	MyChar = GemRB.GetVar ("Slot")
@@ -149,48 +135,49 @@ def UpdateOverview(CurrentStep):
 
 	if CurrentStep > 1:
 		name = GemRB.GetToken('CHARNAME')
-		if not name:
-			TextAreaControl.SetText(12135)
-		else:
+		if name:
 			TextAreaControl.SetText(1047)
 			AddText(': ' + GemRB.GetToken('CHARNAME'), 1)
-			AddText(12135)
+		else:
+			TextAreaControl.Clear ()
+		AddText(12135)
 		AddText(': ')
 		strref = 1049 + GemRB.GetPlayerStat (MyChar, IE_SEX)
 		AddText(strref, 1)
 
-	RaceName = CommonTables.Races.GetRowName (IDLUCommon.GetRace (MyChar))
+	RaceName = GUICommon.GetRaceRowName (MyChar)
 	if CurrentStep > 2:
 		AddText(1048)
 		AddText(': ')
-		AddText(Tables[0].GetValue(RaceName, "CAP_REF", GTV_INT), 1)
+		AddText(CommonTables.Races.GetValue (RaceName, "UPPERCASE", GTV_INT), 1)
 
 	kit = GemRB.GetPlayerStat (MyChar, IE_KIT)
 	ClassRowName = ""
 	# won't work for multikits, but it's just a cosmetic problem
 	if kit:
-		ClassRowName = Tables[1].GetRowName (Tables[1].FindValue ("ID", kit, 10))
+		ClassRowName = CommonTables.ClassText.GetRowName (CommonTables.ClassText.FindValue ("CLASSID", kit, 10))
 	if ClassRowName == "" and CurrentStep > 3:
-		ClassRowName = GUICommon.GetClassRowName (GemRB.GetPlayerStat (MyChar, IE_CLASS) - 1, "index")
-	ClassName = Tables[1].GetValue (ClassRowName, "NAME_REF", GTV_STR)
+		ClassRowName = GUICommon.GetClassRowName (MyChar)
+	ClassName = CommonTables.ClassText.GetValue (ClassRowName, "LOWER", GTV_STR)
 	if ClassName != "*":
 		AddText(11959)
 		AddText(': ')
 		AddText(int(ClassName), 1)
 
-	AlignName = Tables[2].FindValue ("VALUE", GemRB.GetPlayerStat (MyChar, IE_ALIGNMENT))
+	AlignName = CommonTables.Aligns.FindValue ("VALUE", GemRB.GetPlayerStat (MyChar, IE_ALIGNMENT))
 	if AlignName:
-		AlignName = Tables[2].GetValue (Tables[2].GetRowName (AlignName), "NAME_REF", GTV_INT)
+		AlignName = CommonTables.Aligns.GetValue (CommonTables.Aligns.GetRowName (AlignName), "NAME_REF", GTV_INT)
 		AddText(11958)
 		AddText(': ')
 		AddText(AlignName, 1)
 
 	if CurrentStep > 5:
 		AddText('\n[color=FFFF00]' + GemRB.GetString(17088) + '[/color]', 1)
-		Stats = [ IE_STR, IE_DEX, IE_CON, IE_INT, IE_WIS, IE_CHR ]
 		for i in range(0, 6):
-			abl = GemRB.GetPlayerStat (MyChar, Stats[i])
-			strref = Tables[3].GetValue (Tables[3].GetRowName (i), "CAP_REF", GTV_INT)
+			statName = CommonTables.Ability.GetRowName (i)
+			stat = CommonTables.Ability.GetValue (statName, "STAT_ID", GTV_INT)
+			abl = GemRB.GetPlayerStat (MyChar, stat)
+			strref = CommonTables.Ability.GetValue (statName, "CAP_REF", GTV_INT)
 			AddText(strref)
 			AddText(': %d (%+d)' % (abl, abl / 2 - 5), 1)
 
@@ -198,7 +185,7 @@ def UpdateOverview(CurrentStep):
 	if CurrentStep > 6:
 		AddText('\n[color=FFFF00]' + GemRB.GetString(11983) + '[/color]', 1)
 		
-		ClassColumn = Tables[1].GetValue (ClassRowName, "CLASS", GTV_INT) # Finds base class row id
+		ClassColumn = CommonTables.Classes.GetValue (ClassRowName, "CLASS", GTV_INT) # Finds base class row id
 		if ClassColumn < 1: ClassColumn = GemRB.GetPlayerStat (MyChar, IE_CLASS) - 1 # If 0 then already a base class so need actual row
 		else: ClassColumn -= 1 # 'CLASS' column in classes.2da is out by 1 for some reason
 		ClassColumn += 4 # There are 4 columns before the classes in skills.2da
@@ -208,10 +195,10 @@ def UpdateOverview(CurrentStep):
 		# as rows and skills as columns. Something like SKILCLAS.2DA
 		### Cleric kit hack:
 		if ClassRowName[:7] == "CLERIC_":
-			ClericKitOffset = Tables[1].GetRowIndex (ClassRowName) - Tables[1].GetRowIndex ("CLERIC_ILMATER")
+			ClericKitOffset = CommonTables.Classes.GetRowIndex (ClassRowName) - CommonTables.Classes.GetRowIndex ("CLERIC_ILMATER")
 			ClassColumn = 15 + ClericKitOffset
 
-		SkillColumn = Tables[0].GetValue(RaceName, 'SKILL_COLUMN', GTV_INT) + 1
+		SkillColumn = CommonTables.RaceData.GetValue (RaceName, 'SKILL_COLUMN', GTV_INT) + 1
 		for i in range(Tables[4].GetRowCount()):
 			skill = Tables[4].GetValue (i, 0, GTV_STAT)
 			ability = Tables[4].GetValue (i, 1, GTV_STAT)
@@ -309,7 +296,10 @@ def ImportPress():
 
 def BackPress():
 	# Need to clear relevant variables
-	if GlobalStep == 2: GemRB.SetVar('Gender', 0)
+	if GlobalStep == 2:
+		GemRB.SetVar ('Gender', 0)
+		MyChar = GemRB.GetVar ("Slot")
+		GemRB.SetPlayerStat (MyChar, IE_SEX, 0)
 	elif GlobalStep == 3: GemRB.SetVar('Race', 0)
 	elif GlobalStep == 4: GemRB.SetVar('Class', 0)
 	elif GlobalStep == 5: GemRB.SetVar('Alignment', 0)

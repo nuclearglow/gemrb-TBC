@@ -1,22 +1,6 @@
-/* GemRB - Infinity Engine Emulator
- * Copyright (C) 2013 The GemRB Project
- *
- * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
- * of the License, or (at your option) any later version.
- 
- * This program is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
- 
- * You should have received a copy of the GNU General Public License
- * along with this program; if not, write to the Free Software
- * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.
- *
- *
- */
+// SPDX-FileCopyrightText: 2013 Contributors to the GemRB project <https://gemrb.org>
+//
+// SPDX-License-Identifier: GPL-2.0-or-later
 
 #ifndef __GemRB__InterfaceConfig__
 #define __GemRB__InterfaceConfig__
@@ -31,7 +15,7 @@
 #include <vector>
 
 // This is changed by both cmake and AppVeyor (CmakeLists.txt and .appveyor.yml)
-#define VERSION_GEMRB "0.9.5"
+#define VERSION_GEMRB "0.9.6"
 
 #define GEMRB_STRING "GemRB v" VERSION_GEMRB
 #define PACKAGE      "GemRB"
@@ -63,10 +47,10 @@ struct CoreSettings {
 	path_t GameLanguagePath = "lang/en_US";
 	path_t GameMoviesPath = "movies";
 	path_t SavePath;
-	path_t CachePath = "./Cache2";
+	path_t CachePath = "Cache2";
 	std::vector<path_t> CD[MAX_CD];
 	std::vector<path_t> ModPath;
-	path_t CustomFontPath = "/usr/share/fonts/TTF";
+	path_t CustomFontPath = FONTS_DIR;
 
 	path_t GemRBPath = GemDataPath();
 	path_t AbsoluteGemRBPath;
@@ -149,6 +133,10 @@ struct CoreSettings {
 
 	// wrong values in the configuration: the log does not run yet when the file is read
 	std::vector<std::string> warnings;
+
+	// negative means "auto detection"; resolved to a concrete count while loading
+	int PathfinderThreadsCount = -1;
+	std::string PathfinderMainThreadMode = "immediate";
 
 	variables_t vars;
 };

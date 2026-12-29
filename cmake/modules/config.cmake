@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2014 Contributors to the GemRB project <https://gemrb.org>
+#
+# SPDX-License-Identifier: GPL-2.0-or-later
+
 # - Build a config.h file
 # 
 
@@ -9,20 +13,29 @@ CHECK_TYPE_SIZE("uint64_t" HAVE_UINT64_T)
 
 INCLUDE (CheckFunctionExists)
 CHECK_FUNCTION_EXISTS("setenv" HAVE_SETENV)
-CHECK_FUNCTION_EXISTS("ldexpf" HAVE_LDEXPF)
 CHECK_FUNCTION_EXISTS("realpath" HAVE_REALPATH)
 CHECK_FUNCTION_EXISTS("mmap" HAVE_MMAP)
 CHECK_FUNCTION_EXISTS("_aligned_malloc" HAVE_ALIGNED_MALLOC)
 CHECK_FUNCTION_EXISTS("memalign" HAVE_MEMALIGN)
 CHECK_FUNCTION_EXISTS("posix_memalign" HAVE_POSIX_MEMALIGN)
 
+# MSVC defines ldexpf inline in math.h, so a plain link check can't find it
+INCLUDE (CheckSymbolExists)
+CHECK_SYMBOL_EXISTS("ldexpf" "math.h" HAVE_LDEXPF)
+
 INCLUDE(CheckIncludeFiles)
 CHECK_INCLUDE_FILES("unistd.h" HAVE_UNISTD_H)
 CHECK_INCLUDE_FILES("langinfo.h" HAVE_LANGINFO_H)
-CHECK_INCLUDE_FILES("dlfcn.h" HAVE_DLFCN_H)
 
 IF(HAVE_MMAP OR WIN32)
 	SET(SUPPORTS_MEMSTREAM 1)
+ENDIF()
+
+INCLUDE(CMakePushCheckState)
+CMAKE_PUSH_CHECK_STATE()
+IF(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+	# CONFIGURE_COMPILER adds -Werror, which would fail a check on a mere warning
+	STRING(APPEND CMAKE_REQUIRED_FLAGS " -Wno-error")
 ENDIF()
 
 INCLUDE(CheckCXXSourceCompiles)
@@ -43,6 +56,8 @@ IF(NOT WIN32)
 		SET(HAVE_FORBIDDEN_OBJECT_TO_FUNCTION_CAST 1)
 	ENDIF( NOT PERMITS_OBJECT_TO_FUNCTION_CAST )
 ENDIF(NOT WIN32)
+
+CMAKE_POP_CHECK_STATE()
 
 IF(OPENAL_INCLUDE_DIR AND EXISTS "${OPENAL_INCLUDE_DIR}/efx.h")
 	SET(HAVE_OPENAL_EFX_H 1)

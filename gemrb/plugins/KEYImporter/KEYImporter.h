@@ -1,22 +1,6 @@
-/* GemRB - Infinity Engine Emulator
- * Copyright (C) 2003 The GemRB Project
- *
- * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
- * of the License, or (at your option) any later version.
- *
- * This program is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
- * GNU General Public License for more details.
- *
- * You should have received a copy of the GNU General Public License
- * along with this program; if not, write to the Free Software
- * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.
- *
- *
- */
+// SPDX-FileCopyrightText: 2003 Contributors to the GemRB project <https://gemrb.org>
+//
+// SPDX-License-Identifier: GPL-2.0-or-later
 
 #ifndef KEYIMP_H
 #define KEYIMP_H
@@ -37,9 +21,9 @@ class DataStream;
 
 struct BIFEntry {
 	path_t name;
-	ieWord BIFLocator;
+	ieWord BIFLocator = 0;
 	path_t path;
-	int cd;
+	int cd = 0;
 	bool found;
 };
 
@@ -89,6 +73,7 @@ private:
 
 public:
 	bool Open(const path_t& file, std::string desc) override;
+	void MergeBifsFromPath(const path_t& directory) override;
 	/* predicts the availability of a resource */
 	bool HasResource(StringView resname, SClass_ID type) override;
 	bool HasResource(StringView resname, const ResourceDesc& type) override;

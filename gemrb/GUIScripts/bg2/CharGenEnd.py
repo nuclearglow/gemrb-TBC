@@ -1,20 +1,7 @@
-# GemRB - Infinity Engine Emulator
-# Copyright (C) 2003-2004 The GemRB Project
+# SPDX-FileCopyrightText: 2003 Contributors to the GemRB project <https://gemrb.org>
 #
-# This program is free software; you can redistribute it and/or
-# modify it under the terms of the GNU General Public License
-# as published by the Free Software Foundation; either version 2
-# of the License, or (at your option) any later version.
-#
-# This program is distributed in the hope that it will be useful,
-# but WITHOUT ANY WARRANTY; without even the implied warranty of
-# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
-# GNU General Public License for more details.
-#
-# You should have received a copy of the GNU General Public License
-# along with this program; if not, write to the Free Software
-# Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.
-#
+# SPDX-License-Identifier: GPL-2.0-or-later
+
 # character generation end
 import BGCommon
 import GemRB
@@ -62,14 +49,43 @@ def OnLoad():
 
 	# alignment based bhaal powers are added in FixInnates later
 	# unless we're starting with SoA
-	if GemRB.GetVar("oldgame") == 1:
+	if GemRB.GetVar ("oldgame") == 1 and not GameCheck.IsBGEE ():
 		AlignmentAbbrev = CommonTables.Aligns.FindValue ("VALUE", GemRB.GetPlayerStat (MyChar, IE_ALIGNMENT))
 		GUICommon.AddClassAbilities (MyChar, "abstart", 6,6, AlignmentAbbrev)
 
 	# setup starting gold (uses a roll dictated by class
-	TmpTable = GemRB.LoadTable ("strtgold")
-	temp = GemRB.Roll (TmpTable.GetValue (ClassName, "ROLLS"), TmpTable.GetValue (ClassName, "SIDES"), TmpTable.GetValue (ClassName, "MODIFIER"))
-	GemRB.SetPlayerStat (MyChar, IE_GOLD, temp * TmpTable.GetValue (ClassName, "MULTIPLIER"))
+	GoldTable = GemRB.LoadTable ("strtgold")
+	ClosestClassName = ClassName
+	multiplier = GoldTable.GetValue (ClassName, "MULTIPLIER", GTV_INT)
+	if multiplier == 0:
+		# bg2 is missing entries
+		if ClassName == "MONK":
+			ClosestClassName = "FIGHTER"
+		elif ClassName == "SORCERER":
+			ClosestClassName = "MAGE"
+		multiplier = GoldTable.GetValue (ClosestClassName, "MULTIPLIER", GTV_INT)
+	rolls = GoldTable.GetValue (ClosestClassName, "ROLLS", GTV_INT)
+	sides = GoldTable.GetValue (ClosestClassName, "SIDES", GTV_INT)
+	bonus = GoldTable.GetValue (ClosestClassName, "MODIFIER", GTV_INT)
+	baseGold = GemRB.Roll (rolls, sides, bonus) * multiplier
+	GemRB.SetPlayerStat (MyChar, IE_GOLD, baseGold)
+
+	# bgee added stweapon.2da to disable monks getting the plain staff
+	if GameCheck.IsBGEE ():
+		# 10 is a weapon slot (see slottype.2da row 10)
+		table = GemRB.LoadTable ("stweapon", True)
+		defVal = table.GetValue (None, None)
+		cell = table.GetValue (ClassName, "WEAPON")
+		# but it has invalid format ...
+		found = False
+		for row in range(table.GetRowCount ()):
+			rowName = table.GetRowName (row)
+			if rowName == ClassName:
+				found = True
+				break
+		if not found or cell != defVal:
+			GemRB.CreateItem (MyChar, cell, 10, 1, 0, 0)
+			GemRB.SetEquippedQuickSlot (MyChar, 0)
 
 	GemRB.SetPlayerStat (MyChar, IE_EA, 2 )
 
@@ -114,11 +130,16 @@ def RunGame(MyChar):
 			CommonWindow.SetGameGUIHidden (True)
 
 		GemRB.EnterGame()
-		if Spellbook.HasSorcererBook (MyChar):
-			# delay for sorcerers, since their class pcf needs to run first to set up their spellbook properly
-			GemRB.SetTimedEvent (lambda: GemRB.ChargeSpells (MyChar), 1)
-		else:
-			GemRB.SetTimedEvent (lambda: GemRB.ExecuteString ("EquipMostDamagingMelee()", MyChar), 1)
+		if GemRB.GetVar ("ImportedChar"):
+			return
+
+		# delay equip and sorcerer memo (class pcf needs to run first to set up their spellbook properly)
+		def postSetup ():
+			GemRB.ExecuteString ("EquipWeapon()", MyChar)
+			if Spellbook.HasSorcererBook (MyChar):
+				GemRB.ChargeSpells (MyChar)
+
+		GemRB.SetTimedEvent (postSetup, 1)
 	else:
 		#when export is done, go to start
 		if GameCheck.HasTOB():
@@ -129,13 +150,10 @@ def RunGame(MyChar):
 
 def GiveEquipment(MyChar, ClassName, KitIndex):
 		# get the kit (or use class if no kit) to load the start table
-		if KitIndex == 0:
-			EquipmentColName = ClassName
-			# sorcerers are missing from the table, use the mage equipment instead
-			if EquipmentColName == "SORCERER":
-				EquipmentColName = "MAGE"
-		else:
-			EquipmentColName = CommonTables.KitList.GetValue (KitIndex, 0)
+		EquipmentColName = GUICommon.GetKitRowName (MyChar, True, KitIndex)
+		# sorcerers are missing from the table, use the mage equipment instead
+		if EquipmentColName == "SORCERER":
+			EquipmentColName = "MAGE"
 
 		EquipmentTable = GemRB.LoadTable ("25stweap")
 

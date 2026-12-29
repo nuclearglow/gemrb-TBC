@@ -1,20 +1,6 @@
-# GemRB - Infinity Engine Emulator
-# Copyright (C) 2003-2004 The GemRB Project
+# SPDX-FileCopyrightText: 2003 Contributors to the GemRB project <https://gemrb.org>
 #
-# This program is free software; you can redistribute it and/or
-# modify it under the terms of the GNU General Public License
-# as published by the Free Software Foundation; either version 2
-# of the License, or (at your option) any later version.
-#
-# This program is distributed in the hope that it will be useful,
-# but WITHOUT ANY WARRANTY; without even the implied warranty of
-# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
-# GNU General Public License for more details.
-#
-# You should have received a copy of the GNU General Public License
-# along with this program; if not, write to the Free Software
-# Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.
-#
+# SPDX-License-Identifier: GPL-2.0-or-later
 
 # LevelUp.py - scripts to control the level up functionality and windows
 import GemRB
@@ -78,7 +64,7 @@ def OpenLevelUpWindow():
 
 	LevelUpWindow = GemRB.LoadWindow (3, "GUIREC")
 
-	if GameCheck.IsBG2OrEE ():
+	if GameCheck.IsBG2 () or GameCheck.IsAnyEE ():
 		InfoButton = LevelUpWindow.GetControl (125)
 		InfoButton.SetText (13707)
 		InfoButton.OnPress (LevelUpInfoPress)
@@ -130,17 +116,8 @@ def OpenLevelUpWindow():
 	print("Kit: " + str(Kit) + "\tActor Kit: " + str(actor.KitIndex()))
 	print("ClassName: " + ClassName + "\tActor ClassNames: " + str(actor.ClassNames()))
 
-	# need this for checking gnomes
-	RaceName = GemRB.GetPlayerStat (pc, IE_RACE, 1)
-	RaceName = CommonTables.Races.FindValue (3, RaceName)
-	RaceName = CommonTables.Races.GetRowName (RaceName)
-
 	# figure our our proficiency table and index
-	if Kit == 0:
-		KitName = ClassName
-	else:
-		#rowname is just a number, the kitname is the first data column
-		KitName = CommonTables.KitList.GetValue(Kit, 0)
+	KitName = GUICommon.GetKitRowName (pc, True, Kit)
 
 	# our multiclass variables
 	IsMulti = GUICommon.IsMultiClassed (pc, 1)
@@ -153,7 +130,7 @@ def OpenLevelUpWindow():
 	# not multi, check dual
 	if not IsMulti:
 		# check if we're dual classed
-		IsDual = GUICommon.IsDualClassed (pc, 1)
+		IsDual = GUICommon.IsDualClassedDetailed (pc)
 		Classes = []
 
 		# either dual or single only care about 1 class
@@ -163,14 +140,8 @@ def OpenLevelUpWindow():
 		if IsDual[0] == 0:
 			Classes = [Class]
 		else: # resolve kits to classes (new class goes first)
-			if IsDual[0] == 3: # 1st kit
-				Classes.append (CommonTables.KitList.GetValue (IsDual[2], 7))
-			else: # 1st class
-				Classes.append (CommonTables.Classes.GetValue (IsDual[2], 5))
-			if IsDual[0] == 1: # 2nd kit
-				Classes.append (CommonTables.KitList.GetValue (IsDual[1], 7))
-			else: # 2nd class
-				Classes.append (CommonTables.Classes.GetValue (IsDual[1], 5))
+			Classes.append (CommonTables.ClassText.GetValue (IsDual[2], "CLASSID", GTV_INT))
+			Classes.append (CommonTables.ClassText.GetValue (IsDual[1], "CLASSID", GTV_INT))
 
 		# store a boolean for IsDual
 		IsDual = IsDual[0] > 0
@@ -203,16 +174,7 @@ def OpenLevelUpWindow():
 	# calculate the new spells (results are stored in global variables)
 	GetNewSpells(pc, Classes, Level, LevelDiff, Kit)
 
-# this is handled by core
-#		# setup class bonuses for this class
-#		if IsMulti or IsDual or Kit == 0:
-#			ABTable = CommonTables.ClassSkills.GetValue (TmpClassName, "ABILITIES")
-#		else: # single-classed with a kit
-#			ABTable = CommonTables.KitList.GetValue (str(Kit), "ABILITIES")
-#
-#		# add the abilites if we have a table to ref
-#		if ABTable != "*" and GemRB.HasResource (ABTable, RES_2DA, 1):
-#			GUICommon.AddClassAbilities (pc, ABTable, Level[i], LevelDiff[i])
+	# class ability addition is handled by core
 
 	print("Actor CurrentLevels:" + str(actor.Levels()))
 	print("Levels: " + str(Level) + "\tActor NextLevels: " + str(actor.NextLevels()))
@@ -275,7 +237,7 @@ def OpenLevelUpWindow():
 		# set values required by the hla level up code
 		HLACount = HLACount // HLATable.GetValue (ClassName, "RATE", GTV_INT)
 		GemRB.SetVar ("HLACount", HLACount)
-	if GameCheck.IsBG2OrEE ():
+	if GameCheck.IsBG2 () or GameCheck.IsAnyEE ():
 		HLAButton = LevelUpWindow.GetControl (126)
 		if HLACount:
 			HLAButton.SetText (4954)
@@ -287,7 +249,7 @@ def OpenLevelUpWindow():
 	Level1 = []
 	for i in range (len (Level)):
 		Level1.append (Level[i]-LevelDiff[i])
-	if GameCheck.IsBG2OrEE ():
+	if GameCheck.IsBG2 () or GameCheck.IsAnyEE ():
 		LUProfsSelection.SetupProfsWindow (pc, LUProfsSelection.LUPROFS_TYPE_LEVELUP, LevelUpWindow, RedrawSkills, Level1, Level)
 	else:
 		LUProfsSelection.SetupProfsWindow (pc, LUProfsSelection.LUPROFS_TYPE_LEVELUP, LevelUpWindow, RedrawSkills, Level1, Level, 0, False, 0)
@@ -296,13 +258,13 @@ def OpenLevelUpWindow():
 	#we autohide the skills and let SetupSkillsWindow show them if needbe
 	for i in range (4):
 		HideSkills (i)
-	if GameCheck.IsBG2OrEE ():
+	if GameCheck.IsBG2 () or GameCheck.IsAnyEE ():
 		LUSkillsSelection.SetupSkillsWindow (pc, LUSkillsSelection.LUSKILLS_TYPE_LEVELUP, LevelUpWindow, RedrawSkills, Level1, Level)
 	else:
 		LUSkillsSelection.SetupSkillsWindow (pc, LUSkillsSelection.LUSKILLS_TYPE_LEVELUP, LevelUpWindow, RedrawSkills, Level1, Level, 0, False)
 	NewSkillPoints = GemRB.GetVar ("SkillPointsLeft")
 
-	if GameCheck.IsBG2OrEE ():
+	if GameCheck.IsBG2 () or GameCheck.IsAnyEE ():
 		TextAreaControl = LevelUpWindow.GetControl(110)
 		TextAreaControl.SetText(GetLevelUpNews())
 		# the first push of INFORMATION shows the overview
@@ -374,7 +336,7 @@ def RedrawSkills():
 
 	# we need to disable the HLA button if we don't have any HLAs left
 	HLACount = GemRB.GetVar ("HLACount") or 0
-	if GameCheck.IsBG2OrEE () and HLACount == 0:
+	if (GameCheck.IsBG2 () or GameCheck.IsAnyEE ()) and HLACount == 0:
 		# turn the HLA button off
 		HLAButton = LevelUpWindow.GetControl (126)
 		HLAButton.SetState(IE_GUI_BUTTON_DISABLED)
@@ -524,7 +486,7 @@ def GetLevelUpNews():
 	return News
 
 def LevelUpInfoPress():
-	"""Displays new abilites gained on level up.
+	"""Displays new abilities gained on level up.
 
 	Alternates between overall and modified stats."""
 	import GUIREC
@@ -597,6 +559,7 @@ def LevelUpDonePress():
 	if LevelUpWindow:
 		LevelUpWindow.Close()
 	PortraitWindow.UpdatePortraitWindow()
+	GUIREC.UpdateActorDescription (GemRB.GetView ("WIN_TOP"))
 	return
 
 def LevelUpHLAPress ():
@@ -609,7 +572,7 @@ def LevelUpHLAPress ():
 def ReactivateBaseClass ():
 	"""Regains all abilities of the base dual-class.
 
-	Proficiencies, THACO, saves, spells, and innate abilites,
+	Proficiencies, THACO, saves, spells, and innate abilities,
 	most notably."""
 
 	# we construct the Classes array, so that the active class is always first and the base is second

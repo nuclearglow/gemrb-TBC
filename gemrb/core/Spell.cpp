@@ -1,22 +1,6 @@
-/* GemRB - Infinity Engine Emulator
- * Copyright (C) 2003 The GemRB Project
- *
- * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
- * of the License, or (at your option) any later version.
- *
- * This program is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
- * GNU General Public License for more details.
- *
- * You should have received a copy of the GNU General Public License
- * along with this program; if not, write to the Free Software
- * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.
- *
- *
- */
+// SPDX-FileCopyrightText: 2003 Contributors to the GemRB project <https://gemrb.org>
+//
+// SPDX-License-Identifier: GPL-2.0-or-later
 
 //This class represents the .spl (spell) files of the game.
 
@@ -90,15 +74,9 @@ int Spell::GetHeaderIndexFromLevel(int level) const
 	return int(ext_headers.size()) - 1;
 }
 
-//-1 will return cfb
-//0 will always return first spell block
-//otherwise set to caster level
-static EffectRef fx_casting_glow_ref = { "CastingGlow", -1 };
-
 void Spell::AddCastingGlow(EffectQueue* fxqueue, ieDword duration, int gender) const
 {
 	char g, t;
-	Effect* fx;
 	ResRef Resource;
 
 	int cgsound = CastingSound;
@@ -144,14 +122,15 @@ void Spell::AddCastingGlow(EffectQueue* fxqueue, ieDword duration, int gender) c
 		}
 		// only actors have fxqueue's and also the parent function checks for that
 		Actor* caster = (Actor*) fxqueue->GetOwner();
-		caster->casting_sound = core->GetAudioPlayback().PlayDirectional(Resource, SFXChannel::Casting, caster->Pos, caster->GetOrientation());
+		caster->castingSound = core->GetAudioPlayback().PlayDirectional(Resource, SFXChannel::Casting, caster->Pos, caster->GetOrientation());
 	}
 
-	fx = EffectQueue::CreateEffect(fx_casting_glow_ref, 0, CastingGraphics, FX_DURATION_ABSOLUTE);
+	static EffectRef fx_casting_glow_ref = { "CastingGlow", -1 };
+	auto fx = EffectQueue::CreateEffect(fx_casting_glow_ref, 0, CastingGraphics, FX_DURATION_ABSOLUTE);
 	fx->Duration = core->GetGame()->GetGameTime() + duration;
 	fx->InventorySlot = 0xffff;
 	fx->Projectile = 0;
-	fxqueue->AddEffect(fx);
+	fxqueue->AddEffect(std::move(fx));
 }
 
 // pst did some nasty hardcoding ...
@@ -160,7 +139,7 @@ static void AdjustPSTDurations(const Spell* spl, Effect& fx, size_t ignoreFx)
 	if (fx.TimingMode != 0 && fx.TimingMode != 3) return;
 	if (fx.Opcode == 195) return; // pointless to touch fx_tint_screen and at least spwi308 excluded it manually
 
-	static AutoTable durationOverride = gamedata->LoadTable("spldurat", true);
+	AutoTable durationOverride = gamedata->LoadTable("spldurat", true);
 	if (!durationOverride) return;
 	auto row = durationOverride->GetRowIndex(spl->Name);
 	if (row == TableMgr::npos) return;
@@ -181,6 +160,32 @@ static void AdjustPSTDurations(const Spell* spl, Effect& fx, size_t ignoreFx)
 	}
 }
 
+static void AddSpellFocusBonus(Effect& fx, const Actor* caster)
+{
+	const auto& tables = SpellTables::Get();
+	if (fx.PrimaryType >= tables.spellfocus.size()) {
+		return;
+	}
+
+	ieDword stat = tables.spellfocus[fx.PrimaryType].stat;
+	if (stat == 0) {
+		return;
+	}
+	switch (caster->Modified[stat]) {
+		case 0:
+			break;
+		case 1:
+			fx.SavingThrowBonus += tables.spellfocus[fx.PrimaryType].val1;
+			break;
+		default:
+			fx.SavingThrowBonus += tables.spellfocus[fx.PrimaryType].val2;
+			break;
+	}
+}
+
+// -1 will return cfb
+// 0 will always return first spell block
+// otherwise set to caster level
 EffectQueue Spell::GetEffectBlock(Scriptable* self, const Point& pos, int block_index, int level, ieDword pro)
 {
 	bool pstFriendly = false;
@@ -253,23 +258,7 @@ EffectQueue Spell::GetEffectBlock(Scriptable* self, const Point& pos, int block_
 				fx.Duration = (fx.Duration * factor) / 100;
 			}
 
-			//evaluate spell focus feats
-			//TODO: the usual problem: which saving throw is better? Easy fix in the data file.
-			if (fx.PrimaryType < tables.spellfocus.size()) {
-				ieDword stat = tables.spellfocus[fx.PrimaryType].stat;
-				if (stat > 0) {
-					switch (caster->Modified[stat]) {
-						case 0:
-							break;
-						case 1:
-							fx.SavingThrowBonus += tables.spellfocus[fx.PrimaryType].val1;
-							break;
-						default:
-							fx.SavingThrowBonus += tables.spellfocus[fx.PrimaryType].val2;
-							break;
-					}
-				}
-			}
+			AddSpellFocusBonus(fx, caster);
 		}
 
 		// item revisions uses a bunch of fx_cast_spell with spells that have effects with no target set
@@ -287,10 +276,10 @@ EffectQueue Spell::GetEffectBlock(Scriptable* self, const Point& pos, int block_
 			// effects should be able to affect non living targets
 			//This is done by NULL target, the position should be enough
 			//to tell which non-actor object is affected
-			selfqueue.AddEffect(new Effect(fx));
+			selfqueue.AddEffect(std::make_unique<Effect>(fx));
 		} else {
 			fx.Projectile = pro;
-			fxqueue.AddEffect(new Effect(fx));
+			fxqueue.AddEffect(std::make_unique<Effect>(fx));
 		}
 	}
 	if (self && selfqueue) {
@@ -299,7 +288,7 @@ EffectQueue Spell::GetEffectBlock(Scriptable* self, const Point& pos, int block_
 	return fxqueue;
 }
 
-Projectile* Spell::GetProjectile(Scriptable* self, int header, int level, const Point& target)
+std::unique_ptr<Projectile> Spell::GetProjectile(Scriptable* self, int header, int level, const Point& target)
 {
 	const SPLExtHeader* seh = GetExtHeader(header);
 	if (!seh) {
@@ -307,7 +296,7 @@ Projectile* Spell::GetProjectile(Scriptable* self, int header, int level, const 
 		    header, ext_headers.size());
 		return nullptr;
 	}
-	Projectile* pro = core->GetProjectileServer()->GetProjectileByIndex(seh->ProjectileAnimation);
+	auto pro = core->GetProjectileServer()->GetProjectileByIndex(seh->ProjectileAnimation);
 	if (seh->features.size()) {
 		EffectQueue fxqueue = GetEffectBlock(self, target, header, level, seh->ProjectileAnimation);
 		pro->SetEffects(std::move(fxqueue));
@@ -321,13 +310,13 @@ Projectile* Spell::GetProjectile(Scriptable* self, int header, int level, const 
 		static EffectRef dmgRef = { "Damage", -1 };
 		EffectQueue::ResolveEffect(dmgRef);
 		if (!fxqueue.HasEffect(dmgRef)) {
-			Effect* fx = EffectQueue::CreateEffect(dmgRef, 0, 0x80000, FX_DURATION_INSTANT_PERMANENT);
+			auto fx = EffectQueue::CreateEffect(dmgRef, 0, 0x80000, FX_DURATION_INSTANT_PERMANENT);
 			fx->DiceThrown = 3;
 			fx->DiceSides = 6;
 			fx->SavingThrowType = core->HasFeature(GFFlags::RULES_3ED) ? 8 : 1;
 			fx->IsSaveForHalfDamage = 1;
 			fx->Target = FX_TARGET_PRESET;
-			fxqueue.AddEffect(fx);
+			fxqueue.AddEffect(std::move(fx));
 		}
 	}
 	pro->Range = GetCastingDistance(self);

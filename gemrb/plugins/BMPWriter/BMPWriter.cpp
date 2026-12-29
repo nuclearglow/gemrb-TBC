@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2009 Contributors to the GemRB project <https://gemrb.org>
+//
+// SPDX-License-Identifier: GPL-2.0-or-later
+
 #include "BMPWriter.h"
 
 #include "ie_types.h"
@@ -10,6 +14,7 @@ using namespace GemRB;
 
 void BMPWriter::PutImage(DataStream* output, Holder<Sprite2D> spr)
 {
+	if (!spr) return;
 	// FIXME
 	ieDword Width = spr->Frame.w;
 	ieDword Height = spr->Frame.h;
