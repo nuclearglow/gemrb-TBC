@@ -2624,12 +2624,14 @@ bool GameControl::RefuseStealFromEnemy(const Point& p)
 	Actor* thief = GetMainSelectedActor();
 	if (!area || !thief) return false;
 
-	const int flags = (targetTypes & ~GA_NO_ENEMY) | GA_NO_UNSCHEDULED;
+	// GA_PICK also excludes a feebleminded creature. An enemy in this state gives the same message (B320).
+	const int types = targetTypes & ~GA_ACTION;
+	const int flags = (types & ~GA_NO_ENEMY) | GA_NO_UNSCHEDULED;
 	const Actor* target = area->GetActor(p, flags);
 	if (!target && core->IsTurnBased()) {
 		target = area->GetActorBySprite(p, flags);
 	}
-	if (!target || target->ValidTarget(targetTypes) || target->GetStat(IE_NOCIRCLE) || !area->IsVisible(target->Pos)) {
+	if (!target || target->ValidTarget(types) || target->GetStat(IE_NOCIRCLE) || !area->IsVisible(target->Pos)) {
 		return false;
 	}
 	ResetTargetMode();
