@@ -1,0 +1,18 @@
+2DA V1.0
+0
+    RESREF    FONT_NAME  PX_SIZE  STYLE  BACKGRND  FLAGS  LINE_HEIGHT  COLOR
+0   NORMAL    hdtext     15       0      0         0      15           0xe8dec8
+1   FLOATTXT  hdtext     15       0      0         0      15           0xe8dec8
+2   TOOLFONT  hdtext     15       0      0         0      16           0xece4ce
+3   TOOLTIP   hdtext     15       0      0         0      16           0xece4ce
+4   REALMS    hdtitle    18       0      0         0      26           0xa0b8d2
+5   STONEBIG  hdbutton   17       0      0         0      20           0xe2dcce
+6   STONESML  hdbutton   15       0      0         0      16           0xded8ca
+7   STONSML   hdbutton   15       0      0         0      16           0xded8ca
+8   LANE      hdtitle    13       0      0         0      13           0xa0b8d2
+9   NUMBER    NUMBER     14       0      0         1      0            0
+10  INITIALS  INITIALS   14       0      0         1      0            0
+11  NUMBER2   NUMBER2    14       0      0         1      0            0
+12  NUMBER3   NUMBER3    14       0      0         1      0            0
+13  STATES    STATES     14       0      0         1      0            0
+14  STATES2   STATES2    14       0      0         1      0            0
