@@ -1426,6 +1426,14 @@ bool TurnBasedCombatManager::IsFightArea(const Map* area) const
 	return area && game && (area == game->GetCurrentArea() || (roundTurnBased && HasParty(area)));
 }
 
+bool TurnBasedCombatManager::HasFoe(const Map* area) const
+{
+	return area && std::any_of(initiatives[0].begin(), initiatives[0].end(), [area](const InitiativeSlot& slot) {
+		       const Actor* actor = slot.actor;
+		       return actor && actor->GetCurrentArea() == area && !IsDead(actor) && actor->Modified[IE_EA] >= EA_EVILCUTOFF;
+	       });
+}
+
 const Actor* TurnBasedCombatManager::ActorInOtherArea() const
 {
 	const Actor* actor = currentTurnBasedActor;
@@ -1923,10 +1931,14 @@ void TurnBasedCombatManager::UpdateTurnBased()
 			}
 		}
 
-		// move all party members in initiative list
-		for (size_t idx = 0; idx < game->GetPCs().size(); idx++) {
-			if (game->GetPCs()[idx]->InInitiativeList() == false && game->GetPCs()[idx]->GetCurrentArea() == game->GetCurrentArea()) {
-				game->GetPCs()[idx]->MoveToInitiativeList();
+		// Move the party members of the area in view into the initiative list. A look at an area without
+		// an enemy of the fight adds nobody (docs/RULES.md, B413).
+		const Map* viewArea = game->GetCurrentArea();
+		if (HasFoe(viewArea)) {
+			for (Actor* pc : game->GetPCs()) {
+				if (!pc->InInitiativeList() && pc->GetCurrentArea() == viewArea) {
+					pc->MoveToInitiativeList();
+				}
 			}
 		}
 
