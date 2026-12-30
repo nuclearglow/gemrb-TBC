@@ -153,7 +153,7 @@ def OnLoad():
 		return
 
 	# SoA / ToB choice
-	StartWindow = GemRB.LoadWindow(7, "START")
+	StartWindow = GemRB.LoadWindow(7, "BGTSTART" if GameCheck.HasBGTMenu () else "START")
 	# bgturn: no version here. The menu after the choice shows it
 	TextArea = StartWindow.GetControl(0)
 	TextArea.SetText(73245)

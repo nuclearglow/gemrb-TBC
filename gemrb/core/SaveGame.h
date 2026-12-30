@@ -61,6 +61,7 @@ public:
 	Holder<Sprite2D> GetPreview() const;
 	DataStream* GetGame() const;
 	DataStream* GetWmap(int idx) const;
+	bool HasWmap(const ResRef& name) const;
 	DataStream* GetSave() const;
 	/** Returns the characters that a player made, in party order */
 	std::vector<std::unique_ptr<Actor>> GetCharacters() const;

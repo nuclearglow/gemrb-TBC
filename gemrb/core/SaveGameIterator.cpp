@@ -193,6 +193,11 @@ DataStream* SaveGame::GetWmap(int idx) const
 	return manager.GetResourceStream(core->WorldMapName[idx], IE_WMP_CLASS_ID, true);
 }
 
+bool SaveGame::HasWmap(const ResRef& name) const
+{
+	return manager.Exists(name, IE_WMP_CLASS_ID, true);
+}
+
 DataStream* SaveGame::GetSave() const
 {
 	return manager.GetResourceStream(Prefix, IE_SAV_CLASS_ID, true);
@@ -266,6 +271,10 @@ static bool IsSaveGameSlot(const path_t& Path, const path_t& slotname)
 
 	ftmp = PathJoinExt(dtmp, core->WorldMapName[0], "wmp");
 	if (!FileExists(ftmp)) {
+		// the start menu of BGT shows the saves of all campaigns
+		if (!core->GetGame() && core->GetDictionary().Get("All Campaigns", 0) == 1 && FileExists(PathJoinExt(dtmp, "WORLDM25", "wmp"))) {
+			return true;
+		}
 		// deliberately not logging to not confuse users of games with expansions
 		// e.g. soa/tob saves are stored in the same folder and we need to display one type
 		return false;

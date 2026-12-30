@@ -8,7 +8,14 @@ import BgturnVersion
 import GameCheck
 
 def OnLoad():
-	StartWindow = GemRB.LoadWindow (0, "START")
+	trilogy = GameCheck.HasBGTMenu () and GemRB.GetVar ("oldgame") == 1
+	# the window for the saved games also shows the saves of Throne of Bhaal
+	GemRB.SetVar ("All Campaigns", int (trilogy))
+	if trilogy:
+		OpenTrilogyMenu ()
+		return
+
+	StartWindow = GemRB.LoadWindow (0, MenuFile ())
 	StartWindow.AddAlias("START2")
 	
 	if GameCheck.HasTOB() and GemRB.GetVar("oldgame") == 1 and not GameCheck.IsBG2EE ():
@@ -32,16 +39,15 @@ def OnLoad():
 			btnFrame = Logo.GetFrame ()
 			Logo.SetPos (btnFrame["x"], btnFrame["y"] + 70)
 
-	y = 450
-	w = 640
-	if GameCheck.IsBG2EE ():
-		y = GemRB.GetSystemVariable (SV_HEIGHT) - 100
+	if GameCheck.IsAnyEE ():
+		y = GemRB.GetSystemVariable (SV_HEIGHT) - (100 if GameCheck.IsBG2EE () else 55)
 		w = GemRB.GetSystemVariable (SV_WIDTH)
-	elif GameCheck.IsBGEE ():
-		y = GemRB.GetSystemVariable (SV_HEIGHT) - 55
-		w = GemRB.GetSystemVariable (SV_WIDTH)
-	Label = StartWindow.CreateLabel(0x0fff0000, 0, y, w, 30, "REALMS", "", IE_FONT_SINGLE_LINE | IE_FONT_ALIGN_CENTER)
-	BgturnVersion.Show (Label)
+		Label = StartWindow.CreateLabel(0x0fff0000, 0, y, w, 30, "REALMS", "", IE_FONT_SINGLE_LINE | IE_FONT_ALIGN_CENTER)
+		BgturnVersion.Show (Label)
+	elif GameCheck.HasBGTMenu ():
+		BgturnVersion.AddToMenu (StartWindow, 365)
+	else:
+		BgturnVersion.AddToMenu (StartWindow)
 
 	if GameCheck.HasTOB():
 		BackButton.SetState (IE_GUI_BUTTON_ENABLED)
@@ -76,6 +82,34 @@ def OnLoad():
 	
 	GemRB.SetToken ("SaveDir", "save")
 	return
+
+def MenuFile ():
+	return "BGTSTART" if GameCheck.HasBGTMenu () else "START"
+
+def OpenTrilogyMenu ():
+	"""bgturn: the menu of Baldur's Gate in BGT. One screen has all: no menu for one or more players."""
+	import GUIOPTSettings
+	StartWindow = GemRB.LoadWindow (0, MenuFile ())
+	StartWindow.AddAlias ("START2")
+	StartWindow.SetBackground ("BGTMENU")
+	BgturnVersion.AddToMenu (StartWindow, 365)
+
+	# the controls 0, 3 and 2 are the first row, 1, 5 and 4 the second row
+	for control, text, action in (
+		(0, 13728, NewSingle),
+		(3, 33093, PlayPress),
+		(2, 13729, LoadSingle),
+		(1, 15416, StartWindow.Close),
+		(5, "Settings" if GUIOPTSettings.Active () else 13905, OptionsPress),
+		(4, 15417, ExitPress)):
+		Button = StartWindow.GetControl (control)
+		Button.SetState (IE_GUI_BUTTON_ENABLED)
+		Button.SetText (text)
+		Button.OnPress (action)
+	StartWindow.GetControl (4).MakeEscape ()
+	StartWindow.Focus ()
+
+	GemRB.SetToken ("SaveDir", "save")
 
 def SinglePlayerPress():
 	StartWindow = GemRB.GetView("START2")
@@ -165,9 +199,14 @@ def PlayPress():
 
 def ExitPress():
 	#quit subwindow
-	QuitWindow = GemRB.LoadWindow (3, "START")
-	Pos = QuitWindow.GetPos ()
-	QuitWindow.SetPos (Pos[0] - 3, Pos[1] + 12)
+	QuitWindow = GemRB.LoadWindow (3, MenuFile ())
+	if GameCheck.HasBGTMenu ():
+		# the message covers the buttons of the menu
+		Pos = GemRB.GetView ("START2").GetPos ()
+		QuitWindow.SetPos (Pos[0], Pos[1] + 309)
+	else:
+		Pos = QuitWindow.GetPos ()
+		QuitWindow.SetPos (Pos[0] - 3, Pos[1] + 12)
 	QuitTextArea = QuitWindow.GetControl (0)
 	CancelButton = QuitWindow.GetControl (2)
 	ConfirmButton = QuitWindow.GetControl (1)

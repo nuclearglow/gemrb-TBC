@@ -7,7 +7,7 @@
 import os
 
 import GemRB
-from ie_restype import RES_WMP, RES_ARE, RES_2DA, RES_ITM
+from ie_restype import RES_WMP, RES_ARE, RES_2DA, RES_ITM, RES_CHU
 from GUIDefines import SV_GAMEPATH
 
 MAX_PARTY_SIZE = GemRB.GetVar ("MaxPartySize")
@@ -78,6 +78,10 @@ def HasTOTL ():
 
 def HasBGT ():
 	return GemRB.HasResource ("ar7200", RES_ARE)
+
+# bgturn: the installer puts the start menu of BGT into the game (scripts/bgtmenu.py)
+def HasBGTMenu ():
+	return HasBGT () and GemRB.HasResource ("BGTSTART", RES_CHU, 1)
 
 def HasTutu ():
 	return GemRB.HasResource ("fw0125", RES_ARE)

@@ -15,16 +15,13 @@ def OnLoad():
 	if GameCheck.HasTOB() and GemRB.GetVar("oldgame") == 1:
 		OptionsWindow.SetBackground("STARTOLD")
 
-	y = 450
-	w = 640
-	if GameCheck.IsBG2EE ():
-		y = GemRB.GetSystemVariable (SV_HEIGHT) - 100
+	if GameCheck.IsAnyEE ():
+		y = GemRB.GetSystemVariable (SV_HEIGHT) - (100 if GameCheck.IsBG2EE () else 55)
 		w = GemRB.GetSystemVariable (SV_WIDTH)
-	elif GameCheck.IsBGEE ():
-		y = GemRB.GetSystemVariable (SV_HEIGHT) - 55
-		w = GemRB.GetSystemVariable (SV_WIDTH)
-	Label = OptionsWindow.CreateLabel(0x0fff0000, 0, y, w, 30, "REALMS", "", IE_FONT_SINGLE_LINE | IE_FONT_ALIGN_CENTER)
-	BgturnVersion.Show (Label)
+		Label = OptionsWindow.CreateLabel(0x0fff0000, 0, y, w, 30, "REALMS", "", IE_FONT_SINGLE_LINE | IE_FONT_ALIGN_CENTER)
+		BgturnVersion.Show (Label)
+	else:
+		BgturnVersion.AddToMenu (OptionsWindow)
 
 	SoundButton = OptionsWindow.GetControl(8)
 	GameButton = OptionsWindow.GetControl(9)

@@ -2713,6 +2713,15 @@ void Interface::LoadGame(Holder<SaveGame> sg, GAMVersion verOverride)
 		gamStr = sg->GetGame();
 		savStr = sg->GetSave();
 
+		// The menu of BGT loads each save. A Throne of Bhaal save has its own world map and script.
+		if (vars.Get("All Campaigns", 0) == 1 && !sg->HasWmap(WorldMapName[0]) && sg->HasWmap("WORLDM25")) {
+			WorldMapName[0] = "WORLDM25";
+			WorldMapName[1].Reset();
+			GlobalScript = "BALDUR25";
+			vars.Set("oldgame", 0);
+			vars.Set("PlayMode", 2);
+		}
+
 		// extract the save early for ees, since they moved the wmp inside
 		if (core->HasFeature(GFFlags::HAS_EE_EFFECTS)) {
 			PluginHolder<ArchiveImporter> ai = MakePluginHolder<ArchiveImporter>(IE_SAV_CLASS_ID);

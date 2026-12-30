@@ -4,6 +4,7 @@
 
 import os
 import GemRB
+from GUIDefines import IE_FONT_SINGLE_LINE, IE_FONT_ALIGN_CENTER, IE_FONT_ALIGN_MIDDLE
 
 def GetText ():
 	"""For example "0.31.1 (GemRB 0.9.6)". Without the file VERSION of bgturn: "GemRB 0.9.6"."""
@@ -16,6 +17,11 @@ def GetText ():
 	except (OSError, UnicodeDecodeError):
 		return engine
 	return "%s (%s)" % (version, engine) if version[:1].isdigit () else engine
+
+def AddToMenu (window, top = 453):
+	"""Writes the version into the free strip of a start menu: 22 pixels from top, below the frame of the picture."""
+	label = window.CreateLabel (0x0fff0000, 0, top, 640, 22, "REALMS", "", IE_FONT_SINGLE_LINE | IE_FONT_ALIGN_CENTER | IE_FONT_ALIGN_MIDDLE)
+	Show (label)
 
 def Show (label, small = False):
 	"""Writes the version in the small font for it: the other fonts are too large for this long text."""
