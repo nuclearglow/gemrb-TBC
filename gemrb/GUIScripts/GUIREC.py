@@ -526,7 +526,7 @@ def GetSkills(pc):
 def GetActiveAIscript(pc):
 	#script
 	stats = []
-	aiscript = GemRB.GetPlayerScript (pc )
+	aiscript = GUIRECCommon.GetScriptName (GemRB.GetPlayerScript (pc))
 	stats.append ( (2078, aiscript, '') )
 	stats.append ("\n")
 	return GUIRECCommon.TypeSetStats (stats, pc)

@@ -243,6 +243,22 @@ def FindScriptFile(selected):
 			break
 	return script
 
+def GetScriptName (script):
+	"""Return the name that the script window shows for this script file."""
+	if not script or script.lower () == "none":
+		return "None"
+
+	table = GemRB.LoadTable ("SCRPDESC", True)
+	for i in range (table.GetRowCount () if table else 0):
+		if table.GetRowName (i).lower () == script.lower ():
+			title = table.GetValue (i, 0, GTV_REF)
+			if title:
+				# the title ends with a colon, because the description comes after it
+				return title.rstrip (" :")
+	# custom
+	GemRB.SetToken ("script", script)
+	return GemRB.GetString (17167)
+
 options = {}
 def OpenScriptWindow ():
 	global ScriptTextArea, SelectedTextArea
