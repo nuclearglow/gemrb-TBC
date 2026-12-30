@@ -372,8 +372,42 @@ void TextArea::UpdateScrollview()
 	}
 }
 
+bool TextArea::IsAtEnd() const
+{
+	return -scrollview.ScrollOffset().y + scrollview.ContentRegion().h + LineHeight() >= ContentHeight();
+}
+
+// The space that is too small for a line becomes a part of the top margin
+void TextArea::FitFullLines(bool atEnd)
+{
+	const int rowHeight = LineHeight();
+	if (rowHeight <= 0) return;
+
+	ContentContainer::Margin m = textMargins;
+	m.top -= cutLine;
+	const int space = frame.h - m.top - m.bottom;
+	cutLine = space > rowHeight ? static_cast<ieByte>(space % rowHeight) : 0;
+	m.top += cutLine;
+	SetMargins(m);
+	UpdateTextFrame();
+
+	const int maxScroll = std::max(0, ContentHeight() - frame.h);
+	const int offset = -scrollview.ScrollOffset().y;
+	ScrollToY(-(atEnd ? maxScroll : std::min(maxScroll, offset - offset % rowHeight)), 0);
+}
+
+void TextArea::SizeChanged(const Size& /*oldSize*/)
+{
+	if (Flags() & FullLines) FitFullLines(IsAtEnd());
+	UpdateScrollview();
+}
+
 void TextArea::FlagsChanged(unsigned int oldflags)
 {
+	if ((Flags() & FullLines) && !(oldflags & FullLines)) {
+		FitFullLines(IsAtEnd());
+	}
+
 	if (Flags() & View::IgnoreEvents) {
 		scrollview.SetFlags(View::IgnoreEvents, BitOp::OR);
 	} else if (oldflags & View::IgnoreEvents) {
@@ -426,14 +460,17 @@ void TextArea::SetFont(Holder<Font> newFont, int which)
 		finit = std::move(newFont);
 	} else {
 		// the end of the text stays in view
-		const Region& view = scrollview.ContentRegion();
-		const bool atEnd = -scrollview.ScrollOffset().y + view.h + LineHeight() >= ContentHeight();
+		const bool atEnd = IsAtEnd();
 		ftext = std::move(newFont);
 		// it gives the height of the lines
 		textContainer->SetFont(ftext);
 		scrollview.SetScrollIncrement(LineHeight());
 		UpdateTextFrame();
-		if (atEnd && ContentHeight() > frame.h) ScrollToY(frame.h - ContentHeight(), 0);
+		if (Flags() & FullLines) {
+			FitFullLines(atEnd);
+		} else if (atEnd && ContentHeight() > frame.h) {
+			ScrollToY(frame.h - ContentHeight(), 0);
+		}
 		MarkDirty();
 	}
 	// reset it in the parser too

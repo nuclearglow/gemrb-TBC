@@ -40,9 +40,10 @@ def OnLoad():
 	TMessageTA.SetResizeFlags(IE_GUI_VIEW_RESIZE_ALL)
 	TMessageTA.AddAlias("MsgSys", 0)
 	if SetLogFont ():
-		# the frame has free space above the text. With it the small window shows three full lines
+		# the frame has free space above the text. With it the small window shows two full lines of the largest text
 		frame = TMessageTA.GetFrame ()
-		TMessageTA.SetFrame ({'x' : frame['x'], 'y' : frame['y'] - 2, 'w' : frame['w'], 'h' : frame['h'] + 2})
+		TMessageTA.SetFrame ({'x' : frame['x'], 'y' : frame['y'] - 3, 'w' : frame['w'], 'h' : frame['h'] + 3})
+		TMessageTA.SetFlags (IE_GUI_TEXTAREA_FULL_LINES, OP_OR)
 	TMessageTA.SetColor(ColorRed, TA_COLOR_OPTIONS)
 	TMessageTA.SetColor(ColorWhite, TA_COLOR_HOVER)
 	

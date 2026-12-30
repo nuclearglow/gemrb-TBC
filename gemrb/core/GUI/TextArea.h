@@ -210,6 +210,8 @@ private: // Private attributes
 	Holder<Font> finit, ftext;
 	GemMarkupParser parser;
 	ContentContainer::Margin textMargins;
+	// the part of the top margin that hides a cut line (FullLines)
+	ieByte cutLine = 0;
 
 	Color colors[COLOR_TYPE_COUNT] = { ColorWhite };
 	Holder<Palette> invertedText;
@@ -219,8 +221,10 @@ private: //internal functions
 
 	void UpdateScrollview();
 	Region UpdateTextFrame();
+	bool IsAtEnd() const;
+	void FitFullLines(bool atEnd);
 	void UpdateStateWithSelection(Option_t optIdx);
-	void SizeChanged(const Size&) override { UpdateScrollview(); }
+	void SizeChanged(const Size&) override;
 	void FlagsChanged(unsigned int /*oldflags*/) override;
 
 	int TextHeight() const;
@@ -241,7 +245,8 @@ public: //Events
 		// !!! Keep these synchronized with GUIDefines.py !!!
 		AutoScroll = 1, // TextArea will automatically scroll when new text is appended
 		ClearHistory = 2, // TextArea will automatically purge old data as new data is added
-		Editable = 4 // TextArea text is editable
+		Editable = 4, // TextArea text is editable
+		FullLines = 8 // TextArea never shows a part of a line at its edges
 	};
 
 	void ClearSelectOptions();
