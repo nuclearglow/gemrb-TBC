@@ -134,7 +134,7 @@ private:
 	KeyboardKey zoomResetKey = 0;
 	EventMgr::TapMonitorId zoomKeyFilter;
 	VideoBuffer::Placement::Filter zoomFilter = VideoBuffer::Placement::Filter::Sharp;
-	VideoBufferPtr worldBuffer; // the drawing of the map when the zoom is not 100%
+	VideoBufferPtr worldBuffer; // the drawing of the map when its scale is not the scale of the GUI
 	ResRef zoomArea; // the area of the last frame
 	tick_t zoomTime = 0; // the time of the last frame
 
@@ -211,6 +211,7 @@ private:
 	void DrawZoomedMap(Map* area, uint32_t debugFlags, const Region& clip);
 	/** True if the game option is on and no script locks the zoom. */
 	bool CanZoom() const;
+	bool HasWorldBuffer() const;
 	/** The smallest and the largest zoom on this map. */
 	double FarthestZoom(const Map* area) const;
 	double NearestZoom() const;

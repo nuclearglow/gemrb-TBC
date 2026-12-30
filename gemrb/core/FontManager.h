@@ -14,13 +14,20 @@
 
 namespace GemRB {
 
+/** More properties of a TTF font. A BAM font does not use them. */
+struct FontLook {
+	ieWord lineHeight = 0; // 0: the line height of the font file
+	Color color = ColorWhite; // of a text that has no color
+	bool edge = false; // a black edge, for a text on a map
+};
+
 class GEM_EXPORT FontManager : public Resource {
 public:
 	// Public data members
 	static const TypeID ID;
 
 public:
-	virtual Holder<Font> GetFont(ieWord pxSize, FontStyle style, bool background) = 0;
+	virtual Holder<Font> GetFont(ieWord pxSize, FontStyle style, bool background, const FontLook& look) = 0;
 };
 
 }

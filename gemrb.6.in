@@ -184,6 +184,24 @@ Use the specified quality for the texture scaling filter. The default is
 .IR best .
 
 .TP
+.BR GUIDensity =\fIINT\fR
+The number of pixels of the GUI for each pixel of its layout, 1 to 4. The default is 1.
+With a larger number, the texts and the enlarged pictures are sharp on a large screen (SDL2 only).
+
+.TP
+.BR MapScale =\fIINT\fR
+The number of pixels of the screen for each pixel of the map, 0 to 8. The default is 0, the same as the GUI.
+
+.TP
+.BR WindowWidth =\fIINT\fR ", " WindowHeight =\fIINT\fR
+The size of the window in pixels. The default is 0, the size of the layout with all pixels of the GUI.
+
+.TP
+.BR EnlargedArtPath =\fIPATH\fR
+The folder with the enlarged pictures. It has the folders x2, x3 and x4 with PNG files.
+The default is the folder bgturn-gui of the game.
+
+.TP
 .BR CapFPS =(-1|0|n)
 Set FPS handling:
   -1: no limit

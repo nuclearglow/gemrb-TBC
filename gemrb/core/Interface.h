@@ -657,6 +657,7 @@ private:
 	bool LoadEncoding();
 
 	void InitVideo() const;
+	void SelectClassicGui();
 	void InitAudio();
 
 	template<int SIZE>

@@ -24,7 +24,7 @@ public:
 	bool Import(DataStream* stream) override;
 	void Close();
 
-	Holder<Font> GetFont(unsigned short pxSize, FontStyle style, bool background) override;
+	Holder<Font> GetFont(unsigned short pxSize, FontStyle style, bool background, const FontLook& look) override;
 };
 
 }

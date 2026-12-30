@@ -59,7 +59,7 @@ void MoviePlayer::Play(Window* win)
 		// this should probably at least be sized according to line height
 		int y = std::min<int>(winFrame.h - center.y, winFrame.h - 50.0);
 		Region subFrame(0, y, winFrame.w, 50.0);
-		subBuf = VideoDriver->CreateBuffer(subFrame, Video::BufferFormat::DISPLAY_ALPHA);
+		subBuf = VideoDriver->CreateBuffer(subFrame, Video::BufferFormat::DISPLAY_ALPHA, VideoDriver->GuiDensity());
 	}
 
 	// currently, our MoviePlayer implementation takes over the entire screen

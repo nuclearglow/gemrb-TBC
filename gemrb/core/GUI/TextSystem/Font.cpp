@@ -11,6 +11,7 @@
 #include "Strings/StringConversion.h"
 #include "Video/Video.h"
 
+#include <cmath>
 #include <cwctype>
 #include <utility>
 
@@ -190,7 +191,7 @@ void Font::CreateGlyphIndex(ieWord chr, ieWord pageIdx, const Glyph* g)
 	AtlasIndex[chr] = GlyphIndexEntry(chr, pageIdx, g);
 }
 
-const Glyph& Font::CreateGlyphForCharSprite(ieWord chr, const Holder<Sprite2D>& spr, int advance, int bearingX)
+const Glyph& Font::CreateGlyphForCharSprite(ieWord chr, const Holder<Sprite2D>& spr, float advance, int bearingX)
 {
 	assert(AtlasIndex.size() <= chr || AtlasIndex[chr].pageIdx == static_cast<ieWord>(-1));
 	assert(spr);
@@ -214,7 +215,21 @@ const Glyph& Font::CreateGlyphForCharSprite(ieWord chr, const Holder<Sprite2D>& 
 	assert(CurrentAtlasPage);
 	const Glyph& g = CurrentAtlasPage->GlyphForChr(chr);
 	CreateGlyphIndex(chr, Atlas.size() - 1, &g);
+	if (spr->Enlarged() && !background) {
+		SetEnlarged(chr, { spr->EnlargedHolder(), float(pos.x), float(pos.y), float(size.w), float(size.h) });
+	}
 	return g;
+}
+
+void Font::GlyphAtlasPage::SetEnlarged(ieWord chr, const Glyph::EnlargedGlyph& enlarged)
+{
+	auto it = glyphs.find(chr);
+	if (it != glyphs.end()) it->second.enlarged = enlarged;
+}
+
+void Font::SetEnlarged(ieWord chr, const Glyph::EnlargedGlyph& enlarged)
+{
+	Atlas[AtlasIndex[chr].pageIdx]->SetEnlarged(chr, enlarged);
 }
 
 void Font::CreateAliasForChar(ieWord chr, ieWord alias)
@@ -356,7 +371,8 @@ size_t Font::RenderText(const String& string, Region& rgn, ieByte alignment, con
 			}
 
 			dp = dp + linePoint;
-			if (linePos < line.length() - 1) {
+			// the last character can be a newline. A different last character needs a new line too.
+			if (linePos < line.length() - 1 || (linePos == line.length() - 1 && line[linePos] != u'\n')) {
 				// ignore whitespace between current pos and next word, if any (we are wrapping... maybe)
 				linePos = line.find_first_not_of(WHITESPACE_STRING_W, linePos);
 				if (linePos == String::npos) {
@@ -401,6 +417,18 @@ size_t Font::RenderText(const String& string, Region& rgn, ieByte alignment, con
 	return charCount;
 }
 
+// The width of a text without spaces
+float Font::WordWidth(const String& word) const
+{
+	float width = 0;
+	for (size_t i = 0; i < word.length(); ++i) {
+		if (word[i] == u'\r' || word[i] == u'\n') continue;
+		if (i > 0) width -= GetKerningOffset(word[i - 1], word[i]);
+		width += GetGlyph(word[i]).advance;
+	}
+	return width;
+}
+
 size_t Font::RenderLine(const String& line, const Region& lineRgn,
 			Point& dp, const PrintColors* colors, ieByte** canvas) const
 {
@@ -410,6 +438,7 @@ size_t Font::RenderLine(const String& line, const Region& lineRgn,
 	// it should have been calculated previously and passed in via the "point" parameter
 
 	size_t linePos = 0, wordBreak = 0;
+	float pen = dp.x; // dp.x is this value, rounded up
 
 	// FIXME: I'm not sure how to handle Asian text
 	// should a "word" be a single Asian glyph? that way we wouldnt clip off text (we were doing this before the rewrite too).
@@ -429,12 +458,12 @@ size_t Font::RenderLine(const String& line, const Region& lineRgn,
 		}
 
 		StringSizeMetrics metrics = { lineRgn.size, 0, 0, true };
-		int wordW = StringSize(word, &metrics).w;
+		StringSize(word, &metrics);
 		if (dp.x == 0 && metrics.forceBreak) {
 			done = true;
 			word.resize(metrics.numChars);
 			assert(metrics.size.w <= lineRgn.w);
-		} else if (dp.x + wordW > lineRgn.w) {
+		} else if (std::ceil(pen + WordWidth(word) - 0.01F) > lineRgn.w) {
 			// overflow with no wrap allowed; abort.
 			break;
 		}
@@ -453,7 +482,8 @@ size_t Font::RenderLine(const String& line, const Region& lineRgn,
 				continue;
 			}
 			if (i > 0) { // kerning
-				dp.x -= GetKerningOffset(word[i - 1], currChar);
+				pen -= GetKerningOffset(word[i - 1], currChar);
+				dp.x = static_cast<int>(std::ceil(pen));
 			}
 
 			const Glyph& curGlyph = GetGlyph(currChar);
@@ -472,7 +502,12 @@ size_t Font::RenderLine(const String& line, const Region& lineRgn,
 				break;
 			}
 
-			if (canvas) {
+			const auto& enlarged = curGlyph.enlarged;
+			if (enlarged.picture && !canvas) {
+				Color color = colors ? colors->fg : plainColor;
+				if (color.a == 0) color.a = 255; // the color table of the game has no alpha
+				VideoDriver->BlitGlyph(enlarged.picture, pen + lineRgn.x + enlarged.x, dp.y + lineRgn.y + enlarged.y, enlarged.w, enlarged.h, color);
+			} else if (canvas) {
 				BlitGlyphToCanvas(curGlyph, blitPoint, *canvas, lineRgn.size);
 			} else {
 				size_t pageIdx = AtlasIndex[currChar].pageIdx;
@@ -481,7 +516,8 @@ size_t Font::RenderLine(const String& line, const Region& lineRgn,
 					page->Draw(currChar, Region(blitPoint, curGlyph.size), colors);
 				}
 			}
-			dp.x += curGlyph.advance;
+			pen += curGlyph.advance;
+			dp.x = static_cast<int>(std::ceil(pen));
 		}
 		linePos += i;
 		if (done) break;
@@ -505,6 +541,10 @@ size_t Font::Print(Region rgn, const String& string, ieByte alignment, const Pri
 	if (rgn.size.IsInvalid()) return 0;
 
 	Point p = point ? *point : Point();
+	if (rgn.h < LineHeight && VideoDriver->GuiDensity() > 1) {
+		// the lines of the sharp fonts can be higher than a control: put the letters in the middle of it
+		alignment = (alignment & ~(IE_FONT_ALIGN_TOP | IE_FONT_ALIGN_BOTTOM)) | IE_FONT_ALIGN_MIDDLE | IE_FONT_SINGLE_LINE;
+	}
 	if (alignment & (IE_FONT_ALIGN_MIDDLE | IE_FONT_ALIGN_BOTTOM)) {
 		// we assume that point will be an offset from midde/bottom position
 		Size stringSize;
@@ -540,7 +580,7 @@ size_t Font::Print(Region rgn, const String& string, ieByte alignment, const Pri
 
 size_t Font::StringSizeWidth(const String& string, size_t width, size_t* numChars) const
 {
-	size_t size = 0;
+	float size = 0;
 	size_t i = 0;
 	size_t length = string.length();
 	for (; i < length; ++i) {
@@ -550,7 +590,7 @@ size_t Font::StringSizeWidth(const String& string, size_t width, size_t* numChar
 		}
 
 		const Glyph& curGlyph = GetGlyph(c);
-		ieWord chrW = curGlyph.advance;
+		float chrW = curGlyph.advance;
 		if (i > 0) {
 			chrW -= GetKerningOffset(string[i - 1], string[i]);
 		}
@@ -565,7 +605,7 @@ size_t Font::StringSizeWidth(const String& string, size_t width, size_t* numChar
 	if (numChars) {
 		*numChars = i;
 	}
-	return size;
+	return static_cast<size_t>(std::ceil(size));
 }
 
 Size Font::StringSize(const String& string, StringSizeMetrics* metrics) const
@@ -579,8 +619,8 @@ Size Font::StringSize(const String& string, StringSizeMetrics* metrics) const
 	charCount = i + 1; \
 	val = 0
 
-	ieWord w = 0, lines = 1;
-	ieWord lineW = 0, wordW = 0, spaceW = 0;
+	ieWord lines = 1;
+	float w = 0, lineW = 0, wordW = 0, spaceW = 0;
 	bool newline = false, eos = false, ws = false, forceBreak = false;
 	size_t i = 0, charCount = 0;
 	const Size* stop = metrics ? &metrics->size : nullptr;
@@ -589,7 +629,7 @@ Size Font::StringSize(const String& string, StringSizeMetrics* metrics) const
 		eos = (i == string.length() - 1);
 		ws = std::iswspace(string[i]);
 		if (!ws) {
-			ieWord chrW = curGlyph.advance;
+			float chrW = curGlyph.advance;
 			if (lineW > 0) { // kerning
 				chrW -= GetKerningOffset(string[i - 1], string[i]);
 			}
@@ -654,7 +694,7 @@ Size Font::StringSize(const String& string, StringSizeMetrics* metrics) const
 		if (forceBreak) charCount--;
 		metrics->forceBreak = forceBreak;
 		metrics->numChars = charCount;
-		metrics->size = Size(w, (LineHeight * lines));
+		metrics->size = Size(static_cast<int>(std::ceil(w)), (LineHeight * lines));
 		metrics->numLines = lines;
 		if (InDebugMode(DebugMode::FONTS)) {
 			assert(metrics->numChars <= string.length());
@@ -663,7 +703,7 @@ Size Font::StringSize(const String& string, StringSizeMetrics* metrics) const
 		return metrics->size;
 	}
 
-	return Size(w, (LineHeight * lines));
+	return Size(static_cast<int>(std::ceil(w)), (LineHeight * lines));
 }
 
 }

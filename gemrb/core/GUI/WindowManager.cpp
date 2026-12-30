@@ -72,7 +72,7 @@ WindowManager::WindowManager(PluginHolder<Video> vid, std::shared_ptr<GUIFactory
 	gameWin->SetFlags(Window::Borderless | View::Invisible, BitOp::SET);
 	gameWin->SetFrame(screen);
 
-	HUDBuf = video->CreateBuffer(screen, Video::BufferFormat::DISPLAY_ALPHA);
+	HUDBuf = video->CreateBuffer(screen, Video::BufferFormat::DISPLAY_ALPHA, video->GuiDensity());
 
 	// set the buffer that always gets cleared just in case anything
 	// tries to draw

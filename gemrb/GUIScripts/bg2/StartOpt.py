@@ -2,6 +2,7 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 import GemRB
+import BgturnVersion
 import GUIOPT
 import GUIOPTExtra
 import GameCheck
@@ -23,7 +24,7 @@ def OnLoad():
 		y = GemRB.GetSystemVariable (SV_HEIGHT) - 55
 		w = GemRB.GetSystemVariable (SV_WIDTH)
 	Label = OptionsWindow.CreateLabel(0x0fff0000, 0, y, w, 30, "REALMS", "", IE_FONT_SINGLE_LINE | IE_FONT_ALIGN_CENTER)
-	Label.SetText (GemRB.Version)
+	BgturnVersion.Show (Label)
 
 	SoundButton = OptionsWindow.GetControl(8)
 	GameButton = OptionsWindow.GetControl(9)

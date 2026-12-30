@@ -11,6 +11,7 @@
 #include "Strings/Iconv.h"
 #include "Video/Video.h"
 
+#include <algorithm>
 #include <cerrno>
 #include <cstdint>
 #include <utility>
@@ -24,6 +25,59 @@ const Glyph& TTFFont::AliasBlank(ieWord chr) const
 {
 	const_cast<TTFFont*>(this)->CreateAliasForChar(32, chr);
 	return Font::GetGlyph(chr);
+}
+
+// The small glyph gives the size for the layout. The display shows the glyph with the pixels of the GUI.
+const Glyph& TTFFont::CreateEnlargedGlyph(ieWord chr, FT_UInt index, const Holder<Sprite2D>& spr)
+{
+	const float density = VideoDriver->GuiDensity();
+	float advance = FT_CEIL(face->glyph->advance.x);
+	const int left = face->glyph->bitmap_left;
+	FT_Set_Pixel_Sizes(face, 0, pxSize * VideoDriver->GuiDensity());
+	if (FT_Load_Glyph(face, index, FT_LOAD_NO_HINTING) || FT_Render_Glyph(face->glyph, FT_RENDER_MODE_NORMAL)) {
+		return CreateGlyphForCharSprite(chr, spr, advance, left);
+	}
+
+	const FT_GlyphSlot glyph = face->glyph;
+	const FT_Bitmap& bitmap = glyph->bitmap;
+	advance = static_cast<float>(glyph->linearHoriAdvance) / 65536.0F / density;
+	// the text color changes the white of the letter, but not the black of the edge
+	const int pad = edge && bitmap.width ? VideoDriver->GuiDensity() : 0;
+	const int width = bitmap.width + 2 * pad;
+	const int height = bitmap.rows + 2 * pad;
+	const auto cover = [&bitmap](int x, int y) {
+		const bool inside = x >= 0 && y >= 0 && x < int(bitmap.width) && y < int(bitmap.rows);
+		return inside ? int(bitmap.buffer[ptrdiff_t(y) * bitmap.pitch + x]) : 0;
+	};
+	auto* pixels = static_cast<uint8_t*>(malloc(size_t(width) * height * 4));
+	uint8_t* dest = pixels;
+	for (int y = -pad; y < height - pad; ++y) {
+		for (int x = -pad; x < width - pad; ++x) {
+			const int letter = cover(x, y);
+			int black = 0;
+			for (int dy = -pad; dy <= pad; ++dy) {
+				for (int dx = -pad; dx <= pad; ++dx) {
+					if (dx * dx + dy * dy <= pad * pad) black = std::max(black, cover(x + dx, y + dy));
+				}
+			}
+			const int alpha = letter + black * (255 - letter) / 255;
+			const uint8_t light = pad && alpha ? letter * 255 / alpha : 0xff;
+			*dest++ = light;
+			*dest++ = light;
+			*dest++ = light;
+			*dest++ = alpha;
+		}
+	}
+	static const PixelFormat fmt(4, 0x000000ff, 0x0000ff00, 0x00ff0000, 0xff000000);
+	Glyph::EnlargedGlyph enlarged;
+	enlarged.picture = VideoDriver->CreateSprite(Region(0, 0, width, height), pixels, fmt);
+	enlarged.x = (glyph->bitmap_left - pad) / density;
+	enlarged.y = Baseline - (glyph->bitmap_top + pad) / density;
+	enlarged.w = width / density;
+	enlarged.h = height / density;
+	const Glyph& result = CreateGlyphForCharSprite(chr, spr, advance, left);
+	SetEnlarged(chr, enlarged);
+	return result;
 }
 
 const Glyph& TTFFont::GetGlyph(ieWord chr) const
@@ -79,6 +133,8 @@ const Glyph& TTFFont::GetGlyph(ieWord chr) const
 		return AliasBlank(chr);
 	}
 
+	const int density = VideoDriver->GuiDensity();
+	if (density > 1) FT_Set_Pixel_Sizes(face, 0, pxSize);
 	error = FT_Load_Glyph(face, index, FT_LOAD_DEFAULT | FT_LOAD_TARGET_MONO);
 	if (error) {
 		LogFTError(error);
@@ -157,12 +213,16 @@ const Glyph& TTFFont::GetGlyph(ieWord chr) const
 	// the rendered bitmap is only the ink; the pen has to move by the advance and
 	// the ink has to sit at the left side bearing, or the glyphs run into each other
 	// FIXME: casting away const
+	if (density > 1) return const_cast<TTFFont*>(this)->CreateEnlargedGlyph(chr, index, spr);
 	const Glyph& ret = const_cast<TTFFont*>(this)->CreateGlyphForCharSprite(chr, spr, FT_CEIL(glyph->advance.x), glyph->bitmap_left);
 	return ret;
 }
 
-int TTFFont::GetKerningOffset(ieWord leftChr, ieWord rightChr) const
+float TTFFont::GetKerningOffset(ieWord leftChr, ieWord rightChr) const
 {
+	if (!FT_HAS_KERNING(face)) return 0;
+	const int density = VideoDriver->GuiDensity();
+	if (density > 1) FT_Set_Pixel_Sizes(face, 0, pxSize * density);
 	FT_UInt leftIndex = FT_Get_Char_Index(face, leftChr);
 	FT_UInt rightIndex = FT_Get_Char_Index(face, rightChr);
 	FT_Vector kerning = { 0, 0 };
@@ -173,12 +233,13 @@ int TTFFont::GetKerningOffset(ieWord leftChr, ieWord rightChr) const
 		return 0;
 	}
 	// kerning is in 26.6 format. basically divide by 64 to get the number of pixels.
-	return (int) (-kerning.x / 64);
+	return static_cast<float>(-kerning.x / 64) / density;
 }
 
-TTFFont::TTFFont(Holder<Palette> pal, FT_Face face, int lineheight, int baseline)
-	: Font(std::move(pal), lineheight, baseline, false), face(face)
+TTFFont::TTFFont(Holder<Palette> pal, FT_Face face, int pxSize, int lineheight, int baseline, const FontLook& look)
+	: Font(std::move(pal), lineheight, baseline, false), face(face), pxSize(pxSize), edge(look.edge)
 {
+	plainColor = look.color;
 	FT_Reference_Face(face); // retain the face or the font manager will destroy it
 	// ttf fonts dont produce glyphs for whitespace
 	PixelFormat fmt = PixelFormat::Paletted8Bit(palette);

@@ -141,7 +141,7 @@ void Window::FlagsChanged(unsigned int oldflags)
 void Window::RecreateBuffer()
 {
 	Video::BufferFormat fmt = (flags & AlphaChannel) ? Video::BufferFormat::DISPLAY_ALPHA : Video::BufferFormat::DISPLAY;
-	backBuffer = VideoDriver->CreateBuffer(frame, fmt);
+	backBuffer = VideoDriver->CreateBuffer(frame, fmt, VideoDriver->GuiDensity());
 
 	// the entire window must be invalidated, because the new buffer is blank
 	// TODO: we *could* optimize this to instead blit the old buffer to the new one

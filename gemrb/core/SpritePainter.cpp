@@ -15,21 +15,69 @@
 
 namespace GemRB {
 
+// The pixels of a sprite, or of its picture with more pixels
+struct SpritePainter::Source {
+	Size size;
+	int factor = 1; // pixels for each pixel of the sprite
+	std::vector<Color> pixels;
+
+	explicit Source(const Sprite2D& sprite, int factor = 1)
+		: size(sprite.Frame.size), factor(factor), pixels(size_t(size.w) * size.h)
+	{
+		if (pixels.empty()) return;
+		auto it = sprite.GetIterator();
+		for (Color& c : pixels) {
+			c = it.ReadRGBA();
+			++it;
+		}
+	}
+
+	Region Whole() const { return Region(Point(), size); }
+
+	// The picture with the most pixels
+	static Source Best(const Sprite2D& sprite)
+	{
+		const Sprite2D* enlarged = sprite.Enlarged();
+		return enlarged ? Source(*enlarged, enlarged->Frame.w / std::max(1, sprite.Frame.w)) : Source(sprite);
+	}
+
+	// The picture with this number of pixels
+	static Source Exact(const Sprite2D& sprite, int factor)
+	{
+		Source best = Best(sprite);
+		if (best.factor == factor || best.pixels.empty()) return best;
+		SpritePainter painter(Size(sprite.Frame.w * factor, sprite.Frame.h * factor), 1);
+		painter.DrawScaled(best, best.Whole(), Region(Point(), painter.size), 1.0F);
+		best.size = painter.size;
+		best.factor = factor;
+		best.pixels = std::move(painter.pixels);
+		return best;
+	}
+};
+
+static Region operator*(const Region& r, int factor)
+{
+	return Region(r.x * factor, r.y * factor, r.w * factor, r.h * factor);
+}
+
+SpritePainter::SpritePainter(const Size& s, int factor)
+	: size(std::max(s.w, 1), std::max(s.h, 1)), pixels(size_t(size.w) * size.h, Color(0, 0, 0, 0)), factor(factor)
+{
+	if (factor > 1) big.reset(new SpritePainter(Size(size.w * factor, size.h * factor), 1));
+}
+
 SpritePainter::SpritePainter(const Size& s)
-	: size(std::max(s.w, 1), std::max(s.h, 1)), pixels(size_t(size.w) * size.h, Color(0, 0, 0, 0))
+	: SpritePainter(s, VideoDriver ? VideoDriver->GuiDensity() : 1)
 {}
 
-static std::vector<Color> ReadPixels(const Holder<Sprite2D>& sprite)
+void SpritePainter::Enlarge(const Holder<Sprite2D>& sprite, const Holder<Sprite2D>& source, const Region& part)
 {
-	const size_t count = size_t(sprite->Frame.w) * sprite->Frame.h;
-	std::vector<Color> result(count);
-	if (!count) return result;
-	const Sprite2D& source = *sprite;
-	auto it = source.GetIterator();
-	for (size_t i = 0; i < count; ++i, ++it) {
-		result[i] = it.ReadRGBA();
-	}
-	return result;
+	const int factor = VideoDriver->GuiDensity();
+	if (factor < 2) return;
+	SpritePainter painter(Size(sprite->Frame.w * factor, sprite->Frame.h * factor), 1);
+	const Source from = Source::Best(*source);
+	painter.DrawScaled(from, part * from.factor, Region(Point(), painter.size), 1.0F);
+	sprite->SetEnlarged(painter.Make());
 }
 
 static Color Light(Color c, float light)
@@ -42,6 +90,12 @@ static Color Light(Color c, float light)
 }
 
 void SpritePainter::Put(int x, int y, Color c)
+{
+	Mix(x, y, c);
+	if (big) big->Fill(Region(x, y, 1, 1) * factor, c);
+}
+
+void SpritePainter::Mix(int x, int y, Color c)
 {
 	if (x < 0 || y < 0 || x >= size.w || y >= size.h || !c.a) return;
 	Color& old = pixels[size_t(y) * size.w + x];
@@ -59,8 +113,9 @@ void SpritePainter::Put(int x, int y, Color c)
 void SpritePainter::Fill(const Region& place, const Color& color)
 {
 	for (int y = place.y; y < place.y + place.h; ++y) {
-		for (int x = place.x; x < place.x + place.w; ++x) Put(x, y, color);
+		for (int x = place.x; x < place.x + place.w; ++x) Mix(x, y, color);
 	}
+	if (big) big->Fill(place * factor, color);
 }
 
 void SpritePainter::Blit(const Holder<Sprite2D>& sprite, const Point& p, const Holder<Palette>& palette)
@@ -70,17 +125,29 @@ void SpritePainter::Blit(const Holder<Sprite2D>& sprite, const Point& p, const H
 		source = sprite->copy();
 		source->SetPalette(palette);
 	}
-	const std::vector<Color> from = ReadPixels(source);
-	const int w = sprite->Frame.w;
-	for (int y = 0; y < sprite->Frame.h; ++y) {
-		for (int x = 0; x < w; ++x) Put(p.x + x, p.y + y, from[size_t(y) * w + x]);
+	const Source from(*source);
+	const int w = from.size.w;
+	for (int y = 0; y < from.size.h; ++y) {
+		for (int x = 0; x < w; ++x) Mix(p.x + x, p.y + y, from.pixels[size_t(y) * w + x]);
+	}
+	if (big) {
+		const Source best = Source::Best(*source);
+		big->DrawScaled(best, best.Whole(), Region(p, from.size) * factor, 1.0F);
 	}
 }
 
 void SpritePainter::Scale(const Holder<Sprite2D>& sprite, const Region& part, const Region& place, float light)
 {
+	DrawScaled(Source(*sprite), part, place, light);
+	if (big) {
+		const Source best = Source::Best(*sprite);
+		big->DrawScaled(best, part * best.factor, place * factor, light);
+	}
+}
+
+void SpritePainter::DrawScaled(const Source& from, const Region& part, const Region& place, float light)
+{
 	if (part.w < 1 || part.h < 1 || place.w < 1 || place.h < 1) return;
-	const std::vector<Color> from = ReadPixels(sprite);
 	const float stepX = float(part.w) / place.w;
 	const float stepY = float(part.h) / place.h;
 	constexpr int SAMPLES = 4;
@@ -90,8 +157,8 @@ void SpritePainter::Scale(const Holder<Sprite2D>& sprite, const Region& part, co
 			for (int k = 0; k < SAMPLES * SAMPLES; ++k) {
 				const int sx = part.x + static_cast<int>((x + (k % SAMPLES + 0.5F) / SAMPLES) * stepX);
 				const int sy = part.y + static_cast<int>((y + (k / SAMPLES + 0.5F) / SAMPLES) * stepY);
-				if (sx < 0 || sy < 0 || sx >= sprite->Frame.w || sy >= sprite->Frame.h) continue;
-				const Color& c = from[size_t(sy) * sprite->Frame.w + sx];
+				if (sx < 0 || sy < 0 || sx >= from.size.w || sy >= from.size.h) continue;
+				const Color& c = from.pixels[size_t(sy) * from.size.w + sx];
 				sum[0] += c.r * c.a;
 				sum[1] += c.g * c.a;
 				sum[2] += c.b * c.a;
@@ -100,7 +167,7 @@ void SpritePainter::Scale(const Holder<Sprite2D>& sprite, const Region& part, co
 			if (sum[3] < 1) continue;
 			auto channel = [&sum](int i) { return static_cast<uint8_t>(sum[i] / sum[3] + 0.5F); };
 			const Color c(channel(0), channel(1), channel(2), static_cast<uint8_t>(sum[3] / (SAMPLES * SAMPLES) + 0.5F));
-			Put(place.x + x, place.y + y, Light(c, light));
+			Mix(place.x + x, place.y + y, Light(c, light));
 		}
 	}
 }
@@ -126,14 +193,22 @@ static std::vector<int> Spread(int target, int source, int first, int last)
 
 void SpritePainter::Frame(const Holder<Sprite2D>& sprite, const Region& part, const Region& place, const Edges& edges, float light)
 {
-	const Region source = Region(Point(), sprite->Frame.size).Intersect(part);
+	DrawFrame(Source(*sprite), part, place, edges, light);
+	if (big) {
+		const Edges wide = { edges.left * factor, edges.top * factor, edges.right * factor, edges.bottom * factor };
+		big->DrawFrame(Source::Exact(*sprite, factor), part * factor, place * factor, wide, light);
+	}
+}
+
+void SpritePainter::DrawFrame(const Source& from, const Region& part, const Region& place, const Edges& edges, float light)
+{
+	const Region source = from.Whole().Intersect(part);
 	if (source.w < 1 || source.h < 1 || place.w < 1 || place.h < 1) return;
-	const std::vector<Color> from = ReadPixels(sprite);
 	const std::vector<int> xs = Spread(place.w, source.w, edges.left, edges.right);
 	const std::vector<int> ys = Spread(place.h, source.h, edges.top, edges.bottom);
 	for (int y = 0; y < place.h; ++y) {
-		const Color* row = &from[size_t(source.y + ys[y]) * sprite->Frame.w + source.x];
-		for (int x = 0; x < place.w; ++x) Put(place.x + x, place.y + y, Light(row[xs[x]], light));
+		const Color* row = &from.pixels[size_t(source.y + ys[y]) * from.size.w + source.x];
+		for (int x = 0; x < place.w; ++x) Mix(place.x + x, place.y + y, Light(row[xs[x]], light));
 	}
 }
 
@@ -145,24 +220,37 @@ static float Ramp(int way, int soft)
 
 void SpritePainter::Stamp(const Holder<Sprite2D>& sprite, const Region& part, const Point& p, int soft, float light)
 {
-	const Region source = Region(Point(), sprite->Frame.size).Intersect(part);
-	const std::vector<Color> from = ReadPixels(sprite);
+	DrawStamp(Source(*sprite), part, p, soft, light);
+	if (big) big->DrawStamp(Source::Exact(*sprite, factor), part * factor, Point(p.x * factor, p.y * factor), soft * factor, light);
+}
+
+void SpritePainter::DrawStamp(const Source& from, const Region& part, const Point& p, int soft, float light)
+{
+	const Region source = from.Whole().Intersect(part);
 	for (int y = 0; y < source.h; ++y) {
 		for (int x = 0; x < source.w; ++x) {
-			Color c = Light(from[size_t(source.y + y) * sprite->Frame.w + source.x + x], light);
+			Color c = Light(from.pixels[size_t(source.y + y) * from.size.w + source.x + x], light);
 			const int way = std::min({ x, y, source.w - 1 - x, source.h - 1 - y });
 			c.a = static_cast<uint8_t>(c.a * Ramp(way, soft));
-			Put(p.x + x, p.y + y, c);
+			Mix(p.x + x, p.y + y, c);
 		}
 	}
 }
 
 void SpritePainter::Texture(const Holder<Sprite2D>& sprite, const Region& part, const Region& place, const Size& piece, int soft, float light)
 {
-	const Region source = Region(Point(), sprite->Frame.size).Intersect(part);
+	DrawTexture(Source(*sprite), part, place, piece, soft, light);
+	if (big) {
+		const Size wide(piece.w * factor, piece.h * factor);
+		big->DrawTexture(Source::Exact(*sprite, factor), part * factor, place * factor, wide, soft * factor, light);
+	}
+}
+
+void SpritePainter::DrawTexture(const Source& from, const Region& part, const Region& place, const Size& piece, int soft, float light)
+{
+	const Region source = from.Whole().Intersect(part);
 	const Size full(std::min(piece.w, source.w), std::min(piece.h, source.h));
 	if (full.w <= soft || full.h <= soft) return;
-	const std::vector<Color> from = ReadPixels(sprite);
 	// always the same picture for the same place
 	uint32_t seed = 7;
 	auto random = [&seed](int count) {
@@ -174,10 +262,10 @@ void SpritePainter::Texture(const Holder<Sprite2D>& sprite, const Region& part, 
 			const Point start(source.x + random(source.w - full.w + 1), source.y + random(source.h - full.h + 1));
 			for (int y = std::max(0, -top); y < std::min(full.h, place.h - top); ++y) {
 				for (int x = std::max(0, -left); x < std::min(full.w, place.w - left); ++x) {
-					Color c = Light(from[size_t(start.y + y) * sprite->Frame.w + start.x + x], light);
+					Color c = Light(from.pixels[size_t(start.y + y) * from.size.w + start.x + x], light);
 					// the next pieces cover the right and the lower edge
 					c.a = static_cast<uint8_t>(c.a * std::min(Ramp(x, soft), Ramp(y, soft)));
-					Put(place.x + left + x, place.y + top + y, c);
+					Mix(place.x + left + x, place.y + top + y, c);
 				}
 			}
 		}
@@ -187,6 +275,7 @@ void SpritePainter::Texture(const Holder<Sprite2D>& sprite, const Region& part, 
 void SpritePainter::Fade(float strength)
 {
 	for (Color& c : pixels) c.a = static_cast<uint8_t>(c.a * Clamp(strength, 0.0F, 1.0F));
+	if (big) big->Fade(strength);
 }
 
 Holder<Sprite2D> SpritePainter::Make(const Point& origin) const
@@ -197,7 +286,9 @@ Holder<Sprite2D> SpritePainter::Make(const Point& origin) const
 		const Color& c = pixels[i];
 		data[i] = c.r | (uint32_t(c.g) << 8) | (uint32_t(c.b) << 16) | (uint32_t(c.a) << 24);
 	}
-	return VideoDriver->CreateSprite(Region(origin, size), data, format);
+	Holder<Sprite2D> sprite = VideoDriver->CreateSprite(Region(origin, size), data, format);
+	if (big) sprite->SetEnlarged(big->Make());
+	return sprite;
 }
 
 }

@@ -364,6 +364,24 @@ def AddRow13 (Window, controlIDs):
 	controlIDs["13"] = SLOT13
 	controlIDs["13t"] = SLOT13 + 1
 
+def AddSlot9 (Window, controlIDs):
+	"""The window of BG1 has eight rows of one slot. Make the rows closer and add a row for the slot 9."""
+
+	rows = [("1", 5), ("2", 6), ("3", 7), ("4", 8), ("5", 9), ("6", 11), ("7", 22), ("8", 27)]
+	pitch = 26
+	top = Window.GetControl (rows[0][1] + 0x10000000).GetFrame ()["y"] - 2
+	for row, (slot, label) in enumerate (rows):
+		for cid in (controlIDs[slot], controlIDs[slot + "t"], label + 0x10000000):
+			control = Window.GetControl (cid)
+			frame = control.GetFrame ()
+			height = min (frame["h"], pitch)
+			control.SetFrame ({ 'x' : frame["x"], 'y' : top + row * pitch + (pitch - height) // 2, 'w' : frame["w"], 'h' : height })
+	box = Window.GetControl (controlIDs["8"]).GetFrame ()
+	text = Window.GetControl (controlIDs["8t"]).GetFrame ()
+	Window.CreateButton (controlIDs["9"], box["x"], box["y"] + pitch, box["w"], box["h"]).SetSprites ("GMPPARBC", 3, 1, 2, 0, 0)
+	Window.CreateButton (controlIDs["9t"], text["x"], text["y"] + pitch, text["w"], text["h"])
+	Window.CreateLabel (28 + 0x10000000, text["x"], text["y"] + pitch, text["w"], text["h"], "STONESML", "", IE_FONT_ALIGN_RIGHT | IE_FONT_ALIGN_MIDDLE)
+
 def OpenGUIEnhancementsWindow ():
 	title = [
 		"",
@@ -432,6 +450,9 @@ def OpenGUIEnhancementsWindow ():
 	# the game has their folder. The slots 9 and 10 are the fifth row of the window (BG2, BGT).
 	# The slot 11 is above the first row. The slot 12 is new: it goes to the right of the slot 11.
 	optional = []
+	if GemRB.GetVar ("High Resolution GUI Set"):
+		guiText = "Show sharp pictures and texts on a large screen. Clear the box to show the classic GUI. A change works after a restart of the game."
+		optional.append (("High Resolution GUI", guiText, 'High Resolution GUI', None))
 	if GemRB.GetVar ("Improved Icons Set"):
 		iconText = "Show the improved icons for spells, scrolls and items. Clear the box to show the original icons. The change shows at once."
 		def SelectIconSet ():
@@ -473,6 +494,8 @@ def OpenGUIEnhancementsWindow ():
 	if GameCheck.IsPST ():
 		optional = []
 	fancyText = "Fill the area of a spell with slow waves of color while you select the target. Clear the box to show a soft fill with a bright border. The change shows at once."
+	if GameCheck.IsBG1 () and optional:
+		AddSlot9 (Window, controlIDs)
 	free = [slot for slot in ("7", "8", "9", "10", "11") if controlIDs.get (slot) and Window.GetControl (controlIDs[slot])]
 	if "11" in free:
 		free += ["12", "13"]

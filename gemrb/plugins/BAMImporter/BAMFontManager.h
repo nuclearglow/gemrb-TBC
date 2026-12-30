@@ -27,7 +27,7 @@ public:
 
 	bool Import(DataStream* stream) override;
 
-	Holder<Font> GetFont(ieWord pxSize, FontStyle style, bool background) override;
+	Holder<Font> GetFont(ieWord pxSize, FontStyle style, bool background, const FontLook& look) override;
 };
 
 }

@@ -170,7 +170,10 @@ int SDL20VideoDriver::CreateSDLDisplay(const char* title, bool vsync)
 	SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 2);
 #endif
 
-	window = SDL_CreateWindow(title, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, screenSize.w, screenSize.h, winFlags);
+	const auto& config = core->config;
+	const int windowW = config.WindowWidth ? config.WindowWidth : screenSize.w * guiDensity;
+	const int windowH = config.WindowHeight ? config.WindowHeight : screenSize.h * guiDensity;
+	window = SDL_CreateWindow(title, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, windowW, windowH, winFlags);
 	if (window == NULL) {
 		Log(ERROR, "SDL 2 Driver", "couldn't create window: {}", SDL_GetError());
 		return GEM_ERROR;
@@ -320,18 +323,18 @@ void SDL20VideoDriver::CalculateCustomFullscreen(const SDL_DisplayMode* mode)
 	customFullscreenSize = { width, screenSize.h };
 }
 
-VideoBuffer* SDL20VideoDriver::NewVideoBuffer(const Region& r, BufferFormat fmt)
+VideoBuffer* SDL20VideoDriver::NewVideoBuffer(const Region& r, BufferFormat fmt, int density)
 {
 	Uint32 format = SDLPixelFormatFromBufferFormat(fmt, renderer);
 	if (format == SDL_PIXELFORMAT_UNKNOWN)
 		return nullptr;
 
-	SDL_Texture* tex = SDL_CreateTexture(renderer, format, SDL_TEXTUREACCESS_TARGET, r.w, r.h);
+	SDL_Texture* tex = SDL_CreateTexture(renderer, format, SDL_TEXTUREACCESS_TARGET, r.w * density, r.h * density);
 	if (tex == nullptr) {
 		Log(ERROR, "SDL 2", "{}", SDL_GetError());
 		return nullptr;
 	}
-	return new SDLTextureVideoBuffer(r.origin, tex, fmt, renderer);
+	return new SDLTextureVideoBuffer(r.origin, tex, fmt, renderer, density);
 }
 
 void SDL20VideoDriver::SwapBuffers(VideoBuffers& buffers)
@@ -425,6 +428,12 @@ SDLVideoDriver::vid_buf_t* SDL20VideoDriver::CurrentStencilBuffer() const
 	return std::static_pointer_cast<SDLTextureVideoBuffer>(stencilBuffer)->GetTexture();
 }
 
+int SDL20VideoDriver::MakeCurrentTarget() const
+{
+	assert(drawingBuffer);
+	return static_cast<const SDLTextureVideoBuffer*>(drawingBuffer)->MakeTarget();
+}
+
 int SDL20VideoDriver::UpdateRenderTarget(const Color* color, BlitFlags flags)
 {
 	// TODO: add support for BlitFlags::HALFTRANS, BlitFlags::COLOR_MOD, and others (no use for them ATM)
@@ -435,7 +444,7 @@ int SDL20VideoDriver::UpdateRenderTarget(const Color* color, BlitFlags flags)
 	// Each blit calls this function. SDL 2 does nothing when the target is the same.
 	// sdl2-compat sets the view of the target again each time: do not call it then.
 	if (SDL_GetRenderTarget(renderer) != target) {
-		int ret = SDL_SetRenderTarget(renderer, target);
+		int ret = MakeCurrentTarget();
 		if (ret != 0) {
 			Log(ERROR, "SDLVideo", "{}", SDL_GetError());
 			return ret;
@@ -467,8 +476,23 @@ int SDL20VideoDriver::UpdateRenderTarget(const Color* color, BlitFlags flags)
 
 void SDL20VideoDriver::BlitSpriteNativeClipped(const SDLTextureSprite2D* spr, const Region& src, const Region& dst, BlitFlags flags, const SDL_Color* tint)
 {
+#if SDL_VERSION_ATLEAST(2, 0, 12)
+	const Sprite2D* enlarged = drawingBuffer->Density() > 1 && !(flags & BlitFlags::STENCIL_MASK) ? spr->Enlarged() : nullptr;
+	if (enlarged) {
+		const SDLTextureSprite2D& big = static_cast<const SDLTextureSprite2D*>(enlarged)->Shaded(flags);
+		flags &= ~big.PrepareForRendering(flags, reinterpret_cast<const Color*>(tint));
+		// it has soft edges: the small sprite can have a color key instead
+		if (!(flags & BlitFlags::BLEND_MASK)) flags |= BlitFlags::BLENDED;
+		SDL_Texture* bigTexture = big.GetTexture(renderer);
+		SDL_SetTextureScaleMode(bigTexture, SDL_ScaleModeLinear);
+		const int scaleX = big.Frame.w / spr->Frame.w;
+		const int scaleY = big.Frame.h / spr->Frame.h;
+		BlitSpriteNativeClipped(bigTexture, Region(src.x * scaleX, src.y * scaleY, src.w * scaleX, src.h * scaleY), dst, flags, tint);
+		return;
+	}
+#endif
 	flags &= ~spr->PrepareForRendering(flags, reinterpret_cast<const Color*>(tint));
-	SDL_Texture* tex = spr->GetTexture(renderer);
+	SDL_Texture* tex = spr->GetTexture(renderer, drawingBuffer->Density() > 1);
 	BlitSpriteNativeClipped(tex, src, dst, flags, tint);
 }
 
@@ -524,7 +548,7 @@ void SDL20VideoDriver::BlitSpriteNativeClipped(SDL_Texture* texSprite, const Reg
 			}
 			SDL_SetTextureAlphaMod(ScratchBuffer(), alpha);
 		}
-		SDL_SetRenderTarget(renderer, CurrentRenderBuffer());
+		MakeCurrentTarget();
 		SetTextureBlendMode(ScratchBuffer(), flags);
 		ret = SDL_RenderCopy(renderer, ScratchBuffer(), &drect, &drect);
 	} else {
@@ -538,13 +562,28 @@ void SDL20VideoDriver::BlitSpriteNativeClipped(SDL_Texture* texSprite, const Reg
 	}
 }
 
+void SDL20VideoDriver::BlitGlyph(const Holder<Sprite2D>& glyph, float x, float y, float w, float h, const Color& tint)
+{
+#if SDL_VERSION_ATLEAST(2, 0, 12)
+	UpdateRenderTarget();
+	Perf::Add("blit");
+	SDL_Texture* tex = static_cast<const SDLTextureSprite2D*>(glyph.get())->GetTexture(renderer);
+	SDL_SetTextureScaleMode(tex, SDL_ScaleModeLinear);
+	SDL_SetTextureBlendMode(tex, SDL_BLENDMODE_BLEND);
+	SDL_SetTextureColorMod(tex, tint.r, tint.g, tint.b);
+	SDL_SetTextureAlphaMod(tex, tint.a);
+	const SDL_FRect dst = { x, y, w, h };
+	SDL_RenderCopyF(renderer, tex, nullptr, &dst);
+#endif
+}
+
 void SDL20VideoDriver::BlitVideoBuffer(const VideoBufferPtr& buf, const Point& p, BlitFlags flags, Color tint)
 {
 	auto tex = static_cast<SDLTextureVideoBuffer&>(*buf).GetTexture();
 	const Region& r = buf->Rect();
 	Point origin = r.origin + p;
 
-	const Region& srect = { 0, 0, r.w, r.h };
+	const Region& srect = { 0, 0, r.w * buf->Density(), r.h * buf->Density() };
 	const Region& drect = { origin, r.size };
 	BlitSpriteNativeClipped(tex, srect, drect, flags, reinterpret_cast<const SDL_Color*>(&tint));
 }
@@ -563,7 +602,10 @@ void SDL20VideoDriver::ComposeBuffer(const VideoBufferPtr& buf)
 void SDL20VideoDriver::BlitVideoBufferFully(const VideoBufferPtr& buf, BlitFlags flags, Color tint)
 {
 	auto tex = static_cast<SDLTextureVideoBuffer&>(*buf).GetTexture();
-	BlitSpriteNativeClipped(tex, buf->Rect(), drawingBuffer->Rect(), flags, reinterpret_cast<const SDL_Color*>(&tint));
+	const int density = buf->Density();
+	const Region& r = buf->Rect();
+	const Region source(r.x * density, r.y * density, r.w * density, r.h * density);
+	BlitSpriteNativeClipped(tex, source, drawingBuffer->Rect(), flags, reinterpret_cast<const SDL_Color*>(&tint));
 }
 
 int SDL20VideoDriver::RenderCopyShaded(SDL_Texture* texture, const SDL_Rect* srcrect,
@@ -867,7 +909,20 @@ Holder<Sprite2D> SDL20VideoDriver::GetScreenshot(Region r, const VideoBufferPtr&
 	SDLTextureSprite2D* screenshot = new SDLTextureSprite2D(Region(0, 0, Width, Height), fmt);
 
 	SDL_Texture* target = SDL_GetRenderTarget(renderer);
-	if (buf) {
+	SDL_Texture* reduced = nullptr;
+	if (buf && buf->Density() > 1) {
+		// the picture has the size of the buffer, not its pixels
+		auto texture = static_cast<SDLTextureVideoBuffer*>(buf.get())->GetTexture();
+		const int density = buf->Density();
+		const SDL_Rect source = { rect.x * density, rect.y * density, int(Width) * density, int(Height) * density };
+		Uint32 format = 0;
+		SDL_QueryTexture(texture, &format, nullptr, nullptr, nullptr);
+		reduced = SDL_CreateTexture(renderer, format, SDL_TEXTUREACCESS_TARGET, Width, Height);
+		SDL_SetRenderTarget(renderer, reduced);
+		SDL_SetTextureBlendMode(texture, SDL_BLENDMODE_NONE);
+		SDL_RenderCopy(renderer, texture, &source, nullptr);
+		rect = { 0, 0, int(Width), int(Height) };
+	} else if (buf) {
 		auto texture = static_cast<SDLTextureVideoBuffer*>(buf.get())->GetTexture();
 		SDL_SetRenderTarget(renderer, texture);
 	} else {
@@ -877,7 +932,9 @@ Holder<Sprite2D> SDL20VideoDriver::GetScreenshot(Region r, const VideoBufferPtr&
 	SDL_Surface* surface = screenshot->GetSurface();
 	SDL_RenderReadPixels(renderer, &rect, SDL_PIXELFORMAT_BGR24, surface->pixels, surface->pitch);
 
-	SDL_SetRenderTarget(renderer, target);
+	// UpdateRenderTarget sets a buffer with more pixels again, with its scale
+	SDL_SetRenderTarget(renderer, guiDensity > 1 ? nullptr : target);
+	if (reduced) SDL_DestroyTexture(reduced);
 
 	return Holder<Sprite2D>(screenshot);
 }
@@ -1211,7 +1268,8 @@ void SDL20VideoDriver::SetTextInputRegion(const Region& screenRgn)
 	SDL_Point end = { rect.x + rect.w, rect.y + rect.h };
 	SDL_RenderLogicalToWindow(renderer, rect.x, rect.y, &rect.x, &rect.y);
 	SDL_RenderLogicalToWindow(renderer, end.x, end.y, &end.x, &end.y);
-	SDL_SetRenderTarget(renderer, target);
+	// UpdateRenderTarget sets a buffer with more pixels again, with its scale
+	SDL_SetRenderTarget(renderer, guiDensity > 1 ? nullptr : target);
 	rect.w = end.x - rect.x;
 	rect.h = end.y - rect.y;
 #endif

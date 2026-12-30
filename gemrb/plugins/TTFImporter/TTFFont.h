@@ -5,6 +5,7 @@
 #ifndef __GemRB__TTFFont__
 #define __GemRB__TTFFont__
 
+#include "FontManager.h"
 #include "Freetype.h"
 #include "Holder.h"
 
@@ -15,15 +16,18 @@ namespace GemRB {
 class TTFFont : public Font {
 private:
 	FT_Face face = nullptr;
+	int pxSize = 0;
+	bool edge = false;
 
 	const Glyph& AliasBlank(ieWord chr) const;
+	const Glyph& CreateEnlargedGlyph(ieWord chr, FT_UInt index, const Holder<Sprite2D>& spr);
 
 public:
-	TTFFont(Holder<Palette> pal, FT_Face face, int lineheight, int baseline);
+	TTFFont(Holder<Palette> pal, FT_Face face, int pxSize, int lineheight, int baseline, const FontLook& look);
 	~TTFFont(void) override;
 
 	const Glyph& GetGlyph(ieWord chr) const override;
-	int GetKerningOffset(ieWord leftChr, ieWord rightChr) const override;
+	float GetKerningOffset(ieWord leftChr, ieWord rightChr) const override;
 };
 
 }

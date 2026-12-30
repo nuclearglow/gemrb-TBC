@@ -2662,7 +2662,7 @@ PyDoc_STRVAR(GemRB_Control_SetFont__doc,
   * FontResref - a .bam resref which must be listed in fonts.2da\n\
   * which - for textareas set to 1 if you want to set the initials font\n\
 \n\
-**Return value:** N/A\n\
+**Return value:** bool, false if the game does not have this font (the old font stays)\n\
 \n\
 **See also:** [Window_CreateLabel](Window_CreateLabel.md)");
 
@@ -2675,6 +2675,10 @@ static PyObject* GemRB_Control_SetFont(PyObject* self, PyObject* args)
 	const Control* ctrl = GetView<Control>(self);
 	ABORT_IF_NULL(ctrl);
 	ResRef fontRef = ResRefFromPy(FontResRef);
+	if (!core->GetFont(fontRef)) {
+		// not each game and each GUI density has all fonts: keep the old font
+		Py_RETURN_FALSE;
+	}
 	if (ctrl->ControlType == IE_GUI_BUTTON) {
 		Button* button = GetView<Button>(self);
 		button->SetFont(core->GetFont(fontRef));
@@ -2686,7 +2690,7 @@ static PyObject* GemRB_Control_SetFont(PyObject* self, PyObject* args)
 		textArea->SetFont(core->GetFont(fontRef), which);
 	}
 
-	Py_RETURN_NONE;
+	Py_RETURN_TRUE;
 }
 
 PyDoc_STRVAR(GemRB_Button_SetAnchor__doc,

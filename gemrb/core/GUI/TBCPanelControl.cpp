@@ -43,6 +43,7 @@
 #include <climits>
 #include <cmath>
 #include <cstdlib>
+#include <map>
 #include <memory>
 #include <string>
 #include <unordered_map>
@@ -106,7 +107,7 @@ namespace {
 	constexpr char16_t CASTING_ICON_CHR = 180 + 66;
 
 	// Makes the icon of a spell smaller, on a dark ground. The empty edges of the picture do not show.
-	Holder<Sprite2D> MakeSpellIcon(const Holder<Sprite2D>& sprite)
+	Holder<Sprite2D> MakeSpellIcon(const Sprite2D* sprite, const int size)
 	{
 		constexpr int samples = 8; // in each direction, for each pixel
 		int w = sprite->Frame.w;
@@ -130,12 +131,12 @@ namespace {
 		if (x1 < 0) return nullptr;
 
 		// the visible part is in the middle of the icon and keeps its proportions
-		float scale = static_cast<float>(std::max(x1 - x0, y1 - y0) + 1) / STATE_ICON_SIZE;
-		float left = (x0 + x1 + 1 - STATE_ICON_SIZE * scale) / 2.0f;
-		float top = (y0 + y1 + 1 - STATE_ICON_SIZE * scale) / 2.0f;
-		uint32_t* pixels = static_cast<uint32_t*>(malloc(STATE_ICON_SIZE * STATE_ICON_SIZE * 4));
-		for (int y = 0; y < STATE_ICON_SIZE; y++) {
-			for (int x = 0; x < STATE_ICON_SIZE; x++) {
+		float scale = static_cast<float>(std::max(x1 - x0, y1 - y0) + 1) / size;
+		float left = (x0 + x1 + 1 - size * scale) / 2.0f;
+		float top = (y0 + y1 + 1 - size * scale) / 2.0f;
+		uint32_t* pixels = static_cast<uint32_t*>(malloc(size * size * 4));
+		for (int y = 0; y < size; y++) {
+			for (int x = 0; x < size; x++) {
 				uint32_t r = 0;
 				uint32_t g = 0;
 				uint32_t b = 0;
@@ -150,11 +151,11 @@ namespace {
 					b += c.b;
 				}
 				constexpr uint32_t count = samples * samples;
-				pixels[y * STATE_ICON_SIZE + x] = (r / count) | ((g / count) << 8) | ((b / count) << 16) | 0xff000000;
+				pixels[y * size + x] = (r / count) | ((g / count) << 8) | ((b / count) << 16) | 0xff000000;
 			}
 		}
 		static const PixelFormat fmt(4, 0x000000ff, 0x0000ff00, 0x00ff0000, 0xff000000);
-		return VideoDriver->CreateSprite(Region(0, 0, STATE_ICON_SIZE, STATE_ICON_SIZE), pixels, fmt);
+		return VideoDriver->CreateSprite(Region(0, 0, size, size), pixels, fmt);
 	}
 
 	// B138: the status icons at the lower left corner of a lane picture. The rows are the same as on the
@@ -519,6 +520,7 @@ namespace {
 		Holder<Sprite2D> arrows; // GUILSOP cycle 7 frame 0: the button "Save" with two arrows
 		Holder<Font> big; // REALMS
 		Holder<Font> small; // STONSML
+		Holder<Font> round; // LANE, only in fontshd.2da
 		Holder<Sprite2D> stone; // GUWBTP38, can be missing
 		Holder<Palette> bigPalette; // the palette of REALMS
 		Holder<Sprite2D> ring;
@@ -553,6 +555,7 @@ namespace {
 			art->arrows = gamedata->GetBAMSprite(ResRef("GUILSOP"), 7, 0, true);
 			art->big = core->GetFont(ResRef("REALMS"));
 			art->small = core->GetFont(ResRef("STONSML"));
+			art->round = core->GetFont(ResRef("LANE"));
 			art->stone = LoadImage("GUWBTP38");
 			if (!HasSize(art->stone, 67, 228)) {
 				art->stone = nullptr;
@@ -572,10 +575,43 @@ namespace {
 		VideoDriver->BlitSprite(spr, src, dest, BlitFlags::BLENDED);
 	}
 
+	// The same disc as a picture with the pixels of the GUI. There are few colors and sizes.
+	void FillSharpDisc(const Point& c, float r, const Color& color, float offX, float offY)
+	{
+		static auto* discs = new std::map<std::pair<int, uint32_t>, Holder<Sprite2D>>();
+		const int density = VideoDriver->GuiDensity();
+		const int half = static_cast<int>(std::ceil(r)) + 1;
+		auto& disc = (*discs)[{ static_cast<int>(r * 100), color.Packed() }];
+		if (!disc) {
+			auto draw = [&](int scale) {
+				constexpr int SAMPLES = 4;
+				const int size = 2 * half * scale;
+				auto* pixels = static_cast<uint32_t*>(malloc(size_t(size) * size * 4));
+				for (int i = 0; i < size * size; ++i) {
+					int inside = 0;
+					for (int k = 0; k < SAMPLES * SAMPLES; ++k) {
+						const float dx = (i % size + (k % SAMPLES + 0.5F) / SAMPLES) / scale - half;
+						const float dy = (i / size + (k / SAMPLES + 0.5F) / SAMPLES) / scale - half;
+						if (dx * dx + dy * dy <= r * r) inside++;
+					}
+					const uint32_t alpha = color.a * inside / (SAMPLES * SAMPLES);
+					pixels[i] = color.r | (uint32_t(color.g) << 8) | (uint32_t(color.b) << 16) | (alpha << 24);
+				}
+				static const PixelFormat fmt(4, 0x000000ff, 0x0000ff00, 0x00ff0000, 0xff000000);
+				return VideoDriver->CreateSprite(Region(0, 0, size, size), pixels, fmt);
+			};
+			disc = draw(1);
+			disc->SetEnlarged(draw(density));
+		}
+		// the center is in the middle of the pixel c
+		VideoDriver->BlitGlyph(disc->EnlargedHolder(), c.x + 0.5F + offX - half, c.y + 0.5F + offY - half, 2 * half, 2 * half, ColorWhite);
+	}
+
 	// A round disc with smooth edges. The center is the middle of the pixel c plus the offset.
 	// Each pixel gets the part of its 4 x 4 samples that are in the disc as alpha.
 	void FillDisc(const Point& c, float r, const Color& color, float offX = 0.0f, float offY = 0.0f)
 	{
+		if (VideoDriver->GuiDensity() > 1) return FillSharpDisc(c, r, color, offX, offY);
 		float cx = c.x + 0.5f + offX;
 		float cy = c.y + 0.5f + offY;
 		int x0 = static_cast<int>(std::floor(cx - r));
@@ -628,25 +664,36 @@ namespace {
 		const RGBAf& At(int x, int y) const { return px[y * w + x]; }
 	};
 
-	// A part of a picture of the game, read one time.
+	// A part of a picture of the game, read one time. It can have more pixels.
 	struct Texture {
+		int factor = 1;
 		int w = 0;
 		int h = 0;
 		std::vector<Color> px;
 
-		Texture(const Holder<Sprite2D>& spr, const Region& src)
-			: w(src.w), h(src.h), px(static_cast<size_t>(src.w * src.h))
+		Texture(const Holder<Sprite2D>& small, const Region& part)
 		{
+			const Sprite2D* spr = small->Enlarged();
+			if (spr) {
+				factor = spr->Frame.w / small->Frame.w;
+			} else {
+				spr = small.get();
+			}
+			const Region src(part.x * factor, part.y * factor, part.w * factor, part.h * factor);
+			w = src.w;
+			h = src.h;
+			px.resize(static_cast<size_t>(w * h));
 			for (int y = 0; y < h; y++) {
 				for (int x = 0; x < w; x++) {
 					px[y * w + x] = spr->GetPixel(Point(src.x + x, src.y + y));
 				}
 			}
 		}
-		const Color& At(int x, int y) const
+		// a point in pixels of the small picture
+		const Color& At(float px1, float py1) const
 		{
-			x = std::max(0, std::min(w - 1, x));
-			y = std::max(0, std::min(h - 1, y));
+			const int x = std::max(0, std::min(w - 1, static_cast<int>(std::floor(px1 * factor))));
+			const int y = std::max(0, std::min(h - 1, static_cast<int>(std::floor(py1 * factor))));
 			return px[y * w + x];
 		}
 	};
@@ -771,10 +818,10 @@ namespace {
 		RGBf Stone(float x, float y) const
 		{
 			if (!stoneLeft) return ToRGB(Color(90, 74, 52, 255));
-			int tx = static_cast<int>(std::floor(x + 60.0f));
-			int ty = static_cast<int>(std::floor(y + 60.0f));
-			if (tx < 60) return ToRGB(stoneLeft->At(tx, ty));
-			return ToRGB(stoneRight->At(59 - (tx - 60), ty)); // mirrored
+			const float tx = x + 60.0f;
+			const float ty = y + 60.0f;
+			if (tx < 60.0f) return ToRGB(stoneLeft->At(tx, ty));
+			return ToRGB(stoneRight->At(120.0f - tx, ty)); // mirrored
 		}
 
 		RGBf Rod(float x, float y, float d) const
@@ -782,8 +829,8 @@ namespace {
 			// x = 0 of the strip is at the top, the strip goes counterclockwise
 			float angle = std::atan2(-x, -y);
 			if (angle < 0.0f) angle += 6.2831853f;
-			int sx = static_cast<int>(angle / 6.2831853f * RING_ROD_LEN) % RING_ROD_LEN;
-			int row = static_cast<int>(std::floor(d - RING_GROUND_R));
+			const float sx = std::fmod(angle / 6.2831853f * RING_ROD_LEN, static_cast<float>(RING_ROD_LEN));
+			const float row = d - RING_GROUND_R;
 			for (int q = 0; q < 4; q++) {
 				int start = (2 * q + 1) * RING_ROD_LEN / 8 - 10;
 				if (sx >= start && sx < start + 20) {
@@ -795,9 +842,9 @@ namespace {
 
 		RGBf Ground(float x, float y) const
 		{
-			int tx = static_cast<int>(std::floor(x + 51.0f));
-			int ty = static_cast<int>(std::floor(y + 51.0f));
-			return ty < 51 ? ToRGB(upper.At(tx, ty)) : ToRGB(lower.At(tx, ty - 51));
+			const float tx = x + 51.0f;
+			const float ty = y + 51.0f;
+			return ty < 51.0f ? ToRGB(upper.At(tx, ty)) : ToRGB(lower.At(tx, ty - 51.0f));
 		}
 	};
 
@@ -818,18 +865,18 @@ namespace {
 	}
 
 	// The ring with 4 x 4 samples for each pixel. The sprite has RING_PAD pixels around the circle.
-	Holder<Sprite2D> MakeRing(const LaneArt& art)
+	Holder<Sprite2D> MakeRing(const LaneArt& art, int scale)
 	{
 		RingPainter painter(art);
-		int size = RING_D + 2 * RING_PAD;
+		int size = (RING_D + 2 * RING_PAD) * scale;
 		Canvas canvas(size, size);
 		for (int y = 0; y < size; y++) {
 			for (int x = 0; x < size; x++) {
 				RGBAf sum;
 				for (int sy = 0; sy < 4; sy++) {
 					for (int sx = 0; sx < 4; sx++) {
-						RGBAf s = painter.Sample(x - RING_PAD - RING_R + (sx + 0.5f) / 4.0f,
-									 y - RING_PAD - RING_R + (sy + 0.5f) / 4.0f);
+						RGBAf s = painter.Sample((x + (sx + 0.5f) / 4.0f) / scale - RING_PAD - RING_R,
+									 (y + (sy + 0.5f) / 4.0f) / scale - RING_PAD - RING_R);
 						sum.r += s.r / 16.0f;
 						sum.g += s.g / 16.0f;
 						sum.b += s.b / 16.0f;
@@ -958,7 +1005,9 @@ namespace {
 	void DrawRound(LaneArt& art, const Region& cell)
 	{
 		if (!art.ring) {
-			art.ring = MakeRing(art);
+			art.ring = MakeRing(art, 1);
+			const int density = VideoDriver->GuiDensity();
+			if (density > 1) art.ring->SetEnlarged(MakeRing(art, density));
 			art.word = MakeText(art, u"ROUND", art.wordInk);
 		}
 		if (art.numberRound != core->tbcManager.roundTurnBased) {
@@ -970,6 +1019,14 @@ namespace {
 		}
 		int cx = cell.x + RING_R;
 		int cy = cell.y + RING_R;
+		if (art.round) {
+			// a font with more pixels
+			const int height = art.round->LineHeight;
+			constexpr ieByte align = IE_FONT_ALIGN_CENTER | IE_FONT_ALIGN_MIDDLE | IE_FONT_SINGLE_LINE;
+			art.round->Print(Region(cell.x, cy - height - 1, RING_D, height), u"ROUND", align);
+			art.round->Print(Region(cell.x, cy + 1, RING_D, height), RoundNumber(), align);
+			return;
+		}
 		if (!art.word || !art.number) {
 			// no palette for the small text: the font at its size
 			ieByte align = IE_FONT_ALIGN_CENTER | IE_FONT_ALIGN_MIDDLE;
@@ -1522,7 +1579,12 @@ Holder<Sprite2D> TBCPanelControl::CastingSpellIcon(const Actor* actor)
 			picture = gamedata->GetBAMSprite(spell->ext_headers[0].memorisedIcon, 0, 0, true);
 		}
 		if (picture) {
-			icon = MakeSpellIcon(picture);
+			icon = MakeSpellIcon(picture.get(), STATE_ICON_SIZE);
+			const int density = VideoDriver->GuiDensity();
+			if (icon && density > 1) {
+				const Sprite2D* enlarged = picture->Enlarged();
+				icon->SetEnlarged(MakeSpellIcon(enlarged ? enlarged : picture.get(), STATE_ICON_SIZE * density));
+			}
 		}
 		gamedata->FreeSpell(spell, actor->SpellResRef, false);
 	}
@@ -1723,9 +1785,49 @@ static void DrawCameraButton()
 
 	const bool on = GameControl::CameraFollows();
 	const Point at(button.x + (button.w - GLYPH_W) / 2, button.y + (button.h - GLYPH_H) / 2);
-	for (int y = 0; y < GLYPH_H; y++) {
-		// the colours of the pictures on the small buttons: blue steel, light from above
-		const Color steel = on ? Color(226 - 8 * y, 240 - 7 * y, 252 - 5 * y, 255) : Color(112 - 3 * y, 114 - 3 * y, 118 - 3 * y, 255);
+	// the colours of the pictures on the small buttons: blue steel, light from above
+	const auto steelAt = [on](int y) {
+		return on ? Color(226 - 8 * y, 240 - 7 * y, 252 - 5 * y, 255) : Color(112 - 3 * y, 114 - 3 * y, 118 - 3 * y, 255);
+	};
+	const int density = VideoDriver->GuiDensity();
+	if (density > 1) {
+		static Holder<Sprite2D> sharp[2];
+		Holder<Sprite2D>& camera = sharp[on];
+		if (!camera) {
+			// between the middles of the pixels of the glyph, the shape is a smooth line
+			const auto pixel = [](int x, int y) {
+				return x >= 0 && y >= 0 && x < GLYPH_W && y < GLYPH_H && glyph[y][x] == '#' ? 1.0F : 0.0F;
+			};
+			const auto cover = [&pixel, density](float x, float y) {
+				x -= 0.5F;
+				y -= 0.5F;
+				const int x0 = static_cast<int>(std::floor(x));
+				const int y0 = static_cast<int>(std::floor(y));
+				const float fx = x - x0;
+				const float fy = y - y0;
+				const float top = pixel(x0, y0) * (1 - fx) + pixel(x0 + 1, y0) * fx;
+				const float bottom = pixel(x0, y0 + 1) * (1 - fx) + pixel(x0 + 1, y0 + 1) * fx;
+				return Clamp((top * (1 - fy) + bottom * fy - 0.5F) * density + 0.5F, 0.0F, 1.0F);
+			};
+			const Size size((GLYPH_W + 1) * density, (GLYPH_H + 1) * density);
+			auto* pixels = static_cast<uint32_t*>(malloc(size_t(size.Area()) * 4));
+			for (int i = 0; i < size.Area(); ++i) {
+				const float x = (i % size.w + 0.5F) / density;
+				const float y = (i / size.w + 0.5F) / density;
+				const float shape = cover(x, y);
+				const float shadow = cover(x - 1, y - 1);
+				const float alpha = shape + shadow * (1 - shape);
+				const Color steel = steelAt(std::min(int(y), GLYPH_H - 1));
+				const auto part = [&](uint8_t c) { return alpha > 0 ? static_cast<uint32_t>(c * shape / alpha) : 0; };
+				pixels[i] = part(steel.r) | (part(steel.g) << 8) | (part(steel.b) << 16) | (static_cast<uint32_t>(alpha * 255) << 24);
+			}
+			static const PixelFormat fmt(4, 0x000000ff, 0x0000ff00, 0x00ff0000, 0xff000000);
+			camera = VideoDriver->CreateSprite(Region(Point(), size), pixels, fmt);
+		}
+		VideoDriver->BlitGlyph(camera, at.x, at.y, GLYPH_W + 1, GLYPH_H + 1, ColorWhite);
+	}
+	for (int y = 0; y < GLYPH_H && density == 1; y++) {
+		const Color steel = steelAt(y);
 		for (int x = 0; x < GLYPH_W; x++) {
 			if (glyph[y][x] != '#') continue;
 			VideoDriver->DrawRect(Region(at.x + x + 1, at.y + y + 1, 1, 1), Color(0, 0, 0, 255), true, BlitFlags::NONE);

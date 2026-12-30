@@ -6,6 +6,7 @@
 
 #include "RGBAColor.h"
 
+#include "EnlargedArt.h"
 #include "Interface.h"
 
 #include "Video/Video.h"
@@ -75,6 +76,11 @@ Holder<Sprite2D> PLTImporter::GetSprite2D(unsigned int type, ieDword paletteInde
 	Holder<Sprite2D> spr = VideoDriver->CreateSprite(Region(0, 0, Width, Height), p, fmt);
 	spr->Frame.x = 0;
 	spr->Frame.y = 0;
+	EnlargedArt::AttachColored(spr, str->filename, [&](uint8_t number, uint8_t brightness) {
+		Color c = Palettes[number & 7][brightness];
+		c.a = number == shadow ? shadowAlpha : 255;
+		return c;
+	});
 	return spr;
 }
 

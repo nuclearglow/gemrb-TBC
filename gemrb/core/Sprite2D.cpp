@@ -49,12 +49,16 @@ Sprite2D::Sprite2D(const Sprite2D& obj) noexcept
 {
 	renderFlags = obj.renderFlags;
 	freePixels = false;
+	enlarged = obj.enlarged;
+	enlargedColors = obj.enlargedColors;
 }
 
 Sprite2D::Sprite2D(Sprite2D&& obj) noexcept
 	: Sprite2D(obj.Frame, obj.pixels, obj.format, obj.pitch)
 {
 	renderFlags = obj.renderFlags;
+	enlarged = obj.enlarged;
+	enlargedColors = obj.enlargedColors;
 }
 
 Sprite2D::~Sprite2D() noexcept
@@ -118,6 +122,19 @@ void Sprite2D::SetColorKey(colorkey_t key)
 {
 	format.ColorKey = key;
 	UpdateColorKey();
+}
+
+void Sprite2D::SetEnlarged(const Holder<Sprite2D>& picture) noexcept
+{
+	enlarged = picture;
+	enlargedColors = format.palette ? format.palette->GetVersion() : Hash(0);
+}
+
+const Sprite2D* Sprite2D::Enlarged() const noexcept
+{
+	if (!enlarged) return nullptr;
+	if (format.palette && format.palette->GetVersion() != enlargedColors) return nullptr;
+	return enlarged.get();
 }
 
 bool Sprite2D::ConvertFormatTo(const PixelFormat& newfmt) noexcept

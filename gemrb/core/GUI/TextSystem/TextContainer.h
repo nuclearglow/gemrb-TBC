@@ -60,7 +60,7 @@ class TextSpan final : public Content {
 
 private:
 	String text;
-	const Holder<Font> font;
+	Holder<Font> font;
 	std::unique_ptr<Font::PrintColors> colors;
 
 	struct TextLayoutRegion : LayoutRegion {
@@ -281,7 +281,8 @@ public:
 	const std::unique_ptr<Font::PrintColors>& TextColors() const { return colors; }
 	void SetTint(const Color& t);
 	const Color& Tint() const { return tint; }
-	void SetFont(Holder<Font> fnt) { font = std::move(fnt); }
+	// also gives the new font to the text that has the old one
+	void SetFont(Holder<Font> fnt);
 	Holder<const Font> TextFont() const { return font; }
 	void SetAlignment(unsigned char align) { alignment = align; }
 

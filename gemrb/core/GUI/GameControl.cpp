@@ -126,8 +126,16 @@ void GameControl::SetTracker(const Actor* actor, ieDword dist)
 	distance = dist;
 }
 
+// The pixels of the screen for one pixel of the map at 100%, as a part of the scale of the GUI
+static double MapBase()
+{
+	const int density = VideoDriver->GuiDensity();
+	const int scale = core->config.MapScale;
+	return density > 1 && scale > 0 ? double(scale) / density : 1.0;
+}
+
 GameControl::GameControl(const Region& frame)
-	: View(frame), zoomView(frame.size), viewport(Point { 0, 0 }, frame.size)
+	: View(frame), zoomView(frame.size, MapBase()), viewport(Point { 0, 0 }, frame.size)
 {
 	this->AlwaysRun = core->GetDictionary().Get("Always Run", 0);
 
@@ -147,7 +155,7 @@ GameControl::GameControl(const Region& frame)
 	eventMonitors[1] = EventMgr::RegisterEventMonitor(cb2, Event::KeyDownMask);
 
 	const auto& config = core->config;
-	if (zoomWish == 0) zoomWish = config.ZoomDefault / 100.0;
+	if (zoomWish == 0) zoomWish = zoomView.Base() * config.ZoomDefault / 100.0;
 	zoomInKey = ZoomKey("ZoomInKey", config.ZoomInKey);
 	zoomOutKey = ZoomKey("ZoomOutKey", config.ZoomOutKey);
 	zoomResetKey = ZoomKey("ZoomResetKey", config.ZoomResetKey);
@@ -514,7 +522,7 @@ void GameControl::WillDraw(const Region& /*drawFrame*/, const Region& /*clip*/)
 	const Map* area = CurrentArea();
 	if (!area) return;
 
-	if (zoomView.Zoom() != 1.0 && worldBuffer && !NeedsDraw()) {
+	if (HasWorldBuffer() && worldBuffer && !NeedsDraw()) {
 		// the map does not change: show the last frame again
 		window->LayerOver(worldBuffer, false);
 	}
@@ -664,7 +672,7 @@ void GameControl::DrawSelf(const Region& screen, const Region& clip)
 	//drawmap should be here so it updates fog of war
 	{
 		Perf::Zone zone("map");
-		if (zoomView.Zoom() == 1.0) {
+		if (!HasWorldBuffer()) {
 			window->DropLayers();
 			area->DrawMap(viewport, core->GetFogRenderer(), tmpflags);
 		} else {
@@ -3665,14 +3673,20 @@ bool GameControl::CanZoom() const
 	return vars.Get("Smooth Zooming", 1) && vars.Get("Zoom Lock", 0) != 1 && VideoDriver->CanPlaceBuffers();
 }
 
+// The GUI can have more pixels than the map: then the map always has its own buffer.
+bool GameControl::HasWorldBuffer() const
+{
+	return zoomView.Zoom() != 1.0 || VideoDriver->GuiDensity() > 1;
+}
+
 double GameControl::FarthestZoom(const Map* area) const
 {
-	return zoomView.Farthest(area->GetSize(), core->config.ZoomMin / 100.0, static_cast<ZoomView::MapLimit>(core->config.ZoomMapLimit));
+	return zoomView.Farthest(area->GetSize(), zoomView.Base() * core->config.ZoomMin / 100.0, static_cast<ZoomView::MapLimit>(core->config.ZoomMapLimit));
 }
 
 double GameControl::NearestZoom() const
 {
-	return core->config.ZoomMax / 100.0;
+	return zoomView.Base() * core->config.ZoomMax / 100.0;
 }
 
 void GameControl::ZoomStep(int direction, const Point& anchor)
@@ -3685,7 +3699,8 @@ void GameControl::ZoomStep(int direction, const Point& anchor)
 	// after a zoom of the camera, the step starts at what the player sees
 	const double from = Clamp(cameraZoomed ? zoomView.Zoom() : zoomWish, farthest, nearest);
 	PlayerMovedCamera();
-	const double next = ZoomView::NextLevel(from, direction, core->config.ZoomStep / 100.0, farthest, nearest);
+	const double base = zoomView.Base();
+	const double next = base * ZoomView::NextLevel(from / base, direction, core->config.ZoomStep / 100.0, farthest / base, nearest / base);
 	if (next == from) return;
 	cameraZoomed = false;
 	zoomWish = next;
@@ -3697,14 +3712,14 @@ void GameControl::ResetZoom()
 	if (!CanZoom()) return;
 	PlayerMovedCamera();
 	cameraZoomed = false;
-	zoomWish = 1.0;
-	zoomView.ZoomTo(1.0, frame.size.Center());
+	zoomWish = zoomView.Base();
+	zoomView.ZoomTo(zoomWish, frame.size.Center());
 }
 
 void GameControl::ApplyZoom(const Map* area)
 {
 	zoomArea = area->GetScriptRef();
-	const double zoom = CanZoom() ? Clamp(zoomWish, FarthestZoom(area), NearestZoom()) : 1.0;
+	const double zoom = CanZoom() ? Clamp(zoomWish, FarthestZoom(area), NearestZoom()) : zoomView.Base();
 	if (zoom == zoomView.Zoom() && !zoomView.IsAnimating()) return;
 	zoomView.SetZoom(zoom);
 	zoomView.ClampOrigin(area->GetSize(), MessageWindowHeight(), core->IsTurnBased());
@@ -3722,7 +3737,7 @@ void GameControl::UpdateZoom()
 	if (!area) return;
 	if (!CanZoom()) {
 		// the option is off: the zoom is always 100%
-		zoomWish = 1.0;
+		zoomWish = zoomView.Base();
 		ApplyZoom(area);
 		return;
 	}
@@ -4235,14 +4250,14 @@ int GameControl::GetOverheadOffset() const
 
 void GameControl::SetScalePercent(unsigned int percent)
 {
-	zoomWish = 100.0 / Clamp(percent, 25u, 400u);
+	zoomWish = zoomView.Base() * 100.0 / Clamp(percent, 25u, 400u);
 	const Map* area = CurrentArea();
 	if (area) ApplyZoom(area);
 }
 
 unsigned int GameControl::GetScalePercent() const
 {
-	return static_cast<unsigned int>(std::lround(100.0 / zoomView.Target()));
+	return static_cast<unsigned int>(std::lround(100.0 * zoomView.Base() / zoomView.Target()));
 }
 
 }

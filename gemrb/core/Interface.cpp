@@ -20,6 +20,7 @@
 #include "DialogMgr.h"
 #include "DisplayMessage.h"
 #include "EffectQueue.h"
+#include "EnlargedArt.h"
 #include "Factory.h"
 #include "FontManager.h"
 #include "KeyActions.h"
@@ -411,6 +412,14 @@ Interface::Interface(CoreSettings&& cfg)
 		ThrowException("The path must point to a game directory with a readable chitin.key file.");
 	}
 
+	if (!config.UseAsLibrary) {
+		// bgturn: scripts/gui.py makes the pictures and puts them into the folder of the game.
+		// Open them before the first picture of the game: the engine keeps that picture
+		VideoDriver->SetGuiDensity(config.GUIDensity);
+		const path_t artPath = config.EnlargedArtPath.empty() ? PathJoin(config.GamePath, "bgturn-gui") : config.EnlargedArtPath;
+		EnlargedArt::Open(artPath, VideoDriver->GuiDensity());
+	}
+
 	// Inject language specific data BIFs
 	auto languageDataPath = PathJoin(config.GamePath, config.GameLanguagePath, "data");
 	if (DirExists(languageDataPath)) {
@@ -480,6 +489,11 @@ Interface::Interface(CoreSettings&& cfg)
 	// bgturn: "Enhanced Graphics" = 0 selects the original area graphics.
 	if (vars.Get("Enhanced Graphics Set", 0) && !vars.Get("Enhanced Graphics", 1)) {
 		gamedata->SelectAreaGraphics(false);
+	}
+	// bgturn: "High Resolution GUI" = 0 selects the classic GUI. No window and no font is loaded yet.
+	if (!config.UseAsLibrary && VideoDriver->GuiDensity() > 1) {
+		vars.Set("High Resolution GUI Set", 1);
+		if (!vars.Get("High Resolution GUI", 1)) SelectClassicGui();
 	}
 
 	// SDL2 driver requires the display to be created prior to sprite creation (opengl context)
@@ -1340,7 +1354,10 @@ void Interface::LoadSprites()
 void Interface::LoadFonts()
 {
 	Log(MESSAGE, "Core", "Loading Fonts...");
-	AutoTable tab = gamedata->LoadTable("fonts");
+	// with more pixels, a font from a TTF file is easier to read than the pictures of the game
+	const bool hd = VideoDriver->GuiDensity() > 1 && gamedata->Exists("fontshd", IE_2DA_CLASS_ID, true);
+	if (hd) vars.Set("Sharp Fonts Set", 1); // bgturn: the settings window shows the font size of the log
+	AutoTable tab = gamedata->LoadTable(ResRef(hd ? "fontshd" : "fonts"));
 	if (!tab) {
 		ThrowException("Cannot find fonts.2da.");
 	}
@@ -1361,12 +1378,21 @@ void Interface::LoadFonts()
 		bool background = tab->QueryFieldSigned<int>(rowName, "BACKGRND") != 0;
 		bool preferBAM = tab->QueryFieldSigned<int>(rowName, "FLAGS") & 1;
 
+		FontLook look;
+		look.lineHeight = tab->QueryFieldUnsigned<ieWord>(rowName, "LINE_HEIGHT");
+		const auto rgb = tab->QueryFieldUnsigned<ieDword>(rowName, "COLOR"); // 0xRRGGBB
+		look.edge = tab->QueryFieldSigned<int>(rowName, "EDGE") != 0;
+		if (rgb) look.color = Color((rgb >> 16) & 0xff, (rgb >> 8) & 0xff, rgb & 0xff, 0xff);
+
 		Holder<Font> fnt;
 		ResourceHolder<FontManager> fntMgr;
 		fntMgr = gamedata->GetResourceHolder<FontManager>(font_name, true, preferBAM ? IE_BAM_CLASS_ID : IE_TTF_CLASS_ID);
-		if (fntMgr) fnt = fntMgr->GetFont(font_size, font_style, background);
+		if (fntMgr) fnt = fntMgr->GetFont(font_size, font_style, background, look);
 
-		if (!fnt) {
+		if (!fnt && hd) {
+			// not each game has all fonts
+			Log(WARNING, "Core", "No font {} for ResRef {} (fontshd.2da)", font_name, resref);
+		} else if (!fnt) {
 			error("Core", "Unable to load font resource: {} for ResRef {} (check fonts.2da)", font_name, resref);
 		} else {
 			fonts[resref] = std::move(fnt);
@@ -2353,6 +2379,21 @@ int Interface::PlayMovie(const ResRef& movieRef)
 	vars.Set(movieRef, 1);
 	SaveConfig();
 	return 0;
+}
+
+// The game uses one pixel for each pixel of the GUI and the map. Then the display enlarges the full picture.
+void Interface::SelectClassicGui()
+{
+	config.WindowWidth = config.WindowWidth ? config.WindowWidth : config.Width * config.GUIDensity;
+	config.WindowHeight = config.WindowHeight ? config.WindowHeight : config.Height * config.GUIDensity;
+	const int scale = config.WindowHeight / config.Height;
+	// a whole number keeps the pixels clear
+	if (config.WindowHeight == config.Height * scale && config.WindowWidth / scale == config.Width) config.ScaleQuality = "nearest";
+	config.GUIDensity = 1;
+	config.MapScale = 0;
+	VideoDriver->SetGuiDensity(1);
+	EnlargedArt::Close();
+	Log(MESSAGE, "Core", "The classic GUI is selected.");
 }
 
 int Interface::Roll(int dice, int size, int add) const
