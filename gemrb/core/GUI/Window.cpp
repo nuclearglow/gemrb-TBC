@@ -680,7 +680,7 @@ bool Window::OnKeyPress(const KeyboardEvent& key, unsigned short mod)
 	}
 
 	if (key.keycode == GEM_ESCAPE && mod == 0) {
-		Close();
+		if (!(Flags() & KeepOpen)) Close();
 		return true;
 	}
 
@@ -700,7 +700,7 @@ bool Window::OnKeyPress(const KeyboardEvent& key, unsigned short mod)
 bool Window::OnControllerButtonDown(const ControllerEvent& ce)
 {
 	if (ce.button == CONTROLLER_BUTTON_BACK) {
-		Close();
+		if (!(Flags() & KeepOpen)) Close();
 		return true;
 	}
 

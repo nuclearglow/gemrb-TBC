@@ -123,6 +123,8 @@ def DeathWindowEnd ():
 	GemRB.GamePause (1,3)
 
 	Window = GemRB.LoadWindow (17, GUICommon.GetWindowPack(), WINDOW_BOTTOM|WINDOW_HCENTER)
+	# The game is over: only LOAD and QUIT leave this window.
+	Window.SetFlags (WF_KEEP_OPEN, OP_OR)
 
 	#reason for death
 	Label = Window.GetControl (0x0fffffff)
