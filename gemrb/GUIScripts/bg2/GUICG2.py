@@ -82,7 +82,8 @@ def OnLoad():
 
 		if Allowed==0:
 			continue
-		if Allowed==2:
+		# the TobEx table of a mod does not mark the gnome mage as an illusionist
+		if Allowed==2 or (RaceName == "GNOME" and ClassName == "MAGE"):
 			GemRB.SetVar("MAGESCHOOL",5) #illusionist
 		Button.OnPress (ClassPress)
 		Button.SetVarAssoc("Class", i)
@@ -133,11 +134,13 @@ def SetClass():
 	GemRB.SetPlayerStat (MyChar, IE_CLASS, Class)
 	KitIndex = GemRB.GetVar ("Class Kit")
 	MageSchool = GemRB.GetVar ("MAGESCHOOL")
+	KitValue = 0
 	#multiclassed gnomes 
 	if MageSchool and not KitIndex and "MAGE" in ClassName:
 		SchoolTable = GemRB.LoadTable ("magesch")
 		KitValue = SchoolTable.GetValue (MageSchool, 3)
-		GemRB.SetPlayerStat (MyChar, IE_KIT, KitValue)
+	# always set the kit: a class that the player selected before can have a different one
+	GemRB.SetPlayerStat (MyChar, IE_KIT, KitValue)
 
 	# protect against barbarians; this stat will be overwritten later
 	GemRB.SetPlayerStat (MyChar, IE_HITPOINTS, ClassIndex)
