@@ -155,6 +155,12 @@ Holder<Font> TTFFontManager::GetFont(unsigned short pxSize, FontStyle /*style*/,
 		// the text stays in the middle of its line
 		baseline = static_cast<ieWord>(std::max(0, baseline + (look.lineHeight - lineHeight) / 2));
 		lineHeight = look.lineHeight;
+		// the last line of a control must show the lower part of the letters
+		if (FT_Load_Char(face, 'g', FT_LOAD_NO_BITMAP) == 0) {
+			const FT_Glyph_Metrics& metrics = face->glyph->metrics;
+			const int below = static_cast<int>(metrics.height - metrics.horiBearingY) / 64;
+			baseline = static_cast<ieWord>(std::min(int(baseline), lineHeight - below));
+		}
 	}
 	return MakeHolder<TTFFont>(pal, face, pxSize, lineHeight, baseline, look.color);
 }
