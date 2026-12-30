@@ -11676,7 +11676,7 @@ static PyObject* GemRB_CleanLoot(PyObject* /*self*/, PyObject* args)
 PyDoc_STRVAR(GemRB_DropDraggedItem__doc,
 	     "===== DropDraggedItem =====\n\
 \n\
-**Prototype:** GemRB.DropDraggedItem (PartyID, Slot, [Force=0])\n\
+**Prototype:** GemRB.DropDraggedItem (PartyID, Slot, [Force=0, GroundIndex=-1])\n\
 \n\
 **Description:** Put currently dragged item to specified PC and slot. Stop \n\
 dragging. Dropping the item in an invalid slot will result in 0. Partial \n\
@@ -11695,6 +11695,7 @@ slot fitting for the item.\n\
   * Force   - if nonzero, put the item on the ground also if the actor cannot pay for it in a turn-based fight.\n\
     An item that its owner cannot give to the actor goes back to the owner.\n\
     With slot -3 in a turn-based fight, an item from an equipment slot goes back into its slot.\n\
+  * GroundIndex - with slot -2, the place of the item in the pile. -1: the end of the pile.\n\
 \n\
 **Return value:** integer, 0 (failure), 1 (partial success), 2 (success) or 3 (swapped item)\n\
 \n\
@@ -11706,7 +11707,8 @@ static PyObject* GemRB_DropDraggedItem(PyObject* /*self*/, PyObject* args)
 	ResRef Sound;
 	int globalID, Slot;
 	int Force = 0;
-	PARSE_ARGS(args, "ii|i", &globalID, &Slot, &Force);
+	int groundIndex = -1;
+	PARSE_ARGS(args, "ii|ii", &globalID, &Slot, &Force, &groundIndex);
 
 	// FIXME
 	if (!core->GetDraggedItem()) {
@@ -11777,7 +11779,12 @@ static PyObject* GemRB_DropDraggedItem(PyObject* /*self*/, PyObject* args)
 			return PyLong_FromLong(ASI_FAILED);
 		}
 		CREItem* si = core->GetDraggedItem()->item;
-		int res = cc->AddItem(si);
+		int res = ASI_SUCCESS;
+		if (groundIndex >= 0) {
+			cc->InsertItem(si, groundIndex);
+		} else {
+			res = cc->AddItem(si);
+		}
 		if (res != ASI_FAILED) {
 			TBCPayDrop(actor, Slot, false, false, res == ASI_PARTIAL);
 			if (pay) {

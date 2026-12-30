@@ -16,6 +16,7 @@ from ie_spells import *
 from ie_sounds import DEF_IDENTIFY
 
 UsedSlot = None
+GroundSlot = -1 # the place on the ground of the last item that a click took
 ItemAmountWindow = None
 ColorPicker = None
 StackAmount = 0
@@ -45,12 +46,15 @@ def InventoryClosed(win):
 def OnDragItemGround (btn):
 	"""Drops and item to the ground."""
 	
+	global GroundSlot
+
 	pc = GemRB.GameGetSelectedPCSingle ()
 	slot = btn.Value
 
 	if GemRB.IsDraggingItem ()==0:
 		slot_item = GemRB.GetContainerItem (pc, slot)
 		item = GemRB.GetItem (slot_item["ItemResRef"])
+		GroundSlot = slot
 		GemRB.DragItem (pc, slot, item["ItemIcon"], 0, 1) #container
 		if GameCheck.IsPST():
 			GemRB.PlaySound (item["DescIcon"])
@@ -708,9 +712,14 @@ def OpenItemAmountWindow (btn, location = "inventory"):
 
 	UsedSlot = btn.Value
 	if GemRB.IsDraggingItem ()==1:
-		GemRB.DropDraggedItem (pc, UsedSlot)
-		#redraw slot
-		UpdateSlot (pc, UsedSlot-1)
+		if location == "ground":
+			# the first click took the item and the list moved: put the item back into its place
+			UsedSlot = GroundSlot
+			GemRB.DropDraggedItem (pc, -2, 0, UsedSlot)
+		else:
+			GemRB.DropDraggedItem (pc, UsedSlot)
+			#redraw slot
+			UpdateSlot (pc, UsedSlot-1)
 		# disallow splitting while holding split items (double splitting)
 		if GemRB.IsDraggingItem () == 1:
 			return
@@ -719,17 +728,17 @@ def OpenItemAmountWindow (btn, location = "inventory"):
 		slot_item = GemRB.GetSlotItem (pc, UsedSlot)
 	else:
 		slot_item = GemRB.GetContainerItem (pc, UsedSlot)
+	if not slot_item:
+		return
 
 	item = GemRB.GetItem (slot_item['ItemResRef'])
 	if item['MaxStackAmount'] <= 1: # is it stackable at all?
 		return
 
-	if slot_item:
-		StackAmount = slot_item["Usages0"]
-	else:
-		StackAmount = 0
+	StackAmount = slot_item["Usages0"]
 	if StackAmount<=1:
-		UpdateSlot (pc, UsedSlot-1)
+		if location == "inventory":
+			UpdateSlot (pc, UsedSlot-1)
 		return
 
 	ItemAmountWindow = Window = GemRB.LoadWindow (4, "GUIINV")

@@ -206,18 +206,18 @@ def RefreshInventoryWindow (Window):
 			Button.SetState (IE_GUI_BUTTON_ENABLED)
 		Button.SetAction (InventoryCommon.OnDragItemGround, IE_ACT_DRAG_DROP_DST)
 
+		# the first click of a double click can empty the place
+		Button.SetValue (i + TopIndex)
+		Button.OnDoublePress (InventoryCommon.OpenGroundItemAmountWindow)
 		if Slot == None:
 			Button.OnPress (None)
 			Button.OnRightPress (None)
 			Button.OnShiftPress (None)
-			Button.OnDoublePress (None)
 		else:
-			Button.SetValue (i + TopIndex)
 			Button.SetAction(InventoryCommon.OnDragItemGround, IE_ACT_DRAG_DROP_CRT)
 			Button.OnPress (InventoryCommon.OnDragItemGround)
 			Button.OnRightPress (InventoryCommon.OpenGroundItemInfoWindow)
 			Button.OnShiftPress (InventoryCommon.OpenGroundItemAmountWindow)
-			Button.OnDoublePress (InventoryCommon.OpenGroundItemAmountWindow)
 
 		InventoryCommon.UpdateInventorySlot (pc, Button, Slot, "ground")
 
