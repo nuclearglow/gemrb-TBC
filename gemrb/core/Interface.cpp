@@ -412,6 +412,14 @@ Interface::Interface(CoreSettings&& cfg)
 		ThrowException("The path must point to a game directory with a readable chitin.key file.");
 	}
 
+	if (!config.UseAsLibrary) {
+		// bgturn: scripts/gui.py makes the pictures and puts them into the folder of the game.
+		// Open them before the first picture of the game: the engine keeps that picture
+		VideoDriver->SetGuiDensity(config.GUIDensity);
+		const path_t artPath = config.EnlargedArtPath.empty() ? PathJoin(config.GamePath, "bgturn-gui") : config.EnlargedArtPath;
+		EnlargedArt::Open(artPath, VideoDriver->GuiDensity());
+	}
+
 	// Inject language specific data BIFs
 	auto languageDataPath = PathJoin(config.GamePath, config.GameLanguagePath, "data");
 	if (DirExists(languageDataPath)) {
@@ -491,10 +499,6 @@ Interface::Interface(CoreSettings&& cfg)
 	ieDword contrast = vars.Get("Gamma Correction", 0);
 
 	if (!config.UseAsLibrary) {
-		VideoDriver->SetGuiDensity(config.GUIDensity);
-		// bgturn: scripts/gui.py makes the pictures and puts them into the folder of the game
-		const path_t artPath = config.EnlargedArtPath.empty() ? PathJoin(config.GamePath, "bgturn-gui") : config.EnlargedArtPath;
-		EnlargedArt::Open(artPath, VideoDriver->GuiDensity());
 		int createDisplayResult =
 			VideoDriver->CreateDisplay(
 				Size(config.Width, config.Height),
