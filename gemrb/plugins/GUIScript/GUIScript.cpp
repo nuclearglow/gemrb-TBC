@@ -3418,7 +3418,7 @@ in one and could start the game as expansion only (or transfer to the expansion)
 This command selects between these two modes.\n\
 \n\
 **Parameters:**\n\
-  * mode - 0 or 1\n\
+  * mode - 0 moves the party to the start of the expansion, 1 or more sets the mode\n\
 \n\
 **Return value:** false if already set, true otherwise\n\
 \n\
@@ -3432,7 +3432,8 @@ static PyObject* GemRB_GameSetExpansion(PyObject* /*self*/, PyObject* args)
 
 	GET_GAME();
 
-	if ((unsigned int) value <= game->Expansion) {
+	// 0 only moves the party to the start of the expansion
+	if (value && (unsigned int) value <= game->Expansion) {
 		Py_RETURN_FALSE;
 	}
 	game->SetExpansion(value);

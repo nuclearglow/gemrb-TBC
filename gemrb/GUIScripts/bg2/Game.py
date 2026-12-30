@@ -21,6 +21,10 @@ def EnterGame():
 	GemRB.GameSetPartySize(MAX_PARTY_SIZE)
 	GemRB.GameSetProtagonistMode(1)
 
+	if GemRB.GetVar ("Import Game"):
+		# Import Game of ToB: the party goes to the start of ToB, as after the end of SoA (B443)
+		GemRB.GameSetExpansion (0)
+
 	MessageWindow.OnLoad()
 
 def RemoveYoshimo( idx):
@@ -52,7 +56,7 @@ def FixProtagonist( idx):
 	KitIndex = GUICommon.GetKitIndex (idx)
 
 	# fresh tob game? Grant all the equipment if we're not importing a pc (they get a poorer bag, but only if low-level enough)
-	if not (GemRB.GetVar ("oldgame") or GemRB.GetVar ("ImportedChar")):
+	if not (GemRB.GetVar ("oldgame") or GemRB.GetVar ("ImportedChar") or GemRB.GetVar ("Import Game")):
 		GiveEquipment (idx, ClassName, KitIndex)
 		FixInnates (idx)
 		return
@@ -182,4 +186,5 @@ def GameExpansion():
 		idx=idx-1
 	# the quick saves use the slot of ToB (B446)
 	GemRB.SetVar ("oldgame", 0)
+	GemRB.SetVar ("Import Game", 0)
 	return

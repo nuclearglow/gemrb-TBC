@@ -11,6 +11,7 @@ def OnLoad():
 	trilogy = GameCheck.HasBGTMenu () and GemRB.GetVar ("oldgame") == 1
 	# the window for the saved games also shows the saves of Throne of Bhaal
 	GemRB.SetVar ("All Campaigns", int (trilogy))
+	GemRB.SetVar ("Import Game", 0)
 	if trilogy:
 		OpenTrilogyMenu ()
 		return
@@ -148,8 +149,18 @@ def SinglePlayerPress():
 def MultiPlayerPress():
 	return
 
+def SetImport (active):
+	"""Select the saved games: SoA for Import Game of ToB, else ToB (B443)."""
+	GemRB.SetVar ("Import Game", int (active))
+	if active:
+		GemRB.SetVar ("ImportedChar", 0)
+		GemRB.SetMasterScript ("BALDUR", "WORLDMAP")
+	else:
+		GemRB.SetMasterScript ("BALDUR25", "WORLDM25")
+
 def LoadSingle():
 	if GemRB.GetVar ("oldgame") == 0:
+		SetImport (False)
 		GemRB.SetVar ("PlayMode", 2)
 	else:
 		GemRB.SetVar ("PlayMode", 0)
@@ -159,6 +170,7 @@ def LoadSingle():
 
 def NewSingle():
 	if GemRB.GetVar ("oldgame") == 0:
+		SetImport (False)
 		GemRB.SetVar ("PlayMode", 2)
 	else:
 		GemRB.SetVar ("PlayMode", 0)
@@ -169,6 +181,7 @@ def NewSingle():
 
 def ImportGame():
 	#now this is tricky, we need to load old games, but set up the expansion
+	SetImport (True)
 	GemRB.SetVar ("PlayMode", 0)
 	GemRB.SetNextScript ("GUILOAD")
 	return

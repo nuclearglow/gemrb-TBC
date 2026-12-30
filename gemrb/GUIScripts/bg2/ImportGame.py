@@ -20,7 +20,10 @@ def OnLoad():
 	CharGenCommon.PositionCharGenWin(ImportWindow)
 
 	GUICommon.SetSaveDir ()
+	# a new game of ToB also takes characters from the saved games of SoA (B443)
+	GemRB.SetVar ("Earlier Saves", 1)
 	Games = GemRB.GetSaveGames ()
+	GemRB.SetVar ("Earlier Saves", 0)
 	ImportWindow.GetControl (0).MakeDefault ()
 	ImportWindow.GetControl (1).SetText (15416)
 	ImportWindow.GetControl (1).MakeEscape ()

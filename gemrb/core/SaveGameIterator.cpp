@@ -275,6 +275,10 @@ static bool IsSaveGameSlot(const path_t& Path, const path_t& slotname)
 		if (!core->GetGame() && core->GetDictionary().Get("All Campaigns", 0) == 1 && FileExists(PathJoinExt(dtmp, "WORLDM25", "wmp"))) {
 			return true;
 		}
+		// the character import of Throne of Bhaal also shows the saves of Shadows of Amn (B443)
+		if (core->GetDictionary().Get("Earlier Saves", 0) == 1 && core->WorldMapName[0] == "WORLDM25" && FileExists(PathJoinExt(dtmp, "WORLDMAP", "wmp"))) {
+			return true;
+		}
 		// deliberately not logging to not confuse users of games with expansions
 		// e.g. soa/tob saves are stored in the same folder and we need to display one type
 		return false;
