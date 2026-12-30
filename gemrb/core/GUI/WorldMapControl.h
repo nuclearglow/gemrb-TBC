@@ -68,6 +68,8 @@ private:
 	Holder<Font> ftext;
 	//current area
 	ResRef currentArea;
+	// the mouse moved the map since the last button press
+	bool dragged = false;
 
 	/** Label color of a visited area */
 

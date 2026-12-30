@@ -261,6 +261,7 @@ bool WorldMapControl::OnMouseOver(const MouseEvent& me)
 bool WorldMapControl::OnMouseDrag(const MouseEvent& me)
 {
 	if (me.ButtonState(GEM_MB_ACTION)) {
+		dragged = true;
 		ScrollDelta(me.Delta());
 	}
 	return true;
@@ -277,6 +278,7 @@ void WorldMapControl::OnMouseLeave(const MouseEvent& me, const DragOp* op)
 bool WorldMapControl::OnMouseDown(const MouseEvent& me, unsigned short /*Mod*/)
 {
 	if (me.button == GEM_MB_ACTION) {
+		dragged = false;
 		SetCursor(core->Cursors[IE_CURSOR_GRAB + 1]);
 	}
 	return true;
@@ -287,7 +289,13 @@ bool WorldMapControl::OnMouseUp(const MouseEvent& me, unsigned short Mod)
 {
 	if (me.button == GEM_MB_ACTION) {
 		SetCursor(core->Cursors[IE_CURSOR_GRAB]);
-		Control::OnMouseUp(me, Mod);
+		if (dragged) {
+			// a drag only scrolls. Find the area that is below the mouse now
+			dragged = false;
+			OnMouseOver(me);
+		} else {
+			Control::OnMouseUp(me, Mod);
+		}
 	}
 	return true;
 }
