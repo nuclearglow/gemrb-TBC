@@ -397,6 +397,8 @@ class SettingsWindow:
 		window.SetFlags (WF_BORDERLESS, OP_OR)
 		window.SetBackground ("GUIERR2")
 		text = window.CreateTextArea (1, 86, 72, 208, 110, "NORMAL")
+		# The high resolution font NORMAL has higher lines: the text needs 120 pixels. The classic GUI does not have this font.
+		text.SetFont ("MSGLOG14", 0)
 		text.SetColor (TEXT)
 		text.SetText ("[color=ffd68c]Set the defaults again?[/color]\n\nThis section: %s.\nAll settings: each section. The keys do not change.\n\nCancel in the settings window undoes this." % self.sections[self.section][0])
 		answers = (("This section", lambda: self.Answer ([self.Settings ()])),
