@@ -396,7 +396,7 @@ class SettingsWindow:
 		window = GemRB.CreateView (QUESTION_ID, IE_GUI_WINDOW, { "x": (width - 360) // 2, "y": (height - 360) // 2, "w": 360, "h": 360 })
 		window.SetFlags (WF_BORDERLESS, OP_OR)
 		window.SetBackground ("GUIERR2")
-		text = window.CreateTextArea (1, 86, 76, 190, 110, "NORMAL")
+		text = window.CreateTextArea (1, 86, 72, 208, 110, "NORMAL")
 		text.SetColor (TEXT)
 		text.SetText ("[color=ffd68c]Set the defaults again?[/color]\n\nThis section: %s.\nAll settings: each section. The keys do not change.\n\nCancel in the settings window undoes this." % self.sections[self.section][0])
 		answers = (("This section", lambda: self.Answer ([self.Settings ()])),
