@@ -26,7 +26,8 @@ class ResourceManager;
 /**
  * The files are in the folder x2, x3 or x4 of the setting EnlargedArtPath. The name of a file is the name of the
  * game file, for a frame of a BAM file with "-" and the number of the frame: guiwlsp8.png, guirspor-0.png.
- * The folder icons in x2, x3 or x4 has the pictures of the improved icon set.
+ * The folder icons in x2, x3 or x4 has the pictures of the improved icon set, graphics has the maps of the
+ * enhanced graphics.
  * A picture of an inventory figure has "-colors" at the end of its name. It has no colors of its own: red is the
  * brightness and green is the number of the color.
  */
