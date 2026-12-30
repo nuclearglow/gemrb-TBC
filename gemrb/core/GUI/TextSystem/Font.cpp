@@ -504,7 +504,8 @@ size_t Font::RenderLine(const String& line, const Region& lineRgn,
 
 			const auto& enlarged = curGlyph.enlarged;
 			if (enlarged.picture && !canvas) {
-				const Color& color = colors ? colors->fg : plainColor;
+				Color color = colors ? colors->fg : plainColor;
+				if (color.a == 0) color.a = 255; // the color table of the game has no alpha
 				VideoDriver->BlitGlyph(enlarged.picture, pen + lineRgn.x + enlarged.x, dp.y + lineRgn.y + enlarged.y, enlarged.w, enlarged.h, color);
 			} else if (canvas) {
 				BlitGlyphToCanvas(curGlyph, blitPoint, *canvas, lineRgn.size);
