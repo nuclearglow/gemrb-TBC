@@ -145,9 +145,9 @@ void Scriptable::SetScript(const ResRef& aScript, int idx, bool ai, bool silent)
 	}
 	if (Scripts[idx] && Scripts[idx]->running) {
 		Scripts[idx]->dead = true;
-	} else {
-		Scripts[idx].reset();
 	}
+	// RunScripts holds a running script until it ends
+	Scripts[idx].reset();
 
 	// NONE is an 'invalid' script name, seldom used to reset the slot, which we do above
 	// This check is to prevent flooding of the console
