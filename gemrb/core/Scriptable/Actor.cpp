@@ -3486,6 +3486,8 @@ void Actor::RollSaves()
 		for (auto& save : lastSave.savingThrow) {
 			save = RAND<ieByte>(1, saveDiceSides);
 		}
+		// a new roll: show it, also if the number is the same as before (B400)
+		lastSave.prevType = ieDword(-1);
 		InternalFlags &= ~IF_USEDSAVE;
 	}
 }
