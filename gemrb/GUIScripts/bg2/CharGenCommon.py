@@ -30,6 +30,8 @@ def DisplayOverview(step):
 	global CharGenWindow, TextAreaControl, PortraitName
 
 	CharGenWindow = GemRB.LoadWindow (0, "GUICG")
+	# the window of a step stays in front of the overview
+	CharGenWindow.SetFlags (WF_KEEP_ORDER, OP_OR)
 	GemRB.SetVar ("Step", step)
 
 	###

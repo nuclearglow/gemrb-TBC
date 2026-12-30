@@ -60,7 +60,8 @@ public:
 		DestroyOnClose = 4, // window will be deleted on close rather then hidden and sent to the back
 		AlphaChannel = 8, // Create window with RGBA buffer suitable for creating non rectangular windows
 		Modal = 16,
-		NoSounds = 32 // doesn't play the open/close sounds
+		NoSounds = 32, // doesn't play the open/close sounds
+		KeepOrder = 64 // a click does not bring the window to the front
 	};
 
 	enum Action : WindowActionResponder::Action {

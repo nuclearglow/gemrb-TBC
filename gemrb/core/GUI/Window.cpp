@@ -386,7 +386,7 @@ void Window::DispatchMouseDown(View* target, const MouseEvent& me, unsigned shor
 {
 	assert(target);
 
-	if (me.button == GEM_MB_ACTION && !(Flags() & View::IgnoreEvents)) {
+	if (me.button == GEM_MB_ACTION && !(Flags() & (View::IgnoreEvents | KeepOrder))) {
 		Focus();
 	}
 
@@ -419,7 +419,7 @@ void Window::DispatchTouchDown(View* target, const TouchEvent& te, unsigned shor
 {
 	assert(target);
 
-	if (te.numFingers == 1 && !(Flags() & View::IgnoreEvents)) {
+	if (te.numFingers == 1 && !(Flags() & (View::IgnoreEvents | KeepOrder))) {
 		Focus();
 	}
 
