@@ -64,7 +64,7 @@ const Skill& SkillOf(Mind mind)
 	static const Skill skills[] = {
 		{ 20, 100, 100, 100, 40, 0, 0, 0, 0, 0, 0, 0, 0, 0 },
 		{ 5, 80, 88, 92, 0, 8, 15, 50, 30, 120, 40, 20, 40, 30 },
-		{ 0, 85, 95, 98, 0, 8, 20, 80, 45, 180, 60, 40, 60, 30 },
+		{ 0, 92, 96, 99, 0, 8, 30, 120, 70, 240, 90, 50, 60, 30 },
 	};
 	const auto skill = mind == Mind::Animal ? TurnRules::EnemySkill::Normal : core->tbcManager.rules.enemySkill;
 	return skills[static_cast<int>(skill)];
