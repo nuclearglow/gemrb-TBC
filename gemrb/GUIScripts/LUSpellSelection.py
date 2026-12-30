@@ -226,6 +226,11 @@ def OpenSpellsWindow (actor, table, level, diff, kit=0, gen=0, recommend=True, b
 			SpellsSelectPointsLeft[i] = 0
 			continue
 		SpellsSelectPointsLeft[i] += GetBonusSlots (KitMask, SpellBookType, i, className)
+		# a new mage does not learn more spells than Intelligence permits, the same as from a scroll
+		if chargen and not MemoOnlyMode and not IWD2 and not Spellbook.HasSorcererBook (pc, Class):
+			SpellsSelectPointsLeft[i] = min (SpellsSelectPointsLeft[i], GetMaxSpellsPerLevel (pc))
+			if SpellsSelectPointsLeft[i] <= 0:
+				continue
 
 		# get all the spells of the given level
 		if MemoOnlyMode:
@@ -277,6 +282,13 @@ def OpenSpellsWindow (actor, table, level, diff, kit=0, gen=0, recommend=True, b
 	if AlreadyShown == 0:
 		CloseAndContinue ()
 	return
+
+def GetMaxSpellsPerLevel (pc):
+	"""Returns the number of mage spells that Intelligence permits for each spell level."""
+
+	# GemRB.GetAbilityBonus needs a selected party member, which a new party does not always have
+	IntTable = GemRB.LoadTable ("intmod")
+	return IntTable.GetValue (IntTable.GetRowIndex (str (GemRB.GetPlayerStat (pc, IE_INT))), 2, GTV_INT)
 
 def GetBonusSlots (KitMask, SpellBookType, level, className):
 	global BonusPoints
