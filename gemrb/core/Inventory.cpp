@@ -671,6 +671,10 @@ int Inventory::AddSlotItem(CREItem* item, int slot, int slottype, bool ranged)
 			continue;
 		if (!(core->QuerySlotType(i) & slottype))
 			continue;
+		// a monk cannot use the off hand
+		if (i == SLOT_LEFT && Owner && Owner->GetStat(IE_CLASS) == 20) {
+			continue;
+		}
 		//the slot has been disabled for this actor
 		if (i >= SLOT_MELEE && i <= LAST_MELEE && Owner->GetQuickSlot(i - SLOT_MELEE) == 0xffff) {
 			continue;

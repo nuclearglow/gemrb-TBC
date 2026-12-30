@@ -79,6 +79,20 @@ def IsArmorLocked ():
 	GemRB.DisplayString (errorRef, ColorWhite)
 	return True
 
+def HasFreeWeaponSlot (pc):
+	"""Returns True if a quick weapon slot of the character is empty."""
+
+	return any (GemRB.GetSlotType (slot, pc)["ResRef"] != "" and not GemRB.GetSlotItem (pc, slot) for slot in range (10, 14))
+
+def IsMonkOffhandWeapon (pc, slotItem):
+	"""Returns True if a monk with a weapon in the first weapon slot gets a second one-handed weapon."""
+
+	if GemRB.GetPlayerStat (pc, IE_CLASS) != 20 or not GemRB.GetSlotItem (pc, 10):
+		return False
+	if slotItem["Flags"] & IE_INV_ITEM_TWOHANDED:
+		return False
+	return bool (GemRB.CanUseItemType (SLOT_WEAPON, slotItem["ItemResRef"], pc))
+
 def OnAutoEquip ():
 	"""Auto-equips equipment if possible."""
 
@@ -92,8 +106,14 @@ def OnAutoEquip ():
 		GemRB.PlaySound ("GAM_47") #failed equip
 		return
 
+	#a one-handed weapon goes past the off hand of a monk
+	monkOffhand = IsMonkOffhandWeapon (pc, dragItem)
+
 	#-1 : drop stuff in equipable slots (but not inventory)
 	GemRB.DropDraggedItem (pc, -1)
+
+	if monkOffhand and (GemRB.IsDraggingItem () != 1 or not HasFreeWeaponSlot (pc)):
+		GemRB.DisplayString (61355, ColorWhite)
 
 	if GemRB.IsDraggingItem ()==1:
 		GemRB.PlaySound("GAM_47") #failed equip
