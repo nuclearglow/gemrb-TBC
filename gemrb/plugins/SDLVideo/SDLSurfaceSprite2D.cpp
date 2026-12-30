@@ -10,6 +10,8 @@
 #include "Logging/Logging.h"
 #include "Video/Perf.h"
 
+#include <cstring>
+
 namespace GemRB {
 
 SDLSurfaceSprite2D::SDLSurfaceSprite2D(const Region& rgn, void* px, const PixelFormat& fmt) noexcept
@@ -52,6 +54,14 @@ SDLSurfaceSprite2D::SDLSurfaceSprite2D(const SDLSurfaceSprite2D& obj) noexcept
 
 	if (obj.shadedPalette) {
 		shadedPalette = MakeHolder<Palette>(*obj.shadedPalette);
+	}
+	if (!format.palette) {
+		// no palette and no blending: copy the pixels
+		const size_t length = size_t(Frame.w) * surface->format->BytesPerPixel;
+		for (int y = 0; y < Frame.h; ++y) {
+			std::memcpy(static_cast<uint8_t*>(surface->pixels) + y * surface->pitch, static_cast<const uint8_t*>(obj.surface->pixels) + y * obj.surface->pitch, length);
+		}
+		return;
 	}
 	UpdatePalettesState(true, true);
 
