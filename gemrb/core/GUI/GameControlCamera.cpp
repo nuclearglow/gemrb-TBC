@@ -33,20 +33,11 @@ static constexpr tick_t PLAYER_IDLE = 1000;
 // Space around the things to show, in pixels of the screen
 static constexpr int SPACE = 48;
 
-// The button at the turn order goes back to this value. The settings file keeps it for the next start.
-static GameControl::TurnCamera LastTurnCamera()
-{
-	const auto value = core->GetDictionary().Get("TB Last Camera", 1);
-	return value == 2 ? GameControl::TurnCamera::Enemies : GameControl::TurnCamera::All;
-}
-
 GameControl::TurnCamera GameControl::TurnCameraMode()
 {
 	const auto value = core->GetDictionary().Get("Camera Follows Turn", 1);
 	if (!value) return TurnCamera::Off;
-	const TurnCamera mode = value == 2 ? TurnCamera::Enemies : TurnCamera::All;
-	if (mode != LastTurnCamera()) core->GetDictionary().Set("TB Last Camera", static_cast<int>(mode));
-	return mode;
+	return value == 2 ? TurnCamera::Enemies : TurnCamera::All;
 }
 
 // The option "Camera speed": the time of a glide in percent
@@ -204,6 +195,12 @@ void GameControl::PlayerMovedCamera()
 
 void GameControl::UpdateTurnCamera()
 {
+	const TurnCamera mode = TurnCameraMode();
+	if (mode != turnCamera) {
+		const TurnCamera old = turnCamera;
+		turnCamera = mode;
+		if (core->IsTurnBased()) TurnCameraChanged(old);
+	}
 	if (!core->IsTurnBased() || !enemyTurn || !CameraFollows() || CameraWaits()) return;
 	if (framePending) {
 		ApplyTurnFrame();
@@ -241,23 +238,24 @@ void GameControl::ReleaseTurnCamera()
 	zoomView.ZoomTo(PlayerZoom(area), frame.size.Center());
 }
 
-void GameControl::ToggleCameraFollows()
+void GameControl::TurnCameraChanged(TurnCamera old)
 {
-	const bool follows = !CameraFollows();
-	core->GetDictionary().Set("Camera Follows Turn", static_cast<int>(follows ? LastTurnCamera() : TurnCamera::Off));
-	core->SaveConfig();
-	if (!follows) {
+	if (turnCamera == TurnCamera::Off) {
 		ReleaseTurnCamera();
 		core->timer.StopGlide();
 		return;
 	}
-	playerCameraTime = 0;
 	const Actor* actor = core->tbcManager.currentTurnBasedActor;
 	const Map* area = CurrentArea();
-	if (actor && area && actor->GetCurrentArea() == area && area->IsVisible(actor->Pos) && !TurnBasedCombatManager::IsHidden(actor)) {
-		enemyTurn = actor->GetStat(IE_EA) >= EA_EVILCUTOFF;
-		if (enemyTurn || LastTurnCamera() == TurnCamera::All) GlideCamera(actor->Pos, PlayerZoom(area));
-	}
+	if (!actor || !area || actor->GetCurrentArea() != area) return;
+	enemyTurn = actor->GetStat(IE_EA) >= EA_EVILCUTOFF;
+	// the camera moves only if the new value shows this turn and the old value did not
+	const auto shows = [this](TurnCamera mode) {
+		return mode == TurnCamera::All || (mode == TurnCamera::Enemies && enemyTurn);
+	};
+	if (shows(old) || !shows(turnCamera)) return;
+	playerCameraTime = 0;
+	if (area->IsVisible(actor->Pos) && !TurnBasedCombatManager::IsHidden(actor)) GlideCamera(actor->Pos, PlayerZoom(area));
 }
 
 }

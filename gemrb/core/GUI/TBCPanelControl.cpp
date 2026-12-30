@@ -1607,8 +1607,6 @@ TBCPanelControl::TBCPanelControl(const Region& frame)
 	ControlType = IE_GUI_TBCPANEL;
 }
 
-static void DrawCameraButton();
-
 void TBCPanelControl::DrawSelf(const Region& /*drawFrame*/, const Region& /*clip*/)
 {
 	if (!core->IsTurnBased() || core->tbcManager.pause_before_fight) {
@@ -1618,7 +1616,6 @@ void TBCPanelControl::DrawSelf(const Region& /*drawFrame*/, const Region& /*clip
 	GameControl* gc = core->GetGameControl();
 	if (!gc) return;
 
-	DrawCameraButton();
 	if (Art().ok) {
 		DrawSkin();
 		return;
@@ -1728,119 +1725,6 @@ void TBCPanelControl::DrawSelf(const Region& /*drawFrame*/, const Region& /*clip
 	}
 }
 
-// The button "Camera Follows Turn" is at the right end of the lane, in the style of the small buttons
-// of the right side bar. Its picture is our own.
-static Region CameraButtonRegion()
-{
-	constexpr int W = 30;
-	constexpr int H = 36;
-	const TBCLaneLayout layout = TBCPanelControl::CurrentLayout();
-	if (layout.skin && !layout.bar.size.IsInvalid()) {
-		return Region(layout.bar.x + layout.bar.w + 11, layout.bar.y + (layout.bar.h - H) / 2, W, H);
-	}
-	return Region(core->config.Width * 7 / 8 + 4, 12, W, H);
-}
-
-static void DrawCameraButton()
-{
-	// a film camera
-	static const char* const glyph[] = {
-		"....######............",
-		"....######............",
-		"..##############......",
-		"..##############....##",
-		"..##..........##..####",
-		"..##...####...########",
-		"..##..######..####..##",
-		"..##..##..##..###...##",
-		"..##..######..####..##",
-		"..##...####...########",
-		"..##..........##..####",
-		"..##############....##",
-		"..##############......",
-	};
-	constexpr int GLYPH_W = 22;
-	constexpr int GLYPH_H = 13;
-	const Region button = CameraButtonRegion();
-
-	// a plate of the stone of the lane, as the side bars have below their small buttons
-	const Region plate(button.x - 5, button.y - 5, button.w + 10, button.h + 10);
-	LaneArt& art = Art();
-	if (art.ok) {
-		Blit(art.bar, Region(100, 0, plate.w, 44), plate.origin);
-		Blit(art.bar, Region(100, 61, plate.w, plate.h - 44), plate.origin + Point(0, 44));
-	}
-	const auto bevel = [](const Region& r, const Color& light, const Color& dark) {
-		VideoDriver->DrawRect(Region(r.x, r.y, r.w, 1), light, true, BlitFlags::NONE);
-		VideoDriver->DrawRect(Region(r.x, r.y, 1, r.h), light, true, BlitFlags::NONE);
-		VideoDriver->DrawRect(Region(r.x, r.y + r.h - 1, r.w, 1), dark, true, BlitFlags::NONE);
-		VideoDriver->DrawRect(Region(r.x + r.w - 1, r.y, 1, r.h), dark, true, BlitFlags::NONE);
-	};
-	const Color light(126, 106, 74, 255);
-	const Color dark(24, 18, 10, 255);
-	bevel(plate, light, dark);
-	// the hollow of the button
-	VideoDriver->DrawRect(button, Color(22, 18, 13, 255), true, BlitFlags::NONE);
-	bevel(button, dark, light);
-
-	const bool on = GameControl::CameraFollows();
-	const Point at(button.x + (button.w - GLYPH_W) / 2, button.y + (button.h - GLYPH_H) / 2);
-	// the colours of the pictures on the small buttons: blue steel, light from above
-	const auto steelAt = [on](int y) {
-		return on ? Color(226 - 8 * y, 240 - 7 * y, 252 - 5 * y, 255) : Color(112 - 3 * y, 114 - 3 * y, 118 - 3 * y, 255);
-	};
-	const int density = VideoDriver->GuiDensity();
-	if (density > 1) {
-		static Holder<Sprite2D> sharp[2];
-		Holder<Sprite2D>& camera = sharp[on];
-		if (!camera) {
-			// between the middles of the pixels of the glyph, the shape is a smooth line
-			const auto pixel = [](int x, int y) {
-				return x >= 0 && y >= 0 && x < GLYPH_W && y < GLYPH_H && glyph[y][x] == '#' ? 1.0F : 0.0F;
-			};
-			const auto cover = [&pixel, density](float x, float y) {
-				x -= 0.5F;
-				y -= 0.5F;
-				const int x0 = static_cast<int>(std::floor(x));
-				const int y0 = static_cast<int>(std::floor(y));
-				const float fx = x - x0;
-				const float fy = y - y0;
-				const float top = pixel(x0, y0) * (1 - fx) + pixel(x0 + 1, y0) * fx;
-				const float bottom = pixel(x0, y0 + 1) * (1 - fx) + pixel(x0 + 1, y0 + 1) * fx;
-				return Clamp((top * (1 - fy) + bottom * fy - 0.5F) * density + 0.5F, 0.0F, 1.0F);
-			};
-			const Size size((GLYPH_W + 1) * density, (GLYPH_H + 1) * density);
-			auto* pixels = static_cast<uint32_t*>(malloc(size_t(size.Area()) * 4));
-			for (int i = 0; i < size.Area(); ++i) {
-				const float x = (i % size.w + 0.5F) / density;
-				const float y = (i / size.w + 0.5F) / density;
-				const float shape = cover(x, y);
-				const float shadow = cover(x - 1, y - 1);
-				const float alpha = shape + shadow * (1 - shape);
-				const Color steel = steelAt(std::min(int(y), GLYPH_H - 1));
-				const auto part = [&](uint8_t c) { return alpha > 0 ? static_cast<uint32_t>(c * shape / alpha) : 0; };
-				pixels[i] = part(steel.r) | (part(steel.g) << 8) | (part(steel.b) << 16) | (static_cast<uint32_t>(alpha * 255) << 24);
-			}
-			static const PixelFormat fmt(4, 0x000000ff, 0x0000ff00, 0x00ff0000, 0xff000000);
-			camera = VideoDriver->CreateSprite(Region(Point(), size), pixels, fmt);
-		}
-		VideoDriver->BlitGlyph(camera, at.x, at.y, GLYPH_W + 1, GLYPH_H + 1, ColorWhite);
-	}
-	for (int y = 0; y < GLYPH_H && density == 1; y++) {
-		const Color steel = steelAt(y);
-		for (int x = 0; x < GLYPH_W; x++) {
-			if (glyph[y][x] != '#') continue;
-			VideoDriver->DrawRect(Region(at.x + x + 1, at.y + y + 1, 1, 1), Color(0, 0, 0, 255), true, BlitFlags::NONE);
-			VideoDriver->DrawRect(Region(at.x + x, at.y + y, 1, 1), steel, true, BlitFlags::NONE);
-		}
-	}
-	if (on) return;
-	// off: a stroke across the camera
-	for (int i = 0; i < 22; i++) {
-		VideoDriver->DrawRect(Region(button.x + 4 + i, button.y + button.h - 8 - i, 2, 2), Color(190, 76, 48, 255), true, BlitFlags::NONE);
-	}
-}
-
 // A click on a slot moves the view to the actor of the slot.
 static void MoveViewToActor(const Actor* actor)
 {
@@ -1872,12 +1756,6 @@ bool TBCPanelControl::OnMouseDown(const MouseEvent& me, unsigned short /*mod*/)
 
 	GameControl* gc = core->GetGameControl();
 	if (!gc) return false;
-
-	if (CameraButtonRegion().PointInside(me.Pos())) {
-		if (me.button == GEM_MB_ACTION) gc->ToggleCameraFollows();
-		mouseDownConsumed = true;
-		return true;
-	}
 
 	if (Art().ok) {
 		TBCLaneLayout layout = CurrentLayout();
@@ -2036,7 +1914,6 @@ bool TBCPanelControl::HitTest(const Point& p) const
 	// The frame covers the full width of the top of the screen. Outside the lane, the map must
 	// get the mouse: the cursor and the tooltip of a creature come from the map.
 	Point pos = ConvertPointToScreen(p);
-	if (CameraButtonRegion().PointInside(pos)) return true;
 	if (Art().ok) {
 		TBCLaneLayout layout = CurrentLayout();
 		if (layout.bar.PointInside(pos) || OnRing(layout.roundCell, pos)) return true;
@@ -2069,16 +1946,6 @@ String TBCPanelControl::TooltipText() const
 	}
 
 	Point pos = gc->ScreenMousePos();
-	if (CameraButtonRegion().PointInside(pos)) {
-		switch (GameControl::TurnCameraMode()) {
-			case GameControl::TurnCamera::Off:
-				return u"Camera follows the turn: off";
-			case GameControl::TurnCamera::Enemies:
-				return u"Camera follows the turn: enemies";
-			default:
-				return u"Camera follows the turn: on";
-		}
-	}
 	if (Art().ok) {
 		TBCLaneLayout layout = CurrentLayout();
 		for (const auto& slot : layout.slots) {

@@ -246,6 +246,18 @@ private:
 	bool MoveViewportTo(double x, double y, bool center);
 
 	// The camera of a turn-based fight (GameControlCamera.cpp)
+	/** The option "Camera Follows Turn". The numbers are in the settings file of the player. */
+	enum class TurnCamera {
+		Off = 0,
+		All = 1,
+		Enemies = 2
+	};
+	static TurnCamera TurnCameraMode();
+	/** True if the option "Camera Follows Turn" is not off. */
+	static bool CameraFollows() { return TurnCameraMode() != TurnCamera::Off; }
+	/** The player changed the option during a fight: it works at once. */
+	void TurnCameraChanged(TurnCamera old);
+	TurnCamera turnCamera = TurnCamera::All; // the option at the last frame
 	Region turnBox; // the part of the map that the turn of an enemy must show
 	tick_t playerCameraTime = 0; // the last time that the player moved the camera
 	bool framePending = false; // show turnBox when the player does not move the camera
@@ -317,16 +329,6 @@ public:
 	Point ConvertPointFromMap(const Point& p) const { return zoomView.MapToScreen(p); }
 	void UpdateCursor();
 
-	/** The option "Camera Follows Turn". The numbers are in the settings file of the player. */
-	enum class TurnCamera {
-		Off = 0,
-		All = 1,
-		Enemies = 2
-	};
-	static TurnCamera TurnCameraMode();
-	/** True if the option "Camera Follows Turn" is not off. */
-	static bool CameraFollows() { return TurnCameraMode() != TurnCamera::Off; }
-	void ToggleCameraFollows();
 	/** A turn starts in a turn-based fight. */
 	void NewCameraTurn(const Actor* actor);
 	/** The enemy on turn has a plan. box: the part of the map that shows what it does. */
