@@ -222,7 +222,6 @@ enum class HCStrings : TableMgr::index_t {
 
 	count,
 };
-
 }
 
 #endif //! IE_STRINGS_H

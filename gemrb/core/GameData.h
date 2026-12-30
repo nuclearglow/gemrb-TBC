@@ -271,7 +271,6 @@ public:
 };
 
 extern GEM_EXPORT std::unique_ptr<GameData> gamedata;
-
 }
 
 #endif

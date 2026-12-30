@@ -77,7 +77,7 @@ void AdjustForGroup(const Context& context, std::vector<Option>& options)
 			if (Distance(ally->Pos, foe->Pos) > GUARD_RANGE) continue;
 			for (Option& option : options) {
 				const Step& main = option.steps.back();
-				if (main.kind == StepKind::Attack && main.target == foe->GetGlobalID()) option.score += 40;
+				if (main.kind == StepKind::Attack && main.target == foe->GetGlobalID()) option.score += context.skill->guard;
 			}
 		}
 	}

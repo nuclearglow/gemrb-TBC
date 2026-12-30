@@ -58,6 +58,18 @@ namespace {
 	}
 }
 
+const Skill& SkillOf(Mind mind)
+{
+	// Simple hits the nearest target. Normal is the game without the option.
+	static const Skill skills[] = {
+		{ 20, 100, 100, 100, 40, 0, 0, 0, 0, 0, 0, 0, 0, 0 },
+		{ 5, 80, 88, 92, 0, 8, 15, 50, 30, 120, 40, 20, 40, 30 },
+		{ 0, 92, 96, 99, 0, 8, 30, 120, 70, 240, 90, 50, 60, 30 },
+	};
+	const auto skill = mind == Mind::Animal ? TurnRules::EnemySkill::Normal : core->tbcManager.rules.enemySkill;
+	return skills[static_cast<int>(skill)];
+}
+
 Context MakeContext(Actor* actor)
 {
 	Context context;
@@ -65,6 +77,7 @@ Context MakeContext(Actor* actor)
 	context.area = actor->GetCurrentArea();
 	context.round = core->tbcManager.roundTurnBased;
 	context.mind = MindOf(actor);
+	context.skill = &SkillOf(context.mind);
 	if (!context.area) return context;
 
 	const InitiativeSlot* slot = core->tbcManager.GetCurrentTurnBasedSlot();
@@ -106,6 +119,7 @@ void AddAttackOptions(const Context& context, std::vector<Option>& options)
 	Actor* actor = context.actor;
 	const bool animal = context.mind == Mind::Animal;
 	const bool ranged = Shoots(actor);
+	const Skill& skill = *context.skill;
 
 	// A melee attacker takes a foe that it can get to in this turn
 	std::vector<const Actor*> reach;
@@ -122,15 +136,16 @@ void AddAttackOptions(const Context& context, std::vector<Option>& options)
 		int score = 100 - distance / 20;
 		if (!animal) {
 			const float damage = ExpectedDamage(actor, other);
-			score += static_cast<int>(damage * 8);
-			score += Wounds(other) * 15; // wounded targets first
-			if (Wounds(other) == 3 && damage >= 3) score += 50; // a chance to kill
-			if (LooksLikeCaster(other)) score += 30; // casters first
+			score += skill.flat;
+			score += static_cast<int>(damage * skill.damage);
+			score += Wounds(other) * skill.wound; // wounded targets first
+			if (Wounds(other) == 3 && damage >= 3) score += skill.kill; // a chance to kill
+			if (LooksLikeCaster(other)) score += skill.caster; // casters first
 			// a hit stops the spell of a target with the status "Casting" (docs/RULES.md, B19)
-			if (context.mind >= Mind::Average && other->CastingSpell && other->CurrentActionState) score += static_cast<int>(HitChance(actor, other) * 120);
-			if (other->GetGlobalID() == context.focus) score += 40; // the group shares one target
+			if (context.mind >= Mind::Average && other->CastingSpell && other->CurrentActionState) score += static_cast<int>(HitChance(actor, other) * skill.stopSpell);
+			if (other->GetGlobalID() == context.focus) score += skill.focus; // the group shares one target
 			// a helpless target can wait while another one still fights
-			if (other->Immobile() && context.foes.size() > 1) score -= 30;
+			if (other->Immobile() && context.foes.size() > 1) score -= skill.helpless;
 		}
 		if (!ranged && std::find(reach.begin(), reach.end(), other) == reach.end()) {
 			score -= 40; // not this turn

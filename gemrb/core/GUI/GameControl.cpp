@@ -2799,7 +2799,7 @@ static bool RefuseCastInTurn(Actor* source, int itemSlot, int spellType, const R
 			return false;
 		}
 		freeAction = ItemUsesFreeAction(source, itemSlot, item->ItemType);
-		potion = item->ItemType == 9; // 9 = IT_POTION
+		potion = freeAction && item->ItemType == 9; // 9 = IT_POTION
 		gamedata->FreeItem(item, itemRef, false);
 	}
 	const bool needsNoAction = itemSlot < 0 && SpellNeedsNoAction(spellRes, source);

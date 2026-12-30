@@ -33,9 +33,30 @@ static constexpr tick_t PLAYER_IDLE = 1000;
 // Space around the things to show, in pixels of the screen
 static constexpr int SPACE = 48;
 
-bool GameControl::CameraFollows()
+// The button at the turn order goes back to this value
+static GameControl::TurnCamera lastTurnCamera = GameControl::TurnCamera::All;
+
+GameControl::TurnCamera GameControl::TurnCameraMode()
 {
-	return core->GetDictionary().Get("Camera Follows Turn", 1);
+	const auto value = core->GetDictionary().Get("Camera Follows Turn", 1);
+	if (!value) return TurnCamera::Off;
+	lastTurnCamera = value == 2 ? TurnCamera::Enemies : TurnCamera::All;
+	return lastTurnCamera;
+}
+
+// The option "Camera speed": the time of a glide in percent
+static int GlidePercent()
+{
+	switch (core->GetDictionary().Get("TB Camera Speed", 1)) {
+		case 0:
+			return 200;
+		case 2:
+			return 50;
+		case 3:
+			return 0;
+		default:
+			return 100;
+	}
 }
 
 Region GameControl::UncoveredScreen() const
@@ -82,7 +103,8 @@ void GameControl::NewCameraTurn(const Actor* actor)
 
 	const Region view = Viewport();
 	Point center = view.origin + view.size.Center();
-	if (area->IsVisible(actor->Pos) && !TurnBasedCombatManager::IsHidden(actor)) {
+	const bool shows = enemyTurn || TurnCameraMode() == TurnCamera::All;
+	if (shows && area->IsVisible(actor->Pos) && !TurnBasedCombatManager::IsHidden(actor)) {
 		center = actor->Pos;
 	} else if (!cameraZoomed) {
 		return;
@@ -107,7 +129,7 @@ void GameControl::GlideCamera(const Point& center, double zoom)
 	tick_t length = distance > 16 ? std::min<tick_t>(450, 180 + distance / 5) : 0;
 	if (zooms) length = std::max<tick_t>(length, 350);
 	cameraZoomed = std::fabs(zoom - PlayerZoom(area)) > 0.001;
-	core->timer.GlideViewport(center, length, zooms ? zoom : 0.0);
+	core->timer.GlideViewport(center, length * GlidePercent() / 100, zooms ? zoom : 0.0);
 }
 
 // True if the player moved the camera a moment ago
@@ -217,7 +239,7 @@ void GameControl::ReleaseTurnCamera()
 void GameControl::ToggleCameraFollows()
 {
 	const bool follows = !CameraFollows();
-	core->GetDictionary().Set("Camera Follows Turn", follows ? 1 : 0);
+	core->GetDictionary().Set("Camera Follows Turn", static_cast<int>(follows ? lastTurnCamera : TurnCamera::Off));
 	core->SaveConfig();
 	if (!follows) {
 		ReleaseTurnCamera();
@@ -229,7 +251,7 @@ void GameControl::ToggleCameraFollows()
 	const Map* area = CurrentArea();
 	if (actor && area && actor->GetCurrentArea() == area && area->IsVisible(actor->Pos) && !TurnBasedCombatManager::IsHidden(actor)) {
 		enemyTurn = actor->GetStat(IE_EA) >= EA_EVILCUTOFF;
-		GlideCamera(actor->Pos, PlayerZoom(area));
+		if (enemyTurn || lastTurnCamera == TurnCamera::All) GlideCamera(actor->Pos, PlayerZoom(area));
 	}
 }
 

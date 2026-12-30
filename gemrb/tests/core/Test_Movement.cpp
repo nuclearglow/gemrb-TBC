@@ -766,7 +766,8 @@ static std::vector<std::string> HalfCircleAroundSmallPc()
 	};
 }
 
-class BumpTest : public GameMapTest, public ::testing::WithParamInterface<std::vector<std::string>> {
+class BumpTest : public GameMapTest,
+		 public ::testing::WithParamInterface<std::vector<std::string>> {
 protected:
 	// The PC at the centre, with the goal straight above him and the crowd filling his northern half.
 	static constexpr int pcX = 6;

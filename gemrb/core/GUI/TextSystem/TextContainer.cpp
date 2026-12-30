@@ -831,7 +831,7 @@ void TextContainer::MoveCursorToPoint(const Point& p)
 void TextContainer::DidFocus()
 {
 	if (Editable()) {
-    VideoDriver->SetTextInputRegion(ConvertRegionToScreen(Region(Point(), Dimensions())));
+		VideoDriver->SetTextInputRegion(ConvertRegionToScreen(Region(Point(), Dimensions())));
 		VideoDriver->StartTextInput();
 	}
 	focused = true;

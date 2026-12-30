@@ -283,7 +283,6 @@ enum class PI : uint8_t {
 	CSHIELD = 162,
 	CSHIELD2 = 163,
 };
-
 }
 
 #endif //IE_OPCODE_PARAMS_H

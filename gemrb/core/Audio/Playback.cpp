@@ -4,8 +4,8 @@
 
 #include "Playback.h"
 
-#include "Interface.h"
 #include "Game.h"
+#include "Interface.h"
 
 namespace GemRB {
 

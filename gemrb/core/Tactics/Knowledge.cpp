@@ -88,7 +88,7 @@ void NoteUselessWeapon(Actor* attacker, const Actor* target)
 	const auto added = uselessWeapons.emplace(std::make_pair(target->GetGlobalID(), weapon.itemtype), weapon.enchantment);
 	if (!added.second && added.first->second >= weapon.enchantment) return;
 	added.first->second = weapon.enchantment;
-	if (!attacker->IsPC()) Say(attacker, fmt::format(u"sees that this weapon does nothing to {}.", target->GetShortName()));
+	if (!attacker->IsPC()) SayAction(attacker, fmt::format(u"sees that this weapon does nothing to {}.", target->GetShortName()));
 }
 
 void NoteUselessDamage(const Actor* target, unsigned int damageType)

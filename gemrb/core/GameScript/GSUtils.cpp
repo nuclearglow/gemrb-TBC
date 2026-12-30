@@ -148,7 +148,7 @@ static const StringView spell_suffices[] = { "SPIT", "SPPR", "SPWI", "SPIN", "SP
 
 //this function handles the polymorphism of Spell[RES] actions
 //it returns spellres
-bool ResolveSpellName(ResRef& spellRes, const Holder<Action>parameters)
+bool ResolveSpellName(ResRef& spellRes, const Holder<Action> parameters)
 {
 	if (!parameters->resref0Parameter.IsEmpty()) {
 		spellRes = parameters->resref0Parameter;
@@ -194,11 +194,14 @@ ieDword ResolveSpellNumber(const ResRef& spellRef)
 
 // In turn-based mode an item costs the free (quick) action or the main action of the turn.
 // Scrolls, wands and rods use the main action (like casting a spell), other quick items use the free action (B91).
-// A potion uses the free action also from the inventory.
+// A potion uses the free action also from the inventory. The option "Quick items" changes this for both sides.
 bool ItemUsesFreeAction(const Actor* act, ieDword slot, ieWord itemType)
 {
+	const auto quickItems = core->tbcManager.rules.quickItems;
+	if (quickItems == TurnRules::QuickItems::None) return false;
 	if (itemType == 9) return true; // 9 = IT_POTION
-	if (itemType == 11 || itemType == 35 || !act->PCStats) return false; // 11 = IT_SCROLL, 35 = IT_WAND
+	if (itemType == 11 || itemType == 35) return quickItems == TurnRules::QuickItems::All; // 11 = IT_SCROLL, 35 = IT_WAND
+	if (!act->PCStats) return false;
 	const auto& quickSlots = act->PCStats->QuickItemSlots;
 	return std::find(quickSlots.begin(), quickSlots.end(), slot) != quickSlots.end();
 }
@@ -302,7 +305,7 @@ void ClickCore(Scriptable* Sender, const MouseEvent& me, int speed)
 	Sender->ReleaseCurrentAction();
 }
 
-void PlaySequenceCore(Scriptable* Sender, const Holder<Action>parameters, Animation::index_t value)
+void PlaySequenceCore(Scriptable* Sender, const Holder<Action> parameters, Animation::index_t value)
 {
 	Scriptable* tar;
 
@@ -2077,7 +2080,7 @@ static Holder<Object> ObjectCopy(const Object* object)
 	return newObject;
 }
 
-Holder<Action> ParamCopy(const Holder<Action>parameters)
+Holder<Action> ParamCopy(const Holder<Action> parameters)
 {
 	Holder<Action> newAction = Action::MakeAction();
 	newAction->actionID = parameters->actionID;
@@ -2093,9 +2096,9 @@ Holder<Action> ParamCopy(const Holder<Action>parameters)
 	return newAction;
 }
 
-Holder<Action> ParamCopyNoOverride(const Holder<Action>parameters)
+Holder<Action> ParamCopyNoOverride(const Holder<Action> parameters)
 {
-	Holder<Action>newAction = Action::MakeAction();
+	Holder<Action> newAction = Action::MakeAction();
 	newAction->actionID = parameters->actionID;
 	newAction->int0Parameter = parameters->int0Parameter;
 	newAction->int1Parameter = parameters->int1Parameter;
@@ -2717,7 +2720,7 @@ static bool SpendListSpell(Scriptable* Sender, const Action* parameters)
 }
 
 // shared spellcasting action code for casting on scriptables
-void SpellCore(Scriptable* Sender, Holder<Action>parameters, int flags)
+void SpellCore(Scriptable* Sender, Holder<Action> parameters, int flags)
 {
 	ResRef spellResRef;
 	int level = 0;
@@ -2981,7 +2984,7 @@ void SpellCore(Scriptable* Sender, Holder<Action>parameters, int flags)
 
 
 // shared spellcasting action code for casting on the ground
-void SpellPointCore(Scriptable* Sender, Holder<Action>parameters, int flags)
+void SpellPointCore(Scriptable* Sender, Holder<Action> parameters, int flags)
 {
 	ResRef spellResRef;
 	int level = 0;
@@ -3156,7 +3159,7 @@ void SpellPointCore(Scriptable* Sender, Holder<Action>parameters, int flags)
 	Sender->ReleaseCurrentAction();
 }
 
-void AddXPCore(const Holder<Action>parameters, bool divide)
+void AddXPCore(const Holder<Action> parameters, bool divide)
 {
 	AutoTable xptable;
 

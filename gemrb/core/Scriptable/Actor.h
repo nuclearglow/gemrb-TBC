@@ -827,6 +827,7 @@ public:
 	void GetHit(int damage = 0, bool killingBlow = false);
 	/* checks whether taking damage should disrupt spellcasting */
 	bool CheckSpellDisruption(int damage) const;
+	bool HitStopsSpell(int damage) const;
 	/* called when actor starts to cast a spell*/
 	bool HandleCastingStance(const ResRef& spellResRef, bool deplete, bool instant);
 	/* check if the actor is silenced - for casting purposes */

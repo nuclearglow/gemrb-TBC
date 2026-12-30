@@ -49,6 +49,7 @@ struct Option {
 	bool slow = false; // it takes effect at the end of the round, and a hit stops it
 	Point center; // of an area spell
 	int keepOut = 0; // the area also hits the caster at this distance from the center, in feet
+	bool potion = false; // the actor drinks with the action of the turn (option "Quick items: None")
 };
 
 }

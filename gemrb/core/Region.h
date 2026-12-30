@@ -277,7 +277,6 @@ struct formatter<GemRB::SearchmapPoint> : formatter<GemRB::BasePoint> {
 		return formatter<GemRB::BasePoint>::format(value, ctx);
 	}
 };
-
 }
 
 #endif // ! REGION_H

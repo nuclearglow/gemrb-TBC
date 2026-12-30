@@ -124,7 +124,7 @@ namespace {
 			default:
 				return 0;
 		}
-		if (foe->GetGlobalID() == context.focus) value += 20;
+		if (foe->GetGlobalID() == context.focus) value += context.skill->focusSpell;
 		if (context.mind == Mind::High) {
 			// the caster learns from the spells that did not work
 			if (facts.purpose == Purpose::Damage && DamageIsUseless(foe, facts.damageType)) return 0;
@@ -289,13 +289,39 @@ namespace {
 		}
 	}
 
+	// What a potion is worth to the actor now
+	int PotionValue(const Context& context, const ResRef& resref, const ITMExtHeader& header)
+	{
+		const Actor* actor = context.actor;
+		const SpellFacts facts = ReadItemUse(header, true);
+		const int hp = actor->GetStat(IE_HITPOINTS);
+		const int maxHP = actor->GetStat(IE_MAXHITPOINTS);
+		if (facts.purpose == Purpose::Heal && hp * 2 <= maxHP) return (hp * 4 <= maxHP ? 280 : 200) + facts.damage;
+		if (facts.purpose == Purpose::Buff && context.round <= 2 && !context.foes.empty() && !actor->fxqueue.HasSource(resref)) return 100;
+		return 0;
+	}
 }
 
 void AddItemOptions(const Context& context, std::vector<Option>& options)
 {
 	Actor* actor = context.actor;
+	const auto quickItems = core->tbcManager.rules.quickItems;
+	const bool quickAll = quickItems == TurnRules::QuickItems::All;
 	ForEachItemUse(actor, [&](const ResRef& resref, int slot, int index, const ITMExtHeader& header, ieWord type) {
-		if (type == POTION) return; // a potion is a quick action
+		if (type == POTION) {
+			if (quickItems != TurnRules::QuickItems::None || context.mind == Mind::Animal) return; // a potion is a quick action
+			const int value = PotionValue(context, resref, header);
+			if (!value) return;
+			Step step;
+			step.kind = StepKind::Item;
+			step.target = actor->GetGlobalID();
+			step.slot = slot;
+			step.header = index;
+			options.push_back({ { step }, value, fmt::format("drink {}", resref), false, false, Point(), 0, true });
+			return;
+		}
+		const bool quick = quickAll && (type == WAND || type == SCROLL);
+		if (quick && !core->tbcManager.HasFreeAction()) return;
 		const bool provokes = type == WAND || type == SCROLL;
 		const SpellFacts facts = ReadItemUse(header, false);
 		const bool helps = facts.purpose == Purpose::Buff || facts.purpose == Purpose::Heal;
@@ -307,6 +333,7 @@ void AddItemOptions(const Context& context, std::vector<Option>& options)
 			step.kind = kind;
 			step.slot = slot;
 			step.header = index;
+			step.quick = quick;
 			if (target) step.target = target->GetGlobalID();
 			step.point = point;
 			options.push_back({ { step }, value - 10, fmt::format("use {} on {}", resref, target ? target->GetScriptName().c_str() : "a place"), provokes, facts.slow, center, keepOut });
@@ -409,21 +436,20 @@ bool EndsInOwnCloud(const Context& context, const Step& step)
 	return place != context.actor->Pos && InOwnCloud(context, place);
 }
 
+bool StaysInPlace(const Context& context, const Step& step)
+{
+	return StopPlace(context, step) == context.actor->Pos;
+}
+
 bool FindQuickStep(const Context& context, Step& step)
 {
 	Actor* actor = context.actor;
 	if (context.mind == Mind::Animal || !core->tbcManager.HasFreeAction()) return false;
-	const bool hurt = actor->GetStat(IE_HITPOINTS) * 2 <= actor->GetStat(IE_MAXHITPOINTS);
+	if (core->tbcManager.rules.quickItems == TurnRules::QuickItems::None) return false;
 	int best = 0;
 	ForEachItemUse(actor, [&](const ResRef& resref, int slot, int index, const ITMExtHeader& header, ieWord type) {
 		if (type != POTION) return;
-		const SpellFacts facts = ReadItemUse(header, true);
-		int value = 0;
-		if (facts.purpose == Purpose::Heal && hurt) {
-			value = 200 + facts.damage;
-		} else if (facts.purpose == Purpose::Buff && context.round <= 2 && !context.foes.empty() && !actor->fxqueue.HasSource(resref)) {
-			value = 100;
-		}
+		const int value = PotionValue(context, resref, header);
 		if (value <= best) return;
 		best = value;
 		step = Step();

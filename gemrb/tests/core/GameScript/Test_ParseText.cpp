@@ -8,9 +8,8 @@
 
 #ifdef CAN_RUN_FULL_TESTS
 
-	#include "../LiveGameFixture.h"
-
 	#include "../../../core/GameScript/GameScript.h"
+	#include "../LiveGameFixture.h"
 
 	#include <gtest/gtest.h>
 	#include <string>

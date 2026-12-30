@@ -40,8 +40,6 @@ namespace GemRB::Tactics {
 
 namespace {
 
-	// Chance in percent that an enemy picks one of the three best options and not the best one.
-	constexpr int MISTAKE_PERCENT = 5;
 	// Game ticks. A backoff after a collision takes at most 16 ticks.
 	constexpr int STALL_TICKS = 20; // no step and no attack: the actor cannot get to its target
 	constexpr int DONE_TICKS = 5; // nothing runs
@@ -144,13 +142,13 @@ namespace {
 	// The option that the actor takes, out of a list with the best one first. Options near the best
 	// score are all good: the actor takes one of them, so fights go different ways. A clever actor
 	// takes only options that are very near. A mistake takes the second or third option.
-	size_t Choose(const std::vector<Option>& options, Mind mind)
+	size_t Choose(const std::vector<Option>& options, Mind mind, const Skill& skill)
 	{
 		if (options.size() < 2) return 0;
-		if (RAND(1, 100) <= MISTAKE_PERCENT) return RAND<size_t>(1, std::min<size_t>(2, options.size() - 1));
+		if (RAND(1, 100) <= skill.mistakes) return RAND<size_t>(1, std::min<size_t>(2, options.size() - 1));
 		if (mind == Mind::Animal) return 0;
-		const int share = mind == Mind::High ? 92 : mind == Mind::Average ? 88 :
-										    80;
+		const int share = mind == Mind::High ? skill.shareHigh : mind == Mind::Average ? skill.shareAverage :
+												 skill.shareLow;
 		size_t near = 1;
 		while (near < options.size() && options[near].score * 100 >= options[0].score * share) near++;
 		return RAND<size_t>(0, near - 1);
@@ -175,13 +173,33 @@ namespace {
 			step.point = nearest->Pos;
 		}
 		if (EndsInOwnCloud(context, step)) {
-			Say(actor, u"waits.");
+			SayAction(actor, u"waits.");
 			if (TBXEnabled()) TBXLog("PLAN wait " + TBXActor(actor));
 			return;
 		}
 		plan.steps = { step };
-		Say(actor, u"looks for the enemy.");
+		SayAction(actor, u"looks for the enemy.");
 		if (TBXEnabled()) TBXLog("PLAN search " + TBXActor(actor));
+	}
+
+	// The option "Quick items: All": a wand or a scroll costs only the quick action. The actor uses it and also
+	// attacks or casts. options: the best one first.
+	void AddSecondUse(const Context& context, const std::vector<Option>& options, const Option& option, Plan& plan)
+	{
+		const bool item = option.steps.back().quick;
+		if (item && option.slow) return;
+		for (const Option& other : options) {
+			if (other.slow || other.steps.back().quick == item) continue;
+			if (item) {
+				plan.steps.push_back(other.steps.back());
+			} else if (other.steps.size() == 1 && !(other.spell && Provoked(context)) && StaysInPlace(context, other.steps[0])) {
+				plan.steps.insert(plan.steps.begin(), other.steps[0]);
+			} else {
+				continue;
+			}
+			if (TBXEnabled()) TBXLog(fmt::format("PLAN {} also {}", TBXActor(context.actor), other.label));
+			return;
+		}
 	}
 
 	void MakePlan(Actor* actor, Plan& plan)
@@ -196,6 +214,10 @@ namespace {
 		AddAttackOptions(context, options);
 		AddSpellOptions(context, options);
 		AddItemOptions(context, options);
+		Step quick;
+		const bool drinks = FindQuickStep(context, quick);
+		// one quick action in a turn
+		if (drinks) options.erase(std::remove_if(options.begin(), options.end(), [](const Option& option) { return option.steps.back().quick; }), options.end());
 		// A cloud acts one time in each round: the actor must not end its walk in its own cloud.
 		options.erase(std::remove_if(options.begin(), options.end(), [&context](const Option& option) { return EndsInOwnCloud(context, option.steps.back()); }), options.end());
 		AdjustForMovement(context, options);
@@ -212,20 +234,20 @@ namespace {
 			plan.steps = { retreat };
 			const auto far = std::find_if(options.begin(), options.end(), [&](const Option& option) { return option.steps.back().kind != StepKind::Attack && !option.slow && !InOwnArea(option, retreat.point); });
 			if (far != options.end()) plan.steps.push_back(far->steps.back());
-			Say(actor, u"retreats.");
+			SayAction(actor, u"retreats.");
 			if (TBXEnabled()) TBXLog("PLAN retreat " + TBXActor(actor));
-			Step potion;
-			if (FindQuickStep(context, potion)) plan.steps.insert(plan.steps.begin(), potion);
+			if (drinks) plan.steps.insert(plan.steps.begin(), quick);
 			return;
 		}
 
-		const size_t pick = Choose(options, context.mind);
+		const size_t pick = Choose(options, context.mind, *context.skill);
 		const Option& option = options[pick];
 		Start(plan, option);
-		Step quick;
-		if (FindQuickStep(context, quick)) {
+		if (!drinks && core->tbcManager.rules.quickItems == TurnRules::QuickItems::All) AddSecondUse(context, options, option, plan);
+		if (option.potion) SayAction(actor, u"drinks a potion.");
+		if (drinks) {
 			plan.steps.insert(plan.steps.begin(), quick);
-			Say(actor, u"drinks a potion.");
+			SayAction(actor, u"drinks a potion.");
 			if (TBXEnabled()) TBXLog(fmt::format("PLAN {} potion slot={}", TBXActor(actor), quick.slot));
 		}
 		if (TBXEnabled()) {
@@ -418,7 +440,7 @@ void Update(Actor* actor)
 	// A spell that is not complete keeps its action. A creature that cannot act loses the turn: a
 	// plan would tell the player about actions that do not occur.
 	if (!IsAware(actor)) {
-		Say(actor, u"has not noticed the fight.");
+		SayAction(actor, u"has not noticed the fight.");
 	} else if (!SpellWaitsForRound(actor) && !actor->Immobile()) {
 		MakePlan(actor, plan);
 	}
@@ -493,9 +515,9 @@ void Watch(Actor* actor)
 		}
 		if (step.kind == StepKind::Attack && tbc.HasMainAction()) {
 			if (actor->attackcount <= 0) {
-				Say(actor, u"has no attack in this round.");
+				SayAction(actor, u"has no attack in this round.");
 			} else {
-				Say(actor, actor->Pos == plan.startPos ? u"cannot reach anyone." : u"moves, but cannot reach anyone.");
+				SayAction(actor, actor->Pos == plan.startPos ? u"cannot reach anyone." : u"moves, but cannot reach anyone.");
 			}
 		}
 	}

@@ -1253,5 +1253,4 @@ void Explore::AddLOS(int destx, int desty, int slot)
 		VisibilityMasks[i][slot].y = y;
 	}
 }
-
 }
