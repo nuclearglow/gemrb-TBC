@@ -527,7 +527,7 @@ void Map::UpdateScripts()
 			continue;
 		}
 
-		if (core->IsTurnBased() && core->tbcManager.IsAlly(actor)) {
+		if (core->IsTurnBased() && !actor->InInitiativeList() && core->tbcManager.AllyJoins(actor)) {
 			actor->MoveToInitiativeList();
 		}
 

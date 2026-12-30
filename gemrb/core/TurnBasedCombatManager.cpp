@@ -2210,6 +2210,20 @@ bool TurnBasedCombatManager::IsAlly(const Actor* actor) const
 	return !game->GetPCs().empty() && !actor->InParty && !IsDead(actor) && EARelation(actor, game->GetPCs()[0]) == EAR_FRIEND;
 }
 
+bool TurnBasedCombatManager::AllyJoins(const Actor* actor) const
+{
+	if (!IsAlly(actor)) {
+		return false;
+	}
+	const Map* area = actor->GetCurrentArea();
+	if (HasFoe(area)) {
+		return true;
+	}
+	// A creature that is summoned in the fight joins its summoner (docs/RULES.md, B108)
+	const Actor* summoner = summonedInRound.count(actor->GetGlobalID()) ? core->GetGame()->GetActorByGlobalID(actor->objects.LastSummoner) : nullptr;
+	return summoner && summoner->GetCurrentArea() == area && summoner->InInitiativeList();
+}
+
 void TurnBasedCombatManager::AddAllies() const
 {
 	const Game* game = core->GetGame();
@@ -2219,7 +2233,7 @@ void TurnBasedCombatManager::AddAllies() const
 	}
 	for (Actor* actor : area->GetAllActors()) {
 		// The same creatures as in Map::UpdateScripts: only a creature that runs its scripts takes part
-		if (!IsDead(actor) && (actor->GetInternalFlag() & IF_ACTIVE) && actor->Schedule(game->GetGameTimeReal(), false) && IsAlly(actor)) {
+		if (!IsDead(actor) && (actor->GetInternalFlag() & IF_ACTIVE) && actor->Schedule(game->GetGameTimeReal(), false) && AllyJoins(actor)) {
 			actor->MoveToInitiativeList();
 		}
 	}

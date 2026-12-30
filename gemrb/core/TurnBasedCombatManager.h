@@ -349,6 +349,8 @@ public:
 
 	// A creature that is not a character of the party and fights for it
 	bool IsAlly(const Actor* actor) const;
+	// The ally takes part in the fight: an enemy of the fight is in its area (docs/RULES.md, B433)
+	bool AllyJoins(const Actor* actor) const;
 	// Put the allies into the initiative list before the first round
 	void AddAllies() const;
 
