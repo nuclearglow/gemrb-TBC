@@ -6,12 +6,28 @@
 
 ###################################################
 
+import re
+
 import GemRB
 import GameCheck
+import KeyActions
 from GUIDefines import *
+
+# "Press the 'Q' key to Quick Save the game."
+QUICK_SAVE_HINT = 60843
 
 def SetLoadScreen ():
 	return
+
+def GetHint (Table, Row):
+	"""The text of a hint. The quick save hint names the key of the player. No key: the next hint of the table."""
+	HintStr = Table.GetValue (Row, 0)
+	if HintStr != QUICK_SAVE_HINT or not KeyActions.Active:
+		return GemRB.GetString (HintStr)
+	Key = next ((KeyActions.KeyName (key) for key in KeyActions.Keys["QUICK_SAVE"] if key), None)
+	if not Key:
+		return GemRB.GetString (Table.GetValue (Row + 1, 0))
+	return re.sub (r"\bQ\b", lambda match: Key, GemRB.GetString (HintStr))
 
 def StartLoadScreen ():
 	LoadScreen = GemRB.LoadWindow (0, "guils")
@@ -23,7 +39,7 @@ def StartLoadScreen ():
 		Table = GemRB.LoadTable ("loadhint")
 	tmp = Table.GetRowCount ()
 	tmp = GemRB.Roll (1, tmp-1, 0)
-	HintStr = Table.GetValue (tmp, 0)
+	HintStr = GetHint (Table, tmp)
 
 	Bar = LoadScreen.GetControl (0)
 	Bar.AddAlias("LOAD_PROG")
@@ -60,7 +76,7 @@ def StartLoadScreen ():
 
 def EndLoadScreen (HintStr):
 	TMessageTA = GemRB.GetView("MsgSys", 0)
-	TMessageTA.Append("[p][color=f1f28d]" + GemRB.GetString (HintStr) + "[/color][/p]\n")
+	TMessageTA.Append("[p][color=f1f28d]" + HintStr + "[/color][/p]\n")
 
 	LoadScreen = GemRB.GetView ("LOADWIN")
 	if GameCheck.IsBG2Demo():
