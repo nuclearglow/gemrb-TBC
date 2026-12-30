@@ -288,7 +288,10 @@ def GetAvailableSkillPoints (pc, classid, level1, level2, skillType):
 			for i in range(SkillsTable.GetRowCount()):
 				SkillName = SkillsTable.GetRowName (i)
 				SkillID = SkillsTable.GetValue (SkillName, "ID")
-				SkillValue = GemRB.GetPlayerStat (pc, SkillID)
+				if skillType == LUSKILLS_TYPE_CHARGEN:
+					SkillValue = GetChargenSkillValue (pc, SkillName)
+				else:
+					SkillValue = GemRB.GetPlayerStat (pc, SkillID)
 				BaseSkillValue = GemRB.GetPlayerStat (pc, SkillID, 1)
 				GemRB.SetVar("Skill "+str(i), SkillValue)
 				# only the points of this window can be taken back
@@ -371,7 +374,8 @@ def SkillsRedraw (direction=0):
 		#show how many points are allocated to this skill		
 		Label = SkillsWindow.GetControl(0x10000000+SkillsOffsetPoints+(i*SkillsLabelIncrement))
 		ActPoint = GemRB.GetVar("Skill " + str(Pos))
-		Label.SetText(str(ActPoint))
+		# a penalty can make the value negative. The record shows 0 then
+		Label.SetText(str(max (0, ActPoint)))
 
 	#setup doublespeed
 	if SkillsOldDirection == direction:
@@ -470,6 +474,10 @@ def GetAbilityBonus (TableName, StatID, OldLevel, NewLevel):
 # returns the skill of a new character with the bonus of race, Dexterity and kit
 # the core adds this bonus only in the game
 def GetChargenSkill (pc, SkillName):
+	return max (0, GetChargenSkillValue (pc, SkillName))
+
+# the same value, but a penalty can make it negative
+def GetChargenSkillValue (pc, SkillName):
 	StatID = SkillsTable.GetValue (SkillName, "ID", GTV_INT)
 	Value = GemRB.GetPlayerStat (pc, StatID, 1)
 
@@ -483,7 +491,7 @@ def GetChargenSkill (pc, SkillName):
 	for TableName, Level in GUICommon.GetClassAbilityTables (pc, GUICommon.GetClassRowName (pc)):
 		Value += GetAbilityBonus (TableName, StatID, 0, Level)
 
-	return max (0, Value)
+	return Value
 
 def SkillsNullify (pc = None):
 	for i in range(SkillsTable.GetRowCount()):
