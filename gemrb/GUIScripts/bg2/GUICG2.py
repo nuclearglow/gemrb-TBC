@@ -65,6 +65,9 @@ def OnLoad():
 			break
 		ClassName = CommonTables.Classes.GetRowName(i-1)
 		Allowed = ClassRaceTable.GetValue (ClassName, RaceName, GTV_INT)
+		# the TobEx table of a mod has no row for some classes, for example the barbarian
+		if ClassRaceTable.GetRowIndex (ClassName) is None:
+			Allowed = 1
 		if CommonTables.Classes.GetValue (ClassName, "MULTI"):
 			if Allowed!=0:
 				HasMulti = 1
