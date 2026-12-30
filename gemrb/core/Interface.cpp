@@ -492,7 +492,9 @@ Interface::Interface(CoreSettings&& cfg)
 
 	if (!config.UseAsLibrary) {
 		VideoDriver->SetGuiDensity(config.GUIDensity);
-		EnlargedArt::Open(config.EnlargedArtPath, VideoDriver->GuiDensity());
+		// bgturn: scripts/gui.py makes the pictures and puts them into the folder of the game
+		const path_t artPath = config.EnlargedArtPath.empty() ? PathJoin(config.GamePath, "bgturn-gui") : config.EnlargedArtPath;
+		EnlargedArt::Open(artPath, VideoDriver->GuiDensity());
 		int createDisplayResult =
 			VideoDriver->CreateDisplay(
 				Size(config.Width, config.Height),

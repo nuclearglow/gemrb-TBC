@@ -59,6 +59,17 @@ Height=480
 # Choices: best (default), linear, nearest
 #ScaleQuality = best
 
+# A sharp GUI on a large screen (SDL2 only). The GUI has the layout of Width and Height, and draws with more pixels.
+# The pixels of the GUI for each pixel of the layout [Integer:1-4], defaults to 1
+#GUIDensity=2
+# The pixels of the screen for each pixel of the map [Integer:0-8], defaults to 0 (the same as the GUI)
+#MapScale=0
+# The size of the window or the screen in pixels [Integer], defaults to 0 (the layout with all its pixels)
+#WindowWidth=3440
+#WindowHeight=1440
+# The folder with the enlarged pictures: x2/, x3/ and x4/ with PNG files. Defaults to the folder bgturn-gui of the game
+#EnlargedArtPath=
+
 # The zoom of the area with the mouse wheel and keys (SDL2 only). The game option "Smooth Zooming" switches it.
 # The limits and the start value in percent [Integer:25-100], [Integer:100-400], [Integer:ZoomMin-ZoomMax]
 #ZoomMin=50
