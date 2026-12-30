@@ -735,6 +735,11 @@ MIC MoveItemCore(Scriptable* Sender, Scriptable* target, const ResRef& resref, i
 	}
 	if (myinv->AddSlotItem(item, SLOT_ONLYINVENTORY) != ASI_SUCCESS) {
 		// drop it at my feet
+		// a party member that goes to a different area already has its position there (B445)
+		if (gotitem && map && targetActor->AreaName != map->GetScriptRef()) {
+			Map* newMap = core->GetGame()->GetMap(targetActor->AreaName, false);
+			if (newMap) map = newMap;
+		}
 		map->AddItemToLocation(target->Pos, item);
 		if (gotitem) {
 			if (targetActor && targetActor->InParty) {

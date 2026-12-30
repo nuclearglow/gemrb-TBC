@@ -9642,6 +9642,7 @@ object acting as the script context.\n\
 **Parameters:**\n\
   * String - a gamescript action\n\
   * Slot   - a player slot or global ID\n\
+  * Instant - if set, run the action now and do not put it in the queue\n\
 \n\
 **Return value:** N/A\n\
 \n\
@@ -9663,8 +9664,9 @@ static PyObject* GemRB_ExecuteString(PyObject* /*self*/, PyObject* args)
 {
 	char* String;
 	int Slot = 0;
+	int Instant = 0;
 
-	PARSE_ARGS(args, "s|i", &String, &Slot);
+	PARSE_ARGS(args, "s|ii", &String, &Slot, &Instant);
 	GET_GAME()
 	GET_GAMECONTROL()
 	GET_MAP()
@@ -9683,6 +9685,11 @@ static PyObject* GemRB_ExecuteString(PyObject* /*self*/, PyObject* args)
 		}
 	}
 
+	if (Instant) {
+		Holder<Action> action = GenerateAction(String);
+		if (action) GameScript::ExecuteAction(scriptable, std::move(action));
+		Py_RETURN_NONE;
+	}
 	GameScript::ExecuteString(scriptable, String);
 	Py_RETURN_NONE;
 }

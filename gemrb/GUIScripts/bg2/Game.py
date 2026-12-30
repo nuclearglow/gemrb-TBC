@@ -27,17 +27,20 @@ def EnterGame():
 
 	MessageWindow.OnLoad()
 
+# the scripts of the first area clear the queue of the actions, so do not use it (B445)
+def RemoveMember (idx):
+	GemRB.ExecuteString ("GivePartyAllEquipment()", idx, True)
+	GemRB.ExecuteString ("DestroySelf()", idx, True)
+	GemRB.LeaveParty (idx)
+
 def RemoveYoshimo( idx):
 	GemRB.DisplayString(72046, RemoveColor)
-	#WARNING:multiple strings are executed in reverse order
-	GemRB.ExecuteString('ApplySpellRES("destself",myself)', idx)
-	GemRB.ExecuteString('GivePartyAllEquipment()', idx)
+	RemoveMember (idx)
 	return
 
 def RemoveImoen( idx):
 	GemRB.DisplayString(72047, RemoveColor)
-	GemRB.ExecuteString('ApplySpellRES("destself",myself)', idx)
-	GemRB.ExecuteString('GivePartyAllEquipment()', idx)
+	RemoveMember (idx)
 	return
 
 def FixEdwin( idx):

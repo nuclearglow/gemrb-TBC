@@ -4755,14 +4755,25 @@ void GameScript::GivePartyAllEquipment(Scriptable* Sender, Holder<Action> /*para
 		return;
 	}
 	const Game* game = core->GetGame();
-	// pick the first actor first
-	for (int i = 0; i < game->GetPartySize(false); i++) {
-		Actor* tar = game->GetPC(i, false);
-		//don't try to give self, it would be an infinite loop
-		if (tar == scr)
-			continue;
-		while (MoveItemCore(Sender, tar, "", 0, 0) != MIC::NoItem) {}
-	}
+	// the first living member with a free slot gets the item, then a dead one (B445)
+	// if all are full, the item drops at the feet of the first member
+	auto findTaker = [game, scr]() {
+		Actor* first = nullptr;
+		for (bool alive : { true, false }) {
+			for (int i = 0; i < game->GetPartySize(alive); i++) {
+				Actor* tar = game->GetPC(i, alive);
+				//don't try to give self, it would be an infinite loop
+				if (tar == scr) continue;
+				if (tar->inventory.FindCandidateSlot(SLOT_INVENTORY, 0) != -1) return tar;
+				if (!first) first = tar;
+			}
+		}
+		return first;
+	};
+	MIC res;
+	do {
+		res = MoveItemCore(Sender, findTaker(), "", 0, 0);
+	} while (res == MIC::GotItem || res == MIC::Full);
 }
 
 //This is unsure, Plunder could be just handling ground piles and not dead actors
