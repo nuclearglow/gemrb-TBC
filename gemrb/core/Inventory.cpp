@@ -631,6 +631,18 @@ void Inventory::SetSlotItem(CREItem* item, unsigned int slot)
 	}
 }
 
+// SLOT_AUTOEQUIP can use this slot for an item with these slot types
+bool Inventory::CanAutoEquipSlot(int slot, int slotType) const
+{
+	// never autoequip in the magic slot!
+	if (slot == SLOT_MAGIC || InBackpack(slot)) return false;
+	if (!(core->QuerySlotType(slot) & slotType)) return false;
+	// a monk cannot use the off hand
+	if (slot == SLOT_LEFT && Owner && Owner->GetStat(IE_CLASS) == 20) return false;
+	// the slot has been disabled for this actor
+	return slot < SLOT_MELEE || slot > LAST_MELEE || Owner->GetQuickSlot(slot - SLOT_MELEE) != 0xffff;
+}
+
 int Inventory::AddSlotItem(CREItem* item, int slot, int slottype, bool ranged)
 {
 	// just dump into containers if a specific slot wasn't requested
@@ -664,21 +676,8 @@ int Inventory::AddSlotItem(CREItem* item, int slot, int slottype, bool ranged)
 	int res = ASI_FAILED;
 	int max = (int) Slots.size();
 	for (int i = 0; i < max; i++) {
-		//never autoequip in the magic slot!
-		if (i == SLOT_MAGIC)
-			continue;
-		if ((i < SLOT_INV || i > LAST_INV) != which)
-			continue;
-		if (!(core->QuerySlotType(i) & slottype))
-			continue;
-		// a monk cannot use the off hand
-		if (i == SLOT_LEFT && Owner && Owner->GetStat(IE_CLASS) == 20) {
-			continue;
-		}
-		//the slot has been disabled for this actor
-		if (i >= SLOT_MELEE && i <= LAST_MELEE && Owner->GetQuickSlot(i - SLOT_MELEE) == 0xffff) {
-			continue;
-		}
+		bool fits = which ? CanAutoEquipSlot(i, slottype) : InBackpack(i) && (core->QuerySlotType(i) & slottype);
+		if (!fits) continue;
 		int part_res = AddSlotItem(item, i);
 		if (part_res == ASI_SUCCESS)
 			return ASI_SUCCESS;
@@ -2145,6 +2144,18 @@ HCStrings Inventory::WhyCantEquip(int slot, int twohanded, bool ranged) const
 			//cannot equip two handed while shield slot is in use?
 			return HCStrings::OffhandUsed;
 		}
+	}
+	return HCStrings::count;
+}
+
+// the reason why SLOT_AUTOEQUIP cannot use an empty slot for the item
+HCStrings Inventory::WhyCantAutoEquip(int slotType, int twohanded, bool ranged) const
+{
+	int max = static_cast<int>(Slots.size());
+	for (int i = 0; i < max; i++) {
+		if (Slots[i] || !CanAutoEquipSlot(i, slotType)) continue;
+		HCStrings reason = WhyCantEquip(i, twohanded, ranged);
+		if (reason != HCStrings::count) return reason;
 	}
 	return HCStrings::count;
 }

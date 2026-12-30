@@ -327,6 +327,7 @@ public:
 	HCStrings CanUseShieldSlot(int slot, bool ranged) const;
 	/** returns the strref for the reason why the item cannot be equipped */
 	HCStrings WhyCantEquip(int slot, int twohanded, bool ranged = false) const;
+	HCStrings WhyCantAutoEquip(int slotType, int twohanded, bool ranged) const;
 	/** returns a slot that has a stealable item */
 	int FindStealableItem();
 	/** checks if any equipped item provides critical hit aversion */
@@ -363,6 +364,7 @@ public:
 	void ResolveItemExpiry(ieDword hour) const; // convert delays that were still relative when the item was read
 
 private:
+	bool CanAutoEquipSlot(int slot, int slotType) const;
 	void CalculateWeight(void);
 	int FindRangedProjectile(unsigned int type) const;
 	// called by KillSlot

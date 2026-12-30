@@ -11925,7 +11925,11 @@ static PyObject* GemRB_DropDraggedItem(PyObject* /*self*/, PyObject* args)
 			res = ASI_FAILED;
 		}
 	} else {
-		displaymsg->DisplayConstantString(HCStrings::InventoryFull, GUIColors::WHITE);
+		HCStrings msg = HCStrings::count;
+		if (Slot == SLOT_AUTOEQUIP) {
+			msg = actor->inventory.WhyCantAutoEquip(Slottype, slotitem->Flags & IE_INV_ITEM_TWOHANDED, ranged);
+		}
+		displaymsg->DisplayConstantString(msg == HCStrings::count ? HCStrings::InventoryFull : msg, GUIColors::WHITE);
 	}
 
 	if (Sound && Sound[0]) {
