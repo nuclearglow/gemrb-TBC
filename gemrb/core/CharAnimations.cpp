@@ -6,6 +6,7 @@
 
 #include "AnimationFactory.h"
 #include "DataFileMgr.h"
+#include "EnlargedArt.h"
 #include "GameData.h"
 #include "Interface.h"
 #include "Palette.h"
@@ -3108,6 +3109,35 @@ Palette SetupPaperdollColours(const ieDword* colors, unsigned int type) noexcept
 	return pal;
 }
 
+// The enlarged picture of a weapon has a brightness between the 12 shades of the palette.
+static void AttachWeapon(const Holder<Sprite2D>& spr, const ResRef& resref, int frame)
+{
+	const Holder<Palette> pal = spr->GetPalette();
+	const auto shade = [&pal](int material, uint8_t brightness) {
+		const float pos = (255 - brightness) * 11.0f / 255;
+		const int first = std::min(int(pos), 10);
+		const float part = pos - first;
+		const Color& a = pal->GetColorAt(4 + material * 12 + first);
+		const Color& b = pal->GetColorAt(5 + material * 12 + first);
+		const auto mix = [part](uint8_t x, uint8_t y) { return static_cast<uint8_t>(x + (y - x) * part + 0.5f); };
+		return Color(mix(a.r, b.r), mix(a.g, b.g), mix(a.b, b.b), 255);
+	};
+	EnlargedArt::AttachColored(spr, StringView(fmt::format("{}-{}", resref, frame)), [&](uint8_t number, uint8_t brightness) {
+		if (number < 7) return shade(number, brightness);
+		if (number == 7) return pal->GetColorAt(1);
+		// the pairs of materials, in the sequence of MixMaterials
+		int second = number - 8 + 1;
+		int first = 0;
+		for (int left = 6; second > 6; --left) {
+			++first;
+			second -= left - 1;
+		}
+		const Color a = shade(first, brightness);
+		const Color b = shade(second, brightness);
+		return Color((a.r + b.r) / 2, (a.g + b.g) / 2, (a.b + b.b) / 2, 255);
+	});
+}
+
 Holder<Sprite2D> GetPaperdollImage(const ResRef& resref, const ieDword* colors, Holder<Sprite2D>& picture2, unsigned int type)
 {
 	auto af = gamedata->GetFactoryResourceAs<const AnimationFactory>(resref, IE_BAM_CLASS_ID);
@@ -3144,6 +3174,8 @@ Holder<Sprite2D> GetPaperdollImage(const ResRef& resref, const ieDword* colors, 
 		pal->TranslucentShadowColor(core->GetDictionary().Get("Translucent Shadows", 0));
 		spr->SetPalette(pal);
 		picture2->SetPalette(pal);
+		AttachWeapon(spr, resref, first == af->GetFrameWithoutCycle(0) ? 0 : 1);
+		AttachWeapon(picture2, resref, second == af->GetFrameWithoutCycle(0) ? 0 : 1);
 	}
 
 	return spr;

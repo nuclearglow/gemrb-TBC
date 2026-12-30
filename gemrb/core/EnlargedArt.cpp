@@ -4,9 +4,11 @@
 
 #include "EnlargedArt.h"
 
+#include "GameData.h"
 #include "ImageMgr.h"
 #include "PluginMgr.h"
 #include "ResourceManager.h"
+#include "ResourceSource.h"
 
 #include "Logging/Logging.h"
 
@@ -19,10 +21,12 @@ namespace EnlargedArt {
 
 	struct Pack {
 		int factor;
+		bool icons; // the pictures of the improved icon set
 		ResourceManager files;
 		std::unordered_set<std::string> names; // a game has many files without a picture here
 	};
 	static std::vector<std::unique_ptr<Pack>> packs;
+	static bool loading = false; // an enlarged picture has no enlarged picture
 
 	static std::string BaseName(StringView file)
 	{
@@ -30,6 +34,22 @@ namespace EnlargedArt {
 		name = name.substr(0, name.find('.'));
 		for (char& c : name) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
 		return name;
+	}
+
+	static void OpenFolder(const path_t& path, int factor, bool icons)
+	{
+		DirectoryIterator it(path);
+		if (!it) return;
+		auto pack = std::make_unique<Pack>();
+		pack->factor = factor;
+		pack->icons = icons;
+		do {
+			const path_t name = it.GetName();
+			if (name.length() > 4 && name.substr(name.length() - 4) == ".png") pack->names.insert(BaseName(name));
+		} while (++it);
+		if (pack->names.empty() || !pack->files.AddSource(path, "Enlarged art", PLUGIN_RESOURCE_CACHEDDIRECTORY)) return;
+		Log(MESSAGE, "EnlargedArt", "{} pictures in {}", pack->names.size(), path);
+		packs.push_back(std::move(pack));
 	}
 
 	void Open(const path_t& folder, int density)
@@ -41,18 +61,8 @@ namespace EnlargedArt {
 		for (int factor = density; factor <= 4; ++factor) factors.push_back(factor);
 		for (int factor = density - 1; factor > 1; --factor) factors.push_back(factor);
 		for (int factor : factors) {
-			const path_t path = PathJoin(folder, fmt::format("x{}", factor));
-			DirectoryIterator it(path);
-			if (!it) continue;
-			auto pack = std::make_unique<Pack>();
-			pack->factor = factor;
-			do {
-				const path_t name = it.GetName();
-				if (name.length() > 4 && name.substr(name.length() - 4) == ".png") pack->names.insert(BaseName(name));
-			} while (++it);
-			if (pack->names.empty() || !pack->files.AddSource(path, "Enlarged art", PLUGIN_RESOURCE_CACHEDDIRECTORY)) continue;
-			Log(MESSAGE, "EnlargedArt", "{} pictures in {}", pack->names.size(), path);
-			packs.push_back(std::move(pack));
+			OpenFolder(PathJoin(folder, fmt::format("x{}", factor)), factor, false);
+			OpenFolder(PathJoin(folder, fmt::format("x{}", factor), "icons"), factor, true);
 		}
 	}
 
@@ -61,44 +71,64 @@ namespace EnlargedArt {
 		packs.clear();
 	}
 
-	Holder<Sprite2D> Load(StringView file, int& factor)
+	/** The picture with this name and the correct size, or nullptr. */
+	static Holder<Sprite2D> Load(const std::string& name, const Size& size, bool icons)
 	{
-		if (packs.empty()) return nullptr;
-		const std::string name = BaseName(file);
 		for (const auto& pack : packs) {
-			if (!pack->names.count(name)) continue;
+			if (pack->icons != icons || !pack->names.count(name)) continue;
+			loading = true;
 			auto image = pack->files.GetResourceHolder<ImageMgr>(StringView(name), true);
 			Holder<Sprite2D> picture = image ? image->GetSprite2D() : nullptr;
+			loading = false;
 			if (!picture) continue;
-			factor = pack->factor;
-			return picture;
+			// a mod can replace the picture of the game with a different one
+			if (picture->Frame.w == size.w * pack->factor && picture->Frame.h == size.h * pack->factor) return picture;
+			Log(WARNING, "EnlargedArt", "{}: the enlarged picture does not have the correct size.", name);
 		}
 		return nullptr;
 	}
 
+	static bool CanAttach(const Holder<Sprite2D>& sprite)
+	{
+		return !packs.empty() && !loading && sprite && !sprite->Frame.size.IsInvalid();
+	}
+
 	void Attach(const Holder<Sprite2D>& sprite, StringView file)
 	{
-		if (packs.empty() || !sprite || sprite->Frame.size.IsInvalid()) return;
-		int factor = 1;
-		const Holder<Sprite2D> picture = Load(file, factor);
-		if (!picture) return;
-		// a mod can replace the picture of the game with a different one
-		if (picture->Frame.w != sprite->Frame.w * factor || picture->Frame.h != sprite->Frame.h * factor) {
-			Log(WARNING, "EnlargedArt", "{}: the enlarged picture does not have the correct size.", file);
-			return;
-		}
-		sprite->SetEnlarged(picture);
+		if (!CanAttach(sprite)) return;
+		const Holder<Sprite2D> picture = Load(BaseName(file), sprite->Frame.size, false);
+		if (picture) sprite->SetEnlarged(picture);
 	}
 
 	void Attach(const std::vector<Holder<Sprite2D>>& frames, StringView file)
 	{
 		if (packs.empty()) return;
 		const std::string name = BaseName(file);
+		ResourceSource* set = gamedata->GetSource("Improved icons");
+		const bool icons = set && set->enabled && set->HasResource(StringView(name), IE_BAM_CLASS_ID);
 		for (size_t i = 0; i < frames.size(); ++i) {
-			Attach(frames[i], StringView(fmt::format("{}-{}", name, i)));
+			if (!CanAttach(frames[i])) continue;
+			const Holder<Sprite2D> picture = Load(fmt::format("{}-{}", name, i), frames[i]->Frame.size, icons);
+			if (picture) frames[i]->SetEnlarged(picture);
 		}
 	}
 
+	void AttachColored(const Holder<Sprite2D>& sprite, StringView file, const std::function<Color(uint8_t, uint8_t)>& color)
+	{
+		if (!CanAttach(sprite)) return;
+		const Holder<Sprite2D> picture = Load(BaseName(file) + "-colors", sprite->Frame.size, false);
+		if (!picture) return;
+		auto it = picture->GetIterator();
+		const auto end = PixelFormatIterator::end(it);
+		for (; it != end; ++it) {
+			const Color part = it.ReadRGBA();
+			if (part.a == 0) continue;
+			Color c = color(part.g, part.r);
+			c.a = static_cast<uint8_t>(c.a * part.a / 255);
+			it.WriteRGBA(c.r, c.g, c.b, c.a);
+		}
+		sprite->SetEnlarged(picture);
+	}
 }
 
 }

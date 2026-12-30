@@ -6,6 +6,8 @@
 
 #include "RGBAColor.h"
 
+#include "EnlargedArt.h"
+
 #include "Video/Video.h"
 
 // CHECKME: how should we include png.h ? (And how should we check for it?)
@@ -161,6 +163,7 @@ Holder<Sprite2D> PNGImporter::GetSprite2D()
 
 	png_destroy_read_struct(&inf->png_ptr, &inf->info_ptr, &inf->end_info);
 
+	EnlargedArt::Attach(spr, str->filename);
 	return spr;
 }
 
