@@ -47,6 +47,10 @@ def DonePress():
 	Slot = GemRB.GetVar("Slot")
 	GemRB.CreatePlayer(FileName, Slot| 0x8000, 1, 11) # 11 = force bg2
 	GemRB.SetToken ("CHARNAME", GemRB.GetPlayerName (Slot))
+	Bio = GemRB.GetCharacterBiography (FileName)
+	if Bio == GemRB.GetString (33347): # the default biography
+		Bio = ""
+	GemRB.SetToken ("BIO", Bio)
 	if ImportWindow:
 		ImportWindow.Close ()
 	# the medium portrait isn't available, so we copy the original hack

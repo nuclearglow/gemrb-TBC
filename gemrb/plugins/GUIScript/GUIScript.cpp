@@ -6191,6 +6191,29 @@ static PyObject* GemRB_CreatePlayer(PyObject* /*self*/, PyObject* args)
 	return PyLong_FromLong(PlayerSlot);
 }
 
+PyDoc_STRVAR(GemRB_GetCharacterBiography__doc,
+	     "===== GetCharacterBiography =====\n\
+\n\
+**Prototype:** GemRB.GetCharacterBiography (CharacterFile)\n\
+\n\
+**Description:** Returns the biography of an exported character. \n\
+CreatePlayer does not import it.\n\
+\n\
+**Parameters:**\n\
+  * CharacterFile - name of the .chr file, without the extension\n\
+\n\
+**Return value:** string, empty if the character has no biography file\n\
+\n\
+**See also:** [CreatePlayer](CreatePlayer.md), [SaveCharacter](SaveCharacter.md)");
+
+static PyObject* GemRB_GetCharacterBiography(PyObject* /*self*/, PyObject* args)
+{
+	PyObject* pystr = nullptr;
+	PARSE_ARGS(args, "O", &pystr);
+
+	return PyString_FromStringObj(gamedata->LoadBiography(ResRefFromPy(pystr)));
+}
+
 PyDoc_STRVAR(GemRB_GetPlayerStates__doc,
 	     "===== GetPlayerStates =====\n\
 \n\
@@ -15201,6 +15224,7 @@ static PyMethodDef GemRBMethods[] = {
 	METHOD(GetAvatarsValue, METH_VARARGS),
 	METHOD(GetBagItemProblem, METH_VARARGS),
 	METHOD(GetCastingSpellIcon, METH_VARARGS),
+	METHOD(GetCharacterBiography, METH_VARARGS),
 	METHOD(GetCombatDetails, METH_VARARGS),
 	METHOD(GetConHPBonus, METH_VARARGS),
 	METHOD(GetContainer, METH_VARARGS),

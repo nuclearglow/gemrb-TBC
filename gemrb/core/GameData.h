@@ -133,6 +133,8 @@ public:
 	Actor* GetCreature(const ResRef& creature, unsigned int PartySlot = 0);
 	/** Returns a PC index, by loading a creature */
 	int LoadCreature(const ResRef& creature, unsigned int PartySlot, bool character = false, CREVersion versionOverride = CREVersion::GemRB);
+	/** Returns the biography of an exported character, or an empty string if it has none */
+	String LoadBiography(const ResRef& character) const;
 
 
 	// 2DA table functions.

@@ -63,21 +63,23 @@ Actor* GameData::GetCreature(const ResRef& creature, unsigned int PartySlot)
 	return actor;
 }
 
+// the user profile comes before the game folder
+static path_t GetCharacterFolder(const ResRef& character)
+{
+	path_t profilePath = PathJoin(UserProfilePath(), core->config.GameProfile, core->config.GameCharactersPath);
+	if (FileExists(PathJoinExt(profilePath, character, TypeExt(IE_CHR_CLASS_ID)))) {
+		return profilePath;
+	}
+	return PathJoin(core->config.GamePath, core->config.GameCharactersPath);
+}
+
 int GameData::LoadCreature(const ResRef& creature, unsigned int PartySlot, bool character, CREVersion versionOverride)
 {
 	DataStream* stream;
 
 	Actor* actor;
 	if (character) {
-		path_t file = fmt::format("{}.chr", creature);
-		path_t gamePath = PathJoin(core->config.GamePath, core->config.GameCharactersPath, file);
-		path_t profilePath = PathJoin(UserProfilePath(), core->config.GameProfile, core->config.GameCharactersPath, file);
-		path_t nPath = std::move(profilePath);
-		if (!FileExists(nPath)) {
-			nPath = std::move(gamePath);
-		}
-
-		stream = FileStream::OpenFile(nPath);
+		stream = FileStream::OpenFile(PathJoinExt(GetCharacterFolder(creature), creature, TypeExt(IE_CHR_CLASS_ID)));
 		auto actormgr = GetImporter<ActorMgr>(IE_CRE_CLASS_ID, stream);
 		if (!actormgr) {
 			return -1;
@@ -108,6 +110,25 @@ int GameData::LoadCreature(const ResRef& creature, unsigned int PartySlot, bool 
 	} else {
 		return core->GetGame()->JoinParty(actor, JP_JOIN | JP_INITPOS);
 	}
+}
+
+String GameData::LoadBiography(const ResRef& character) const
+{
+	path_t file = PathJoinExt(GetCharacterFolder(character), character, TypeExt(IE_BIO_CLASS_ID));
+	if (!FileExists(file)) {
+		return u"";
+	}
+
+	std::unique_ptr<DataStream> stream { FileStream::OpenFile(file) };
+	if (!stream || !stream->Size()) {
+		return u"";
+	}
+
+	std::string text(stream->Size(), '\0');
+	stream->Read(&text[0], text.length());
+	// GemRB writes UTF-8, but the original games use the encoding of the game texts
+	String biography = StringFromUtf8(text);
+	return biography.empty() ? StringFromTLK(text) : biography;
 }
 
 /** Loads a 2DA Table, returns -1 on error or the Table Index on success */
