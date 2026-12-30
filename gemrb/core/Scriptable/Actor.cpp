@@ -7504,8 +7504,8 @@ int Actor::RollInitiative() const
 	int spdfactor = hittingheader ? hittingheader->Speed : 5;
 	spdfactor += LuckyRoll(1, 10, 0, LR_NEGATIVE);
 
-	// Dexterity reaction bonus
-	spdfactor -= GetAbilityBonus(IE_DEX);
+	// The reaction adjustment of the character record (docs/RULES.md, B396)
+	spdfactor -= core->GetDexterityBonus(STAT_DEX_REACTION, GetStat(IE_DEX));
 
 	// Creature size modifier (AD&D: smaller creatures act faster)
 	if (circleSize <= CreatureSize::TINY) {
