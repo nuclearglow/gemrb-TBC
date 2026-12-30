@@ -13302,7 +13302,12 @@ void Actor::ApplyEffectCopy(const Effect* oldfx, EffectRef& newref, Scriptable* 
 		newfx->MaxAffectedLevel = 0;
 		newfx->SavingThrowType = 0;
 		newfx->Resistance = FX_NO_RESIST_CAN_DISPEL;
+		// the copy has no saving throw: the other effects of the same spell keep the roll (B399)
+		const SaveInfo saves = lastSave;
+		const ieDword usedSave = InternalFlags & IF_USEDSAVE;
 		core->ApplyEffect(std::move(newfx), this, Owner);
+		lastSave = saves;
+		InternalFlags |= usedSave;
 	} else {
 		Log(ERROR, "Actor", "Failed to create effect copy for {}! Target: {}, Owner: {}", newref.Name, fmt::WideToChar { GetName() }, fmt::WideToChar { Owner->GetName() });
 	}

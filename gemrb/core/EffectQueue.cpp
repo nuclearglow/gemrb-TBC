@@ -141,6 +141,7 @@ static EffectRef fx_spell_focus_ref = { "SpellFocus", -1 };
 static EffectRef fx_spell_resistance_ref = { "SpellResistance", -1 };
 static EffectRef fx_protection_from_display_string_ref = { "Protection:String", -1 };
 static EffectRef fx_activate_spell_sequencer_ref = { "Sequencer:Activate", -1 };
+static EffectRef fx_play_sound_ref = { "PlaySound", -1 };
 static EffectRef fx_dimension_door_ref = { "DimensionDoor", -1 };
 static EffectRef fx_maze_ref = { "Maze", -1 };
 static EffectRef fx_imprisonment_ref = { "State:Imprisonment", -1 };
@@ -716,7 +717,9 @@ static inline bool CheckLevel(const Actor* target, Effect* fx)
 	//there is no level based resistance, but Parameter1 cannot be precalculated
 	//these effects use the Dice fields in a special way
 	// also makes no sense to attempt resistance checks on actorless effects (eg. fx_tint_screen hit this due to bad targeting set)
-	if (Opcodes[fx->Opcode].Flags & (EFFECT_NO_LEVEL_CHECK | EFFECT_NO_ACTOR)) {
+	// a sound on a creature has level limits, and it must not cause a saving throw for a different level (B399)
+	const bool isSound = signed(fx->Opcode) == EffectQueue::ResolveEffect(fx_play_sound_ref);
+	if (Opcodes[fx->Opcode].Flags & (EFFECT_NO_LEVEL_CHECK | EFFECT_NO_ACTOR) && !isSound) {
 		return false;
 	}
 
