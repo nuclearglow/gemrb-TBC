@@ -349,10 +349,8 @@ bool WindowManager::HotKey(const Event& event) const
 
 void WindowManager::ToggleFullScreen() const
 {
-	auto& vars = core->GetDictionary();
 	video->ToggleFullscreenMode();
-	const bool fullscreen = (bool) vars.Get("Full Screen", 0);
-	vars.Set("Full Screen", !fullscreen);
+	core->GetDictionary().Set("Full Screen", video->GetFullscreenMode());
 }
 
 void WindowManager::SaveScreenshot() const

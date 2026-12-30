@@ -714,6 +714,8 @@ public:
 	ResRefMap<ItemList> RtRows;
 
 	path_t INIConfig = "baldur.ini";
+	// the configuration file started the full screen, not the option of the player
+	bool fullScreenFromConfig = false;
 	bool DitherSprites = true;
 	int FeedbackLevel = 0;
 

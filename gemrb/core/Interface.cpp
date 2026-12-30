@@ -519,6 +519,11 @@ Interface::Interface(CoreSettings&& cfg)
 
 		if (config.FullScreen) {
 			VideoDriver->SetFullscreenMode(true);
+			// the box in the settings shows the true mode
+			if (!fullscreen && VideoDriver->GetFullscreenMode()) {
+				vars.Set("Full Screen", 1);
+				fullScreenFromConfig = true;
+			}
 		}
 	}
 
@@ -2560,7 +2565,9 @@ bool Interface::SaveConfig()
 				const auto& key = pair.first;
 				auto lookup = vars.Get(key);
 				assert(lookup != nullptr);
-				AppendFormat(contents, "{} = {}\n", key, *lookup);
+				// the player did not select this mode: do not keep it for a start in a window
+				const auto value = fullScreenFromConfig && StringView(key) == "Full Screen" ? 0 : *lookup;
+				AppendFormat(contents, "{} = {}\n", key, value);
 			}
 		}
 

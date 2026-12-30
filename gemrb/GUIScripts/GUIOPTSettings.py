@@ -347,7 +347,11 @@ class SettingsWindow:
 
 	def OnKey (self, code, mod, down, repeat):
 		"""Each key comes here first. Returns False if the window does not use it."""
-		if not code or not down:
+		if not down:
+			# the key can be the one for full screen: the box shows the new mode
+			self.Update ()
+			return False
+		if not code:
 			return False
 		if self.question:
 			if code == CODES["Escape"]:
