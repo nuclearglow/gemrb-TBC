@@ -156,6 +156,10 @@ def SetClass():
 		if GameCheck.IsBGT ("bg1"):
 			# not tutorial (=soa->bg1, tob would be caught before)
 			GemRB.SetPlayerStat (MyChar, IE_XP, 0)
+		elif GameCheck.IsBGT ("soa"):
+			# BGT sets STARTXP to 0. With no xp, the script of the dungeon waits for a level up.
+			# Give the value of bg2: then the story starts at once
+			GemRB.SetPlayerStat (MyChar, IE_XP, 89000)
 		elif GameCheck.HasCA (): # classic adventures starts at 100 ...
 			GemRB.SetPlayerStat (MyChar, IE_XP, 100)
 		else:
