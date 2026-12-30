@@ -285,8 +285,9 @@ def GetBonusSlots (KitMask, SpellBookType, level, className):
 		return 0
 
 	bonus = 0
-	if KitMask != 0x4000 and (not IWD2 or SpellBookType == IE_IWD2_SPELL_WIZARD):
-		# specialists get an extra spell per level
+	WizardBook = IE_IWD2_SPELL_WIZARD if IWD2 else IE_SPELL_TYPE_WIZARD
+	if KitMask != 0x4000 and SpellBookType == WizardBook:
+		# specialists get an extra mage spell per level
 		bonus = 1
 
 	# iwd2 mages also learn extra spells via mxsplbon (but only them)
