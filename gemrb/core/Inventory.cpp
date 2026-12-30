@@ -2076,6 +2076,14 @@ inline HCStrings Inventory::CanUseShieldSlot(int slot, bool ranged) const
 		if (mainItem && mainItem->Flags & IE_INV_ITEM_TWOHANDED) {
 			return HCStrings::TwohandedUsed;
 		}
+	} else {
+		// all the quick weapon slots share one shield slot
+		for (int i = SLOT_MELEE; i <= LAST_MELEE; i++) {
+			const CREItem* weapon = GetSlotItem(i);
+			if (weapon && weapon->Flags & IE_INV_ITEM_TWOHANDED) {
+				return HCStrings::TwohandedUsed;
+			}
+		}
 	}
 
 	const CREItem* item = GetSlotItem(slot);
