@@ -180,4 +180,6 @@ def GameExpansion():
 			FixProtagonist(idx)
 			GemRB.GameSelectPC (idx, True, SELECT_REPLACE)
 		idx=idx-1
+	# the quick saves use the slot of ToB (B446)
+	GemRB.SetVar ("oldgame", 0)
 	return

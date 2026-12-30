@@ -606,6 +606,10 @@ int SaveGameIterator::CreateSaveGame(int index, bool mqs, Holder<Sprite2D> previ
 	int qsave = 0;
 
 	if (tab) {
+		// The automatic saves of Throne of Bhaal have their own slot (B446)
+		if (index == 0 && core->WorldMapName[0] == "WORLDM25" && tab->GetRowCount() > 3 && tab->QueryField(3, 0) == "Auto-Save-TOB") {
+			index = 3;
+		}
 		slotname = tab->QueryField(index, 0);
 		qsave = tab->QueryFieldSigned<int>(index, 1);
 	}
