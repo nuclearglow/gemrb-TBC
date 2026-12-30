@@ -212,9 +212,10 @@ def OpenSpellsWindow (actor, table, level, diff, kit=0, gen=0, recommend=True, b
 		# also make sure we don't learn too many, which is important for sorcerers
 		PreviousPoints = SpellLearnTable.GetValue (str(level - diff), str(i + 1), GTV_INT)
 		SpellsSelectPointsLeft[i] = SpellLearnTable.GetValue (str(level), str(i + 1), GTV_INT) - PreviousPoints
-		# a new character can be at level 1 here. The row of level 1 is for a dual-class only.
-		# A new character gets the numbers of level 2.
-		if chargen and level == 1:
+		# a new character can be at level 1 here. In a table with more levels, the row of level 1 is
+		# for a dual-class only: a new character gets the numbers of level 2. The table of BG1 has
+		# level 1 only.
+		if chargen and level == 1 and SpellLearnTable.GetRowIndex ("2") is not None:
 			SpellsSelectPointsLeft[i] = SpellLearnTable.GetValue ("2", str(i + 1), GTV_INT)
 
 		if SpellsSelectPointsLeft[i] <= 0:

@@ -848,9 +848,9 @@ bool TextContainer::OnMouseDown(const MouseEvent& me, unsigned short /*Mod*/)
 	Point p = ConvertPointFromScreen(me.Pos());
 	MoveCursorToPoint(p);
 	if (Editable()) {
-		// a click beside the text comes from the superview, which cannot take the focus
-		const View* focus = window ? window->FocusedView() : nullptr;
-		if (window && (!focus || focus == window || !focus->ContainsView(this))) window->SetFocused(this);
+		// A click beside the text comes from the superview. The superview does not pass the typed
+		// text to us, so take the focus here.
+		if (window && window->FocusedView() != this) window->SetFocused(this);
 		// each mouse button event stops the text input
 		VideoDriver->StartTextInput();
 	}
