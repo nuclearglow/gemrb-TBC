@@ -237,7 +237,7 @@ def UpdateLogWindow (JournalWindow):
 		Button.OnPress (lambda: AddUserEntry ())
 		# NOTE: not implemented: clicking on empty area added new entry
 	else:
-		Button.SetText (4627)
+		Button.SetText (4628 if Order else 4627)
 		Button.OnPress (ToggleOrderWindow)
 
 	Color = "800000"
