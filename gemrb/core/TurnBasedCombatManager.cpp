@@ -255,10 +255,12 @@ void TurnBasedCombatManager::DropLaterPhases(const Actor* actor)
 
 bool TurnBasedCombatManager::IsAttackAbility(const ResRef& spell)
 {
-	static const std::array<ResRef, 9> abilities { {
+	static const std::array<ResRef, 11> abilities { {
 		"SPCL121", // Called Shot
 		"SPCL144", // Kai
 		"SPCL423", // Poison Weapon
+		"SPCL521", // Offensive Spin
+		"SPCL522", // Defensive Spin
 		"SPCL811", // Stunning Blow
 		"SPCL820", // Quivering Palm
 		"SPCL900", // Whirlwind Attack
