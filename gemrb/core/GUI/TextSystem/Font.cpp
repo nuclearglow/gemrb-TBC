@@ -540,6 +540,10 @@ size_t Font::Print(Region rgn, const String& string, ieByte alignment, const Pri
 	if (rgn.size.IsInvalid()) return 0;
 
 	Point p = point ? *point : Point();
+	if (rgn.h < LineHeight && VideoDriver->GuiDensity() > 1) {
+		// the lines of the sharp fonts can be higher than a control: put the letters in the middle of it
+		alignment = (alignment & ~(IE_FONT_ALIGN_TOP | IE_FONT_ALIGN_BOTTOM)) | IE_FONT_ALIGN_MIDDLE | IE_FONT_SINGLE_LINE;
+	}
 	if (alignment & (IE_FONT_ALIGN_MIDDLE | IE_FONT_ALIGN_BOTTOM)) {
 		// we assume that point will be an offset from midde/bottom position
 		Size stringSize;
