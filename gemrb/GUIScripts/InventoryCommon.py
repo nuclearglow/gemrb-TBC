@@ -59,6 +59,26 @@ def OnDragItemGround (btn):
 
 	return
 
+def IsArmorLocked ():
+	"""Shows a message and returns True if the armor cannot change because of a fight."""
+
+	# bg2: no armor switching during combat
+	if not GemRB.EvaluateString ("ActuallyInCombat()", True):
+		return False
+
+	errorRef = -1
+	if GameCheck.IsBG2OrEE ():
+		errorRef = 62024
+	elif GameCheck.IsBGEE ():
+		errorRef = 24169
+	elif GameCheck.IsPSTEE ():
+		errorRef = 68554
+	if errorRef == -1:
+		return False
+
+	GemRB.DisplayString (errorRef, ColorWhite)
+	return True
+
 def OnAutoEquip ():
 	"""Auto-equips equipment if possible."""
 
@@ -66,6 +86,11 @@ def OnAutoEquip ():
 		return
 
 	pc = GemRB.GameGetSelectedPCSingle ()
+
+	dragItem = GemRB.GetSlotItem (0, 0)
+	if GemRB.CanUseItemType (SLOT_ARMOUR, dragItem["ItemResRef"]) and IsArmorLocked ():
+		GemRB.PlaySound ("GAM_47") #failed equip
+		return
 
 	#-1 : drop stuff in equipable slots (but not inventory)
 	GemRB.DropDraggedItem (pc, -1)
@@ -87,18 +112,8 @@ def OnDragItem (btn):
 	slot_item = GemRB.GetSlotItem (pc, slot)
 	SlotType = GemRB.GetSlotType (slot, pc)
 
-	# bg2: no armor switching during combat
-	if SlotType["Type"] == SLOT_ARMOUR and GemRB.EvaluateString ("ActuallyInCombat()", True):
-		errorRef = -1
-		if GameCheck.IsBG2OrEE ():
-			errorRef = 62024
-		elif GameCheck.IsBGEE ():
-			errorRef = 24169
-		elif GameCheck.IsPSTEE ():
-			errorRef = 68554
-		if errorRef != -1:
-			GemRB.DisplayString (errorRef, ColorWhite)
-			return
+	if SlotType["Type"] == SLOT_ARMOUR and IsArmorLocked ():
+		return
 
 	if not GemRB.IsDraggingItem ():
 		item = GemRB.GetItem (slot_item["ItemResRef"])

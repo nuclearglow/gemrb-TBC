@@ -11,11 +11,10 @@
 #include "Video/Perf.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cstdlib>
 #include <unordered_set>
 #include <vector>
-
-#include <cmath>
 
 #ifdef USE_TRACY
 	#include <tracy/TracyOpenGL.hpp>

@@ -46,9 +46,17 @@ def DonePress():
 	FileName = TextAreaControl.QueryText()
 	Slot = GemRB.GetVar("Slot")
 	GemRB.CreatePlayer(FileName, Slot| 0x8000, 1, 11) # 11 = force bg2
-	GemRB.SetToken ("CHARNAME", GemRB.GetPlayerName (Slot))
 	if ImportWindow:
 		ImportWindow.Close ()
+	ShowImported (Slot, GemRB.GetCharacterBiography (FileName))
+	return
+
+# continue with the imported character in the slot
+def ShowImported (Slot, Bio):
+	GemRB.SetToken ("CHARNAME", GemRB.GetPlayerName (Slot))
+	if Bio == GemRB.GetString (33347): # the default biography
+		Bio = ""
+	GemRB.SetToken ("BIO", Bio)
 	# the medium portrait isn't available, so we copy the original hack
 	SmallPortrait = GemRB.GetPlayerPortrait (Slot, 1)["ResRef"]
 	MediumPortrait = SmallPortrait[0:-1] + "M"
@@ -61,5 +69,6 @@ def DonePress():
 def CancelPress():
 	if ImportWindow:
 		ImportWindow.Close ()
-	GemRB.SetNextScript("CharGen")
+	# keep the character and the step
+	CharGenCommon.DisplayOverview (GemRB.GetVar ("Step"))
 	return 

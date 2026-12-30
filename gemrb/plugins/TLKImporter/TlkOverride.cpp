@@ -28,7 +28,21 @@ bool CTlkOverride::Init()
 	if (!tot_str) {
 		return false;
 	}
+	return ReadHeaders();
+}
 
+bool CTlkOverride::Init(std::unique_ptr<DataStream> toh, std::unique_ptr<DataStream> tot)
+{
+	if (!toh || !tot || tot->Size() % (SEGMENT_SIZE + 12) != 0) {
+		return false;
+	}
+	toh_str = std::move(toh);
+	tot_str = std::move(tot);
+	return ReadHeaders();
+}
+
+bool CTlkOverride::ReadHeaders()
+{
 	char Signature[8];
 
 	memset(Signature, 0, 8);

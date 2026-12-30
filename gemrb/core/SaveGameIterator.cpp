@@ -7,6 +7,7 @@
 #include "ie_stats.h"
 #include "strrefs.h"
 
+#include "ArchiveImporter.h"
 #include "DisplayMessage.h"
 #include "GameData.h" // For ResourceHolder
 #include "ImageMgr.h"
@@ -14,6 +15,7 @@
 #include "Interface.h"
 #include "Map.h"
 #include "PluginMgr.h"
+#include "SaveGameMgr.h"
 #include "Sprite2D.h"
 #include "TableMgr.h"
 
@@ -152,6 +154,38 @@ Holder<Sprite2D> SaveGame::GetPreview() const
 DataStream* SaveGame::GetGame() const
 {
 	return manager.GetResourceStream(Prefix, IE_GAM_CLASS_ID, true);
+}
+
+std::vector<std::unique_ptr<Actor>> SaveGame::GetCharacters() const
+{
+	std::vector<std::unique_ptr<Actor>> characters;
+	DataStream* stream = GetGame();
+	if (!stream) return characters;
+	auto gamMgr = GetImporter<SaveGameMgr>(IE_GAM_CLASS_ID, stream);
+	if (!gamMgr) return characters;
+
+	for (auto& pc : gamMgr->LoadPCs()) {
+		if (pc->GetBase(IE_MC_FLAGS) & MC_EXPORTABLE) {
+			characters.push_back(std::move(pc));
+		}
+	}
+	return characters;
+}
+
+String SaveGame::GetBiography(const Actor& pc) const
+{
+	ieStrRef strref = pc.GetVerbalConstant(Verbal::Bio);
+	if (!core->strings->IsCustomString(strref)) {
+		return core->GetString(strref, STRING_FLAGS::STRREFOFF);
+	}
+
+	// the current game has its own custom strings
+	std::unique_ptr<DataStream> stream { GetSave() };
+	PluginHolder<ArchiveImporter> archive = MakePluginHolder<ArchiveImporter>(IE_SAV_CLASS_ID);
+	if (!stream || !archive) return u"";
+	auto toh = archive->LoadFile(stream.get(), "default.toh");
+	auto tot = archive->LoadFile(stream.get(), "default.tot");
+	return core->strings->GetSavedString(strref, std::move(toh), std::move(tot));
 }
 
 DataStream* SaveGame::GetWmap(int idx) const

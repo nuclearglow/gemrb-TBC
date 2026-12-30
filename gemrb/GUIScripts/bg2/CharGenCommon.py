@@ -9,6 +9,7 @@ from GUIDefines import *
 import GameCheck
 import GUICommon
 import CommonTables
+import LUSkillsSelection
 import Spellbook
 from ie_restype import RES_BMP
 
@@ -23,6 +24,9 @@ def PositionCharGenWin(window, yOffset = 0, xOffset = 0):
 	WFrame = window.GetFrame()
 	window.SetPos(CGFrame['x'] + xOffset, yOffset + CGFrame['y'] + (CGFrame['h'] - WFrame['h']))
 
+	# import works only on the overview: DisplayOverview enables the button again
+	CharGenWindow.GetControl (13).SetDisabled (True)
+
 
 def DisplayOverview(step):
 	"""Sets up the primary character generation window."""
@@ -30,6 +34,8 @@ def DisplayOverview(step):
 	global CharGenWindow, TextAreaControl, PortraitName
 
 	CharGenWindow = GemRB.LoadWindow (0, "GUICG")
+	# the window of a step stays in front of the overview
+	CharGenWindow.SetFlags (WF_KEEP_ORDER, OP_OR)
 	GemRB.SetVar ("Step", step)
 
 	###
@@ -179,10 +185,8 @@ def DisplayOverview(step):
 					name = SkillTable.GetValue (skillRow, "CAP_REF", GTV_REF)
 					available = SkillMapTable.GetValue (skillRow, KitName, GTV_INT)
 					available += SkillMapTable.GetValue (skillRow, ClassName, GTV_INT)
-					statID = SkillTable.GetValue (skillRow, "ID", GTV_INT)
-					value = GemRB.GetPlayerStat (MyChar, statID, 1)
-					if value >= 0 and available != 0:
-						info += name + ": " + str(value) + "\n"
+					if available != 0:
+						info += name + ": " + str(LUSkillsSelection.GetChargenSkill (MyChar, skillRow)) + "\n"
 			if info != "":
 				TextAreaControl.Append ("\n" + GemRB.GetString(8442) + "\n" + info)
 

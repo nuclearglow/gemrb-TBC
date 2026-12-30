@@ -9,6 +9,7 @@
 #include "PluginMgr.h"
 
 #include "Logging/Logging.h"
+#include "Streams/MemoryStream.h"
 
 using namespace GemRB;
 
@@ -66,6 +67,54 @@ int SAVImporter::DecompressSaveGame(DataStream* compressed, SaveGameAREExtractor
 	} while (Current);
 
 	return GEM_OK;
+}
+
+std::unique_ptr<DataStream> SAVImporter::LoadFile(DataStream* compressed, const std::string& name)
+{
+	char Signature[8];
+	compressed->Seek(0, GEM_STREAM_START);
+	compressed->Read(Signature, 8);
+	if (strncmp(Signature, "SAV V1.0", 8) != 0) {
+		return nullptr;
+	}
+
+	while (compressed->Remains()) {
+		ieDword fnlen = 0;
+		ieDword complen = 0;
+		ieDword declen = 0;
+		compressed->ReadDword(fnlen);
+		if (!fnlen || fnlen > compressed->Remains()) {
+			break;
+		}
+		std::string fname(fnlen, '\0');
+		compressed->Read(&fname[0], fnlen);
+		// fnlen includes a terminating zero
+		fname.resize(fnlen - 1);
+		StringToLower(fname);
+		compressed->ReadDword(declen);
+		compressed->ReadDword(complen);
+		if (complen > compressed->Remains()) {
+			break;
+		}
+
+		if (fname != name) {
+			compressed->Seek(complen, GEM_CURRENT_POS);
+			continue;
+		}
+
+		void* data = declen ? malloc(declen) : nullptr;
+		if (!data) {
+			return nullptr;
+		}
+		auto file = std::make_unique<MemoryStream>(fname, data, declen);
+		PluginHolder<Compressor> comp = MakePluginHolder<Compressor>(PLUGIN_COMPRESSION_ZLIB);
+		if (comp->Decompress(file.get(), compressed, complen) != GEM_OK || file->Remains()) {
+			return nullptr;
+		}
+		file->Rewind();
+		return file;
+	}
+	return nullptr;
 }
 
 //this one can create .sav files only

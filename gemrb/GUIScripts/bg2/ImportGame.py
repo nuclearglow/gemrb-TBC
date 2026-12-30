@@ -5,51 +5,65 @@
 #character generation, import  (GUICG24)
 import GemRB
 import CharGenCommon
+import GUICommon
+import ImportFile
 
-#import from a game 
+#import from a game
 ImportWindow = 0
+Games = ()
+SelectedGame = None
 
 def OnLoad():
-	global ImportWindow
+	global ImportWindow, Games
 
 	ImportWindow = GemRB.LoadWindow(20, "GUICG")
 	CharGenCommon.PositionCharGenWin(ImportWindow)
 
-	TextAreaControl = ImportWindow.GetControl(4)
-	TextAreaControl.SetText(53774)
-
-	TextAreaControl = ImportWindow.GetControl(2)
-#Fill TextArea Control with character sheets, make textarea a listbox
-
-	DoneButton = ImportWindow.GetControl(0)
-	DoneButton.SetText(2610)
-	DoneButton.SetDisabled(True)
-	DoneButton.MakeDefault()
-
-	CancelButton = ImportWindow.GetControl(1)
-	CancelButton.SetText(15416)
-	CancelButton.MakeEscape()
-
-	DoneButton.OnPress (Done1Press)
-	CancelButton.OnPress (CancelPress)
+	GUICommon.SetSaveDir ()
+	Games = GemRB.GetSaveGames ()
+	ImportWindow.GetControl (0).MakeDefault ()
+	ImportWindow.GetControl (1).SetText (15416)
+	ImportWindow.GetControl (1).MakeEscape ()
+	ShowGames ()
 	ImportWindow.Focus()
 	return
 
-def Done1Press():
-	DoneButton = ImportWindow.GetControl(0)
-	DoneButton.SetText(11973)
-	DoneButton.SetState(IE_GUI_BUTTON_DISABLED)
-	DoneButton.OnPress (Done2Press)
+# the two steps use the same list
+def ShowList (HelpText, Rows, DoneText, DonePress, BackPress):
+	ImportWindow.GetControl (4).SetText (HelpText)
+
+	DoneButton = ImportWindow.GetControl (0)
+	DoneButton.SetText (DoneText)
+	DoneButton.SetDisabled (True)
+	DoneButton.OnPress (DonePress)
+	ImportWindow.GetControl (1).OnPress (BackPress)
+
+	TextAreaControl = ImportWindow.GetControl (2)
+	TextAreaControl.SetText ("")
+	TextAreaControl.SetOptions (Rows, "ImportIndex", -1)
+	TextAreaControl.OnSelect (lambda: DoneButton.SetDisabled (False))
 	return
-	
-def Done2Press():
-	if ImportWindow:
-		ImportWindow.Close ()
-	GemRB.SetNextScript("Start")
+
+def ShowGames ():
+	ShowList (53774, [game.GetName () for game in Games], 2610, GamePress, CancelPress)
+	return
+
+def GamePress ():
+	global SelectedGame
+
+	SelectedGame = Games[GemRB.GetVar ("ImportIndex")]
+	ShowList (53775, SelectedGame.GetCharacters (), 11973, CharacterPress, ShowGames)
+	return
+
+def CharacterPress ():
+	Slot = GemRB.GetVar ("Slot")
+	Index = GemRB.GetVar ("ImportIndex")
+	SelectedGame.ImportCharacter (Index, Slot, 11) # 11 = force bg2
+	ImportWindow.Close ()
+	ImportFile.ShowImported (Slot, SelectedGame.GetBiography (Index))
 	return
 
 def CancelPress():
-	if ImportWindow:
-		ImportWindow.Close ()
+	ImportWindow.Close ()
 	GemRB.SetNextScript("CharGen")
 	return

@@ -10,6 +10,9 @@
 #include "Plugin.h"
 #include "SaveGameAREExtractor.h"
 
+#include <memory>
+#include <string>
+
 namespace GemRB {
 
 class GEM_EXPORT ArchiveImporter : public Plugin {
@@ -17,6 +20,8 @@ public:
 	virtual int CreateArchive(DataStream* stream) = 0;
 	//decompressing a .sav file similar to CBF
 	virtual int DecompressSaveGame(DataStream* compressed, SaveGameAREExtractor&) = 0;
+	/** Decompresses one file of a .sav file into memory. The name is in lower case. */
+	virtual std::unique_ptr<DataStream> LoadFile(DataStream* compressed, const std::string& name) = 0;
 	virtual int AddToSaveGame(DataStream* str, DataStream* uncompressed) = 0;
 	virtual int AddToSaveGameCompressed(DataStream* str, DataStream* compressed) = 0;
 };

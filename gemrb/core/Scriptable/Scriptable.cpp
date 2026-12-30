@@ -20,6 +20,7 @@
 #include "GameScript/GSUtils.h"
 #include "GameScript/Matching.h" // MatchActor
 #include "Scriptable/Highlightable.h"
+#include "Tactics/Narrator.h"
 #include "Tactics/Planner.h"
 #include "Tactics/ScriptFilter.h"
 
@@ -144,9 +145,9 @@ void Scriptable::SetScript(const ResRef& aScript, int idx, bool ai, bool silent)
 	}
 	if (Scripts[idx] && Scripts[idx]->running) {
 		Scripts[idx]->dead = true;
-	} else {
-		Scripts[idx].reset();
 	}
+	// RunScripts holds a running script until it ends
+	Scripts[idx].reset();
 
 	// NONE is an 'invalid' script name, seldom used to reset the slot, which we do above
 	// This check is to prevent flooding of the console
@@ -997,7 +998,7 @@ void Scriptable::DisplaySpellCastMessage(ieDword tgt, const Spell* spl)
 	} else {
 		str = fmt::format(u"{} : {}", spell, GetName());
 	}
-	displaymsg->DisplayStringName(std::move(str), GUIColors::WHITE, this);
+	if (!Tactics::HidesAction(this)) displaymsg->DisplayStringName(std::move(str), GUIColors::WHITE, this);
 	loggedSpell = spl->Name; // an effect on the caster can cast a different spell
 }
 

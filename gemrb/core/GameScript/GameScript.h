@@ -181,7 +181,8 @@ public:
 	std::vector<Holder<Trigger>> triggers;
 };
 
-class GEM_EXPORT Action final : public std::enable_shared_from_this<Action>, protected Canary {
+class GEM_EXPORT Action final : public std::enable_shared_from_this<Action>,
+				protected Canary {
 	Action() noexcept
 		: string0Parameter(), string1Parameter()
 	{}
@@ -211,7 +212,6 @@ public:
 	};
 
 	uint32_t flags = 0;
-
 };
 
 class GEM_EXPORT Response final : protected Canary {

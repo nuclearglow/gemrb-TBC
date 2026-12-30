@@ -42,6 +42,7 @@ private:
 	strpos_t NextStrRef = DataStream::InvalidPos;
 
 	void CloseResources();
+	bool ReadHeaders();
 	std::unique_ptr<DataStream> GetAuxHdr(bool create);
 	std::unique_ptr<DataStream> GetAuxTlk(bool create);
 	ieStrRef GetNewStrRef(ieStrRef strref);
@@ -57,6 +58,8 @@ public:
 	CTlkOverride& operator=(const CTlkOverride&) = delete;
 
 	bool Init();
+	/** reads the custom strings of a saved game that is not loaded */
+	bool Init(std::unique_ptr<DataStream> toh, std::unique_ptr<DataStream> tot);
 	char* ResolveAuxString(ieStrRef strref, size_t& Length);
 	ieStrRef UpdateString(ieStrRef strref, const String& newvalue);
 	ieStrRef GetNextStrRef();

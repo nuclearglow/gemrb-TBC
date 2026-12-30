@@ -374,7 +374,7 @@ static int OpportunityAttackLimit(const Actor* actor)
 
 bool TurnBasedCombatManager::CanMakeOpportunityAttack(const Actor* attacker, const Actor* target) const
 {
-	if (attacker->AuraCooldown) {
+	if (rules.freeAttacks == TurnRules::FreeAttacks::Off || attacker->AuraCooldown) {
 		return false;
 	}
 	// The attack ends Sanctuary, Invisibility and Hide in Shadows. A protected party member does not
@@ -441,7 +441,7 @@ bool TurnBasedCombatManager::ReadyForOpportunityAttack(Actor* enemy, Actor* targ
 
 bool TurnBasedCombatManager::ProvokeByAction(Actor* actor)
 {
-	if (!actor || actor != currentTurnBasedActor || FreeAttackRuns() || opportunity) {
+	if (!ActionsProvoke() || !actor || actor != currentTurnBasedActor || FreeAttackRuns() || opportunity) {
 		return false;
 	}
 	std::vector<ieDword> enemies = EnemiesInReach(actor);
@@ -760,6 +760,7 @@ void TurnBasedCombatManager::InitTurnBasedSlot()
 {
 	ReleaseSearch();
 	searchOrdered = false;
+	rules = TurnRules::Read(core->GetDictionary());
 	InitiativeSlot* slot = GetCurrentTurnBasedSlot();
 	currentTurnBasedActor = slot ? slot->actor : nullptr;
 	lastTurnBasedTarget = 0;
@@ -845,6 +846,12 @@ static void ResetSlot(InitiativeSlot& slot)
 	slot.hasteState = GetHasteState(slot.actor);
 }
 
+// The option "Round messages"
+static bool LogsRounds()
+{
+	return core->GetDictionary().Get("TB Round Log", 1) != 0;
+}
+
 void TurnBasedCombatManager::FirstRoundStart()
 {
 	currentTurnBasedSlot = 0;
@@ -865,6 +872,12 @@ void TurnBasedCombatManager::FirstRoundStart()
 		// timeTurnBased counts GameTime ticks, so the delta baseline must start here
 		// or the first update would add the whole elapsed game time in one step.
 		lastRealTime = timeTurnBased;
+	}
+	// The option "Turn order": all creatures roll again. Round 1 also starts when turn-based mode goes off and on:
+	// the rolls stay.
+	rules = TurnRules::Read(core->GetDictionary());
+	if (rules.order == TurnRules::Order::EachRound && roundTurnBased > 1) {
+		initiativeRolls.clear();
 	}
 	// No new roll: only Haste and Slow change the number (docs/RULES.md, F218)
 	for (InitiativeSlot& slot : initiatives[0]) {
@@ -952,8 +965,10 @@ void TurnBasedCombatManager::FirstRoundStart()
 	}
 	InitTurnBasedSlot();
 
-	String rollLog = fmt::format(u">>> ROUND: {} <<<", roundTurnBased);
-	displaymsg->DisplayString(std::move(rollLog), GUIColors::GOLD, 0);
+	if (LogsRounds()) {
+		String rollLog = fmt::format(u">>> ROUND: {} <<<", roundTurnBased);
+		displaymsg->DisplayString(std::move(rollLog), GUIColors::GOLD, 0);
+	}
 	// Tell the player who acts first, also when it is an enemy. The turn of an actor that cannot act
 	// (stunned, held, asleep, in the maze) ends without action, so name the first actor that can act (B35, B221).
 	const Actor* first = currentTurnBasedActor ? currentTurnBasedActor : initiatives[0][0].actor;
@@ -965,7 +980,7 @@ void TurnBasedCombatManager::FirstRoundStart()
 		}
 	}
 	// The turn of an invisible enemy is hidden (docs/RULES.md, B119)
-	if (!IsHidden(first)) {
+	if (LogsRounds() && !IsHidden(first)) {
 		String firstLog = fmt::format(u"{} has the first turn.", first->GetShortName());
 		displaymsg->DisplayString(std::move(firstLog), GUIColors::GOLD, 0);
 	}
@@ -1198,8 +1213,10 @@ void TurnBasedCombatManager::NextTurn()
 				currentTurnBasedActor = nullptr;
 
 				TBXLog("ENV-PHASE");
-				String rollLog = fmt::format(u">>> ENVIRONMENT PHASE <<<");
-				displaymsg->DisplayString(std::move(rollLog), GUIColors::GOLD, 0);
+				if (LogsRounds()) {
+					String rollLog = fmt::format(u">>> ENVIRONMENT PHASE <<<");
+					displaymsg->DisplayString(std::move(rollLog), GUIColors::GOLD, 0);
+				}
 				return;
 			}
 		}
@@ -1680,6 +1697,7 @@ void TurnBasedCombatManager::UpdateTurnBased()
 		return;
 	}
 
+	FollowTurnBasedOption();
 	// Turn-based mode goes off when the action is complete (docs/RULES.md, B44).
 	if (stopPending && !ActionPlays()) {
 		ToggleTurnBased();
@@ -2393,12 +2411,12 @@ bool TurnBasedCombatManager::CanChangeEquipment(Actor* actor) const
 	if (!core->IsTurnBased() || !actor->InInitiativeList()) return true;
 	// A free attack and a later phase are an attack only (docs/RULES.md, B63, B70)
 	if (actor != currentTurnBasedActor || FreeAttackRuns() || currentTurnBasedList != 0) return false;
-	return equipmentPaidBy == actor || HasMainAction();
+	return rules.freeBackpack || equipmentPaidBy == actor || HasMainAction();
 }
 
 void TurnBasedCombatManager::PayEquipmentChange(Actor* actor)
 {
-	if (!core->IsTurnBased() || !actor->InInitiativeList() || equipmentPaidBy == actor) return;
+	if (rules.freeBackpack || !core->IsTurnBased() || !actor->InInitiativeList() || equipmentPaidBy == actor) return;
 	if (actor != currentTurnBasedActor) return;
 	if (UseMainAction()) {
 		equipmentPaidBy = actor;
@@ -2410,12 +2428,12 @@ bool TurnBasedCombatManager::CanLoot(const Actor* actor, ieDword containerID) co
 	if (!core->IsTurnBased() || !actor->InInitiativeList()) return true;
 	// A free attack and a later phase are an attack only (docs/RULES.md, B63, B70)
 	if (actor != currentTurnBasedActor || FreeAttackRuns() || currentTurnBasedList != 0) return false;
-	return (lootPaidBy == actor && lootPaidFor == containerID) || HasMainAction();
+	return rules.freeBackpack || (lootPaidBy == actor && lootPaidFor == containerID) || HasMainAction();
 }
 
 void TurnBasedCombatManager::PayLoot(Actor* actor, ieDword containerID)
 {
-	if (!core->IsTurnBased() || !actor->InInitiativeList()) return;
+	if (rules.freeBackpack || !core->IsTurnBased() || !actor->InInitiativeList()) return;
 	if (actor != currentTurnBasedActor || (lootPaidBy == actor && lootPaidFor == containerID)) return;
 	UseMainAction();
 	lootPaidBy = actor;
@@ -2427,13 +2445,13 @@ bool TurnBasedCombatManager::CanUseGround(const Actor* actor, bool freeAction) c
 	if (!core->IsTurnBased() || !actor->InInitiativeList()) return true;
 	if (actor != currentTurnBasedActor || FreeAttackRuns()) return false;
 	// The free action stays usable in a later phase (docs/RULES.md, B36)
-	if (freeAction) return groundFreePaidBy == actor || HasFreeAction();
-	return currentTurnBasedList == 0 && (groundActionPaidBy == actor || HasMainAction());
+	if (freeAction) return rules.freeBackpack || groundFreePaidBy == actor || HasFreeAction();
+	return currentTurnBasedList == 0 && (rules.freeBackpack || groundActionPaidBy == actor || HasMainAction());
 }
 
 void TurnBasedCombatManager::PayGround(Actor* actor, bool freeAction)
 {
-	if (!core->IsTurnBased() || !actor->InInitiativeList() || actor != currentTurnBasedActor) return;
+	if (rules.freeBackpack || !core->IsTurnBased() || !actor->InInitiativeList() || actor != currentTurnBasedActor) return;
 	Actor*& paidBy = freeAction ? groundFreePaidBy : groundActionPaidBy;
 	if (paidBy == actor) return;
 	if (freeAction) {
@@ -2449,12 +2467,12 @@ bool TurnBasedCombatManager::CanGive(const Actor* giver, const Actor* receiver) 
 	if (!core->IsTurnBased() || !giver->InInitiativeList()) return true;
 	// A free attack and a later phase are an attack only (docs/RULES.md, B63, B70)
 	if (giver != currentTurnBasedActor || FreeAttackRuns() || currentTurnBasedList != 0) return false;
-	return (givePaidBy == giver && givePaidFor == receiver->GetGlobalID()) || HasMainAction();
+	return rules.freeBackpack || (givePaidBy == giver && givePaidFor == receiver->GetGlobalID()) || HasMainAction();
 }
 
 void TurnBasedCombatManager::PayGive(Actor* giver, const Actor* receiver)
 {
-	if (!core->IsTurnBased() || !giver->InInitiativeList() || giver != currentTurnBasedActor) return;
+	if (rules.freeBackpack || !core->IsTurnBased() || !giver->InInitiativeList() || giver != currentTurnBasedActor) return;
 	if (givePaidBy == giver && givePaidFor == receiver->GetGlobalID()) return;
 	UseMainAction();
 	givePaidBy = giver;
@@ -2599,7 +2617,12 @@ void TurnBasedCombatManager::KeepPotionBeforeFight(const Actor* actor)
 		found = spentActions.emplace(actor->GetGlobalID(), SpentActions {}).first;
 		found->second.time = now;
 	}
-	found->second.freeAction = true;
+	// No turn runs: read the option now
+	if (TurnRules::Read(core->GetDictionary()).quickItems == TurnRules::QuickItems::None) {
+		found->second.lists |= 1;
+	} else {
+		found->second.freeAction = true;
+	}
 }
 
 bool TurnBasedCombatManager::FlameBurns(const Actor* actor)
@@ -2665,6 +2688,27 @@ bool TurnBasedCombatManager::ActionPlays() const
 		}
 	}
 	return false;
+}
+
+// For a game that loads: no message, no fight runs
+void TurnBasedCombatManager::SetTurnBased(bool on)
+{
+	turnBasedEnable = on;
+	stopPending = false;
+}
+
+// The settings window changes only the variable. The mode follows as with the key: an action that plays ends first.
+void TurnBasedCombatManager::FollowTurnBasedOption()
+{
+	if (!core->GetKeyActions()) return;
+	const bool wanted = core->GetDictionary().Get("TB Fights", 1) != 0;
+	if (wanted == (turnBasedEnable && !stopPending)) return;
+	if (wanted && stopPending) {
+		stopPending = false;
+		LogTurnBased(u"Turn based mode stays on.");
+		return;
+	}
+	ToggleTurnBased();
 }
 
 void TurnBasedCombatManager::ToggleTurnBased()

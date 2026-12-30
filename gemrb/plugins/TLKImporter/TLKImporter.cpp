@@ -353,6 +353,28 @@ ieStrRef TLKImporter::UpdateString(ieStrRef strref, const String& newvalue)
 	return OverrideTLK->UpdateString(strref, newvalue);
 }
 
+bool TLKImporter::IsCustomString(ieStrRef strref) const
+{
+	return strref >= ieStrRef::OVERRIDE_START || (strref >= ieStrRef::BIO_START && strref <= ieStrRef::BIO_END);
+}
+
+String TLKImporter::GetSavedString(ieStrRef strref, std::unique_ptr<DataStream> toh, std::unique_ptr<DataStream> tot) const
+{
+	CTlkOverride saved;
+	if (!saved.Init(std::move(toh), std::move(tot))) {
+		return u"";
+	}
+
+	size_t length;
+	char* cstr = saved.ResolveAuxString(strref, length);
+	String string = StringFromTLK(StringView(cstr, length));
+	free(cstr);
+	if (hasEndingNewline) {
+		RTrim(string, u"\n");
+	}
+	return string;
+}
+
 String TLKImporter::GetString(ieStrRef strref, STRING_FLAGS flags)
 {
 	String string;
@@ -360,7 +382,7 @@ String TLKImporter::GetString(ieStrRef strref, STRING_FLAGS flags)
 	ieWord type;
 	ResRef SoundResRef;
 
-	if (empty || strref >= ieStrRef::OVERRIDE_START || (strref >= ieStrRef::BIO_START && strref <= ieStrRef::BIO_END)) {
+	if (empty || IsCustomString(strref)) {
 		if (OverrideTLK) {
 			size_t Length;
 			char* cstr = OverrideTLK->ResolveAuxString(strref, Length);

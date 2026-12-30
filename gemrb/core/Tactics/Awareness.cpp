@@ -70,7 +70,11 @@ namespace {
 		const int needs = static_cast<int>(observer->GetStat(IE_SAVEVSSPELL));
 		if (TBXEnabled()) TBXLog(fmt::format("NOTICE roll={} needs={} {}", roll, needs, TBXActor(observer)));
 		if (roll < needs) return false;
-		Say(observer, fmt::format(u"notices an invisible creature: Save vs Spell {}, needs {}.", roll, needs));
+		if (SaveLogLevel() == SaveLog::Numbers) {
+			SayAction(observer, fmt::format(u"notices an invisible creature: Save vs Spell {}, needs {}.", roll, needs));
+		} else {
+			SayAction(observer, u"notices an invisible creature.");
+		}
 		return true;
 	}
 
@@ -297,7 +301,7 @@ void Shout(Actor* actor)
 		if (!WithinAudibleRange(actor, other->Pos)) continue;
 		heard = Alert(other, place) || heard;
 	}
-	if (heard) Say(actor, u"shouts for help.");
+	if (heard) SayAction(actor, u"shouts for help.");
 }
 
 bool IsAware(const Actor* actor)

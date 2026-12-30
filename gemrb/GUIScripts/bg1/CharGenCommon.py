@@ -176,6 +176,8 @@ class CharGen:
 			self.unset(self.step)
 
 		while(not self.setScript()):
+			# the guard of a skipped step can set values, like the skills of a ranger
+			self.unset(self.step)
 			self.step = self.step - 1
 			self.unset(self.step)
 

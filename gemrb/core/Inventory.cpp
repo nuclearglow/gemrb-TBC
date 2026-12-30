@@ -1782,7 +1782,14 @@ void Inventory::BreakItemSlot(ieDword slot)
 	if (slotEffects == SLOT_EFFECT_MELEE) {
 		replaced = EquipBestWeapon(EQUIP_MELEE);
 	} else if (slotEffects == SLOT_EFFECT_MISSILE) {
-		replaced = EquipBestWeapon(EQUIP_RANGED | EQUIP_MELEE);
+		// KillSlot already equipped the next stack for the same launcher, keep it
+		if (Equipped >= 0) {
+			replaced = EquipBestWeapon(EQUIP_RANGED);
+			// a launcher without ammunition gives the fists
+			if (Equipped == IW_NO_EQUIPPED) {
+				replaced = EquipBestWeapon(EQUIP_MELEE);
+			}
+		}
 	}
 	if (!replaced) CacheAllWeaponInfo();
 }

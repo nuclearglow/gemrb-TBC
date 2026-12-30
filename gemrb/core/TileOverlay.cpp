@@ -91,5 +91,4 @@ void TileOverlay::DrawOverlay(const Tile& tile, TileOverlayPtr overlay, int mask
 					    flags | BlitFlags::BLENDED, tintCol);
 	}
 }
-
 }

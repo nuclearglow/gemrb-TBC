@@ -39,6 +39,8 @@ def OnLoad():
 
 	# can't be moved earlier as this var will be set in the setup call above
 	if not GemRB.GetVar ("SkillPointsLeft"): #skipping
+		# a bard or a ranger has skills, but no points to give
+		LUSkillsSelection.SkillsSave (MyChar)
 		if SkillWindow:
 			SkillWindow.Close ()
 		GemRB.SetNextScript("GUICG9")

@@ -15,6 +15,7 @@ class SAVImporter : public ArchiveImporter {
 public:
 	SAVImporter() noexcept = default;
 	int DecompressSaveGame(DataStream* compressed, SaveGameAREExtractor&) override;
+	std::unique_ptr<DataStream> LoadFile(DataStream* compressed, const std::string& name) override;
 	int AddToSaveGame(DataStream* str, DataStream* uncompressed) override;
 	int AddToSaveGameCompressed(DataStream* str, DataStream* compressed) override;
 	int CreateArchive(DataStream* compressed) override;

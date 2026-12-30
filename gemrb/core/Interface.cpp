@@ -2648,6 +2648,7 @@ void Interface::LoadGame(Holder<SaveGame> sg, GAMVersion verOverride)
 	// pointers are most likely to survive.
 	if (config.EnableTurnBased) {
 		resetTurnBased();
+		if (GetKeyActions()) tbcManager.SetTurnBased(vars.Get("TB Fights", 1) != 0);
 	}
 	// The global IDs of the loaded game are new.
 	tbcManager.spentActions.clear();
@@ -4452,6 +4453,11 @@ void Interface::ToggleTurnBased()
 {
 	if (!config.EnableTurnBased) return;
 	tbcManager.ToggleTurnBased();
+	// The modded game remembers the mode. The classic games have no option for it.
+	if (GetKeyActions()) {
+		vars.Set("TB Fights", tbcManager.turnBasedEnable && !tbcManager.stopPending);
+		SaveConfig();
+	}
 }
 
 void Interface::UpdateTurnBased()

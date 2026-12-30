@@ -3486,6 +3486,8 @@ void Actor::RollSaves()
 		for (auto& save : lastSave.savingThrow) {
 			save = RAND<ieByte>(1, saveDiceSides);
 		}
+		// a new roll: show it, also if the number is the same as before (B400)
+		lastSave.prevType = ieDword(-1);
 		InternalFlags &= ~IF_USEDSAVE;
 	}
 }
@@ -4612,15 +4614,29 @@ void Actor::GetHit(int damage, bool killingBlow)
 	}
 }
 
+// Turn-based mode: a hit always stops a spell. With the option "By a roll", more damage and a higher spell level
+// make this more likely. A wand or a scroll has no spell level.
+bool Actor::HitStopsSpell(int damage) const
+{
+	if (!core->IsTurnBased() || core->tbcManager.rules.spellHit != TurnRules::SpellHit::Roll) return true;
+	int spellLevel = 0;
+	const Spell* spl = SpellResRef.IsEmpty() ? nullptr : gamedata->GetSpell(SpellResRef, true);
+	if (spl) {
+		spellLevel = spl->SpellLevel;
+		gamedata->FreeSpell(spl, SpellResRef, false);
+	}
+	return LuckyRoll(1, 20, 0) < damage + spellLevel;
+}
+
 // this has no effect in adnd
 // iwd2 however has two mechanisms: spell disruption and concentration checks:
 // - disruption is checked when a caster is damaged while casting
 // - concentration is checked when casting is taking place <= 5' from an enemy
 bool Actor::CheckSpellDisruption(int damage) const
 {
-	// a hit of a free attack always stops the spell or the use of a wand (docs/RULES.md, B85, B125)
+	// a hit of a free attack stops the spell or the use of a wand (docs/RULES.md, B85, B125)
 	if (core->IsTurnBased() && core->tbcManager.opportunity == GetGlobalID() && CurrentActionState > 0 && !third) {
-		return true;
+		return HitStopsSpell(damage);
 	}
 
 	if (!objects.LastSpellTarget && objects.LastTargetPos.IsInvalid()) {
@@ -4628,9 +4644,9 @@ bool Actor::CheckSpellDisruption(int damage) const
 		return false;
 	}
 
-	// status "Casting": a hit always stops the spell, with no roll
+	// status "Casting": a hit stops the spell
 	if (CastingSpell && !third) {
-		return true;
+		return HitStopsSpell(damage);
 	}
 
 	const Spell* spl = gamedata->GetSpell(SpellResRef, true);
@@ -11519,8 +11535,18 @@ void Actor::ChargeItem(ieDword slot, int header, CREItem* item, const Item* itm,
 			}
 			//fall through
 		case CHG_NOSOUND: //remove item
-			inventory.BreakItemSlot(slot);
-			break;
+			{
+				int oldWeapon;
+				int newWeapon;
+				inventory.GetUsedWeapon(false, oldWeapon);
+				inventory.BreakItemSlot(slot);
+				inventory.GetUsedWeapon(false, newWeapon);
+				// TBC: the next weapon does not take the attacks after the last missile (docs/RULES.md, B289)
+				if (newWeapon != oldWeapon && core->tbcManager.VolleyRuns(this)) {
+					core->tbcManager.DropLaterPhases(this);
+				}
+				break;
+			}
 		default: //don't do anything
 			break;
 	}
@@ -13278,7 +13304,12 @@ void Actor::ApplyEffectCopy(const Effect* oldfx, EffectRef& newref, Scriptable* 
 		newfx->MaxAffectedLevel = 0;
 		newfx->SavingThrowType = 0;
 		newfx->Resistance = FX_NO_RESIST_CAN_DISPEL;
+		// the copy has no saving throw: the other effects of the same spell keep the roll (B399)
+		const SaveInfo saves = lastSave;
+		const ieDword usedSave = InternalFlags & IF_USEDSAVE;
 		core->ApplyEffect(std::move(newfx), this, Owner);
+		lastSave = saves;
+		InternalFlags |= usedSave;
 	} else {
 		Log(ERROR, "Actor", "Failed to create effect copy for {}! Target: {}, Owner: {}", newref.Name, fmt::WideToChar { GetName() }, fmt::WideToChar { Owner->GetName() });
 	}
@@ -13547,5 +13578,4 @@ uint8_t Actor::getSizeCategory() const
 {
 	return this->circleSize;
 }
-
 }

@@ -17,6 +17,8 @@
 
 #include "Streams/DataStream.h"
 
+#include <memory>
+
 namespace GemRB {
 
 /**
@@ -63,6 +65,10 @@ public:
 	virtual ieStrRef UpdateString(ieStrRef strref, const String& text) = 0;
 	virtual bool HasAltTLK() const = 0;
 	virtual ieStrRef GetNextStrRef() const = 0;
+	/** Returns a custom string from the .toh and .tot files of a saved game */
+	virtual String GetSavedString(ieStrRef strref, std::unique_ptr<DataStream> toh, std::unique_ptr<DataStream> tot) const = 0;
+	/** True if the text is in the saved game and not in the .TLK file */
+	virtual bool IsCustomString(ieStrRef strref) const = 0;
 };
 
 }
