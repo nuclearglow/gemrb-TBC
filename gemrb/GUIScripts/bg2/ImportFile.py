@@ -69,5 +69,6 @@ def ShowImported (Slot, Bio):
 def CancelPress():
 	if ImportWindow:
 		ImportWindow.Close ()
-	GemRB.SetNextScript("CharGen")
+	# keep the character and the step
+	CharGenCommon.DisplayOverview (GemRB.GetVar ("Step"))
 	return 

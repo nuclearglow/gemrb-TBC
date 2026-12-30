@@ -23,6 +23,9 @@ def PositionCharGenWin(window, yOffset = 0, xOffset = 0):
 	WFrame = window.GetFrame()
 	window.SetPos(CGFrame['x'] + xOffset, yOffset + CGFrame['y'] + (CGFrame['h'] - WFrame['h']))
 
+	# import works only on the overview: DisplayOverview enables the button again
+	CharGenWindow.GetControl (13).SetDisabled (True)
+
 
 def DisplayOverview(step):
 	"""Sets up the primary character generation window."""
