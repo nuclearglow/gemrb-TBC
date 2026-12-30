@@ -526,6 +526,11 @@ void Movable::DoStep(unsigned int walkScale, ieDword time)
 		const PathMapFlags cell = area->tileProps.QuerySearchMap(SearchmapPoint(wallProbe));
 		insideAWall = !(cell & (PathMapFlags::PASSABLE | PathMapFlags::TRAVEL)) || bool(cell & PathMapFlags::DOOR);
 	}
+	// TBC: a creature that already stands at a wall, for example at the door of a house, can walk
+	// away. Without this, its order ends with no message.
+	if (insideAWall && !onTurn && bool(area->GetBlocked(Pos) & PathMapFlags::SIDEWALL)) {
+		insideAWall = false;
+	}
 	if (blocksSearch && !core->InCutSceneMode() && insideAWall) {
 		LogDebugPathfinder("Movable::DoStep", "{}: WALL ABANDON at Pos={} SM={} probe={} probeFlags={} stepTarget={} "
 						      "delta=({},{}) step {}/{} dest={} bumped={} probeRadiusFlags={} posFlags={} "
