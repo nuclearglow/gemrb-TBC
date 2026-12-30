@@ -229,6 +229,7 @@ def GetAvailableSkillPoints (pc, classid, level1, level2, skillType):
 	# protect against kitted multiclasses
 	Kit = GUICommon.GetKitIndex (pc)
 	if not Kit or skillType == LUSKILLS_TYPE_DUALCLASS or IsDual[0] in [1, 2] or IsMulti[0] > 1:
+		Kit = 0
 		SkillsKitName = ClassName
 	else:
 		SkillsKitName = GUICommon.GetKitRowName (pc, True, Kit)
@@ -311,7 +312,10 @@ def GetAvailableSkillPoints (pc, classid, level1, level2, skillType):
 			for table in "RANGERSKILL", "BARDSKILL":
 				SpecialSkillsTable = CommonTables.ClassSkills.GetValue (classname, table)
 				if SpecialSkillsTable != "*":
-					SpecialSkillsMap.append((SpecialSkillsTable, i))
+					AbilityTable = CommonTables.ClassSkills.GetValue (classname, "ABILITIES")
+					if Kit:
+						AbilityTable = CommonTables.KitList.GetValue (str(Kit), "ABILITIES")
+					SpecialSkillsMap.append((SpecialSkillsTable, i, AbilityTable))
 					break
 		for skills in SpecialSkillsMap:
 			SpecialSkillsTable = GemRB.LoadTable (skills[0])
@@ -319,7 +323,13 @@ def GetAvailableSkillPoints (pc, classid, level1, level2, skillType):
 				skillname = SpecialSkillsTable.GetColumnName (skill)
 				value = SpecialSkillsTable.GetValue (str(level2[skills[1]]), skillname)
 				skillindex = SkillsTable.GetRowIndex (skillname)
-				GemRB.SetVar ("Skill " + str(skillindex), value)
+				# display the same value as the record (account for dex, race and effect boni)
+				SkillID = SkillsTable.GetValue (skillname, "ID")
+				DisplayMod = GemRB.GetPlayerStat (pc, SkillID) - GemRB.GetPlayerStat (pc, SkillID, 1)
+				# the core adds the abilities of the new levels after this window
+				DisplayMod += GetAbilityBonus (skills[2], SkillID, level1[skills[1]], level2[skills[1]])
+				GemRB.SetVar ("Skill " + str(skillindex), value + DisplayMod)
+				GemRB.SetVar ("SkillDisplayMod " + str(skillindex), DisplayMod)
 				SkillsIndices.append(skillindex)
 
 	return
@@ -441,6 +451,22 @@ SkillOpcodes = { IE_PICKPOCKET : "PickPocketsModifier", IE_LOCKPICKING : "OpenLo
 	IE_TRAPS : "FindTrapsModifier", IE_STEALTH : "StealthModifier", IE_HIDEINSHADOWS : "HideInShadowsModifier", \
 	IE_DETECTILLUSIONS : "DetectIllusionsModifier", IE_SETTRAPS : "SetTrapsModifier" }
 
+# returns the skill bonus of the class or kit abilities after OldLevel, up to NewLevel
+def GetAbilityBonus (TableName, StatID, OldLevel, NewLevel):
+	ABTable = None
+	if TableName != "*":
+		ABTable = GemRB.LoadTable (TableName, True, True)
+	if not ABTable:
+		return 0
+
+	Bonus = 0
+	for row in range (ABTable.GetRowCount ()):
+		for col in range (OldLevel, min (NewLevel, ABTable.GetColumnCount ())):
+			Ability = ABTable.GetValue (row, col, GTV_STR)
+			if Ability[:3] == "AP_":
+				Bonus += GemRB.GetSpellBonus (Ability[3:], SkillOpcodes[StatID])
+	return Bonus
+
 # returns the skill of a new character with the bonus of race, Dexterity and kit
 # the core adds this bonus only in the game
 def GetChargenSkill (pc, SkillName):
@@ -455,12 +481,7 @@ def GetChargenSkill (pc, SkillName):
 			Value += BonusTable.GetValue (RowName, SkillName, GTV_INT)
 
 	for TableName, Level in GUICommon.GetClassAbilityTables (pc, GUICommon.GetClassRowName (pc)):
-		ABTable = GemRB.LoadTable (TableName)
-		for row in range (ABTable.GetRowCount ()):
-			for col in range (min (Level, ABTable.GetColumnCount ())):
-				Ability = ABTable.GetValue (row, col, GTV_STR)
-				if Ability[:3] == "AP_":
-					Value += GemRB.GetSpellBonus (Ability[3:], SkillOpcodes[StatID])
+		Value += GetAbilityBonus (TableName, StatID, 0, Level)
 
 	return max (0, Value)
 
