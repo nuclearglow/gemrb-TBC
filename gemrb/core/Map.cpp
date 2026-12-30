@@ -573,6 +573,7 @@ void Map::UpdateScripts()
 			if ((actor->GetStat(IE_STATE_ID) & STATE_HELPLESS) && (!core->HasFeature(GFFlags::RULES_3ED) || actor->GetStat(IE_RACE) != 190)) {
 				actor->SetInternalFlag(IF_JUSTDIED, BitOp::NAND);
 				// TBC: the actions of this actor do not run, so SpellCore cannot stop its spell (B120)
+				if (core->IsTurnBased()) actor->waitingItemSpell.reset();
 				if (core->IsTurnBased() && actor->SpellCountdown) {
 					actor->ReleaseCurrentAction();
 					if (actor->GetStance() == IE_ANI_CAST) {

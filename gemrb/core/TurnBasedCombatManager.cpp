@@ -1184,6 +1184,13 @@ void TurnBasedCombatManager::NextTurn()
 							initiatives[0][idx].CurrentActionStateDescrease += (core->Time.defaultTicksPerSec * core->Time.round_sec) % 10;
 						}
 					}
+					// The spell of an item that waits for a different spell also counts down (B418)
+					if (act->waitingItemSpell) {
+						act->waitingItemSpell->timeLeft -= (core->Time.defaultTicksPerSec * core->Time.round_sec) / 10;
+						if (currentTurnBasedList == MAX_ATTACK_LISTS) {
+							act->waitingItemSpell->timeLeft -= (core->Time.defaultTicksPerSec * core->Time.round_sec) % 10;
+						}
+					}
 					// IdleTicks
 					act->IdleTicks += (core->Time.defaultTicksPerSec * core->Time.round_sec) / 10;
 					if (currentTurnBasedList == MAX_ATTACK_LISTS) {

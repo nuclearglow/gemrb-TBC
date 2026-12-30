@@ -548,7 +548,11 @@ void Scriptable::ClearActions(int skipFlags)
 
 	if (Type == ST_ACTOR) {
 		Interrupt();
-		if (skipFlags != 4) As<Actor>(this)->ResetAttackProjectile();
+		if (skipFlags != 4) {
+			Actor* act = As<Actor>(this);
+			act->ResetAttackProjectile();
+			act->waitingItemSpell.reset();
+		}
 	} else {
 		NoInterrupt();
 	}
@@ -597,6 +601,8 @@ void Scriptable::ProcessActions()
 				assert(CurrentActionTicks == 0 && CurrentActionState == 0);
 			}
 			CurrentAction = PopNextAction();
+			Actor* act = CurrentAction || InMove() ? nullptr : Scriptable::As<Actor>(this);
+			if (act && act->waitingItemSpell) act->ContinueItemSpell();
 		} else {
 			CurrentActionTicks++;
 		}

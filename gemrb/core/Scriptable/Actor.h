@@ -235,6 +235,21 @@ struct WildSurgeSpellMods {
 	int saving_throw_mod;
 };
 
+// The spell of an item, for example of a scroll. It waits while its caster casts a different spell (B418).
+struct WaitingItemSpell {
+	Holder<Action> action;
+	ieDword actionTicks = 0;
+	ieDword actionTarget = 0;
+	int timeLeft = 0; // the countdown of the spell
+	bool turnBased = false;
+	bool takesRound = false;
+	ResRef spell;
+	int header = 0;
+	ieDword target = 0;
+	Point targetPos;
+	WildSurgeSpellMods surgeMods {};
+};
+
 using ActionButtonRow = std::array<ieByte, GUIBT_COUNT>;
 struct ActionButtonRow2 {
 	ActionButtonRow buttons;
@@ -526,6 +541,7 @@ public:
 
 	std::unique_ptr<PolymorphCache> polymorphCache; // fx_polymorph etc
 	WildSurgeSpellMods wildSurgeMods {};
+	std::unique_ptr<WaitingItemSpell> waitingItemSpell;
 	std::vector<ieDword> spellStates;
 
 	Region drawingRegion;
@@ -1014,6 +1030,9 @@ public:
 	void RemoveVVCells(int vvcIdx);
 	// status "Casting": hold the casting glow until the spell takes effect or fails
 	void HoldCastingGlow(bool hold);
+	/* the spell of an item waits for a different spell of the caster, then it continues */
+	void HoldItemSpell();
+	void ContinueItemSpell();
 	/* returns true if actor already has the overlay (slow) */
 	bool HasVVCCell(const ResRef& resource) const;
 	/* returns overlay if actor already has it (slow) */

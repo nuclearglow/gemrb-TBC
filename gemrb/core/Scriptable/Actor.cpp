@@ -10740,6 +10740,45 @@ void Actor::RemoveVVCells(int vvcIdx)
 	}
 }
 
+void Actor::HoldItemSpell()
+{
+	auto held = std::make_unique<WaitingItemSpell>();
+	held->action = CurrentAction;
+	held->actionTicks = std::max<ieDword>(CurrentActionTicks, 1); // 0 starts the spell again
+	held->actionTarget = CurrentActionTarget;
+	held->timeLeft = CurrentActionState;
+	held->turnBased = TurnBasedSpell;
+	held->takesRound = RoundSpell;
+	held->spell = SpellResRef;
+	held->header = SpellHeader;
+	held->target = objects.LastSpellTarget;
+	held->targetPos = objects.LastTargetPos;
+	held->surgeMods = wildSurgeMods;
+	wildSurgeMods = {};
+	Stop();
+	waitingItemSpell = std::move(held);
+}
+
+void Actor::ContinueItemSpell()
+{
+	const auto held = std::move(waitingItemSpell);
+	CurrentAction = held->action;
+	CurrentActionTicks = held->actionTicks;
+	CurrentActionTarget = held->actionTarget;
+	CurrentActionState = std::max(held->timeLeft, 1);
+	SpellCountdown = true;
+	TurnBasedSpell = held->turnBased;
+	RoundSpell = held->takesRound;
+	SetSpellResRef(held->spell);
+	SpellHeader = held->header;
+	objects.LastSpellTarget = held->target;
+	objects.LastTargetPos = held->targetPos;
+	wildSurgeMods = held->surgeMods;
+	// no time left: the spell takes effect now
+	InitiativeSlot* slot = core->GetTurnBasedSlot(this);
+	if (slot) slot->CurrentActionStateDescrease = held->timeLeft > 0 ? 0 : 1;
+}
+
 void Actor::HoldCastingGlow(bool hold)
 {
 	for (const auto& vvc : vfxQueue) {

@@ -2579,7 +2579,18 @@ void GameControl::TryToPick(Actor* source, const Scriptable* tgt) const
 // A short spell counts down while its cast animation plays (B174, B185). An order stops each of them.
 static bool KeepsSpell(const Actor* actor)
 {
-	return core->IsTurnBased() && (actor->CastingSpell || (actor->SpellCountdown && actor->CurrentActionState > 0));
+	return core->IsTurnBased() && (actor->CastingSpell || actor->waitingItemSpell || (actor->SpellCountdown && actor->CurrentActionState > 0));
+}
+
+// A quick item casts its own spell, for example a scroll with the option "Quick items: All". The spell takes
+// effect at the end of the round, and the action of the turn stays: a different spell can start before it (B418).
+static bool ItemSpellCanWait(const Actor* actor, const ResRef& nextSpell)
+{
+	const Holder<Action> action = actor->GetCurrentAction();
+	const TurnBasedCombatManager& tbc = core->tbcManager;
+	if (!core->IsTurnBased() || !action || !(action->flags & ACF_EFFECT_CAST) || actor->CastingSpell || !SpellWaitsForRound(actor)) return false;
+	if (actor != tbc.currentTurnBasedActor || tbc.currentTurnBasedList != 0) return false;
+	return tbc.HasMainAction() || SpellNeedsNoAction(nextSpell, actor);
 }
 
 // Refuse a new order for a caster and tell the player why. Without this, the order stops the spell
@@ -2878,7 +2889,8 @@ void GameControl::TryToCast(Actor* source, const Point& tgt)
 	if ((targetTypes & GA_POINT) == false) {
 		return; // not allowed to target point
 	}
-	if (spellOrItem >= 0 && RefuseWhileCasting(source)) {
+	const bool itemSpellWaits = spellOrItem >= 0 && ItemSpellCanWait(source, spellName);
+	if (spellOrItem >= 0 && !itemSpellWaits && RefuseWhileCasting(source)) {
 		ResetTargetMode();
 		return;
 	}
@@ -2895,7 +2907,11 @@ void GameControl::TryToCast(Actor* source, const Point& tgt)
 		ResetTargetMode();
 		return;
 	}
-	source->Stop();
+	if (itemSpellWaits) {
+		source->HoldItemSpell();
+	} else {
+		source->Stop();
+	}
 
 	spellCount--;
 	if (spellOrItem < 0 && ItemGivesOneShot(source)) {
@@ -2950,7 +2966,8 @@ void GameControl::TryToCast(Actor* source, const Point& tgt)
 //generate action code for source actor to use item/cast spell on another actor
 void GameControl::TryToCast(Actor* source, const Actor* tgt)
 {
-	if (spellOrItem >= 0 && RefuseWhileCasting(source)) {
+	const bool itemSpellWaits = spellOrItem >= 0 && ItemSpellCanWait(source, spellName);
+	if (spellOrItem >= 0 && !itemSpellWaits && RefuseWhileCasting(source)) {
 		ResetTargetMode();
 		return;
 	}
@@ -2977,7 +2994,11 @@ void GameControl::TryToCast(Actor* source, const Actor* tgt)
 		ResetTargetMode();
 		return;
 	}
-	source->Stop();
+	if (itemSpellWaits) {
+		source->HoldItemSpell();
+	} else {
+		source->Stop();
+	}
 
 	// cannot target spells on invisible or sanctuaried creatures
 	// invisible actors are invisible, so this is usually impossible by itself, but improved invisibility changes that
