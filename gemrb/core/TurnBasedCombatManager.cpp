@@ -1513,6 +1513,24 @@ bool TurnBasedCombatManager::IsHidden(const Actor* actor)
 	return actor && !actor->InParty && actor->Modified[IE_EA] > EA_GOODCUTOFF && actor->IsInvisibleTo(nullptr, 1);
 }
 
+// A spell or an item stops the creature for a limited time (docs/RULES.md, B142 and B419).
+// When the last effect ends, the state stays until the next refresh.
+static bool StoppedForTime(const Actor* actor)
+{
+	constexpr ieDword stopStates = STATE_HELPLESS | STATE_STUNNED | STATE_SLEEP;
+	bool stopped = actor->Modified[IE_HELD] || (actor->Modified[IE_STATE_ID] & stopStates);
+	if (!stopped || actor->GetBase(IE_HELD) || (actor->GetBase(IE_STATE_ID) & stopStates)) {
+		return false;
+	}
+	static EffectRef stopEffects[] = {
+		{ "State:Hold", -1 }, { "State:Hold2", -1 }, { "State:HoldNoIcon", -1 }, { "State:Helpless", -1 }, { "State:Stun", -1 }
+	};
+	return std::none_of(std::begin(stopEffects), std::end(stopEffects), [actor](EffectRef& ref) {
+		const Effect* fx = actor->fxqueue.HasEffect(ref);
+		return fx && (fx->TimingMode == FX_DURATION_INSTANT_PERMANENT || fx->TimingMode == FX_DURATION_INSTANT_WHILE_EQUIPPED || fx->TimingMode == FX_DURATION_PERMANENT_UNSAVED || fx->TimingMode == FX_DURATION_INSTANT_PERMANENT_AFTER_BONUSES);
+	});
+}
+
 bool TurnBasedCombatManager::EnemyInView(const Actor* actor) const
 {
 	// A petrified enemy is not in the fight (docs/RULES.md, B364)
@@ -1528,8 +1546,9 @@ bool TurnBasedCombatManager::EnemyInView(const Actor* actor) const
 		return false;
 	}
 	// The attack of an invisible enemy starts a fight. In a fight, it must search for the party or
-	// attack it (docs/RULES.md, B119).
-	if (roundTurnBased && IsHidden(actor)) {
+	// attack it (docs/RULES.md, B119). An enemy in a Resilient Sphere is also invisible, but it stays in
+	// the fight (B419).
+	if (roundTurnBased && IsHidden(actor) && !StoppedForTime(actor)) {
 		return false;
 	}
 	// an unconscious enemy does not keep the fight going (docs/RULES.md, B25),
