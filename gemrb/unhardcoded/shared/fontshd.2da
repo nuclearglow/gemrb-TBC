@@ -24,4 +24,4 @@
 20  MSGLOG15  hdtext     15       0      0         0      14           0xe8dec8  0
 21  MSGLOG16  hdtext     16       0      0         0      15           0xe8dec8  0
 22  VERSION   hdtitle    12       0      0         0      14           0xa0b8d2  0
-23  VERSIONS  hdtext     10       0      0         0      12           0xe8dec8  0
+23  VERSIONS  hdtext     9        0      0         0      11           0xe8dec8  0
