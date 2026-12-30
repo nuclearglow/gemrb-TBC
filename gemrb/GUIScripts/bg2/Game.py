@@ -50,6 +50,32 @@ def FixAnomen( idx):
 		GemRB.ApplySpell(idx, "SPIN678")
 	return
 
+# add an identified item, on the ground if the inventory is full
+def GiveItem (idx, item):
+	invslot = GemRB.GetSlots (idx, -1, -1)
+	if not invslot:
+		GemRB.CreateItem (idx, item, -1, 1, 0, 0)
+		return
+	GemRB.CreateItem (idx, item, invslot[0], 1, 0, 0)
+	GemRB.ChangeItemFlag (idx, invslot[0], IE_INV_ITEM_IDENTIFIED, OP_OR)
+
+# raise the XP to the minimum of new characters and return the difference (B444)
+def RaiseXP (idx):
+	ClassName = GUICommon.GetClassRowName (idx)
+	MinXP = CommonTables.ClassSkills.GetValue (ClassName, "STARTXP2", GTV_INT)
+	XP = GemRB.GetPlayerStat (idx, IE_XP)
+	Total = XP
+	# the XP of the old class counts, so that dualclassed characters do not get more than the rest
+	Dual = GUICommon.IsDualClassedDetailed (idx)
+	if Dual[0] > 0:
+		OldLevel = GemRB.GetPlayerStat (idx, IE_LEVEL if GUICommon.IsDualSwap (idx) else IE_LEVEL2)
+		Total += LUCommon.GetNextLevelExp (OldLevel - 1, Dual[1])
+
+	if Total >= MinXP:
+		return 0
+	GemRB.SetPlayerStat (idx, IE_XP, XP + MinXP - Total)
+	return MinXP - Total
+
 #do all the stuff not done yet
 def FixProtagonist( idx):
 	ClassName = GUICommon.GetClassRowName (idx)
@@ -61,37 +87,17 @@ def FixProtagonist( idx):
 		FixInnates (idx)
 		return
 
-	# prepare to adjust the XP to the minimum if it is lower than what new characters start with
-	# but don't let dualclassed characters get more xp than the rest
-	XP = GemRB.GetPlayerStat (idx, IE_XP)
-	XP2 = CommonTables.ClassSkills.GetValue (ClassName, "STARTXP2", GTV_INT)
-	Dual = GUICommon.IsDualClassedDetailed (idx)
-	if Dual[0] > 0:
-		OldLevel = GemRB.GetPlayerStat (idx, IE_LEVEL)
-		if GUICommon.IsDualSwap (idx):
-			OldLevel = GemRB.GetPlayerStat (idx, IE_LEVEL2)
-
-		OldClassName = Dual[1]
-		OldXP = LUCommon.GetNextLevelExp (OldLevel, OldClassName)
-		XP += OldXP
-
 	# only give a few items for transitions from soa or if we're upgrading an imported character
-	# give the Amulet of Seldarine to the pc's first empty inventory slot
-	invslot = GemRB.GetSlots (idx, -1, -1)
-	GemRB.CreateItem (idx, "AMUL27", invslot[0], 1, 0, 0)
-	GemRB.ChangeItemFlag (idx, invslot[0], IE_INV_ITEM_IDENTIFIED, OP_OR)
+	# give the Amulet of Seldarine to the pc
+	GiveItem (idx, "AMUL27")
 
-	# adjust the XP and set a hardcoded difficulty variable to the difference
-	if XP <= XP2:
-		GemRB.SetPlayerStat (idx, IE_XP, XP2)
-		GemRB.SetGlobal ("XPGIVEN", "GLOBAL", XP2 - XP)
+	# set a hardcoded difficulty variable to the difference
+	XPGiven = RaiseXP (idx)
+	if XPGiven:
+		GemRB.SetGlobal ("XPGIVEN", "GLOBAL", XPGiven)
 		# extra bag of goodies to go along with all that learning
 		# bag19b-bag19e are unused and identical
-		if GemRB.GetVar ("ImportedChar"):
-			GemRB.CreateItem (idx, "BAG19A", invslot[1], 1, 0, 0)
-		else:
-			GemRB.CreateItem (idx, "BAG19", invslot[1], 1, 0, 0)
-		GemRB.ChangeItemFlag (idx, invslot[1], IE_INV_ITEM_IDENTIFIED, OP_OR)
+		GiveItem (idx, "BAG19A" if GemRB.GetVar ("ImportedChar") else "BAG19")
 
 	FixFamiliar (idx)
 	FixInnates (idx)
@@ -180,6 +186,8 @@ def GameExpansion():
 				FixEdwin(idx)
 			elif name == "anomen":
 				FixAnomen(idx)
+			if name not in ("yoshimo", "imoen"):
+				RaiseXP (idx)
 		else:
 			FixProtagonist(idx)
 			GemRB.GameSelectPC (idx, True, SELECT_REPLACE)

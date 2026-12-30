@@ -12059,6 +12059,10 @@ static PyObject* GemRB_CreateItem(PyObject* /*self*/, PyObject* args)
 	if (SlotID == -1) {
 		// Create item on ground
 		Map* map = actor->GetCurrentArea();
+		// a party member that goes to a different area already has its position there (B444)
+		if (actor->InParty && map && actor->AreaName != map->GetScriptRef()) {
+			map = game->GetMap(actor->AreaName, false);
+		}
 		if (map) {
 			CREItem* item = new CREItem();
 			if (!CreateItemCore(item, itemRef, Charge0, Charge1, Charge2)) {
