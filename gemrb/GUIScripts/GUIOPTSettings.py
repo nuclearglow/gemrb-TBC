@@ -124,7 +124,7 @@ class SettingsWindow:
 			self.sectionButtons.append (button)
 
 		self.head = window.CreateLabel (20, NAME_X, 95, 390, 18, "STONESML", "", IE_FONT_ALIGN_LEFT | IE_FONT_ALIGN_MIDDLE)
-		self.info = window.CreateLabel (21, NAME_X, 116, 400, 20, "NORMAL", "Pause the game automatically. A turn-based fight does not pause.", IE_FONT_ALIGN_LEFT | IE_FONT_ALIGN_MIDDLE)
+		self.info = window.CreateLabel (21, NAME_X, 116, 430, 20, "NORMAL", "Pause the game automatically. A turn-based fight does not pause.", IE_FONT_ALIGN_LEFT | IE_FONT_ALIGN_MIDDLE)
 
 		self.rows = []
 		for i in range (ROWS):
