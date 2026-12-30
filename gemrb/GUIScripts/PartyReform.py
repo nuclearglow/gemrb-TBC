@@ -40,7 +40,7 @@ def UpdateReformWindow (Window, select):
 		pc = Button.Value
 		if pc > GemRB.GetPartySize():
 			Button.SetVisible(False)
-			break
+			continue
 
 		if GemRB.GetPlayerStat (pc, IE_MC_FLAGS) & MC_EXPORTABLE:
 			Button.SetFlags (IE_GUI_BUTTON_NO_IMAGE, OP_SET)
@@ -56,6 +56,7 @@ def UpdateReformWindow (Window, select):
 		portrait = GemRB.GetPlayerPortrait (pc, 1)
 		Button.SetVisible(True)
 		Button.SetPicture (portrait["Sprite"], "NOPORTSM")
+		Button.SetTooltip (GemRB.GetPlayerName (pc, 1))
 
 	# if nobody can be removed, just close the window
 	if not canRemove:
