@@ -441,7 +441,8 @@ void EffectQueue::ApplyAllEffects(Actor* target)
 	for (auto& fx : effects) {
 		if (Opcodes[fx.Opcode].Flags & EFFECT_REINIT_ON_LOAD) {
 			// pretend to be the first application (FirstApply==1)
-			ApplyEffect(target, &fx, 1);
+			// the effect is already on the target: no new saving throw (B430)
+			ApplyEffect(target, &fx, 1, 0);
 		} else {
 			ApplyEffect(target, &fx, 0);
 		}
