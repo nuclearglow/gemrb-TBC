@@ -33,15 +33,20 @@ static constexpr tick_t PLAYER_IDLE = 1000;
 // Space around the things to show, in pixels of the screen
 static constexpr int SPACE = 48;
 
-// The button at the turn order goes back to this value
-static GameControl::TurnCamera lastTurnCamera = GameControl::TurnCamera::All;
+// The button at the turn order goes back to this value. The settings file keeps it for the next start.
+static GameControl::TurnCamera LastTurnCamera()
+{
+	const auto value = core->GetDictionary().Get("TB Last Camera", 1);
+	return value == 2 ? GameControl::TurnCamera::Enemies : GameControl::TurnCamera::All;
+}
 
 GameControl::TurnCamera GameControl::TurnCameraMode()
 {
 	const auto value = core->GetDictionary().Get("Camera Follows Turn", 1);
 	if (!value) return TurnCamera::Off;
-	lastTurnCamera = value == 2 ? TurnCamera::Enemies : TurnCamera::All;
-	return lastTurnCamera;
+	const TurnCamera mode = value == 2 ? TurnCamera::Enemies : TurnCamera::All;
+	if (mode != LastTurnCamera()) core->GetDictionary().Set("TB Last Camera", static_cast<int>(mode));
+	return mode;
 }
 
 // The option "Camera speed": the time of a glide in percent
@@ -239,7 +244,7 @@ void GameControl::ReleaseTurnCamera()
 void GameControl::ToggleCameraFollows()
 {
 	const bool follows = !CameraFollows();
-	core->GetDictionary().Set("Camera Follows Turn", static_cast<int>(follows ? lastTurnCamera : TurnCamera::Off));
+	core->GetDictionary().Set("Camera Follows Turn", static_cast<int>(follows ? LastTurnCamera() : TurnCamera::Off));
 	core->SaveConfig();
 	if (!follows) {
 		ReleaseTurnCamera();
@@ -251,7 +256,7 @@ void GameControl::ToggleCameraFollows()
 	const Map* area = CurrentArea();
 	if (actor && area && actor->GetCurrentArea() == area && area->IsVisible(actor->Pos) && !TurnBasedCombatManager::IsHidden(actor)) {
 		enemyTurn = actor->GetStat(IE_EA) >= EA_EVILCUTOFF;
-		if (enemyTurn || lastTurnCamera == TurnCamera::All) GlideCamera(actor->Pos, PlayerZoom(area));
+		if (enemyTurn || LastTurnCamera() == TurnCamera::All) GlideCamera(actor->Pos, PlayerZoom(area));
 	}
 }
 
