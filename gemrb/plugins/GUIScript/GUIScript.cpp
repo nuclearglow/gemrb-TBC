@@ -10164,6 +10164,51 @@ static PyObject* GemRB_CheckSpecialSpell(PyObject* /*self*/, PyObject* args)
 	return PyLong_FromLong(ret);
 }
 
+PyDoc_STRVAR(GemRB_GetSpellBonus__doc,
+	     "===== GetSpellBonus =====\n\
+\n\
+**Prototype:** GemRB.GetSpellBonus (SpellResRef, opcode)\n\
+\n\
+**Description:** Adds the values of all additive effects of a spell with this opcode.\n\
+\n\
+**Parameters:**\n\
+  * SpellResRef - spell resource to check\n\
+  * opcode - the effect opcode (for values see effects.ids)\n\
+\n\
+**Return value:** numeric, 0 if the spell does not exist\n\
+\n\
+**See also:** [GetSpell](GetSpell.md), [GetEffects](GetEffects.md)");
+
+static PyObject* GemRB_GetSpellBonus(PyObject* /*self*/, PyObject* args)
+{
+	PyObject* cstr = nullptr;
+	const char* opcodeName;
+	PARSE_ARGS(args, "Os", &cstr, &opcodeName);
+
+	EffectRef ref = { opcodeName, -1 };
+	int opcode = EffectQueue::ResolveEffect(ref);
+	if (opcode < 0) {
+		return RuntimeError("Invalid effect name provided!");
+	}
+
+	ResRef resref = ResRefFromPy(cstr);
+	const Spell* spell = gamedata->GetSpell(resref, true);
+	if (!spell) {
+		return PyLong_FromLong(0);
+	}
+
+	int bonus = 0;
+	if (!spell->ext_headers.empty()) {
+		for (const Effect& fx : spell->ext_headers[0].features) {
+			if (fx.Opcode == static_cast<ieDword>(opcode) && fx.Parameter2 == MOD_ADDITIVE) {
+				bonus += static_cast<int>(fx.Parameter1);
+			}
+		}
+	}
+	gamedata->FreeSpell(spell, resref, false);
+	return PyLong_FromLong(bonus);
+}
+
 PyDoc_STRVAR(GemRB_IsHarmfulSpell__doc,
 	     "===== IsHarmfulSpell =====\n\
 \n\
@@ -15397,6 +15442,7 @@ static PyMethodDef GemRBMethods[] = {
 	METHOD(GetSlotType, METH_VARARGS),
 	METHOD(GetSlots, METH_VARARGS),
 	METHOD(GetSpell, METH_VARARGS),
+	METHOD(GetSpellBonus, METH_VARARGS),
 	METHOD(GetSpellCastOn, METH_VARARGS),
 	METHOD(GetSpellFailure, METH_VARARGS),
 	METHOD(GetSpelldata, METH_VARARGS),

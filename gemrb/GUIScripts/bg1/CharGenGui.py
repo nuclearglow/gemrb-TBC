@@ -12,6 +12,7 @@ import Spellbook
 import CommonTables
 import LUCommon
 import LUProfsSelection
+import LUSkillsSelection
 import PaperDoll
 
 def Imprt():
@@ -187,10 +188,11 @@ def guardSkills():
 		if SkillPtsTable.GetValue (RowName, "START_POINTS", GTV_INT) > 0:
 			return True
 
+	# a bard or a ranger has skills, but no points to give
+	LUSkillsSelection.SetClassSkills (MyChar)
 	return False
 
 def unsetSkill():
-	import LUSkillsSelection
 	MyChar = GemRB.GetVar ("Slot")
 	LUSkillsSelection.SkillsNullify (MyChar)
 	
@@ -212,10 +214,8 @@ def getSkills(TextAreaControl):
 			name = SkillTable.GetValue (skillRow, "CAP_REF", GTV_REF)
 			available = SkillMapTable.GetValue (skillRow, KitName, GTV_INT)
 			available += SkillMapTable.GetValue (skillRow, ClassName, GTV_INT)
-			statID = SkillTable.GetValue (skillRow, "ID", GTV_INT)
-			value = GemRB.GetPlayerStat (MyChar, statID)
-			if value >= 0 and available != 0:
-				info += name + ": " + str(value) + "\n"
+			if available != 0:
+				info += name + ": " + str(LUSkillsSelection.GetChargenSkill (MyChar, skillRow)) + "\n"
 				
 	if info != "":
 		info = "\n" + info + ""

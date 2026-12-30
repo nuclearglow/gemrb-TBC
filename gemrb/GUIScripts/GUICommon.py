@@ -133,27 +133,29 @@ def Gain(infostr, ability):
 	GemRB.SetToken ('SPECIALABILITYNAME', GemRB.GetString(int(ability) ) )
 	GemRB.DisplayString (infostr, ColorWhite) # FIXME: what color should this really be
 
-# chargen version of AddClassAbilities
-def ResolveClassAbilities (pc, ClassName):
-	# apply class/kit abilities
+# the ability table and the level of each class or of the kit
+def GetClassAbilityTables (pc, ClassName):
 	IsMulti = IsMultiClassed (pc, 1)
 	Levels = [GemRB.GetPlayerStat (pc, IE_LEVEL), GemRB.GetPlayerStat (pc, IE_LEVEL2), \
 			GemRB.GetPlayerStat (pc, IE_LEVEL3)]
 	KitIndex = GetKitIndex (pc)
+	Tables = []
 	if IsMulti[0]>1:
 		# get the class abilities for each class
 		for i in range (IsMulti[0]):
 			TmpClassName = GetClassRowName (IsMulti[i+1], "class")
-			ABTable = CommonTables.ClassSkills.GetValue (TmpClassName, "ABILITIES")
-			if ABTable != "*" and GemRB.HasResource (ABTable, RES_2DA, 1):
-				AddClassAbilities (pc, ABTable, Levels[i], Levels[i])
+			Tables.append ((CommonTables.ClassSkills.GetValue (TmpClassName, "ABILITIES"), Levels[i]))
+	elif KitIndex:
+		Tables.append ((CommonTables.KitList.GetValue (str(KitIndex), "ABILITIES"), Levels[0]))
 	else:
-		if KitIndex:
-			ABTable = CommonTables.KitList.GetValue (str(KitIndex), "ABILITIES")
-		else:
-			ABTable = CommonTables.ClassSkills.GetValue (ClassName, "ABILITIES")
-		if ABTable != "*" and GemRB.HasResource (ABTable, RES_2DA, 1):
-			AddClassAbilities (pc, ABTable, Levels[0], Levels[0])
+		Tables.append ((CommonTables.ClassSkills.GetValue (ClassName, "ABILITIES"), Levels[0]))
+	return [t for t in Tables if t[0] != "*" and GemRB.HasResource (t[0], RES_2DA, 1)]
+
+# chargen version of AddClassAbilities
+def ResolveClassAbilities (pc, ClassName):
+	# apply class/kit abilities
+	for ABTable, Level in GetClassAbilityTables (pc, ClassName):
+		AddClassAbilities (pc, ABTable, Level, Level)
 
 # Adds class/kit abilities
 def AddClassAbilities (pc, table, Level=1, LevelDiff=1, align=-1):

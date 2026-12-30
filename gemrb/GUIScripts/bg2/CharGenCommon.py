@@ -9,6 +9,7 @@ from GUIDefines import *
 import GameCheck
 import GUICommon
 import CommonTables
+import LUSkillsSelection
 import Spellbook
 from ie_restype import RES_BMP
 
@@ -184,10 +185,8 @@ def DisplayOverview(step):
 					name = SkillTable.GetValue (skillRow, "CAP_REF", GTV_REF)
 					available = SkillMapTable.GetValue (skillRow, KitName, GTV_INT)
 					available += SkillMapTable.GetValue (skillRow, ClassName, GTV_INT)
-					statID = SkillTable.GetValue (skillRow, "ID", GTV_INT)
-					value = GemRB.GetPlayerStat (MyChar, statID, 1)
-					if value >= 0 and available != 0:
-						info += name + ": " + str(value) + "\n"
+					if available != 0:
+						info += name + ": " + str(LUSkillsSelection.GetChargenSkill (MyChar, skillRow)) + "\n"
 			if info != "":
 				TextAreaControl.Append ("\n" + GemRB.GetString(8442) + "\n" + info)
 

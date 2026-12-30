@@ -429,6 +429,41 @@ def SkillsSave (pc):
 		if SkillValue > 0:
 			GemRB.SetPlayerStat (pc, SkillID, SkillValue)
 
+# sets the skills of a class with no points to give, like a bard or a ranger
+def SetClassSkills (pc):
+	SkillsNullify (pc)
+	Levels = [GemRB.GetPlayerStat (pc, IE_LEVEL), GemRB.GetPlayerStat (pc, IE_LEVEL2), \
+			GemRB.GetPlayerStat (pc, IE_LEVEL3)]
+	GetAvailableSkillPoints (pc, 0, [0,0,0], Levels, LUSKILLS_TYPE_CHARGEN)
+	SkillsSave (pc)
+
+SkillOpcodes = { IE_PICKPOCKET : "PickPocketsModifier", IE_LOCKPICKING : "OpenLocksModifier", \
+	IE_TRAPS : "FindTrapsModifier", IE_STEALTH : "StealthModifier", IE_HIDEINSHADOWS : "HideInShadowsModifier", \
+	IE_DETECTILLUSIONS : "DetectIllusionsModifier", IE_SETTRAPS : "SetTrapsModifier" }
+
+# returns the skill of a new character with the bonus of race, Dexterity and kit
+# the core adds this bonus only in the game
+def GetChargenSkill (pc, SkillName):
+	StatID = SkillsTable.GetValue (SkillName, "ID", GTV_INT)
+	Value = GemRB.GetPlayerStat (pc, StatID, 1)
+
+	Rows = (("skillrac", GUICommon.GetRaceRowName (pc)), ("skilldex", str(GemRB.GetPlayerStat (pc, IE_DEX, 1))))
+	for TableName, RowName in Rows:
+		BonusTable = GemRB.LoadTable (TableName, True, True)
+		# a table can have no row for a low Dexterity
+		if BonusTable and RowName and BonusTable.GetRowIndex (RowName) is not None:
+			Value += BonusTable.GetValue (RowName, SkillName, GTV_INT)
+
+	for TableName, Level in GUICommon.GetClassAbilityTables (pc, GUICommon.GetClassRowName (pc)):
+		ABTable = GemRB.LoadTable (TableName)
+		for row in range (ABTable.GetRowCount ()):
+			for col in range (min (Level, ABTable.GetColumnCount ())):
+				Ability = ABTable.GetValue (row, col, GTV_STR)
+				if Ability[:3] == "AP_":
+					Value += GemRB.GetSpellBonus (Ability[3:], SkillOpcodes[StatID])
+
+	return max (0, Value)
+
 def SkillsNullify (pc = None):
 	for i in range(SkillsTable.GetRowCount()):
 		GemRB.SetVar ("Skill "+str(i), 0)
