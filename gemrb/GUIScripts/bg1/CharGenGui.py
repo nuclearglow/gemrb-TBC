@@ -157,7 +157,10 @@ def guardMageSpells():
 	MyChar = GemRB.GetVar ("Slot")
 	ClassName = GUICommon.GetClassRowName (MyChar)
 	TableName = CommonTables.ClassSkills.GetValue(ClassName, "MAGESPELL")
-	return TableName != "*"
+	if TableName == "*":
+		return False
+	# a bard has no spells at level 1: skip the screen, also for the back button
+	return Spellbook.SetupSpellLevels (MyChar, TableName, IE_SPELL_TYPE_WIZARD, 1) > 0
 
 def getMageSpells(TextAreaControl):
 	MyChar = GemRB.GetVar ("Slot")
