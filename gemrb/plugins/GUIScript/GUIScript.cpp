@@ -11067,21 +11067,29 @@ static bool TBCCanChangeEquipment(Actor* actor, bool armour)
 	return false;
 }
 
-// Turn-based fight: the character that gives the dragged item to the actor (nullptr: nobody gives it)
+// The game sets the dead state only after the death animation
+static bool IsDeadOrDying(const Actor* actor)
+{
+	return (actor->GetStat(IE_STATE_ID) & STATE_DEAD) || static_cast<int>(actor->GetStat(IE_HITPOINTS)) < 1;
+}
+
+// The character that gives the dragged item to the actor (nullptr: nobody gives it, or no rule applies:
+// the actor lives and there is no turn-based fight)
 static Actor* TBCGiver(Actor* actor)
 {
 	Actor* giver = core->GetGame()->GetActorByGlobalID(dragOwner);
-	if (!giver || giver == actor || (!TBCInFight(giver) && !TBCInFight(actor))) {
+	if (!giver || giver == actor || (!TBCInFight(giver) && !TBCInFight(actor) && !IsDeadOrDying(actor))) {
 		return nullptr;
 	}
 	return giver;
 }
 
 // Turn-based fight: a character gives an item only to a character next to it, and it costs the main
-// action of the giver (docs/RULES.md, B212). Show a message and give false if this is not possible now.
+// action of the giver (docs/RULES.md, B212). A dead character gets no item, also with no fight (B381).
+// Show a message and give false if this is not possible now.
 static bool TBCCanGive(const Actor* giver, const Actor* receiver)
 {
-	String msg = TBCGiveProblem(giver, receiver);
+	String msg = IsDeadOrDying(receiver) ? fmt::format(u"{} is dead and cannot get an item.", receiver->GetShortName()) : TBCGiveProblem(giver, receiver);
 	if (msg.empty()) {
 		return true;
 	}
