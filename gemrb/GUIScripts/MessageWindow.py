@@ -10,6 +10,7 @@ import GemRB
 import ActionsWindow as ActionsWindowModule
 import GameCheck
 import GUICommon
+import InventoryCommon
 import MenuWindow
 import PortraitWindow
 
@@ -27,6 +28,9 @@ def SetLogFont ():
 	return bool (log and log.SetFont (font, 0) and log.SetFont (font, 1))
 
 def OnLoad():
+	# a new or loaded game does not know the items of the previous game
+	InventoryCommon.IdentifiedItems.clear ()
+
 	# just load the medium window always. we can shrink/expand it, but it is the one with both controls
 	# this saves us from having to bend over backwards to load the new window and move the text to it (its also shorter code)
 	# for reference: medium = 12 = guiwdmb8, large = 7 = guwbtp38, small = 4 = guwbtp28
