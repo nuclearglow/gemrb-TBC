@@ -493,7 +493,7 @@ void SDL20VideoDriver::BlitSpriteNativeClipped(const SDLTextureSprite2D* spr, co
 	}
 #endif
 	flags &= ~spr->PrepareForRendering(flags, reinterpret_cast<const Color*>(tint));
-	SDL_Texture* tex = spr->GetTexture(renderer);
+	SDL_Texture* tex = spr->GetTexture(renderer, drawingBuffer->Density() > 1);
 	BlitSpriteNativeClipped(tex, src, dst, flags, tint);
 }
 

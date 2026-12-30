@@ -10,6 +10,8 @@
 #include "Logging/Logging.h"
 #include "Video/Perf.h"
 
+#include <algorithm>
+#include <cassert>
 #include <cstring>
 
 namespace GemRB {
@@ -335,13 +337,51 @@ const SDLTextureSprite2D& SDLTextureSprite2D::Shaded(BlitFlags flags) const
 	return *result;
 }
 
-SDL_Texture* SDLTextureSprite2D::GetTexture(SDL_Renderer* renderer) const
+// A linear filter also uses the color of the transparent pixels, and the key color is green.
+// Give the pixels at an edge the color of the visible pixels near them.
+static void FillEdgeColors(const SDL_Surface* surface)
 {
+	assert(surface->format->format == SDL_PIXELFORMAT_ARGB8888);
+	const auto pixel = [surface](int x, int y) -> Uint32& {
+		return reinterpret_cast<Uint32*>(static_cast<Uint8*>(surface->pixels) + y * surface->pitch)[x];
+	};
+	for (int y = 0; y < surface->h; ++y) {
+		for (int x = 0; x < surface->w; ++x) {
+			if (pixel(x, y) >> 24) continue;
+			Uint32 r = 0;
+			Uint32 g = 0;
+			Uint32 b = 0;
+			Uint32 count = 0;
+			for (int ny = std::max(0, y - 1); ny <= std::min(surface->h - 1, y + 1); ++ny) {
+				for (int nx = std::max(0, x - 1); nx <= std::min(surface->w - 1, x + 1); ++nx) {
+					const Uint32 other = pixel(nx, ny);
+					if (!(other >> 24)) continue;
+					r += (other >> 16) & 0xff;
+					g += (other >> 8) & 0xff;
+					b += other & 0xff;
+					++count;
+				}
+			}
+			pixel(x, y) = count ? ((r / count) << 16) | ((g / count) << 8) | (b / count) : 0;
+		}
+	}
+}
+
+SDL_Texture* SDLTextureSprite2D::GetTexture(SDL_Renderer* renderer, bool smooth) const
+{
+	if (smooth && !softEdges && format.HasColorKey) {
+		softEdges = true;
+		staleTexture = true;
+		if (texture && texFormat != SDL_PIXELFORMAT_ARGB8888) {
+			SDL_DestroyTexture(texture);
+			texture = nullptr;
+		}
+	}
 	if (texture == nullptr) {
 		Perf::Add("texture.new");
 		auto surface = GetSurface();
 		// For sdl2-compat, it ends up in SDL3's native indexed texture path, losing our render quirks
-		if (SDL_ISPIXELFORMAT_INDEXED(surface->format->format)) {
+		if (softEdges || SDL_ISPIXELFORMAT_INDEXED(surface->format->format)) {
 			texture = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STATIC, surface->w, surface->h);
 			staleTexture = true;
 		} else {
@@ -354,11 +394,12 @@ SDL_Texture* SDLTextureSprite2D::GetTexture(SDL_Renderer* renderer) const
 		SDL_Surface* surface = GetSurface();
 		Perf::Add("texture.update");
 		Perf::Add("texture.update.pixels", surface->w * surface->h);
-		if (texFormat == surface->format->format) {
+		if (texFormat == surface->format->format && !softEdges) {
 			SDL_UpdateTexture(texture, nullptr, surface->pixels, surface->pitch);
 		} else {
 			SDL_Surface* temp = SDL_ConvertSurfaceFormat(surface, texFormat, 0);
 			assert(temp);
+			if (softEdges) FillEdgeColors(temp);
 			SDL_UpdateTexture(texture, nullptr, temp->pixels, temp->pitch);
 			SDL_FreeSurface(temp);
 		}
