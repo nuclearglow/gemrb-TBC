@@ -26,14 +26,14 @@ ColorTable = None
 ColorIndex = None
 ScriptTextArea = None
 SelectedTextArea = None
-LastPC = None
+LastShown = None
 
 ###################################################
 
 def InitRecordsWindow (Window):
 	"""Open Records Window"""
 
-	global LastPC
+	global LastShown
 
 	# dual class
 	Button = Window.GetControl (0)
@@ -69,7 +69,7 @@ def InitRecordsWindow (Window):
 	Text = Window.GetControl (45)
 	Text.SetColor (ColorWhitish, TA_COLOR_INITIALS)
 	UpdateActorDescription (Window)
-	LastPC = GemRB.GameGetSelectedPCSingle ()
+	LastShown = GetShownState ()
 
 	# kit info
 	if GameCheck.IsBG2OrEE ():
@@ -79,6 +79,11 @@ def InitRecordsWindow (Window):
 
 	return
 
+def GetShownState ():
+	# the description is slow to make, so make it again only when one of these changes
+	pc = GemRB.GameGetSelectedPCSingle ()
+	return pc, GemRB.GetPlayerScript (pc)
+
 def UpdateActorDescription (Window):
 	pc = GemRB.GameGetSelectedPCSingle ()
 	GUICommon.UpdateMageSchool (pc)
@@ -86,7 +91,7 @@ def UpdateActorDescription (Window):
 	Text.SetText (GetStatOverview (pc))
 
 def UpdateRecordsWindow (Window):
-	global alignment_help, LastPC
+	global alignment_help, LastShown
 
 	# exportable
 	pc = GemRB.GameGetSelectedPCSingle ()
@@ -215,8 +220,9 @@ def UpdateRecordsWindow (Window):
 	else:
 		Label.SetText (7199)
 
-	if LastPC != pc:
-		LastPC = pc
+	shown = GetShownState ()
+	if LastShown != shown:
+		LastShown = shown
 		UpdateActorDescription (Window)
 
 	#TODO: making window visible/shaded depending on the pc's state
