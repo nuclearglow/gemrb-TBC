@@ -7123,17 +7123,19 @@ static bool ItemWaitsForFreeAttacks(Actor* act)
 // Turn-based mode: a wand, a rod or a scroll gives the opponents in reach a free attack before it works. If the
 // free attack hits, the use fails and the action and one charge are lost (docs/RULES.md, B125, B163).
 // A thrown potion also gives the free attack, but it flies after a hit (B211).
+// A potion to drink gives the free attack only if it costs the action. It works after a hit (B417).
 // Returns true if the item must not work now.
 static bool FreeAttackStopsItem(Actor* act, ieWord itemType, bool thrown, int slot, int header, ieDword flags)
 {
-	bool thrownPotion = thrown && itemType == 9; // 9 = IT_POTION
-	if (itemType != 11 && itemType != 35 && !thrownPotion) return false; // 11 = IT_SCROLL, 35 = IT_WAND
+	const bool potion = itemType == 9; // 9 = IT_POTION
+	if (potion && !thrown && ItemUsesFreeAction(act, slot, itemType)) return false;
+	if (itemType != 11 && itemType != 35 && !potion) return false; // 11 = IT_SCROLL, 35 = IT_WAND
 	if (act->CurrentActionState == 0 && core->tbcManager.ProvokeByAction(act)) {
 		act->CurrentActionState = ITEM_PROVOKED;
 		act->SetSpellResRef(ResRef()); // a hit must not read the level of an old spell
 		return true;
 	}
-	if (thrownPotion || act->CurrentActionState != ITEM_HIT) return false;
+	if (potion || act->CurrentActionState != ITEM_HIT) return false;
 
 	String msg = fmt::format(u"{} is hit and cannot use the item.", act->GetShortName());
 	displaymsg->DisplayString(std::move(msg), GUIColors::WHITE, nullptr);
