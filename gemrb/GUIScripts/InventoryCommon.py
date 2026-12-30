@@ -1186,12 +1186,14 @@ def SetEncumbranceLabels (Window, ControlID, Control2ID, pc):
 	elif GameCheck.IsIWD2 () and not Control2ID:
 		Control.SetText (str (encumbrance) + "/" + str(maxEncumb) + GemRB.GetString (39537))
 	else:
-		Control.SetText (str (encumbrance) + ":")
+		# the colon of the classic font shows "lbs". The sharp font has a real colon
+		unit = " lbs" if GemRB.GetVar ("Sharp Fonts Set") else ":"
+		Control.SetText (str (encumbrance) + unit)
 		if not Control2ID: # shouldn't happen
 			print("Missing second control parameter to SetEncumbranceLabels!")
 			return
 		Control2 = Window.GetControl (Control2ID)
-		Control2.SetText (str (maxEncumb) + ":")
+		Control2.SetText (str (maxEncumb) + unit)
 
 	ratio = encumbrance / maxEncumb
 	if GameCheck.IsIWD2 () or GameCheck.IsPST ():

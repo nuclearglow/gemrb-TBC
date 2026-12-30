@@ -490,6 +490,11 @@ Interface::Interface(CoreSettings&& cfg)
 	if (vars.Get("Enhanced Graphics Set", 0) && !vars.Get("Enhanced Graphics", 1)) {
 		gamedata->SelectAreaGraphics(false);
 	}
+	// bgturn: "High Resolution GUI" = 0 selects the classic GUI. No window and no font is loaded yet.
+	if (!config.UseAsLibrary && VideoDriver->GuiDensity() > 1) {
+		vars.Set("High Resolution GUI Set", 1);
+		if (!vars.Get("High Resolution GUI", 1)) SelectClassicGui();
+	}
 
 	// SDL2 driver requires the display to be created prior to sprite creation (opengl context)
 	// we also need the display to exist to create sprites using the display format
@@ -1351,6 +1356,7 @@ void Interface::LoadFonts()
 	Log(MESSAGE, "Core", "Loading Fonts...");
 	// with more pixels, a font from a TTF file is easier to read than the pictures of the game
 	const bool hd = VideoDriver->GuiDensity() > 1 && gamedata->Exists("fontshd", IE_2DA_CLASS_ID, true);
+	if (hd) vars.Set("Sharp Fonts Set", 1); // bgturn: the settings window shows the font size of the log
 	AutoTable tab = gamedata->LoadTable(ResRef(hd ? "fontshd" : "fonts"));
 	if (!tab) {
 		ThrowException("Cannot find fonts.2da.");
@@ -2373,6 +2379,21 @@ int Interface::PlayMovie(const ResRef& movieRef)
 	vars.Set(movieRef, 1);
 	SaveConfig();
 	return 0;
+}
+
+// The game uses one pixel for each pixel of the GUI and the map. Then the display enlarges the full picture.
+void Interface::SelectClassicGui()
+{
+	config.WindowWidth = config.WindowWidth ? config.WindowWidth : config.Width * config.GUIDensity;
+	config.WindowHeight = config.WindowHeight ? config.WindowHeight : config.Height * config.GUIDensity;
+	const int scale = config.WindowHeight / config.Height;
+	// a whole number keeps the pixels clear
+	if (config.WindowHeight == config.Height * scale && config.WindowWidth / scale == config.Width) config.ScaleQuality = "nearest";
+	config.GUIDensity = 1;
+	config.MapScale = 0;
+	VideoDriver->SetGuiDensity(1);
+	EnlargedArt::Close();
+	Log(MESSAGE, "Core", "The classic GUI is selected.");
 }
 
 int Interface::Roll(int dice, int size, int add) const

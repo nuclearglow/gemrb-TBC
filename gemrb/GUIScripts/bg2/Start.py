@@ -4,6 +4,7 @@
 
 #ToB start window, precedes the SoA window
 import GemRB
+import BgturnVersion
 import GameCheck
 
 skipVideos = False
@@ -43,7 +44,7 @@ def RunStart2(isTOB):
 def RunStartEE():
 	StartWindow = GemRB.LoadWindow (11, "START")
 	Label = StartWindow.CreateLabel (0x0fff0000, 0, 0, 1024, 30, "REALMS", "", IE_FONT_SINGLE_LINE | IE_FONT_ALIGN_CENTER)
-	Label.SetText (GemRB.Version)
+	BgturnVersion.Show (Label)
 
 	MusicTable = GemRB.LoadTable("songlist")
 	theme = MusicTable.GetValue("33", "RESOURCE")
@@ -88,7 +89,7 @@ def RunStartBG1EE():
 	StartWindow = GemRB.LoadWindow(7, "START")
 
 	Label = StartWindow.CreateLabel(0x0fff0000, 640, 35, 100, 25, "REALMS", "", IE_FONT_SINGLE_LINE | IE_FONT_ALIGN_CENTER)
-	Label.SetText(GemRB.Version)
+	BgturnVersion.Show (Label)
 
 	# not implemented yet (tutorial, pit, credits, DLCs)
 	for btnId in [3, 6, 9, 11]:

@@ -425,9 +425,16 @@ void TextArea::SetFont(Holder<Font> newFont, int which)
 	if (which) {
 		finit = std::move(newFont);
 	} else {
+		// the end of the text stays in view
+		const Region& view = scrollview.ContentRegion();
+		const bool atEnd = -scrollview.ScrollOffset().y + view.h + LineHeight() >= ContentHeight();
 		ftext = std::move(newFont);
 		// it gives the height of the lines
 		textContainer->SetFont(ftext);
+		scrollview.SetScrollIncrement(LineHeight());
+		UpdateTextFrame();
+		if (atEnd && ContentHeight() > frame.h) ScrollToY(frame.h - ContentHeight(), 0);
+		MarkDirty();
 	}
 	// reset it in the parser too
 	parser.ResetAttributes(ftext, { colors[COLOR_NORMAL], colors[COLOR_BACKGROUND] }, finit, { colors[COLOR_INITIALS], colors[COLOR_BACKGROUND] });

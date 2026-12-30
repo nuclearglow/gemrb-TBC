@@ -688,6 +688,23 @@ void TextContainer::SetColors(const Color& fg, const Color& bg)
 	MarkDirty();
 }
 
+void TextContainer::SetFont(Holder<Font> fnt)
+{
+	for (Content* content : contents) {
+		auto span = dynamic_cast<TextSpan*>(content);
+		if (span && span->font == font) span->font = fnt;
+	}
+	font = std::move(fnt);
+	if (contents.empty()) return;
+
+	if (Flags() & RESIZE_HEIGHT) {
+		// the height grows with the content: start again
+		frame.h = 0;
+	}
+	LayoutContentsFrom(contents.begin());
+	MarkDirty();
+}
+
 void TextContainer::SetTint(const Color& t)
 {
 	tint = t;

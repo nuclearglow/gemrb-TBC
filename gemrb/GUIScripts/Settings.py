@@ -134,6 +134,11 @@ def _Portraits ():
 	if GemRB.GetView ("GC"):
 		GemRB.RefreshLanePictures ()
 
+def _LogFont ():
+	if GemRB.GetView ("GC"):
+		import MessageWindow
+		MessageWindow.SetLogFont ()
+
 def _Has (variable):
 	return lambda: bool (GemRB.GetVar (variable))
 
@@ -228,6 +233,8 @@ def Sections ():
 		("End of round", 64, "a round ends"), ("Enemy sighted", 128, "the party sees an enemy"),
 		("Spell cast", 512, "a spell is cast"), ("Trap found", 256, "a trap is found"))]
 	talk = [
+		Slider ("Log text size", "Log Font Size", "Size of the text in the log and in dialogues. Smaller text shows more lines.", 13, 10, 16, 1,
+			show = str, available = _Has ("Sharp Fonts Set"), apply = _LogFont),
 		Box ("Subtitles", "Subtitles", "Spoken lines of characters also show as text."),
 		Bit ("To hit rolls", log, 1, "The log shows the attack rolls."),
 		Bit ("Combat information", log, 2, "The log shows damage and other combat data.", 1),
@@ -242,6 +249,8 @@ def Sections ():
 			apply = lambda: GemRB.SetFullScreen (GemRB.GetVar ("Full Screen"))),
 		Slider ("Brightness", "Brightness Correction", "Makes the picture lighter or darker.", 0, 0, 40, 4, apply = _Gamma),
 		Slider ("Contrast", "Gamma Correction", "Changes the contrast of the picture.", 0, 0, 5, 1, apply = _Gamma),
+		Box ("High Resolution GUI", "High Resolution GUI", "Sharp pictures and texts for a large screen. Off: the classic GUI. A change works after a restart of the game.", 1,
+			available = _Has ("High Resolution GUI Set")),
 		Box ("Enhanced graphics", "Enhanced Graphics", "Painted night scenes with lit windows, lamps and candles.", 1,
 			available = _Has ("Enhanced Graphics Set"), apply = lambda: GemRB.SelectAreaGraphics (GemRB.GetVar ("Enhanced Graphics"))),
 		Box ("Improved icons", "Improved Icons", "Improved icons for spells, scrolls and items.", 1,

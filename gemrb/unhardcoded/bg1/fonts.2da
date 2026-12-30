@@ -14,4 +14,8 @@ NORMAL
 9   STATES      STATES      14          0       0         0
 10  STATES2     STATES2     14          0       0         0
 
+# bgturn: the version text. The fonts of the game are too large for it
+11  VERSION     hdtitle     12          0       0         0
+12  VERSIONS    hdtext      10          0       0         0
+
 # Customization How To: https://gemrb.org/Fonts

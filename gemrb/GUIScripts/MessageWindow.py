@@ -19,6 +19,13 @@ from GUIDefines import *
 WinSizes = { GS_SMALLDIALOG : 0, GS_MEDIUMDIALOG : 0, GS_LARGEDIALOG : 0 }
 ContractButton = ExpandButton = None
 
+def SetLogFont ():
+	"""bgturn: gives the message window the font of the setting "Log Font Size". The classic fonts have only one size."""
+	size = GemRB.GetVar ("Log Font Size")
+	font = "MSGLOG%d" % (min (16, max (10, size)) if size else 13)
+	log = GemRB.GetView ("MsgSys", 0)
+	return bool (log and log.SetFont (font, 0) and log.SetFont (font, 1))
+
 def OnLoad():
 	# just load the medium window always. we can shrink/expand it, but it is the one with both controls
 	# this saves us from having to bend over backwards to load the new window and move the text to it (its also shorter code)
@@ -32,9 +39,7 @@ def OnLoad():
 	TMessageTA.SetFlags(IE_GUI_TEXTAREA_AUTOSCROLL|IE_GUI_TEXTAREA_HISTORY)
 	TMessageTA.SetResizeFlags(IE_GUI_VIEW_RESIZE_ALL)
 	TMessageTA.AddAlias("MsgSys", 0)
-	# bgturn: a smaller font shows more lines. The table fontshd.2da has it, the classic look does not
-	if TMessageTA.SetFont ("MSGLOG", 0):
-		TMessageTA.SetFont ("MSGLOG", 1)
+	if SetLogFont ():
 		# the frame has free space above the text. With it the small window shows three full lines
 		frame = TMessageTA.GetFrame ()
 		TMessageTA.SetFrame ({'x' : frame['x'], 'y' : frame['y'] - 2, 'w' : frame['w'], 'h' : frame['h'] + 2})
