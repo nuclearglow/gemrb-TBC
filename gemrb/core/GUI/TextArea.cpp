@@ -426,6 +426,8 @@ void TextArea::SetFont(Holder<Font> newFont, int which)
 		finit = std::move(newFont);
 	} else {
 		ftext = std::move(newFont);
+		// it gives the height of the lines
+		textContainer->SetFont(ftext);
 	}
 	// reset it in the parser too
 	parser.ResetAttributes(ftext, { colors[COLOR_NORMAL], colors[COLOR_BACKGROUND] }, finit, { colors[COLOR_INITIALS], colors[COLOR_BACKGROUND] });

@@ -32,6 +32,12 @@ def OnLoad():
 	TMessageTA.SetFlags(IE_GUI_TEXTAREA_AUTOSCROLL|IE_GUI_TEXTAREA_HISTORY)
 	TMessageTA.SetResizeFlags(IE_GUI_VIEW_RESIZE_ALL)
 	TMessageTA.AddAlias("MsgSys", 0)
+	# bgturn: a smaller font shows more lines. The table fontshd.2da has it, the classic look does not
+	if TMessageTA.SetFont ("MSGLOG", 0):
+		TMessageTA.SetFont ("MSGLOG", 1)
+		# the frame has free space above the text. With it the small window shows three full lines
+		frame = TMessageTA.GetFrame ()
+		TMessageTA.SetFrame ({'x' : frame['x'], 'y' : frame['y'] - 2, 'w' : frame['w'], 'h' : frame['h'] + 2})
 	TMessageTA.SetColor(ColorRed, TA_COLOR_OPTIONS)
 	TMessageTA.SetColor(ColorWhite, TA_COLOR_HOVER)
 	
