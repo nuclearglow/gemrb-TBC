@@ -255,7 +255,7 @@ void TurnBasedCombatManager::DropLaterPhases(const Actor* actor)
 
 bool TurnBasedCombatManager::IsAttackAbility(const ResRef& spell)
 {
-	static const std::array<ResRef, 11> abilities { {
+	static const std::array<ResRef, 14> abilities { {
 		"SPCL121", // Called Shot
 		"SPCL144", // Kai
 		"SPCL423", // Poison Weapon
@@ -267,6 +267,9 @@ bool TurnBasedCombatManager::IsAttackAbility(const ResRef& spell)
 		"SPCL901", // Greater Whirlwind Attack
 		"SPCL902", // Deathblow
 		"SPCL905", // Critical Strike
+		"SPCL906", // Power Attack
+		"SPCL909", // Smite
+		"SPCL916", // Assassination
 	} };
 	return std::find(abilities.begin(), abilities.end(), spell) != abilities.end();
 }
