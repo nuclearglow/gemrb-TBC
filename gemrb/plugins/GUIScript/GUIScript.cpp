@@ -11162,6 +11162,11 @@ static CREItem* TryToUnequip(Actor* actor, unsigned int Slot, unsigned int Count
 // The equipment slot of the dragged item (-1: not an equipment slot) and its owner:
 static int tbcDragSlot = -1;
 static ieDword tbcDragOwner = 0;
+// The slot that the drag made empty. It stays the same while the player exchanges items of one slot type.
+static int tbcFreeSlot = -1;
+// The weapon slot and the header in use before the drag
+static int tbcOldEquipped = IW_NO_EQUIPPED;
+static int tbcOldHeader = 0;
 
 // The character that dragged an item from the ground in a turn-based fight (0: none). The cost is paid
 // when the item is put down, so an item that goes back to the ground costs nothing.
@@ -11314,6 +11319,48 @@ static void TBCPayDrop(Actor* actor, int slot, bool equipment, bool quickPickup,
 	}
 }
 
+// Turn-based fight: the inventory window closes while an item from an equipment slot is on the cursor.
+// The item goes back into its slot for no cost (docs/RULES.md, B53). After an exchange, it goes into the free slot.
+// Give false if the item stays on the cursor.
+static bool TBCReturnToSlot()
+{
+	Actor* owner = tbcDragSlot >= 0 ? core->GetGame()->GetActorByGlobalID(tbcDragOwner) : nullptr;
+	if (!owner) return false;
+
+	CREItem* si = core->GetDraggedItem()->item;
+	ResRef sound;
+	OverrideSound(si->ItemResRef, sound, IS_DROP);
+	int weaponSlot;
+	const CREItem* oldWeapon = owner->inventory.GetUsedWeapon(false, weaponSlot);
+	bool exchanged = tbcFreeSlot != tbcDragSlot;
+	int equipped = exchanged ? owner->inventory.GetEquipped() : tbcOldEquipped;
+	int header = exchanged ? owner->inventory.GetEquippedHeader() : tbcOldHeader;
+	for (int slot : { tbcDragSlot, tbcFreeSlot }) {
+		if (slot < 0) continue;
+		// The item was in the slot before, so do not examine if it can go there: an old save can have a bow and a shield.
+		if (owner->inventory.IsSlotEmpty(slot)) {
+			si->Flags |= IE_INV_ITEM_ACQUIRED;
+			owner->inventory.SetSlotItem(si, slot);
+			owner->inventory.EquipItem(slot);
+		} else if (owner->inventory.MergeItems(slot, si) != ASI_SUCCESS) {
+			continue;
+		}
+		// EquipItem takes the weapon into the hand. Use the weapon from before again.
+		if (owner->inventory.GetEquipped() != equipped || owner->inventory.GetEquippedHeader() != header) {
+			owner->inventory.SetEquippedSlot(ieWordSigned(equipped), ieWord(header));
+		}
+		TBCPayDrop(owner, slot, true, false, false);
+		core->ReleaseDraggedItem();
+		owner->ReinitQuickSlots();
+		LogWeaponAfterDrop(owner, oldWeapon);
+		if (sound) {
+			core->GetAudioPlayback().Play(sound, AudioPreset::ScreenAction, SFXChannel::GUI);
+		}
+		return true;
+	}
+	return false;
+}
+
 PyDoc_STRVAR(GemRB_DragItem__doc,
 	     "===== DragItem =====\n\
 \n\
@@ -11393,11 +11440,16 @@ static PyObject* GemRB_DragItem(PyObject* /*self*/, PyObject* args)
 		}
 		int weaponSlot;
 		const CREItem* oldWeapon = actor->inventory.GetUsedWeapon(false, weaponSlot);
+		int oldEquipped = actor->inventory.GetEquipped();
+		int oldHeader = actor->inventory.GetEquippedHeader();
 		si = TryToUnequip(actor, slot, Count);
 		if (si) {
+			tbcOldEquipped = oldEquipped;
+			tbcOldHeader = oldHeader;
 			dragOldWeapon = oldWeapon;
 			dragWeaponOwner = actor->GetGlobalID();
 			tbcDragSlot = equipment ? slot : -1;
+			tbcFreeSlot = tbcDragSlot;
 			tbcDragOwner = actor->GetGlobalID();
 			tbcLooter = 0;
 		}
@@ -11611,6 +11663,7 @@ slot fitting for the item.\n\
     * -3 any empty inventory slot\n\
   * Force   - if nonzero, put the item on the ground also if the actor cannot pay for it in a turn-based fight.\n\
     An item that its owner cannot give to the actor goes back to the owner.\n\
+    With slot -3 in a turn-based fight, an item from an equipment slot goes back into its slot.\n\
 \n\
 **Return value:** integer, 0 (failure), 1 (partial success), 2 (success) or 3 (swapped item)\n\
 \n\
@@ -11637,6 +11690,10 @@ static PyObject* GemRB_DropDraggedItem(PyObject* /*self*/, PyObject* args)
 
 	GET_GAME();
 	GET_ACTOR_GLOBAL();
+
+	if (Force && Slot == -3 && TBCReturnToSlot()) {
+		return PyLong_FromLong(ASI_SUCCESS);
+	}
 
 	Actor* giver = TBCGiver(actor);
 	if (giver && Slot == -2 && Force) {
@@ -11844,6 +11901,7 @@ static PyObject* GemRB_DropDraggedItem(PyObject* /*self*/, PyObject* args)
 		}
 		CREItem* tmp = TryToUnequip(actor, Slot, 0);
 		if (tmp) {
+			if (!TBCSameSlot(actor, Slot)) tbcFreeSlot = -1;
 			TBCPayDrop(actor, Slot, toEquipment, quickPickup, false);
 			// the item from the slot goes to the cursor: its next drop can cost the action
 			if (TBCInFight(actor) && TBCIsEquipmentSlot(Slot)) {
