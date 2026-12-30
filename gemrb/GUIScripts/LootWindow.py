@@ -416,9 +416,9 @@ class PartyRow:
 		now = GemRB.GetPlayerStat (self.pc, IE_ENCUMBRANCE)
 		load = now if new is None else new
 		limit = GemRB.GetMaxEncumbrance (self.pc)
-		self.load.SetText ("%d:" % load)
+		self.load.SetText (InventoryCommon.WeightText (load))
 		self.load.SetFont ("NUMBER3" if load > limit else "NUMBER2" if load > limit * 0.8 else "NUMBER")
-		self.limit.SetText ("%d:" % limit)
+		self.limit.SetText (InventoryCommon.WeightText (limit))
 		self.loadPlus.SetText ("+%d" % (load - now) if load > now else "")
 
 class LootWindow:

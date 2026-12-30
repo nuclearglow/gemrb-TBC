@@ -1191,6 +1191,11 @@ def UpdateInventorySlot (pc, Button, Slot, Type, Equipped=False):
 		Button.SetItemIcon (Slot['ItemResRef'], 1 if GameCheck.IsAnyEE () and scroll else 0)
 	return
 
+def WeightText (weight):
+	"""A weight with its unit, for the fonts NUMBER, NUMBER2 and NUMBER3"""
+	# the colon of the classic font shows "lbs". The sharp font has a real colon
+	return str (weight) + (" lbs" if GemRB.GetVar ("Sharp Fonts Set") else ":")
+
 # PST uses a button, IWD2 two types, the rest are the same with two labels
 def SetEncumbranceLabels (Window, ControlID, Control2ID, pc):
 	"""Displays the encumbrance as a ratio of current to maximum."""
@@ -1206,14 +1211,12 @@ def SetEncumbranceLabels (Window, ControlID, Control2ID, pc):
 	elif GameCheck.IsIWD2 () and not Control2ID:
 		Control.SetText (str (encumbrance) + "/" + str(maxEncumb) + GemRB.GetString (39537))
 	else:
-		# the colon of the classic font shows "lbs". The sharp font has a real colon
-		unit = " lbs" if GemRB.GetVar ("Sharp Fonts Set") else ":"
-		Control.SetText (str (encumbrance) + unit)
+		Control.SetText (WeightText (encumbrance))
 		if not Control2ID: # shouldn't happen
 			print("Missing second control parameter to SetEncumbranceLabels!")
 			return
 		Control2 = Window.GetControl (Control2ID)
-		Control2.SetText (str (maxEncumb) + unit)
+		Control2.SetText (WeightText (maxEncumb))
 
 	ratio = encumbrance / maxEncumb
 	if GameCheck.IsIWD2 () or GameCheck.IsPST ():
