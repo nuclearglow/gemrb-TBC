@@ -366,9 +366,14 @@ def SpellsDonePress ():
 
 	# oops, we were here before, just memorise the spells and exit
 	if sum(MemoBook) > 0:
-		for i in MemoBook:
-			if i:
-				GemRB.MemorizeSpell(pc, SpellBookType, SpellLevel, i-1, 1)
+		# the core adds the wisdom bonus after the character generation and refuses a spell without
+		# a slot: add the missing slots for a moment
+		picks = [i - 1 for i in MemoBook if i]
+		slots = GemRB.GetMemorizableSpellsCount (pc, SpellBookType, SpellLevel, 0)
+		GemRB.SetMemorizableSpellsCount (pc, max (slots, len (picks)), SpellBookType, SpellLevel)
+		for i in picks:
+			GemRB.MemorizeSpell (pc, SpellBookType, SpellLevel, i, 1)
+		GemRB.SetMemorizableSpellsCount (pc, slots, SpellBookType, SpellLevel)
 		SpellBook = []
 		MemoBook = [0]*ButtonCount
 
