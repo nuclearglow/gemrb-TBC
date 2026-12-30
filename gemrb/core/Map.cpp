@@ -482,6 +482,14 @@ void Map::UpdateScripts()
 	// also want to change the actor updating code below so it doesn't
 	// add new actions while we are trying to get rid of the area!)
 	if (!has_pcs && !(MasterArea && !actors.empty()) /*&& !CanFree()*/) {
+		// The runner of a cutscene ends it, also if the party left its area (B442)
+		const Scriptable* runner = core->InCutSceneMode() ? core->GetCutSceneRunner() : nullptr;
+		for (const auto& actor : actors) {
+			if (actor == runner) {
+				actor->ProcessActions();
+				break;
+			}
+		}
 		return;
 	}
 
