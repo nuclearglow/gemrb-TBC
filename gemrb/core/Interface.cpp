@@ -1371,6 +1371,7 @@ void Interface::LoadFonts()
 		FontLook look;
 		look.lineHeight = tab->QueryFieldUnsigned<ieWord>(rowName, "LINE_HEIGHT");
 		const auto rgb = tab->QueryFieldUnsigned<ieDword>(rowName, "COLOR"); // 0xRRGGBB
+		look.edge = tab->QueryFieldSigned<int>(rowName, "EDGE") != 0;
 		if (rgb) look.color = Color((rgb >> 16) & 0xff, (rgb >> 8) & 0xff, rgb & 0xff, 0xff);
 
 		Holder<Font> fnt;

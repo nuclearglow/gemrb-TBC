@@ -167,7 +167,7 @@ Holder<Font> TTFFontManager::GetFont(unsigned short pxSize, FontStyle /*style*/,
 			baseline = static_cast<ieWord>(std::min(int(baseline), lineHeight - below));
 		}
 	}
-	return MakeHolder<TTFFont>(pal, face, pxSize, lineHeight, baseline, look.color);
+	return MakeHolder<TTFFont>(pal, face, pxSize, lineHeight, baseline, look);
 }
 
 }

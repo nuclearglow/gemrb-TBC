@@ -11,6 +11,7 @@
 #include "Strings/Iconv.h"
 #include "Video/Video.h"
 
+#include <algorithm>
 #include <cerrno>
 #include <cstdint>
 #include <utility>
@@ -40,24 +41,40 @@ const Glyph& TTFFont::CreateEnlargedGlyph(ieWord chr, FT_UInt index, const Holde
 	const FT_GlyphSlot glyph = face->glyph;
 	const FT_Bitmap& bitmap = glyph->bitmap;
 	advance = static_cast<float>(glyph->linearHoriAdvance) / 65536.0F / density;
-	auto* pixels = static_cast<uint8_t*>(malloc(size_t(bitmap.width) * bitmap.rows * 4));
+	// the text color changes the white of the letter, but not the black of the edge
+	const int pad = edge && bitmap.width ? VideoDriver->GuiDensity() : 0;
+	const int width = bitmap.width + 2 * pad;
+	const int height = bitmap.rows + 2 * pad;
+	const auto cover = [&bitmap](int x, int y) {
+		const bool inside = x >= 0 && y >= 0 && x < int(bitmap.width) && y < int(bitmap.rows);
+		return inside ? int(bitmap.buffer[ptrdiff_t(y) * bitmap.pitch + x]) : 0;
+	};
+	auto* pixels = static_cast<uint8_t*>(malloc(size_t(width) * height * 4));
 	uint8_t* dest = pixels;
-	for (unsigned int y = 0; y < bitmap.rows; ++y) {
-		const uint8_t* row = bitmap.buffer + ptrdiff_t(y) * bitmap.pitch;
-		for (unsigned int x = 0; x < bitmap.width; ++x) {
-			*dest++ = 0xff;
-			*dest++ = 0xff;
-			*dest++ = 0xff;
-			*dest++ = row[x];
+	for (int y = -pad; y < height - pad; ++y) {
+		for (int x = -pad; x < width - pad; ++x) {
+			const int letter = cover(x, y);
+			int black = 0;
+			for (int dy = -pad; dy <= pad; ++dy) {
+				for (int dx = -pad; dx <= pad; ++dx) {
+					if (dx * dx + dy * dy <= pad * pad) black = std::max(black, cover(x + dx, y + dy));
+				}
+			}
+			const int alpha = letter + black * (255 - letter) / 255;
+			const uint8_t light = pad && alpha ? letter * 255 / alpha : 0xff;
+			*dest++ = light;
+			*dest++ = light;
+			*dest++ = light;
+			*dest++ = alpha;
 		}
 	}
 	static const PixelFormat fmt(4, 0x000000ff, 0x0000ff00, 0x00ff0000, 0xff000000);
 	Glyph::EnlargedGlyph enlarged;
-	enlarged.picture = VideoDriver->CreateSprite(Region(0, 0, bitmap.width, bitmap.rows), pixels, fmt);
-	enlarged.x = glyph->bitmap_left / density;
-	enlarged.y = Baseline - glyph->bitmap_top / density;
-	enlarged.w = bitmap.width / density;
-	enlarged.h = bitmap.rows / density;
+	enlarged.picture = VideoDriver->CreateSprite(Region(0, 0, width, height), pixels, fmt);
+	enlarged.x = (glyph->bitmap_left - pad) / density;
+	enlarged.y = Baseline - (glyph->bitmap_top + pad) / density;
+	enlarged.w = width / density;
+	enlarged.h = height / density;
 	const Glyph& result = CreateGlyphForCharSprite(chr, spr, advance, left);
 	SetEnlarged(chr, enlarged);
 	return result;
@@ -219,10 +236,10 @@ float TTFFont::GetKerningOffset(ieWord leftChr, ieWord rightChr) const
 	return static_cast<float>(-kerning.x / 64) / density;
 }
 
-TTFFont::TTFFont(Holder<Palette> pal, FT_Face face, int pxSize, int lineheight, int baseline, const Color& color)
-	: Font(std::move(pal), lineheight, baseline, false), face(face), pxSize(pxSize)
+TTFFont::TTFFont(Holder<Palette> pal, FT_Face face, int pxSize, int lineheight, int baseline, const FontLook& look)
+	: Font(std::move(pal), lineheight, baseline, false), face(face), pxSize(pxSize), edge(look.edge)
 {
-	plainColor = color;
+	plainColor = look.color;
 	FT_Reference_Face(face); // retain the face or the font manager will destroy it
 	// ttf fonts dont produce glyphs for whitespace
 	PixelFormat fmt = PixelFormat::Paletted8Bit(palette);

@@ -18,6 +18,7 @@ namespace GemRB {
 struct FontLook {
 	ieWord lineHeight = 0; // 0: the line height of the font file
 	Color color = ColorWhite; // of a text that has no color
+	bool edge = false; // a black edge, for a text on a map
 };
 
 class GEM_EXPORT FontManager : public Resource {
