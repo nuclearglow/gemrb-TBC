@@ -45,7 +45,7 @@ public:
 			     Color tint = Color()) override;
 
 private:
-	VideoBuffer* NewVideoBuffer(const Region& rgn, BufferFormat fmt) override;
+	VideoBuffer* NewVideoBuffer(const Region& rgn, BufferFormat fmt, int density) override;
 
 	int CreateSDLDisplay(const char* title, bool vsync) override;
 	void SwapBuffers(VideoBuffers&) override;

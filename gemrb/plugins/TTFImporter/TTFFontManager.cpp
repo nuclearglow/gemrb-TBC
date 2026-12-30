@@ -84,7 +84,7 @@ void TTFFontManager::Close()
 	}
 }
 
-Holder<Font> TTFFontManager::GetFont(unsigned short pxSize, FontStyle /*style*/, bool /*background*/)
+Holder<Font> TTFFontManager::GetFont(unsigned short pxSize, FontStyle /*style*/, bool /*background*/, const FontLook& look)
 {
 	Holder<Palette> pal = MakeHolder<Palette>(ColorWhite, ColorBlack);
 
@@ -151,7 +151,12 @@ Holder<Font> TTFFontManager::GetFont(unsigned short pxSize, FontStyle /*style*/,
 		//font->underline_height = FT_FLOOR(face->underline_thickness);
 	}
 
-	return MakeHolder<TTFFont>(pal, face, lineHeight, baseline);
+	if (look.lineHeight) {
+		// the text stays in the middle of its line
+		baseline = static_cast<ieWord>(std::max(0, baseline + (look.lineHeight - lineHeight) / 2));
+		lineHeight = look.lineHeight;
+	}
+	return MakeHolder<TTFFont>(pal, face, pxSize, lineHeight, baseline, look.color);
 }
 
 }

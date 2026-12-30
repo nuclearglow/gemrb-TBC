@@ -66,7 +66,7 @@ Region GameControl::UncoveredScreen() const
 
 double GameControl::PlayerZoom(const Map* area) const
 {
-	return CanZoom() ? Clamp(zoomWish, FarthestZoom(area), NearestZoom()) : 1.0;
+	return CanZoom() ? Clamp(zoomWish, FarthestZoom(area), NearestZoom()) : zoomView.Base();
 }
 
 void GameControl::NewCameraTurn(const Actor* actor)

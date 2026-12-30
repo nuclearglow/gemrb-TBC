@@ -4,6 +4,7 @@
 
 #include "MOSImporter.h"
 
+#include "EnlargedArt.h"
 #include "GameData.h"
 
 #include "Video/Video.h"
@@ -76,11 +77,9 @@ void MOSImporter::Blit(const MOSV2DataBlock& dataBlock, uint8_t* frameData)
 
 Holder<Sprite2D> MOSImporter::GetSprite2D()
 {
-	if (version == MOSVersion::V2) {
-		return GetSprite2Dv2();
-	} else {
-		return GetSprite2Dv1();
-	}
+	auto sprite = version == MOSVersion::V2 ? GetSprite2Dv2() : GetSprite2Dv1();
+	EnlargedArt::Attach(sprite, str->filename);
+	return sprite;
 }
 
 Holder<Sprite2D> MOSImporter::GetSprite2Dv2()

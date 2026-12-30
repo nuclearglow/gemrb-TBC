@@ -112,6 +112,11 @@ struct CoreSettings {
 	std::string SystemEncoding = "UTF-8";
 	std::string ScaleQuality = "best";
 
+	int GUIDensity = 1; // pixels of the GUI for each pixel of the size Width x Height, in each direction
+	int MapScale = 0; // the same for the map at a zoom of 100%. 0: as the GUI
+	int WindowWidth = 0; // the size of the window. 0: Width and Height, multiplied by GUIDensity
+	int WindowHeight = 0;
+	path_t EnlargedArtPath; // a folder with the folders x2, x3 and x4. Each has enlarged pictures of the game (*.png)
 	// the zoom of the area, in percent. The game option "Smooth Zooming" switches it on and off.
 	int ZoomMin = 50;
 	int ZoomMax = 200;

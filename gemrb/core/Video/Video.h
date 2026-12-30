@@ -45,15 +45,17 @@ protected:
 	Region rect;
 	Placement placement;
 	bool overlay = false;
+	int density = 1; // pixels of the buffer for each pixel of its size, in each direction
 
 public:
-	explicit VideoBuffer(const Region& r)
-		: rect(r) {}
+	explicit VideoBuffer(const Region& r, int density = 1)
+		: rect(r), density(density) {}
 	virtual ~VideoBuffer() noexcept = default;
 
 	::GemRB::Size Size() const { return rect.size; }
 	Point Origin() const { return rect.origin; }
 	Region Rect() const { return rect; }
+	int Density() const { return density; }
 
 	void SetOrigin(const Point& p) { rect.origin = p; }
 	void SetPlacement(const Placement& p) { placement = p; }
@@ -96,6 +98,7 @@ protected:
 	Region screenClip;
 	Size screenSize;
 	int bpp = 0;
+	int guiDensity = 1;
 	bool fullscreen = false;
 
 	unsigned char Gamma10toGamma22[256];
@@ -119,7 +122,7 @@ protected:
 	void DestroyBuffers();
 
 private:
-	virtual VideoBuffer* NewVideoBuffer(const Region&, BufferFormat) = 0;
+	virtual VideoBuffer* NewVideoBuffer(const Region&, BufferFormat, int density) = 0;
 	virtual void SwapBuffers(VideoBuffers&) = 0;
 	virtual int PollEvents() = 0;
 	virtual int CreateDriverDisplay(const char* title, bool vsync) = 0;
@@ -149,7 +152,7 @@ public:
 	bool GetFullscreenMode() const;
 	/** Swaps displayed and back buffers */
 	int SwapBuffers(int fpscap = 30);
-	VideoBufferPtr CreateBuffer(const Region&, BufferFormat = BufferFormat::DISPLAY);
+	VideoBufferPtr CreateBuffer(const Region&, BufferFormat = BufferFormat::DISPLAY, int density = 1);
 	void PushDrawingBuffer(const VideoBufferPtr&);
 	void PopDrawingBuffer();
 	void SetStencilBuffer(const VideoBufferPtr&);
@@ -159,6 +162,10 @@ public:
 	virtual void RequestScreenshot(const std::string& /*file*/) {}
 	virtual void CaptureMouse(bool enabled) = 0;
 	const Size& GetScreenSize() const { return screenSize; }
+	/** The pixels of the GUI buffers for each pixel of the screen size, in each direction.
+	 * All positions and sizes use the screen size. Set it before the display. */
+	int GuiDensity() const { return guiDensity; }
+	void SetGuiDensity(int density) { guiDensity = CanPlaceBuffers() ? density : 1; }
 	virtual int GetDisplayRefreshRate() const = 0;
 	virtual int GetVirtualRefreshCap() const = 0;
 
@@ -187,6 +194,9 @@ public:
 
 	void BlitGameSpriteWithPalette(const Holder<Sprite2D>& spr, const Holder<Palette>& pal, const Point& p,
 				       BlitFlags flags, Color tint);
+
+	/** Draws a glyph with more pixels. The place can be between two pixels of the screen size. */
+	virtual void BlitGlyph(const Holder<Sprite2D>& /*glyph*/, float /*x*/, float /*y*/, float /*w*/, float /*h*/, const Color& /*tint*/) {}
 
 	virtual void BlitVideoBuffer(const VideoBufferPtr& buf, const Point& p, BlitFlags flags,
 				     Color tint = Color()) = 0;

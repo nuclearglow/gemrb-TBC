@@ -13,6 +13,7 @@
 #include "Region.h"
 #include "Sprite2D.h"
 
+#include <memory>
 #include <vector>
 
 namespace GemRB {
@@ -28,6 +29,9 @@ public:
 	};
 
 	explicit SpritePainter(const Size& size);
+
+	/** Gives the sprite a picture with the pixels of the GUI, made from a part of the source. */
+	static void Enlarge(const Holder<Sprite2D>& sprite, const Holder<Sprite2D>& source, const Region& part);
 
 	const Size& Dimensions() const { return size; }
 	const Color& Get(int x, int y) const { return pixels[y * size.w + x]; }
@@ -50,8 +54,20 @@ public:
 	Holder<Sprite2D> Make(const Point& origin = Point()) const;
 
 private:
+	struct Source;
+
+	SpritePainter(const Size& size, int factor);
+	void Mix(int x, int y, Color color);
+	void DrawScaled(const Source& from, const Region& part, const Region& place, float light);
+	void DrawFrame(const Source& from, const Region& part, const Region& place, const Edges& edges, float light);
+	void DrawStamp(const Source& from, const Region& part, const Point& p, int soft, float light);
+	void DrawTexture(const Source& from, const Region& part, const Region& place, const Size& piece, int soft, float light);
+
 	Size size;
 	std::vector<Color> pixels;
+	// the same picture with the pixels of the GUI
+	int factor = 1;
+	std::unique_ptr<SpritePainter> big;
 };
 
 }

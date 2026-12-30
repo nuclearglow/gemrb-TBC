@@ -23,6 +23,7 @@ FILE(GLOB gemrb_core_LIB_SRCS
 	DisplayMessage.cpp
 	Effect.cpp
 	EffectQueue.cpp
+	EnlargedArt.cpp
 	Factory.cpp
 	FogRenderer.cpp
 	FontManager.cpp

@@ -47,6 +47,8 @@ SDLSurfaceSprite2D::SDLSurfaceSprite2D(const SDLSurfaceSprite2D& obj) noexcept
 	appliedBlitFlags = obj.appliedBlitFlags;
 	appliedTint = obj.appliedTint;
 	surfaceInvalidated = obj.surfaceInvalidated;
+	enlarged = obj.enlarged;
+	enlargedColors = obj.enlargedColors;
 
 	if (obj.shadedPalette) {
 		shadedPalette = MakeHolder<Palette>(*obj.shadedPalette);
@@ -298,6 +300,29 @@ SDLTextureSprite2D::SDLTextureSprite2D(const SDLTextureSprite2D& other) noexcept
 Holder<Sprite2D> SDLTextureSprite2D::copy() const
 {
 	return MakeHolder<SDLTextureSprite2D>(*this);
+}
+
+const SDLTextureSprite2D& SDLTextureSprite2D::Shaded(BlitFlags flags) const
+{
+	const bool grey = flags & BlitFlags::GREY;
+	if ((!grey && !(flags & BlitFlags::SEPIA)) || GetSurface()->format->BytesPerPixel != 4) return *this;
+	auto& result = shaded[grey ? 0 : 1];
+	if (!result) {
+		result = MakeHolder<SDLTextureSprite2D>(*this);
+		auto it = static_cast<Sprite2D&>(*result).GetIterator();
+		const auto end = Iterator::end(it);
+		for (; it != end; ++it) {
+			Color c = it.ReadRGBA();
+			if (grey) {
+				ShaderGreyscale(c);
+			} else {
+				ShaderSepia(c);
+			}
+			it.WriteRGBA(c.r, c.g, c.b, c.a);
+		}
+		result->UnlockSprite();
+	}
+	return *result;
 }
 
 SDL_Texture* SDLTextureSprite2D::GetTexture(SDL_Renderer* renderer) const

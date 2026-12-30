@@ -48,13 +48,22 @@ enum FontStyle {
 struct Glyph {
 	const Size size; // dimensions of the rendered pixels (the ink), not of the advance
 	const Point pos; // offset from the pen position; x is the left side bearing
-	const int advance; // how far the pen moves after this glyph; >= size.w for most TTF glyphs
+	const float advance; // how far the pen moves after this glyph; >= size.w for most TTF glyphs
 
 	const ieWord pitch;
 	const ieByte* pixels;
 	const uint8_t bytesPerPx;
 
-	Glyph(const Size& size, Point pos, int advance, const ieByte* pixels, ieWord pitch, uint8_t bpp)
+	// the glyph with more pixels, and its place from the pen position
+	struct EnlargedGlyph {
+		Holder<Sprite2D> picture;
+		float x = 0;
+		float y = 0;
+		float w = 0;
+		float h = 0;
+	} enlarged;
+
+	Glyph(const Size& size, Point pos, float advance, const ieByte* pixels, ieWord pitch, uint8_t bpp)
 		: size(size), pos(pos), advance(advance), pitch(pitch), pixels(pixels), bytesPerPx(bpp) {};
 };
 
@@ -119,6 +128,7 @@ private:
 		}
 		bool AddGlyph(ieWord chr, const Glyph& g);
 		const Glyph& GlyphForChr(ieWord chr) const;
+		void SetEnlarged(ieWord chr, const Glyph::EnlargedGlyph& enlarged);
 
 		// we need a non-const version of Draw here that will call the base const version
 		using SpriteSheet<ieWord>::Draw;
@@ -146,6 +156,7 @@ private:
 protected:
 	Holder<Palette> palette;
 	bool background = false;
+	Color plainColor = ColorWhite; // of a text that has no color, for glyphs with more pixels
 	// Lazy font importers must distinguish an uncached glyph from a fallback
 	const Glyph* FindGlyph(ieWord chr) const;
 
@@ -154,6 +165,7 @@ public:
 	const int Baseline = 0;
 
 private:
+	float WordWidth(const String& word) const;
 	void CreateGlyphIndex(ieWord chr, ieWord pageIdx, const Glyph*);
 	// Blit to the sprite or screen if canvas is NULL
 	size_t RenderText(const String&, Region&, ieByte alignment, const PrintColors*,
@@ -172,15 +184,17 @@ public:
 
 	// advance < 0 means "use the sprite width", which is all a BAM font has to go on;
 	// TTF fonts pass the real horizontal advance and left side bearing from the face
-	const Glyph& CreateGlyphForCharSprite(ieWord chr, const Holder<Sprite2D>&, int advance = -1, int bearingX = 0);
+	const Glyph& CreateGlyphForCharSprite(ieWord chr, const Holder<Sprite2D>&, float advance = -1, int bearingX = 0);
 	// BAM fonts use aliases a lot so this saves quite a bit of space
 	// Aliases are 2 glyphs that share identical frames such as 'ā' and 'a'
 	void CreateAliasForChar(ieWord chr, ieWord alias);
+	/** Show this picture in place of the glyph. The size and the position of the text do not change. */
+	void SetEnlarged(ieWord chr, const Glyph::EnlargedGlyph& enlarged);
 
 	//allow reading but not setting glyphs
 	virtual const Glyph& GetGlyph(ieWord chr) const;
 
-	virtual int GetKerningOffset(ieWord /*leftChr*/, ieWord /*rightChr*/) const { return 0; };
+	virtual float GetKerningOffset(ieWord /*leftChr*/, ieWord /*rightChr*/) const { return 0; };
 
 	// return the number of glyphs printed
 	// the "point" parameter can be passed with a start point for rendering

@@ -7,6 +7,7 @@
 #include "Palette.h"
 #include "Polygon.h"
 #include "Sprite2D.h"
+#include "SpritePainter.h"
 
 #include <cmath>
 
@@ -68,9 +69,9 @@ Region Video::ClippedDrawingRect(const Region& target, const Region* clip) const
 	return r;
 }
 
-VideoBufferPtr Video::CreateBuffer(const Region& r, BufferFormat fmt)
+VideoBufferPtr Video::CreateBuffer(const Region& r, BufferFormat fmt, int density)
 {
-	VideoBuffer* buf = NewVideoBuffer(r, fmt);
+	VideoBuffer* buf = NewVideoBuffer(r, fmt, density);
 	if (buf) {
 		buffers.push_back(buf);
 		return VideoBufferPtr(buffers.back(), [this](VideoBuffer* buffer) {
@@ -236,6 +237,7 @@ Holder<Sprite2D> Video::SpriteScaleDown(const Holder<Sprite2D>& sprite, unsigned
 
 	small->Frame.x = sprite->Frame.x / ratio;
 	small->Frame.y = sprite->Frame.y / ratio;
+	SpritePainter::Enlarge(small, sprite, Region(0, 0, scaledFrame.w * ratio, scaledFrame.h * ratio));
 
 	return small;
 }

@@ -213,6 +213,10 @@ CoreSettings LoadFromDictionary(InterfaceConfig cfg)
 		}
 		field = static_cast<int>(value);
 	};
+	CONFIG_RANGE("GUIDensity", config.GUIDensity, 1, 4);
+	CONFIG_RANGE("MapScale", config.MapScale, 0, 8);
+	CONFIG_RANGE("WindowWidth", config.WindowWidth, 0, 16384);
+	CONFIG_RANGE("WindowHeight", config.WindowHeight, 0, 16384);
 	CONFIG_RANGE("ZoomMin", config.ZoomMin, 25, 100);
 	CONFIG_RANGE("ZoomMax", config.ZoomMax, 100, 400);
 	CONFIG_RANGE("ZoomDefault", config.ZoomDefault, config.ZoomMin, config.ZoomMax);
@@ -240,6 +244,7 @@ CoreSettings LoadFromDictionary(InterfaceConfig cfg)
 	};
 
 	CONFIG_PATH("CustomFontPath", config.CustomFontPath);
+	CONFIG_PATH("EnlargedArtPath", config.EnlargedArtPath);
 	CONFIG_PATH("GameCharactersPath", config.GameCharactersPath);
 	CONFIG_PATH("GameDataPath", config.GameDataPath);
 	CONFIG_PATH("GameOverridePath", config.GameOverridePath);

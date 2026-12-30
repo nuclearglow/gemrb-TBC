@@ -7,6 +7,7 @@
 
 #include "plugindef.h"
 
+#include "EnlargedArt.h"
 #include "GameData.h"
 #include "ImageMgr.h"
 #include "Palette.h"
@@ -261,6 +262,7 @@ std::shared_ptr<AnimationFactory> BAMImporter::GetAnimationFactory(const ResRef&
 			bool RLECompressed = allowCompression && frameInfo.RLE && !IsBigEndian();
 			animframes.push_back(GetFrameInternal(frameInfo, RLECompressed));
 		}
+		EnlargedArt::Attach(animframes, resref);
 
 		return std::make_shared<AnimationFactory>(resref, std::move(animframes), cycles, std::move(FLT));
 	} else {
@@ -273,6 +275,7 @@ std::shared_ptr<AnimationFactory> BAMImporter::GetAnimationFactory(const ResRef&
 		for (const auto& frame : frames) {
 			animframes.push_back(GetV2Frame(frame));
 		}
+		EnlargedArt::Attach(animframes, resref);
 
 		return std::make_shared<AnimationFactory>(resref, std::move(animframes), cycles, std::move(FLT));
 	}

@@ -19,6 +19,14 @@ void ZoomView::SetOrigin(double x, double y)
 	anchorMap.y += y - origin.y;
 	origin.x = x;
 	origin.y = y;
+	RoundOrigin();
+}
+
+void ZoomView::RoundOrigin()
+{
+	if (zoom != base) return;
+	origin.x = std::round(origin.x);
+	origin.y = std::round(origin.y);
 }
 
 Region ZoomView::Viewport() const
@@ -40,10 +48,12 @@ Region ZoomView::DrawingViewport() const
 
 Region ZoomView::RulesViewport() const
 {
-	if (zoom == 1.0) return Viewport();
-	const double x = origin.x + (screen.w / zoom - screen.w) / 2;
-	const double y = origin.y + (screen.h / zoom - screen.h) / 2;
-	return Region(static_cast<int>(std::floor(x)), static_cast<int>(std::floor(y)), screen.w, screen.h);
+	if (zoom == base) return Viewport();
+	const double width = screen.w / base;
+	const double height = screen.h / base;
+	const double x = origin.x + (screen.w / zoom - width) / 2;
+	const double y = origin.y + (screen.h / zoom - height) / 2;
+	return Region(static_cast<int>(std::floor(x)), static_cast<int>(std::floor(y)), static_cast<int>(std::lround(width)), static_cast<int>(std::lround(height)));
 }
 
 ZoomView::Position ZoomView::ExactMap(const Point& p) const
@@ -66,10 +76,7 @@ void ZoomView::MoveToAnchor()
 {
 	origin.x = anchorMap.x - anchorScreen.x / zoom;
 	origin.y = anchorMap.y - anchorScreen.y / zoom;
-	if (zoom == 1.0) {
-		origin.x = std::round(origin.x);
-		origin.y = std::round(origin.y);
-	}
+	RoundOrigin();
 }
 
 void ZoomView::SetZoom(double newZoom)
@@ -149,6 +156,7 @@ bool ZoomView::Clamp(double& x, double& y, const Size& map, int messageHeight, b
 void ZoomView::ClampOrigin(const Size& map, int messageHeight, bool freeTop)
 {
 	Clamp(origin.x, origin.y, map, messageHeight, freeTop);
+	RoundOrigin();
 }
 
 double ZoomView::Farthest(const Size& map, double min, MapLimit limit) const
@@ -157,13 +165,13 @@ double ZoomView::Farthest(const Size& map, double min, MapLimit limit) const
 
 	const double fitX = static_cast<double>(screen.w) / map.w;
 	const double fitY = static_cast<double>(screen.h) / map.h;
-	double farthest = 1.0;
+	double farthest = base;
 	if (limit == MapLimit::Whole) {
 		farthest = std::min(fitX, fitY);
 	} else {
-		// a direction with a black border at 100% does not count
-		const bool largeX = map.w > screen.w + 2 * MARGIN_X;
-		const bool largeY = map.h > screen.h + 2 * MARGIN_X;
+		// a direction with a black border at the base does not count
+		const bool largeX = map.w > (screen.w + 2 * MARGIN_X) / base;
+		const bool largeY = map.h > (screen.h + 2 * MARGIN_X) / base;
 		if (largeX && largeY) {
 			farthest = std::max(fitX, fitY);
 		} else if (largeX) {
@@ -172,7 +180,7 @@ double ZoomView::Farthest(const Size& map, double min, MapLimit limit) const
 			farthest = fitY;
 		}
 	}
-	return std::min(1.0, std::max(min, farthest));
+	return std::min(base, std::max(min, farthest));
 }
 
 double ZoomView::NextLevel(double from, int direction, double step, double min, double max)

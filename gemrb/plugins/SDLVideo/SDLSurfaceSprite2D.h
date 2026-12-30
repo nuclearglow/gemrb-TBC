@@ -69,6 +69,7 @@ class SDLTextureSprite2D : public SDLSurfaceSprite2D {
 	mutable Uint32 texFormat = SDL_PIXELFORMAT_UNKNOWN;
 	mutable SDL_Texture* texture = nullptr;
 	mutable bool staleTexture = false;
+	mutable Holder<SDLTextureSprite2D> shaded[2]; // grey and sepia
 
 	void OnSurfaceUpdate() const noexcept override;
 
@@ -81,6 +82,8 @@ public:
 	Holder<Sprite2D> copy() const override;
 
 	SDL_Texture* GetTexture(SDL_Renderer* renderer) const;
+	/** The picture in grey or sepia, for a sprite without a palette. The driver has no shaders for it. */
+	const SDLTextureSprite2D& Shaded(BlitFlags flags) const;
 };
 #endif
 

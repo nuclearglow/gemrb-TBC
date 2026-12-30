@@ -20,6 +20,7 @@
 #include "DialogMgr.h"
 #include "DisplayMessage.h"
 #include "EffectQueue.h"
+#include "EnlargedArt.h"
 #include "Factory.h"
 #include "FontManager.h"
 #include "KeyActions.h"
@@ -490,6 +491,8 @@ Interface::Interface(CoreSettings&& cfg)
 	ieDword contrast = vars.Get("Gamma Correction", 0);
 
 	if (!config.UseAsLibrary) {
+		VideoDriver->SetGuiDensity(config.GUIDensity);
+		EnlargedArt::Open(config.EnlargedArtPath, VideoDriver->GuiDensity());
 		int createDisplayResult =
 			VideoDriver->CreateDisplay(
 				Size(config.Width, config.Height),
@@ -1340,7 +1343,9 @@ void Interface::LoadSprites()
 void Interface::LoadFonts()
 {
 	Log(MESSAGE, "Core", "Loading Fonts...");
-	AutoTable tab = gamedata->LoadTable("fonts");
+	// with more pixels, a font from a TTF file is easier to read than the pictures of the game
+	const bool hd = VideoDriver->GuiDensity() > 1 && gamedata->Exists("fontshd", IE_2DA_CLASS_ID, true);
+	AutoTable tab = gamedata->LoadTable(ResRef(hd ? "fontshd" : "fonts"));
 	if (!tab) {
 		ThrowException("Cannot find fonts.2da.");
 	}
@@ -1361,12 +1366,20 @@ void Interface::LoadFonts()
 		bool background = tab->QueryFieldSigned<int>(rowName, "BACKGRND") != 0;
 		bool preferBAM = tab->QueryFieldSigned<int>(rowName, "FLAGS") & 1;
 
+		FontLook look;
+		look.lineHeight = tab->QueryFieldUnsigned<ieWord>(rowName, "LINE_HEIGHT");
+		const auto rgb = tab->QueryFieldUnsigned<ieDword>(rowName, "COLOR"); // 0xRRGGBB
+		if (rgb) look.color = Color((rgb >> 16) & 0xff, (rgb >> 8) & 0xff, rgb & 0xff, 0xff);
+
 		Holder<Font> fnt;
 		ResourceHolder<FontManager> fntMgr;
 		fntMgr = gamedata->GetResourceHolder<FontManager>(font_name, true, preferBAM ? IE_BAM_CLASS_ID : IE_TTF_CLASS_ID);
-		if (fntMgr) fnt = fntMgr->GetFont(font_size, font_style, background);
+		if (fntMgr) fnt = fntMgr->GetFont(font_size, font_style, background, look);
 
-		if (!fnt) {
+		if (!fnt && hd) {
+			// not each game has all fonts
+			Log(WARNING, "Core", "No font {} for ResRef {} (fontshd.2da)", font_name, resref);
+		} else if (!fnt) {
 			error("Core", "Unable to load font resource: {} for ResRef {} (check fonts.2da)", font_name, resref);
 		} else {
 			fonts[resref] = std::move(fnt);

@@ -16,8 +16,9 @@ namespace GemRB {
 /**
  * @class ZoomView
  * The camera of the area: which part of the map the screen shows, and how large.
- * It has only the calculations. A zoom of 1.0 is 100%, a zoom of 2.0 shows all things two times larger.
- * At 100% all positions are whole pixels.
+ * It has only the calculations. A zoom of 1.0 shows one pixel of the map on one pixel of the screen.
+ * The base is the zoom that the player knows as 100%. It is 1.0 if the GUI and the map have the same scale.
+ * At the base all positions are whole pixels of the map.
  */
 class GEM_EXPORT ZoomView {
 public:
@@ -32,9 +33,10 @@ public:
 		Whole // stop when the whole map shows
 	};
 
-	explicit ZoomView(const Size& screen)
-		: screen(screen) {}
+	explicit ZoomView(const Size& screen, double base = 1.0)
+		: screen(screen), base(base), zoom(base), target(base) {}
 
+	double Base() const { return base; }
 	double Zoom() const { return zoom; }
 	double Target() const { return target; }
 	bool IsAnimating() const { return zoom != target; }
@@ -47,7 +49,7 @@ public:
 	Region Viewport() const;
 	/** The part of the map to draw: whole pixels that cover the screen. */
 	Region DrawingViewport() const;
-	/** The part of the map that shows at 100%, around the same center. The game rules use it. */
+	/** The part of the map that shows at the base, around the same center. The game rules use it. */
 	Region RulesViewport() const;
 
 	Point ScreenToMap(const Point& p) const;
@@ -70,17 +72,19 @@ public:
 
 	/** The smallest zoom for a map. */
 	double Farthest(const Size& map, double min, MapLimit limit) const;
-	/** The next zoom step in a direction. The steps are 100% multiplied or divided by (1 + step). */
+	/** The next zoom step in a direction, as a part of the base. The steps are 100% multiplied or divided by (1 + step). */
 	static double NextLevel(double from, int direction, double step, double min, double max);
 
 private:
 	Position ExactMap(const Point& p) const;
 	void MoveToAnchor();
+	void RoundOrigin();
 
 	Size screen;
 	Position origin;
-	double zoom = 1.0;
-	double target = 1.0;
+	double base;
+	double zoom;
+	double target;
 	Point anchorScreen;
 	Position anchorMap;
 };

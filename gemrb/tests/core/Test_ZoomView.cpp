@@ -171,4 +171,30 @@ TEST(ZoomView_Test, Levels)
 	EXPECT_NEAR(ZoomView::NextLevel(0.75, 1, 0.1, 0.75, 2.0), 1 / 1.21, 1e-9);
 }
 
+// A GUI with 3 pixels and a map with 2 pixels: the map shows more, and each step is a part of the base.
+TEST(ZoomView_Test, BaseIsTheFullSizeOfTheMap)
+{
+	const Size screen(1280, 720);
+	ZoomView view(screen, 2.0 / 3);
+	EXPECT_EQ(view.Zoom(), view.Base());
+	view.SetOrigin(100, 200);
+	const Region expected(100, 200, 1920, 1080);
+	EXPECT_EQ(view.Viewport(), expected);
+	EXPECT_EQ(view.RulesViewport(), expected);
+	EXPECT_EQ(view.ScreenToMap(Point(640, 360)), Point(1060, 740));
+	EXPECT_EQ(view.MapToScreen(Point(1060, 740)), Point(640, 360));
+
+	// a move of one pixel of the GUI is not a whole number of pixels of the map: the position is rounded
+	view.SetOrigin(100 + 1 / view.Zoom(), 200);
+	EXPECT_EQ(view.Origin().x, 102);
+
+	// the game rules see the same part of the map at each zoom
+	view.SetZoom(view.Base() / 2);
+	EXPECT_EQ(view.Viewport().size, Size(3840, 2160));
+	EXPECT_EQ(view.RulesViewport().size, Size(1920, 1080));
+
+	// the map does not get smaller than the screen, and never larger than the base
+	EXPECT_DOUBLE_EQ(view.Farthest(MAP, 0.1, ZoomView::MapLimit::Axis), 1280.0 / 4800);
+	EXPECT_DOUBLE_EQ(view.Farthest(Size(1900, 1000), 0.1, ZoomView::MapLimit::Axis), view.Base());
+}
 }

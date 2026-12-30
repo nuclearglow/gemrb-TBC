@@ -68,19 +68,22 @@ class SDLTextureVideoBuffer : public VideoBuffer {
 	int enlargement = 1;
 
 private:
-	static Region TextureRegion(SDL_Texture* tex, const Point& p)
+	static Region TextureRegion(SDL_Texture* tex, const Point& p, int density)
 	{
 		int w, h;
 		SDL_QueryTexture(tex, NULL, NULL, &w, &h);
-		return Region(p, ::GemRB::Size(w, h));
+		return Region(p, ::GemRB::Size(w / density, h / density));
 	}
 
 public:
-	SDLTextureVideoBuffer(const Point& p, SDL_Texture* texture, Video::BufferFormat fmt, SDL_Renderer* renderer)
-		: VideoBuffer(TextureRegion(texture, p)), texture(texture), renderer(renderer), inputFormat(SDLPixelFormatFromBufferFormat(fmt, NULL))
+	SDLTextureVideoBuffer(const Point& p, SDL_Texture* texture, Video::BufferFormat fmt, SDL_Renderer* renderer, int density = 1)
+		: VideoBuffer(TextureRegion(texture, p, density), density), texture(texture), renderer(renderer), inputFormat(SDLPixelFormatFromBufferFormat(fmt, NULL))
 	{
 		assert(texture);
 		assert(renderer);
+#if SDL_VERSION_ATLEAST(2, 0, 12)
+		if (density > 1) SDL_SetTextureScaleMode(texture, SDL_ScaleModeLinear);
+#endif
 
 		int access;
 		SDL_QueryTexture(texture, &nativeFormat, &access, NULL, NULL);
@@ -99,9 +102,17 @@ public:
 		SDL_FreeSurface(conversionBuffer);
 	}
 
+	// The drawing commands use the size of the buffer, also if it has more pixels.
+	int MakeTarget() const
+	{
+		const int ret = SDL_SetRenderTarget(renderer, texture);
+		if (ret == 0 && density > 1) SDL_RenderSetScale(renderer, float(density), float(density));
+		return ret;
+	}
+
 	void Clear() override
 	{
-		SDL_SetRenderTarget(renderer, texture);
+		MakeTarget();
 		SDL_SetRenderDrawColor(renderer, 0, 0, 0, SDL_ALPHA_TRANSPARENT);
 #if SDL_COMPILEDVERSION == SDL_VERSIONNUM(2, 0, 10)
 		/**
@@ -116,7 +127,7 @@ public:
 
 	void Clear(const SDL_Rect& rgn)
 	{
-		SDL_SetRenderTarget(renderer, texture);
+		MakeTarget();
 		SDL_SetRenderDrawColor(renderer, 0, 0, 0, SDL_ALPHA_TRANSPARENT);
 		SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_NONE);
 		SDL_RenderFillRect(renderer, &rgn);
@@ -336,6 +347,7 @@ public:
 
 	void BlitVideoBuffer(const VideoBufferPtr& buf, const Point& p, BlitFlags flags,
 			     Color tint = Color()) override;
+	void BlitGlyph(const Holder<Sprite2D>& glyph, float x, float y, float w, float h, const Color& tint) override;
 	bool CanPlaceBuffers() const override;
 	void ComposeBuffer(const VideoBufferPtr& buf) override;
 	void BlitVideoBufferFully(const VideoBufferPtr& buf, BlitFlags flags,
@@ -344,7 +356,7 @@ public:
 	void DrawRawGeometry(const std::vector<float>& vertices, const std::vector<Color>& colors, BlitFlags blitFlags) override;
 
 private:
-	VideoBuffer* NewVideoBuffer(const Region&, BufferFormat) override;
+	VideoBuffer* NewVideoBuffer(const Region&, BufferFormat, int density) override;
 
 	int ProcessEvent(const SDL_Event& event) override;
 	bool ProcessControllerEvent(const SDL_Event& event);
@@ -357,6 +369,7 @@ private:
 	SDLVideoDriver::vid_buf_t* CurrentStencilBuffer() const override;
 
 	void BeginCustomRendering(SDL_Texture*);
+	int MakeCurrentTarget() const;
 	int UpdateRenderTarget(const Color* color = NULL, BlitFlags flags = BlitFlags::NONE);
 
 	void DrawSDLPoints(const std::vector<SDL_Point>& points, const SDL_Color& color, BlitFlags flags = BlitFlags::NONE) override;

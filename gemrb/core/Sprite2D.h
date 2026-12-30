@@ -78,6 +78,10 @@ protected:
 	PixelFormat format;
 	uint16_t pitch = 0;
 
+	// the same picture with more pixels, and the colors of this sprite when it was made
+	Holder<Sprite2D> enlarged;
+	Hash enlargedColors = 0;
+
 	virtual void UpdatePalette() noexcept {};
 	virtual void UpdateColorKey() noexcept {};
 
@@ -113,6 +117,12 @@ public:
 	void SetColorKey(colorkey_t);
 
 	virtual bool ConvertFormatTo(const PixelFormat&) noexcept;
+
+	/** Give the sprite the same picture with more pixels. Only the display uses it. The size of the sprite does not change. */
+	void SetEnlarged(const Holder<Sprite2D>& picture) noexcept;
+	/** The picture with more pixels. nullptr: there is none, or the sprite has other colors now. */
+	const Sprite2D* Enlarged() const noexcept;
+	const Holder<Sprite2D>& EnlargedHolder() const noexcept { return enlarged; }
 };
 
 }

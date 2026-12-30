@@ -77,7 +77,7 @@ int SDL12VideoDriver::CreateSDLDisplay(const char* title, bool vsync)
 	return GEM_OK;
 }
 
-VideoBuffer* SDL12VideoDriver::NewVideoBuffer(const Region& r, BufferFormat fmt)
+VideoBuffer* SDL12VideoDriver::NewVideoBuffer(const Region& r, BufferFormat fmt, int /*density*/)
 {
 	if (fmt == BufferFormat::YV12) {
 		return new SDLOverlayVideoBuffer(r.origin, SDL_CreateYUVOverlay(r.w, r.h, SDL_YV12_OVERLAY, disp));

@@ -6,6 +6,8 @@
 
 #include "RGBAColor.h"
 
+#include "EnlargedArt.h"
+
 #include "Logging/Logging.h"
 #include "Video/Video.h"
 
@@ -239,6 +241,7 @@ Holder<Sprite2D> BMPImporter::GetSprite2D()
 			*dst = *src;
 		}
 	}
+	EnlargedArt::Attach(spr, str->filename);
 
 	return spr;
 }
