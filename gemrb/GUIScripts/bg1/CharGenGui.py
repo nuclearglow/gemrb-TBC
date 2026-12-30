@@ -174,19 +174,18 @@ def getMageSpells(TextAreaControl):
 		TextAreaControl.Append (info)
 
 def guardSkills():
-	SkillTable = GemRB.LoadTable ("thiefscl")
-	RowCount = SkillTable.GetRowCount()
+	SkillPtsTable = GemRB.LoadTable ("thiefskl")
 
 	MyChar = GemRB.GetVar ("Slot")
 	KitName = GUICommon.GetKitRowName (MyChar, not GUICommon.IsMultiClassed (MyChar, 0))
 	ClassName = GUICommon.GetClassRowName (MyChar)
-	for i in range(RowCount):
-		SkillName = SkillTable.GetRowName(i)
-		if SkillTable.GetValue(SkillName, KitName) != 0 or SkillTable.GetValue(SkillName, ClassName) != 0:
+	# the screen is only for a character with points to give. A ranger has none.
+	for RowName in (KitName, ClassName):
+		if SkillPtsTable.GetValue (RowName, "START_POINTS", GTV_INT) > 0:
 			return True
 
 	return False
-		
+
 def unsetSkill():
 	import LUSkillsSelection
 	MyChar = GemRB.GetVar ("Slot")
