@@ -294,8 +294,11 @@ void ITMImporter::GetExtHeader(const Item* s, ITMExtHeader* eh)
 	str->Read(&eh->Speed, 1);
 	str->Read(&eh->AltDamageBonus, 1);
 	str->ReadWord(eh->THAC0Bonus);
-	str->ReadWord(eh->DiceSides);
-	str->ReadWord(eh->DiceThrown);
+	// one byte each: the school and the secondary type of a magical weapon follow the dice values (B422)
+	str->Read(&eh->DiceSides, 1);
+	str->Read(&eh->PrimaryType, 1);
+	str->Read(&eh->DiceThrown, 1);
+	str->Read(&eh->SecondaryType, 1);
 	str->ReadScalar<ieWordSigned>(eh->DamageBonus);
 	str->ReadWord(eh->DamageType);
 	ieWord featureCount;

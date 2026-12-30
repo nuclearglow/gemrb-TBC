@@ -8325,7 +8325,8 @@ void Actor::PerformAttack(ieDword gameTime)
 	ieDword damagetype = hittingheader->DamageType;
 	int damage = 0;
 
-	if (hittingheader->DiceThrown < 256) {
+	// a touch spell without dice does no weapon damage
+	if (hittingheader->DiceThrown || !hittingheader->SecondaryType) {
 		// another bizarre 2E feature that's unused, but working
 		if (!third && hittingheader->AltDiceSides && target->GetStat(IE_MC_FLAGS) & MC_LARGE_CREATURE) {
 			// make sure not to discard other damage bonuses from above
@@ -8594,7 +8595,8 @@ void Actor::CalculateAttackResult()
 	ieDword damagetype = hittingheader->DamageType;
 	int damage = 0;
 
-	if (hittingheader->DiceThrown < 256) {
+	// a touch spell without dice does no weapon damage
+	if (hittingheader->DiceThrown || !hittingheader->SecondaryType) {
 		// another bizarre 2E feature that's unused, but working
 		if (!third && hittingheader->AltDiceSides && target->GetStat(IE_MC_FLAGS) & MC_LARGE_CREATURE) {
 			// make sure not to discard other damage bonuses from above
