@@ -153,9 +153,7 @@ def OnLoad():
 
 	# SoA / ToB choice
 	StartWindow = GemRB.LoadWindow(7, "START")
-	Label = StartWindow.CreateLabel(0x0fff0000, 0,0,640,30, "REALMS", "", IE_FONT_SINGLE_LINE | IE_FONT_ALIGN_CENTER)
-	Label.SetText(GemRB.Version)
-
+	# bgturn: no version here. The menu after the choice shows it
 	TextArea = StartWindow.GetControl(0)
 	TextArea.SetText(73245)
 	TextArea = StartWindow.GetControl(1)
