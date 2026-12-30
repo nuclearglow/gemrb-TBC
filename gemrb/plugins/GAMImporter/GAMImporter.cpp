@@ -306,6 +306,22 @@ std::unique_ptr<Game> GAMImporter::LoadGame(std::unique_ptr<Game> newGame, GAMVe
 	return newGame;
 }
 
+std::vector<std::unique_ptr<Actor>> GAMImporter::LoadPCs()
+{
+	str->Seek(0x20, GEM_STREAM_START);
+	str->ReadDword(PCOffset);
+	str->ReadDword(PCCount);
+
+	std::vector<std::unique_ptr<Actor>> pcs;
+	auto aM = GetImporter<ActorMgr>(IE_CRE_CLASS_ID);
+	for (unsigned int i = 0; i < PCCount; i++) {
+		str->Seek(PCOffset + (i * PCSize), GEM_STREAM_START);
+		std::unique_ptr<Actor> actor { GetActor(aM, true) };
+		if (actor) pcs.push_back(std::move(actor));
+	}
+	return pcs;
+}
+
 static void SanityCheck(ieWord a, ieWord& b, const char* message)
 {
 	if (a == 0xffff) {

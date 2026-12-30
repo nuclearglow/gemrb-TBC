@@ -41,6 +41,8 @@ public:
 
 	std::unique_ptr<Game> LoadGame(std::unique_ptr<Game> newGame, GAMVersion forceVersion = GAMVersion::GemRB) override;
 
+	std::vector<std::unique_ptr<Actor>> LoadPCs() override;
+
 	int GetStoredFileSize(const Game* game) override;
 	/* stores a gane in the savegame folder */
 	int PutGame(DataStream* stream, Game* game) const override;

@@ -46,6 +46,8 @@ public:
 	StringBlock GetStringBlock(ieStrRef strref, STRING_FLAGS flags = STRING_FLAGS::NONE) override;
 	bool HasAltTLK() const override;
 	ieStrRef GetNextStrRef() const final { return OverrideTLK->GetNextStrRef(); };
+	String GetSavedString(ieStrRef strref, std::unique_ptr<DataStream> toh, std::unique_ptr<DataStream> tot) const override;
+	bool IsCustomString(ieStrRef strref) const override;
 
 private:
 	/** resolves day and monthname tokens */

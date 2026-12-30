@@ -11,8 +11,12 @@
 
 #include "System/VFS.h"
 
+#include <memory>
+#include <vector>
+
 namespace GemRB {
 
+class Actor;
 class ImageMgr;
 class Sprite2D;
 
@@ -58,6 +62,10 @@ public:
 	DataStream* GetGame() const;
 	DataStream* GetWmap(int idx) const;
 	DataStream* GetSave() const;
+	/** Returns the characters that a player made, in party order */
+	std::vector<std::unique_ptr<Actor>> GetCharacters() const;
+	/** Returns the biography of a character of GetCharacters */
+	String GetBiography(const Actor& pc) const;
 
 private:
 	path_t Path;

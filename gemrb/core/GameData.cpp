@@ -33,6 +33,7 @@
 #include "Logging/Logging.h"
 #include "Scriptable/Actor.h"
 #include "Scriptable/Container.h"
+#include "Scriptable/PCStatStruct.h"
 #include "Streams/FileStream.h"
 #include "System/FileFilters.h"
 #include "System/VFS.h"
@@ -73,22 +74,8 @@ static path_t GetCharacterFolder(const ResRef& character)
 	return PathJoin(core->config.GamePath, core->config.GameCharactersPath);
 }
 
-int GameData::LoadCreature(const ResRef& creature, unsigned int PartySlot, bool character, CREVersion versionOverride)
+static int AddCreature(Actor* actor, unsigned int PartySlot, CREVersion versionOverride)
 {
-	DataStream* stream;
-
-	Actor* actor;
-	if (character) {
-		stream = FileStream::OpenFile(PathJoinExt(GetCharacterFolder(creature), creature, TypeExt(IE_CHR_CLASS_ID)));
-		auto actormgr = GetImporter<ActorMgr>(IE_CRE_CLASS_ID, stream);
-		if (!actormgr) {
-			return -1;
-		}
-		actor = actormgr->GetActor(PartySlot);
-	} else {
-		actor = GetCreature(creature, PartySlot);
-	}
-
 	if (!actor) {
 		return -1;
 	}
@@ -110,6 +97,47 @@ int GameData::LoadCreature(const ResRef& creature, unsigned int PartySlot, bool 
 	} else {
 		return core->GetGame()->JoinParty(actor, JP_JOIN | JP_INITPOS);
 	}
+}
+
+int GameData::ImportCharacter(std::unique_ptr<Actor> actor, unsigned int PartySlot, CREVersion versionOverride)
+{
+	// a character file has only the quick slots, not the history of the old game
+	auto stats = std::make_unique<PCStatsStruct>();
+	stats->QSlots = actor->PCStats->QSlots;
+	stats->QuickSpells = actor->PCStats->QuickSpells;
+	stats->QuickSpellBookType = actor->PCStats->QuickSpellBookType;
+	stats->QuickWeaponSlots = actor->PCStats->QuickWeaponSlots;
+	stats->QuickWeaponHeaders = actor->PCStats->QuickWeaponHeaders;
+	stats->QuickItemSlots = actor->PCStats->QuickItemSlots;
+	stats->QuickItemHeaders = actor->PCStats->QuickItemHeaders;
+	stats->SoundSet = actor->PCStats->SoundSet;
+	stats->SoundFolder = actor->PCStats->SoundFolder;
+	stats->ExtraSettings = actor->PCStats->ExtraSettings;
+	actor->PCStats = std::move(stats);
+	actor->TalkCount = 0;
+	actor->Modal.State = Modal::None;
+	actor->SetModalSpell(Modal::None, {});
+	actor->SetPersistent(PartySlot);
+	return AddCreature(actor.release(), PartySlot, versionOverride);
+}
+
+int GameData::LoadCreature(const ResRef& creature, unsigned int PartySlot, bool character, CREVersion versionOverride)
+{
+	DataStream* stream;
+
+	Actor* actor;
+	if (character) {
+		stream = FileStream::OpenFile(PathJoinExt(GetCharacterFolder(creature), creature, TypeExt(IE_CHR_CLASS_ID)));
+		auto actormgr = GetImporter<ActorMgr>(IE_CRE_CLASS_ID, stream);
+		if (!actormgr) {
+			return -1;
+		}
+		actor = actormgr->GetActor(PartySlot);
+	} else {
+		actor = GetCreature(creature, PartySlot);
+	}
+
+	return AddCreature(actor, PartySlot, versionOverride);
 }
 
 String GameData::LoadBiography(const ResRef& character) const

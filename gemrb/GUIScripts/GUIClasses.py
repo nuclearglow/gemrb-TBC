@@ -396,12 +396,15 @@ class GSlider(GControl):
 @add_metaclass(metaIDWrapper)
 class GSaveGame:
 	methods = {
+		'GetBiography': _GemRB.SaveGame_GetBiography,
+		'GetCharacters': _GemRB.SaveGame_GetCharacters,
 		'GetDate': _GemRB.SaveGame_GetDate,
 		'GetGameDate': _GemRB.SaveGame_GetGameDate,
 		'GetName': _GemRB.SaveGame_GetName,
 		'GetPortrait': _GemRB.SaveGame_GetPortrait,
 		'GetPreview': _GemRB.SaveGame_GetPreview,
 		'GetSaveID': _GemRB.SaveGame_GetSaveID,
+		'ImportCharacter': _GemRB.SaveGame_ImportCharacter,
 	}
 
 @add_metaclass(metaIDWrapper)

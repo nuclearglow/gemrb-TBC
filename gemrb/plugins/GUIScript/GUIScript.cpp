@@ -6149,6 +6149,18 @@ Slot Variable. If it exists in the Characters directory of the game.\n\
 \n\
 **See also:** [LoadGame](LoadGame.md), [EnterGame](EnterGame.md), [QuitGame](QuitGame.md), [FillPlayerInfo](FillPlayerInfo.md), [SetPlayerStat](SetPlayerStat.md)");
 
+static void RemovePlayer(Game* game, int slot)
+{
+	int index = game->FindPlayer(slot);
+	if (index < 0) return;
+
+	Map* map = game->GetCurrentArea();
+	if (map) {
+		map->RemoveActor(game->GetPC(index, false));
+	}
+	game->DelPC(index, true);
+}
+
 static PyObject* GemRB_CreatePlayer(PyObject* /*self*/, PyObject* args)
 {
 	PyObject* pystr = nullptr;
@@ -6162,15 +6174,7 @@ static PyObject* GemRB_CreatePlayer(PyObject* /*self*/, PyObject* args)
 
 	// overwriting original slot?
 	if (PlayerSlot & 0x8000) {
-		PlayerSlot = game->FindPlayer(Slot);
-		if (PlayerSlot >= 0) {
-			Map* map = game->GetCurrentArea();
-			if (map) {
-				Actor* actor = game->GetPC(PlayerSlot, false);
-				map->RemoveActor(actor);
-			}
-			game->DelPC(PlayerSlot, true);
-		}
+		RemovePlayer(game, Slot);
 	} else {
 		PlayerSlot = game->FindPlayer(PlayerSlot);
 		if (PlayerSlot >= 0) {
@@ -6212,6 +6216,115 @@ static PyObject* GemRB_GetCharacterBiography(PyObject* /*self*/, PyObject* args)
 	PARSE_ARGS(args, "O", &pystr);
 
 	return PyString_FromStringObj(gamedata->LoadBiography(ResRefFromPy(pystr)));
+}
+
+PyDoc_STRVAR(GemRB_SaveGame_GetCharacters__doc,
+	     "===== SaveGame_GetCharacters =====\n\
+\n\
+**Prototype:** GemRB.SaveGame_GetCharacters (save)\n\
+\n\
+**Metaclass Prototype:** GetCharacters ()\n\
+\n\
+**Description:** Returns the names of the characters in the saved game that \n\
+a player made. The companions of the story are not in the list.\n\
+\n\
+**Parameters:** \n\
+  * save - save game object\n\
+\n\
+**Return value:** list of strings\n\
+\n\
+**See also:** [SaveGame_ImportCharacter](SaveGame_ImportCharacter.md)");
+
+static PyObject* GemRB_SaveGame_GetCharacters(PyObject* /*self*/, PyObject* args)
+{
+	PyObject* Slot;
+	PARSE_ARGS(args, "O", &Slot);
+
+	Holder<SaveGame> save = CObject<SaveGame>(Slot);
+	ABORT_IF_NULL(save);
+
+	std::vector<String> names;
+	for (const auto& pc : save->GetCharacters()) {
+		names.push_back(pc->GetShortName());
+	}
+	return MakePyList<const String&, PyString_FromStringObj>(names);
+}
+
+PyDoc_STRVAR(GemRB_SaveGame_GetBiography__doc,
+	     "===== SaveGame_GetBiography =====\n\
+\n\
+**Prototype:** GemRB.SaveGame_GetBiography (save, index)\n\
+\n\
+**Metaclass Prototype:** GetBiography (index)\n\
+\n\
+**Description:** Returns the biography of a character in the saved game. \n\
+SaveGame_ImportCharacter does not import it.\n\
+\n\
+**Parameters:** \n\
+  * save - save game object\n\
+  * index - position in the list of SaveGame_GetCharacters()\n\
+\n\
+**Return value:** string\n\
+\n\
+**See also:** [SaveGame_ImportCharacter](SaveGame_ImportCharacter.md), [GetCharacterBiography](GetCharacterBiography.md)");
+
+static PyObject* GemRB_SaveGame_GetBiography(PyObject* /*self*/, PyObject* args)
+{
+	PyObject* Slot;
+	int index;
+	PARSE_ARGS(args, "Oi", &Slot, &index);
+
+	Holder<SaveGame> save = CObject<SaveGame>(Slot);
+	ABORT_IF_NULL(save);
+
+	auto characters = save->GetCharacters();
+	if (index < 0 || static_cast<size_t>(index) >= characters.size()) {
+		return RuntimeError("Character not found!\n");
+	}
+	return PyString_FromStringObj(save->GetBiography(*characters[index]));
+}
+
+PyDoc_STRVAR(GemRB_SaveGame_ImportCharacter__doc,
+	     "===== SaveGame_ImportCharacter =====\n\
+\n\
+**Prototype:** GemRB.SaveGame_ImportCharacter (save, index, Slot[, VersionOverride])\n\
+\n\
+**Metaclass Prototype:** ImportCharacter (index, Slot[, VersionOverride])\n\
+\n\
+**Description:** Adds a character of a saved game to the current game. The \n\
+result is the same as SaveCharacter() in the saved game and CreatePlayer() \n\
+with this file. A character that is already in the slot is deleted.\n\
+\n\
+**Parameters:** \n\
+  * save - save game object\n\
+  * index - position in the list of SaveGame_GetCharacters()\n\
+  * Slot - the player character's position in the party\n\
+  * VersionOverride - Force CRE version of new actor.\n\
+\n\
+**Return value:** the new player's index in the game structure\n\
+\n\
+**See also:** [SaveGame_GetCharacters](SaveGame_GetCharacters.md), [CreatePlayer](CreatePlayer.md), [SaveCharacter](SaveCharacter.md)");
+
+static PyObject* GemRB_SaveGame_ImportCharacter(PyObject* /*self*/, PyObject* args)
+{
+	PyObject* Slot;
+	int index;
+	int playerSlot;
+	int versionOverride = 0;
+	PARSE_ARGS(args, "Oii|i", &Slot, &index, &playerSlot, &versionOverride);
+	GET_GAME();
+
+	Holder<SaveGame> save = CObject<SaveGame>(Slot);
+	ABORT_IF_NULL(save);
+
+	auto characters = save->GetCharacters();
+	if (index < 0 || static_cast<size_t>(index) >= characters.size()) {
+		return RuntimeError("Character not found!\n");
+	}
+
+	RemovePlayer(game, playerSlot);
+	int pcIndex = gamedata->ImportCharacter(std::move(characters[index]), playerSlot, static_cast<CREVersion>(versionOverride));
+	return PyLong_FromLong(pcIndex);
 }
 
 PyDoc_STRVAR(GemRB_GetPlayerStates__doc,
@@ -15438,12 +15551,15 @@ static PyMethodDef GemRBInternalMethods[] = {
 	METHOD(Control_SetText, METH_VARARGS),
 	METHOD(Control_SetValue, METH_VARARGS),
 	METHOD(Control_SetVarAssoc, METH_VARARGS),
+	METHOD(SaveGame_GetBiography, METH_VARARGS),
+	METHOD(SaveGame_GetCharacters, METH_VARARGS),
 	METHOD(SaveGame_GetDate, METH_VARARGS),
 	METHOD(SaveGame_GetGameDate, METH_VARARGS),
 	METHOD(SaveGame_GetName, METH_VARARGS),
 	METHOD(SaveGame_GetPortrait, METH_VARARGS),
 	METHOD(SaveGame_GetPreview, METH_VARARGS),
 	METHOD(SaveGame_GetSaveID, METH_VARARGS),
+	METHOD(SaveGame_ImportCharacter, METH_VARARGS),
 	METHOD(Scrollable_Scroll, METH_VARARGS),
 	METHOD(Symbol_GetValue, METH_VARARGS),
 	METHOD(Table_FindValue, METH_VARARGS),
