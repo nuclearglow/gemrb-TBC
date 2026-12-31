@@ -1340,6 +1340,10 @@ static void pcf_stat_cha(Actor* actor, ieDword /*oldValue*/, ieDword newValue)
 
 static void pcf_xp(Actor* actor, ieDword /*oldValue*/, ieDword /*newValue*/)
 {
+	// a dead character cannot level up; the message comes when the character lives again
+	// a dying actor gets the dead state only after the animation
+	if (actor->GetBase(IE_STATE_ID) & STATE_DEAD || actor->GetInternalFlag() & IF_REALLYDIED) return;
+
 	// check if we reached a new level
 	ieDword pc = actor->InParty;
 	if (pc && !actor->GotLUFeedback && core->GetGUIScriptEngine()) {
