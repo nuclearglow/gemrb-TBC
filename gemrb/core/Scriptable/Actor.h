@@ -977,7 +977,7 @@ public:
 	/* adjusts damage dealt to this actor, handles mirror images  */
 	void ModifyDamage(Scriptable* hitter, int& damage, int& resisted, int damagetype);
 	/* returns the hp adjustment based on constitution */
-	int GetHpAdjustment(int multiplier, bool modified = true) const;
+	int GetHpAdjustment(int multiplier, bool modified = true, bool maximum = false) const;
 	/** The constitution bonus to the maximum hp, for the current levels or for other levels */
 	int GetConHPBonus() const;
 	int GetConHPBonus(ieDword level1, ieDword level2, ieDword level3);

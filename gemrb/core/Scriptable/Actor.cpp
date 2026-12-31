@@ -3184,11 +3184,11 @@ int Actor::GetConHPBonus() const
 			if (Modified[IE_MC_FLAGS] & (MC_WAS_FIGHTER | MC_WAS_RANGER)) {
 				bonus += bonlevel * core->GetConstitutionBonus(STAT_CON_HP_NORMAL, Modified[IE_CON]);
 			} else {
-				bonus += GetHpAdjustment(bonlevel);
+				bonus += GetHpAdjustment(bonlevel, true, true);
 			}
 		}
 	} else {
-		bonus = GetHpAdjustment(bonlevel);
+		bonus = GetHpAdjustment(bonlevel, true, true);
 	}
 	return bonus;
 }
@@ -6659,13 +6659,17 @@ void Actor::CheckWeaponQuickSlot(unsigned int which) const
 }
 
 //if dual stuff needs to be handled on load too, improve this method with it
-int Actor::GetHpAdjustment(int multiplier, bool modified) const
+int Actor::GetHpAdjustment(int multiplier, bool modified, bool maximum) const
 {
 	int val;
 
 	// only player classes get this bonus
+	if (!HasPlayerClass()) return 0;
+
 	// skip dead actors on load, so we don't screw their hp
-	if (!HasPlayerClass() || (BaseStats[IE_STATE_ID] & _DEAD_STATES && Timers.checkHP == 2)) {
+	// The maximum hp of a dead actor always has the bonus: RefreshHP does not change the current hp then.
+	bool deadMaximum = maximum && BaseStats[IE_STATE_ID] & STATE_DEAD;
+	if (BaseStats[IE_STATE_ID] & _DEAD_STATES && Timers.checkHP == 2 && !deadMaximum) {
 		return 0;
 	}
 
