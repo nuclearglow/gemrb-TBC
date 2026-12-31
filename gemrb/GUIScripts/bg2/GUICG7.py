@@ -13,6 +13,25 @@ import Spellbook
 from GUIDefines import *
 from ie_stats import *
 
+def GetSchool (Slot):
+	"""Returns the kit value of the mage school, 0x4000 for a character with no school."""
+
+	KitTable = GemRB.LoadTable ("magesch")
+	KitIndex = GUICommon.GetKitIndex (Slot)
+	if not KitIndex:
+		return 0x4000
+
+	if GameCheck.IsAnyEE ():
+		KitRowName = CommonTables.KitList.GetRowName (KitIndex)
+		KitValue = CommonTables.KitList.GetValue (KitRowName, "KITIDS")
+	else:
+		KitValue = KitTable.GetValue (KitIndex - 21, 3)
+
+	# bards have kits too
+	if KitValue == -1:
+		KitValue = 0x4000 # we only need it for the spells, so this is ok
+	return KitValue
+
 def OnLoad():
 	Slot = GemRB.GetVar ("Slot")
 	Class = GemRB.GetPlayerStat (Slot, IE_CLASS)
@@ -24,21 +43,7 @@ def OnLoad():
 		GemRB.SetNextScript("GUICG7Memorize")
 		return
 
-	# get our kit index
-	KitTable = GemRB.LoadTable ("magesch")
-	KitIndex = GUICommon.GetKitIndex (Slot)
-	if KitIndex:
-		if GameCheck.IsAnyEE ():
-			KitRowName = CommonTables.KitList.GetRowName (KitIndex)
-			KitValue = CommonTables.KitList.GetValue (KitRowName, "KITIDS")
-		else:
-			KitValue = KitTable.GetValue (KitIndex - 21, 3)
-
-		# bards have kits too
-		if KitValue == -1:
-			KitValue = 0x4000 # we only need it for the spells, so this is ok
-	else:
-		KitValue = 0x4000
+	KitValue = GetSchool (Slot)
 
 	# dragon disciples have their own table for the -1 spells per level penalty
 	# however as kits they're treated as specialists, so get +1, therefore the table has -2

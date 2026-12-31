@@ -5,6 +5,15 @@
 #character generation, import (GUICG24)
 import GemRB
 import CharGenCommon
+import GameCheck
+import GUICommon
+import LevelUp
+import LUCommon
+from ie_stats import *
+
+# New BG2 Game of BGT starts with this experience, as bg2. With no xp, the script of the dungeon
+# waits for a level up.
+START_XP = 89000
 
 #import from a character sheet
 ImportWindow = 0
@@ -62,9 +71,32 @@ def ShowImported (Slot, Bio):
 	MediumPortrait = SmallPortrait[0:-1] + "M"
 	GemRB.SetToken ("SmallPortrait", SmallPortrait)
 	GemRB.SetToken ("LargePortrait", MediumPortrait)
-	GemRB.SetNextScript("CharGen7")
 	GemRB.SetVar ("ImportedChar", 1)
+	if GameCheck.IsBGT ("soa") and SetStartXP (Slot):
+		LevelUp.OpenStartLevelWindow (Slot, ShowOverview, StartOver)
+	else:
+		ShowOverview ()
 	return
+
+def ShowOverview ():
+	GemRB.SetNextScript ("CharGen7")
+	return
+
+def StartOver ():
+	GemRB.SetNextScript ("CharGen")
+	return
+
+# returns true if the character has the experience for a new level
+def SetStartXP (Slot):
+	XP = START_XP
+	Dual = GUICommon.IsDualClassedDetailed (Slot)
+	if Dual[0] > 0:
+		# the xp stat has only the experience of the new class
+		OldLevel = GemRB.GetPlayerStat (Slot, IE_LEVEL if GUICommon.IsDualSwap (Slot) else IE_LEVEL2)
+		XP -= LUCommon.GetNextLevelExp (OldLevel - 1, Dual[1])
+	if GemRB.GetPlayerStat (Slot, IE_XP) < XP:
+		GemRB.SetPlayerStat (Slot, IE_XP, XP, 0)
+	return LUCommon.CanLevelUp (Slot)
 	
 def CancelPress():
 	if ImportWindow:

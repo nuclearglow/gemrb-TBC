@@ -50,7 +50,7 @@ NewScrollBarID = 1000
 # arcane types need learning and memorization, but only during chargen
 # divine types need just the memorization step, but only during chargen
 # when dualclassing, only learning happens
-def OpenSpellsWindow (actor, table, level, diff, kit=0, gen=0, recommend=True, booktype=0, defer=False):
+def OpenSpellsWindow (actor, table, level, diff, kit=0, gen=0, recommend=True, booktype=0, defer=False, start=False):
 	"""Opens the spells selection window. It handles spell learning,
 	memorization or both, depending on class and game specifics.
 
@@ -60,7 +60,8 @@ def OpenSpellsWindow (actor, table, level, diff, kit=0, gen=0, recommend=True, b
 	kit should always be GetKitIndex except when dualclassing.
 	gen is true if this is for character generation.
 	recommend is used in bg2 for spell recommendation / autopick.
-	defer is true if the caller learns the spells later with LearnPendingSpells."""
+	defer is true if the caller learns the spells later with LearnPendingSpells.
+	start is true if an imported mage gets the start level: the number of spells is as for a new character."""
 
 	global SpellsWindow, DoneButton, SpellsSelectPointsLeft, Spells, chargen, SpellPointsLeftLabel
 	global SpellsTextArea, SpellBook, SpellLevel, pc, SpellStart, BonusPoints
@@ -112,7 +113,7 @@ def OpenSpellsWindow (actor, table, level, diff, kit=0, gen=0, recommend=True, b
 	SpellLearnTable = GemRB.LoadTable (SpellLearnTable)
 
 	# sorcerers do not learn new spells on each level
-	if not chargen and not IWD2:
+	if not chargen and not IWD2 and not start:
 		NewSpells = [SpellLearnTable.GetValue (str(level), str(i + 1), GTV_INT) - \
 			SpellLearnTable.GetValue (str(level - diff), str(i + 1), GTV_INT) for i in range (9)]
 		if max(NewSpells) <= 0:
@@ -211,6 +212,12 @@ def OpenSpellsWindow (actor, table, level, diff, kit=0, gen=0, recommend=True, b
 	for i in range (9):
 		# also make sure we don't learn too many, which is important for sorcerers
 		PreviousPoints = SpellLearnTable.GetValue (str(level - diff), str(i + 1), GTV_INT)
+		if start:
+			# the table of a mage also has spells for the spell levels that the mage cannot cast.
+			# A new character of level 1 got the numbers of level 2, see below
+			PreviousPoints = 0
+			if SpellsToMemoTable.GetValue (str(level - diff), str(i + 1), GTV_INT) > 0:
+				PreviousPoints = SpellLearnTable.GetValue (str(max (2, level - diff)), str(i + 1), GTV_INT)
 		SpellsSelectPointsLeft[i] = SpellLearnTable.GetValue (str(level), str(i + 1), GTV_INT) - PreviousPoints
 		# a new character can be at level 1 here. In a table with more levels, the row of level 1 is
 		# for a dual-class only: a new character gets the numbers of level 2. The table of BG1 has
@@ -255,6 +262,16 @@ def OpenSpellsWindow (actor, table, level, diff, kit=0, gen=0, recommend=True, b
 				if Spellbook.HasSpell (pc, SpellBookType, i, Spells[i][CurrentIndex][0]) >= 0:
 					del Spells[i][CurrentIndex]
 					NumDeleted += 1
+
+			if start:
+				if KitMask != 0x4000 and PreviousPoints == 0:
+					SpellsSelectPointsLeft[i] += 1
+				# the character can know spells of this level from scrolls
+				SpellsSelectPointsLeft[i] = max (0, min (SpellsSelectPointsLeft[i], \
+					GetMaxSpellsPerLevel (pc) - GemRB.GetKnownSpellsCount (pc, SpellBookType, i), \
+					len ([s for s in Spells[i] if s[1]])))
+				if SpellsSelectPointsLeft[i] == 0:
+					continue
 
 			# display these spells if it's the first non-zero level
 			if AlreadyShown == 0:

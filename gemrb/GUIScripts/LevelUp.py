@@ -38,6 +38,10 @@ pc = 0
 ClassName = 0
 actor = 0
 
+# the functions that continue after ACCEPT and CANCEL, only for the start level of an imported character
+StartDone = None
+StartCancel = None
+
 # old values (so we don't add too much)
 OldStats = []		# << (stat, base value) of the stats that change before ACCEPT
 OldHPMax = 0		# << old maximum hitpoints
@@ -52,6 +56,27 @@ DeltaDSpells = 0	# << total new divine spells
 DeltaWSpells = 0	# << total new wizard spells
 
 def OpenLevelUpWindow():
+	"""Opens the level up window for the selected PC."""
+
+	global pc, StartDone, StartCancel
+
+	pc = GemRB.GameGetSelectedPCSingle ()
+	StartDone = StartCancel = None
+	ShowLevelUpWindow ()
+
+def OpenStartLevelWindow (Slot, Done, Cancel):
+	"""Opens the level up window for an imported character, before the game starts.
+
+	The character gets all the levels at once. A mage also selects spells, the same as a new character."""
+
+	global pc, StartDone, StartCancel
+
+	pc = Slot
+	StartDone = Done
+	StartCancel = Cancel
+	ShowLevelUpWindow ()
+
+def ShowLevelUpWindow ():
 	"""Sets up the level up window."""
 	import GUIREC
 
@@ -60,7 +85,7 @@ def OpenLevelUpWindow():
 	global NewSkillPoints, KitName, LevelDiff
 	global Level, Classes, NumClasses, DualSwap, IsMulti
 	global OldHPMax, OldSaves, OldLore, OldThaco, DeltaDSpells, DeltaWSpells
-	global NewDSpells, NewWSpells, OldDSpells, OldWSpells, pc, HLACount, ClassName, IsDual
+	global NewDSpells, NewWSpells, OldDSpells, OldWSpells, HLACount, ClassName, IsDual
 
 	LevelUpWindow = GemRB.LoadWindow (3, "GUIREC")
 
@@ -87,7 +112,6 @@ def OpenLevelUpWindow():
 		LUHLASelection.ForgetHLAs ()
 
 	# name
-	pc = GemRB.GameGetSelectedPCSingle ()
 	actor = Actor.Actor(pc)
 	Label = LevelUpWindow.GetControl (0x10000000+90)
 	Label.SetText (GemRB.GetPlayerName (pc))
@@ -161,7 +185,8 @@ def OpenLevelUpWindow():
 	Level = LUCommon.GetNextLevels(pc, Classes)
 	LevelDiff = LUCommon.GetLevelDiff(pc, Level)
 	# more levels wait for the next push of the button
-	LUCommon.LimitToOneLevel (Level, LevelDiff, Classes)
+	if not StartDone:
+		LUCommon.LimitToOneLevel (Level, LevelDiff, Classes)
 
 	# clear some globals, since we may get called multiple times with different classes
 	DeltaWSpells = 0
@@ -282,6 +307,13 @@ def OpenLevelUpWindow():
 			ClassName = GUICommon.GetClassRowName (Classes[c], "class")
 			MageTable = CommonTables.ClassSkills.GetValue (ClassName, "MAGESPELL", GTV_STR)
 			LUSpellSelection.OpenSpellsWindow (pc, MageTable, Level[c], LevelDiff[c], defer=True)
+		elif StartDone and LevelDiff[c] > 0:
+			MageTable = CommonTables.ClassSkills.GetValue (GUICommon.GetClassRowName (Classes[c], "class"), "MAGESPELL", GTV_STR)
+			if MageTable != "*":
+				import GUICG7
+				# the kit of a dual-class character is of the old class
+				School = 0 if IsDual else GUICG7.GetSchool (pc)
+				LUSpellSelection.OpenSpellsWindow (pc, MageTable, Level[c], LevelDiff[c], School, defer=True, start=True)
 
 def SetupCancelButton ():
 	"""Adds a button that closes the window without a level up."""
@@ -508,6 +540,9 @@ def LevelUpCancelPress ():
 		GemRB.SetPlayerStat (pc, Stat, Value)
 
 	LevelUpWindow.Close ()
+	if StartCancel:
+		StartCancel ()
+		return
 	PortraitWindow.UpdatePortraitWindow ()
 
 # save the results
@@ -558,6 +593,9 @@ def LevelUpDonePress():
 
 	if LevelUpWindow:
 		LevelUpWindow.Close()
+	if StartDone:
+		StartDone ()
+		return
 	PortraitWindow.UpdatePortraitWindow()
 	GUIREC.UpdateActorDescription (GemRB.GetView ("WIN_TOP"))
 	return
