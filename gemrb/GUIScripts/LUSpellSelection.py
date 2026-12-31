@@ -641,7 +641,8 @@ def ShowSpells ():
 
 	GemRB.SetToken("number", str(SpellsSelectPointsLeft[SpellLevel]))
 	SpellsTextArea.SetText(17250)
-	LevelLabel = SpellsWindow.GetControl (0x10000000)
+	# the title of the bg2 level up window has a different ID
+	LevelLabel = SpellsWindow.GetControl (0x10000017 if GameCheck.IsBG2 () and not chargen else 0x10000000)
 	if LevelLabel:
 		GemRB.SetToken ("SPELLLEVEL", str(SpellLevel+1))
 		LevelLabel.SetText (10345)
