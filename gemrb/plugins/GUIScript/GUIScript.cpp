@@ -1498,6 +1498,34 @@ static PyObject* GemRB_TextArea_Append(PyObject* self, PyObject* args)
 	Py_RETURN_NONE;
 }
 
+PyDoc_STRVAR(GemRB_TextArea_AppendAtTop__doc,
+	     "===== TextArea_AppendAtTop =====\n\
+\n\
+**Metaclass Prototype:** AppendAtTop (String)\n\
+\n\
+**Description:** Appends the text to the TextArea and scrolls to the start of the new text. \n\
+If the new text is shorter than the TextArea, all of it is visible.\n\
+\n\
+**Parameters:**\n\
+  * String - literal text, it could have embedded colour codes\n\
+\n\
+**Return value:** N/A\n\
+\n\
+**See also:** [TextArea_Append](TextArea_Append.md)");
+
+static PyObject* GemRB_TextArea_AppendAtTop(PyObject* self, PyObject* args)
+{
+	PyObject* pystr;
+	PARSE_ARGS(args, "OU", &self, &pystr);
+
+	TextArea* ta = GetView<TextArea>(self);
+	ABORT_IF_NULL(ta);
+
+	ta->AppendTextAtTop(PyString_AsStringObj(pystr));
+
+	Py_RETURN_NONE;
+}
+
 PyDoc_STRVAR(GemRB_TextArea_GetContentHeight__doc,
 	     "===== TextArea_GetContentHeight =====\n\
 \n\
@@ -15824,6 +15852,7 @@ static PyMethodDef GemRBInternalMethods[] = {
 	METHOD(Table_GetValue, METH_VARARGS),
 	METHOD(TextArea_Append, METH_VARARGS),
 	METHOD(Slider_SetSteps, METH_VARARGS),
+	METHOD(TextArea_AppendAtTop, METH_VARARGS),
 	METHOD(TextArea_GetContentHeight, METH_VARARGS),
 	METHOD(TextArea_ListResources, METH_VARARGS),
 	METHOD(TextArea_SetChapterText, METH_VARARGS),

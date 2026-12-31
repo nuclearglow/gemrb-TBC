@@ -156,6 +156,8 @@ public:
 
 	/** Appends a String to the current Text */
 	void AppendText(String text);
+	/** Appends the text and scrolls to its start. If the new text fits, all of it is visible. */
+	void AppendTextAtTop(String text);
 	/** Inserts a String into the current Text at pos */
 	// int InsertText(const char* text, int pos);
 

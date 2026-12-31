@@ -2006,12 +2006,10 @@ def GulpDrink (btn):
 	Window = GemRB.GetView('WINRUMOR')
 
 	TextArea = Window.GetControl (13)
-	TextArea.SetFlags (IE_GUI_TEXTAREA_AUTOSCROLL)
 	pc = GemRB.GameGetSelectedPCSingle ()
 	intox = GemRB.GetPlayerStat (pc, IE_INTOXICATION, 1)
 	if intox > 80:
-		TextArea.Append (strrefs["toodrunk"])
-		TextArea.Append ("\n\n")
+		TextArea.AppendAtTop (GemRB.GetString (strrefs["toodrunk"]) + "\n\n")
 		return
 
 	gold = GemRB.GameGetPartyGold ()
@@ -2025,8 +2023,7 @@ def GulpDrink (btn):
 	GemRB.SetPlayerStat (pc, IE_INTOXICATION, intox+Drink['Strength'])
 	text = GemRB.GetRumour (Drink['Strength'], Store['TavernRumour'])
 	if text > -1:
-		TextArea.Append (text)
-		TextArea.Append ("\n\n")
+		TextArea.AppendAtTop (GemRB.GetString (text) + "\n\n")
 	GemRB.PlaySound (DEF_DRUNK)
 	UpdateStoreRumourWindow (Window)
 	return

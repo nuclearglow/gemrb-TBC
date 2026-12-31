@@ -296,6 +296,7 @@ class GTextArea(GControl, Scrollable):
 	methods = {
 		'SetChapterText': _GemRB.TextArea_SetChapterText,
 		'Append': _GemRB.TextArea_Append,
+		'AppendAtTop': _GemRB.TextArea_AppendAtTop,
 		'GetContentHeight': _GemRB.TextArea_GetContentHeight,
 	}
 	__slots__ = ['DefaultText']
