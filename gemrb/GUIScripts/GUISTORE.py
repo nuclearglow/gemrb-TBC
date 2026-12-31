@@ -488,9 +488,6 @@ def InitStoreIdentifyWindow (Window):
 							  } )
 		Window.AliasControls ({'IDBTN' + str(x) : 8+x for x in range(ItemButtonCount)})
 
-	TextArea = Window.GetControlAlias ('IDTA')
-	TextArea.SetFlags (IE_GUI_TEXTAREA_AUTOSCROLL)
-
 	# Identify
 	LeftButton = Button = Window.GetControlAlias ('IDLBTN')
 	Button.SetText (strrefs["identify"])
@@ -1504,6 +1501,7 @@ def IdentifyPressed (Window):
 
 	# identify
 	TextArea = Window.GetControlAlias ("IDTA")
+	start = TextArea.GetContentHeight ()
 	for i in toID:
 		GemRB.ChangeStoreItem (pc, inventory_slots[i], SHOP_ID)
 		Slot = GemRB.GetSlotItem (pc, inventory_slots[i])
@@ -1513,6 +1511,8 @@ def IdentifyPressed (Window):
 		TextArea.Append("\n\n")
 		TextArea.Append(Item['ItemDescIdentified'])
 		TextArea.Append("\n\n\n")
+	# show the start of the new text
+	TextArea.ScrollTo (0, -start)
 	GemRB.GameSetPartyGold (EndGold)
 
 	UpdateStoreIdentifyWindow (Window)

@@ -1472,6 +1472,28 @@ static PyObject* GemRB_TextArea_Append(PyObject* self, PyObject* args)
 	Py_RETURN_NONE;
 }
 
+PyDoc_STRVAR(GemRB_TextArea_GetContentHeight__doc,
+	     "===== TextArea_GetContentHeight =====\n\
+\n\
+**Metaclass Prototype:** GetContentHeight ()\n\
+\n\
+**Description:** Returns the height of all the text in the TextArea, in pixels. \n\
+Text that is appended after this call starts at this height.\n\
+\n\
+**Return value:** integer\n\
+\n\
+**See also:** [TextArea_Append](TextArea_Append.md), [Scrollable_Scroll](Scrollable_Scroll.md)");
+
+static PyObject* GemRB_TextArea_GetContentHeight(PyObject* self, PyObject* args)
+{
+	PARSE_ARGS(args, "O", &self);
+
+	const TextArea* ta = GetView<TextArea>(self);
+	ABORT_IF_NULL(ta);
+
+	return PyLong_FromLong(ta->ContentHeight());
+}
+
 static inline void SetViewTooltipFromRef(View* view, ieStrRef ref)
 {
 	String string = core->GetString(ref);
@@ -15755,6 +15777,7 @@ static PyMethodDef GemRBInternalMethods[] = {
 	METHOD(Table_GetValue, METH_VARARGS),
 	METHOD(TextArea_Append, METH_VARARGS),
 	METHOD(Slider_SetSteps, METH_VARARGS),
+	METHOD(TextArea_GetContentHeight, METH_VARARGS),
 	METHOD(TextArea_ListResources, METH_VARARGS),
 	METHOD(TextArea_SetChapterText, METH_VARARGS),
 	METHOD(TextArea_SetOptions, METH_VARARGS),
