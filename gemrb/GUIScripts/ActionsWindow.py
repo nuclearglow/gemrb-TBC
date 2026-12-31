@@ -139,6 +139,8 @@ def SetupFormation (btn):
 		SetBarKeys (Button, i)
 		Button.SetVarAssoc ("Value", i)
 		Button.OnPress (lambda: SelectFormationPreset (btn.Value))
+		# a right click here must not open the list again: btn would be a button of the list
+		Button.OnRightPress (None)
 		Button.SetState (IE_GUI_BUTTON_UNPRESSED)
 	return
 
