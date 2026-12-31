@@ -99,6 +99,7 @@ def RemovePlayer (select):
 	Button.OnPress (Window.Close)
 	Button.MakeEscape()
 
+	Window.ShowModal (MODAL_SHADOW_GRAY)
 	return
 
 def CloseReformWindow ():
