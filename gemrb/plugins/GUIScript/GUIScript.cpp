@@ -13021,6 +13021,8 @@ static PyObject* SetActionIcon(Button* btn, PyObject* dict, int Index, int Funct
 
 	if (Index < 0) {
 		btn->SetImage(ButtonImage::None, nullptr);
+		// an empty place must not keep the picture of a list, the tooltip looks for it
+		btn->SetPicture(nullptr);
 		btn->SetAction(nullptr, Control::Click, GEM_MB_ACTION, 0, 1);
 		btn->SetAction(nullptr, Control::Click, GEM_MB_MENU, 0, 1);
 		btn->SetTooltip(u"");
