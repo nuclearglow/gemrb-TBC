@@ -166,7 +166,9 @@ def GetQuickLoadSlot():
 	for Game in Games:
 		SaveID = Game.GetSaveID ()
 		if SaveID == 1:
-			QuickSave = Game
+			# a save that the player named can have the same number (B497)
+			if QuickSave is None or Game.GetName ().lower () == "quick-save":
+				QuickSave = Game
 		# in the other games a normal save can have this number
 		elif SaveID == 4 and Game.GetName ().lower () == "quick-save-tob":
 			QuickSaveTOB = Game

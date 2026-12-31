@@ -256,6 +256,21 @@ static int IsQuickSaveSlot(StringView match, StringView slotname)
 	}
 	return savegameNumber;
 }
+
+static bool HasSaveName(const SaveGame& save, StringView name)
+{
+	return stricmp(MBStringFromString(save.GetName()).c_str(), name.c_str()) == 0;
+}
+
+// the numbers below this one are for the saves in savegame.2da
+static int FirstNormalSaveID()
+{
+	//probably the hardcoded slot names should be read by this object
+	//in that case 7 == size of hardcoded slot names array (savegame.2da)
+	AutoTable tab = gamedata->LoadTable("savegame", true);
+	return tab ? static_cast<int>(tab->GetRowCount()) + 1 : 7;
+}
+
 /*
  * Return true if directory Path/slotname is a potential save game
  * slot, otherwise return false.
@@ -654,8 +669,8 @@ int SaveGameIterator::CreateSaveGame(int index, bool mqs, Holder<Sprite2D> previ
 	//if index is not an existing savegame, we create a unique slotname
 	for (const auto& save : save_slots) {
 		if (save->GetSaveID() != index) continue;
-		// an old quick save can have the number of a different slot
-		if (index && core->config.MultipleQuickSaves && !IsQuickSaveSlot(slotname, save->GetSlotName())) continue;
+		// an old quick save or a save that the player named can have the number of this slot (B497)
+		if (!HasSaveName(*save, slotname)) continue;
 
 		if (core->saveGameAREExtractor.isRunningSaveGame(*save)) {
 			overrideRunning = true;
@@ -704,11 +719,14 @@ int SaveGameIterator::CreateSaveGame(Holder<SaveGame> save, StringView slotname,
 		return cannotSave;
 	}
 
-	int index;
+	int index = 0;
 	bool overrideRunning = false;
+	bool newIndex = !save;
 
 	if (save) {
 		index = save->GetSaveID();
+		// the next quick save or auto save must not replace a save that the player named (B497)
+		newIndex = index < FirstNormalSaveID() && !HasSaveName(*save, slotname);
 		if (core->saveGameAREExtractor.isRunningSaveGame(*save)) {
 			overrideRunning = true;
 
@@ -719,13 +737,10 @@ int SaveGameIterator::CreateSaveGame(Holder<SaveGame> save, StringView slotname,
 
 		DeleteSaveGame(save);
 		save.reset();
-	} else {
+	}
+	if (newIndex) {
 		//leave space for autosaves
-		//probably the hardcoded slot names should be read by this object
-		//in that case 7 == size of hardcoded slot names array (savegame.2da)
-		index = 7;
-		AutoTable tab = gamedata->LoadTable("savegame", true);
-		if (tab) index = tab->GetRowCount() + 1;
+		index = FirstNormalSaveID();
 		for (const auto& save2 : save_slots) {
 			if (save2->GetSaveID() >= index) {
 				index = save2->GetSaveID() + 1;
