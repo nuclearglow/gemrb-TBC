@@ -89,10 +89,7 @@ def ScrollBarUpdated (sb):
 			Button1.SetState (IE_GUI_BUTTON_ENABLED)
 			Button2.SetState (IE_GUI_BUTTON_ENABLED)
 			SlotName = Games[ActPos].GetName ()
-			SlotDate = Games[ActPos].GetGameDate ()
-			if GameCheck.IsBG1 ():
-				ChapterTitle = GemRB.GetString (16202 + max (0, Games[ActPos].GetChapter ()))
-				SlotDate = ChapterTitle + ". " + SlotDate
+			SlotDate = GUICommon.GetSaveTime (Games[ActPos])
 			PreviewButton.SetPicture (Games[ActPos].GetPreview())
 		else:
 			Button1.SetState (IE_GUI_BUTTON_DISABLED)

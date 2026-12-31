@@ -21,8 +21,6 @@ SaveButton = 0
 Games = ()
 CurrentPreview = None
 ScrollBar = 0
-# this lookup table is used only by bg2
-str_chapter = (48007, 48006, 16205, 16206, 16207, 16208, 16209, 71020, 71021, 71022)
 num_rows = 4
 ctrl_offset = (26, 30, 40, 0x10000008, 0x10000010, 25, 34, 3, 0x10000004, 40, 7, 8, 2)
 sav_version = 0
@@ -92,17 +90,6 @@ def OpenSaveWindow ():
 	Window.Focus ()
 	return
 
-def GetSaveTime (Pos):
-	GameDate = Games[Pos].GetGameDate ()
-	if GameCheck.IsBG2OrEE ():
-		Chapter = Games[Pos].GetChapter ()
-		if 1 <= Chapter <= len(str_chapter):
-			GameDate = GemRB.GetString (str_chapter[Chapter-1]) + " " + GameDate
-	elif GameCheck.IsBG1 ():
-		ChapterTitle = GemRB.GetString (16202 + max (0, Games[Pos].GetChapter ()))
-		GameDate = ChapterTitle + ". " + GameDate
-	return GameDate
-
 def ScrollBarPress ():
 	Window = SaveWindow
 
@@ -120,7 +107,7 @@ def ScrollBarPress ():
 
 		if ActPos < len(Games):
 			Slotname = Games[ActPos].GetName ()
-			Slottime = GetSaveTime (ActPos)
+			Slottime = GUICommon.GetSaveTime (Games[ActPos])
 			Button2.SetState (IE_GUI_BUTTON_ENABLED)
 		elif ActPos == len(Games):
 			Slotname = strs['empty']
@@ -217,7 +204,7 @@ def OpenConfirmWindow (btn):
 		Slotname = Games[Pos].GetName()
 		save_strref = strs['overwrite']
 
-		GameDate = GetSaveTime (Pos)
+		GameDate = GUICommon.GetSaveTime (Games[Pos])
 
 		if AreaPreview:
 			AreaPreview.SetPicture (Games[Pos].GetPreview())
