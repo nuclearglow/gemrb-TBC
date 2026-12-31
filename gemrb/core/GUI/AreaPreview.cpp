@@ -758,7 +758,7 @@ void AreaPreview::DrawCircle(const Area& area, const Point& viewport, const Colo
 		const bool open = area.border[i] == area.fill[i] && area.border[next] == area.fill[next];
 		mesh.Line(c.x + circleHalf.w * std::cos(a), c.y + circleHalf.h * std::sin(a),
 			  c.x + circleHalf.w * std::cos(b), c.y + circleHalf.h * std::sin(b),
-			  look.width, look.width * 0.75F, WithAlpha(open ? bright : color, open ? 230 : 120));
+			  look.width, look.width * 0.75F, WithAlpha(open ? bright : color, open ? look.line : look.line * 120 / 230));
 	}
 	mesh.Draw();
 }

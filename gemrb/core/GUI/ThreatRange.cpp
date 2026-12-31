@@ -14,7 +14,8 @@
 
 namespace GemRB {
 
-constexpr int DEFAULT_OPACITY = 25; // percent
+constexpr int DEFAULT_OPACITY = 20; // percent
+constexpr int MIN_OPACITY = 5;
 constexpr int MAX_OPACITY = 50;
 
 static const Color colorThreat(232, 40, 32, 255);
@@ -48,8 +49,11 @@ void ThreatRange::Update(const Map* area, const Actor* hovered, double zoom)
 	}
 
 	const TurnBasedCombatManager& tbc = core->tbcManager;
+	const int opacity = Clamp<int>(core->GetDictionary().Get("TB Threat Range Opacity", DEFAULT_OPACITY), MIN_OPACITY, MAX_OPACITY);
 	AreaPreview::CircleLook look;
-	look.clear = AreaPreview::GetClear(100 - Clamp<int>(core->GetDictionary().Get("TB Threat Range Opacity", DEFAULT_OPACITY), 0, MAX_OPACITY));
+	look.clear = AreaPreview::GetClear(100 - opacity);
+	// the circle is only a hint: the border is as faint as the fill
+	look.line = opacity * 2.55F;
 	// not thinner on the screen when the map is small
 	look.width = 1 / std::min(1.0, zoom);
 	look.light = 0.1F;

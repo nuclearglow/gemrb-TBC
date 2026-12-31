@@ -222,8 +222,8 @@ def Sections ():
 		Box ("Full lightning path", "Show Lightning Bolt full path", "The full way of a lightning bolt shows, with each bounce."),
 		Choice ("Threat range", "TB Threat Range", "A red circle shows how far a creature can make opportunity attacks. On hover: only with the mouse on the creature or on its portrait.", 2,
 			((2, "On"), (1, "On hover"), (0, "Off")), hidden = noThreat),
-		Slider ("Threat range opacity", "TB Threat Range Opacity", "How strongly the red colour fills the circle. At 0, only the border shows.", 25, 0, 50, 5,
-			show = lambda value: "%d %%" % value, hidden = noThreat),
+		Slider ("Threat range opacity", "TB Threat Range Opacity", "How strong the red colour of the circle and of its border is.", 20, 5, 50, 5,
+			show = lambda value: "%d %%" % max (5, value), hidden = noThreat),
 	]) + _Group ("Messages", [
 		Box ("Enemy actions", "TB Enemy Action Log", "The log tells what an enemy does in a turn-based fight, for example an attack, a spell or a retreat. This does not change the lines of damage and conditions.", 1),
 		Choice ("Saving throws", "TB Saving Throw Log", "The saving throws of a turn-based fight in the log. Result: only saved or failed. Numbers: also the roll and the necessary number.", 2,

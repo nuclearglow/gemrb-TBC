@@ -90,6 +90,7 @@ public:
 		float clear = 1.0F; // the fill: 1 usual, 0 solid, 2 no fill
 		float width = 1.0F; // the solid part of the border, pixels of the map
 		float light = 0.35F; // the part of white in the border
+		float line = 230; // the alpha of the border
 		bool turning = false; // the border has long parts that turn slowly, as the border of a cloud
 	};
 	/** A circle on the ground without a spell. empty: no fill */
