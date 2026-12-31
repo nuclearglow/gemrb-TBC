@@ -1222,8 +1222,13 @@ static void SetBaseHP(Actor* actor, ieDword hp)
 
 static void pcf_hitpoint(Actor* actor, ieDword oldValue, ieDword hp)
 {
+	// a dead actor has no hp, and healing or damage does not change that
+	if (actor->GetInternalFlag() & IF_REALLYDIED) {
+		SetBaseHP(actor, 0);
+		actor->Modified[IE_HITPOINTS] = 0;
+		return;
+	}
 	if (actor->Timers.checkHP == 2) return;
-	if (actor->GetInternalFlag() & IF_REALLYDIED) return;
 
 	int maxhp = (signed) actor->GetSafeStat(IE_MAXHITPOINTS);
 	// ERWAN.CRE from Victor's Improvement Pack has a max of 0 and still survives, grrr
@@ -1236,12 +1241,12 @@ static void pcf_hitpoint(Actor* actor, ieDword oldValue, ieDword hp)
 		hp = minhp;
 	}
 	if ((signed) hp <= 0) {
-		actor->Die(nullptr);
-	} else {
-		// in testing it popped up somewhere between 39% and 25.3% (single run) -> 1/3
-		if (signed(3 * oldValue) > maxhp && signed(3 * hp) < maxhp) {
-			actor->VerbalConstant(Verbal::Hurt, gamedata->GetVBData("SPECIAL_COUNT"), DS_QUEUE);
-		}
+		actor->Die(nullptr); // sets the hp to 0
+		return;
+	}
+	// in testing it popped up somewhere between 39% and 25.3% (single run) -> 1/3
+	if (signed(3 * oldValue) > maxhp && signed(3 * hp) < maxhp) {
+		actor->VerbalConstant(Verbal::Hurt, gamedata->GetVBData("SPECIAL_COUNT"), DS_QUEUE);
 	}
 
 	SetBaseHP(actor, hp);
@@ -3229,7 +3234,9 @@ void Actor::RefreshHP()
 
 	// temporary con bonuses also modify current HP; this can kill! (EE behavior)
 	// but skip on game load, while old bonuses are still re-applied
-	if (!(BaseStats[IE_STATE_ID] & STATE_DEAD) && Timers.checkHP != 2 && bonus != Timers.lastConBonus) {
+	// a dying actor gets the dead state only after the animation
+	bool dead = BaseStats[IE_STATE_ID] & STATE_DEAD || InternalFlags & IF_REALLYDIED;
+	if (!dead && Timers.checkHP != 2 && bonus != Timers.lastConBonus) {
 		SetBaseHP(this, BaseStats[IE_HITPOINTS] + bonus - Timers.lastConBonus);
 	}
 	Timers.lastConBonus = bonus;
@@ -6180,6 +6187,10 @@ void Actor::Die(Scriptable* killer, bool grantXP)
 	//JUSTDIED will be removed after the first script check
 	//otherwise it is the same as REALLYDIED
 	InternalFlags |= IF_REALLYDIED | IF_JUSTDIED;
+	// a death without damage keeps the hp, damage can make them negative
+	SetBaseHP(this, 0);
+	Modified[IE_HITPOINTS] = 0;
+	if (InParty) core->SetEventFlag(EF_PORTRAIT);
 	//remove IDLE so the actor gets a chance to die properly
 	InternalFlags &= ~IF_IDLE;
 
