@@ -50,6 +50,7 @@ IE_GUI_BUTTON_NO_TOOLTIP      = 0x00800000 # disable the tooltip
 
 #label flags
 IE_GUI_LABEL_USE_COLOR = 1
+IE_GUI_LABEL_FULL_LINES = 2 # print only full lines, and "..." at the end of a text that is too long
 
 #scrollbar flags
 IE_GUI_SCROLLBAR_DEFAULT = 0x00000040   # mousewheel triggers it (same value as default button)

@@ -29,10 +29,13 @@ class GEM_EXPORT Label : public Control {
 private:
 	/** Draws the Control on the Output Display */
 	void DrawSelf(const Region& drawFrame, const Region& clip) override;
+	/** The part of the text that fits in full lines */
+	String FittingText(const Size& size) const;
 
 public:
 	enum LabelFlags {
-		UseColor = 1 // when set the label is prented with the PrintColors
+		UseColor = 1, // when set the label is prented with the PrintColors
+		FullLines = 2 // print only full lines, and "..." at the end of a text that is too long
 	};
 
 	Label(const Region& frame, Holder<Font> font, const String& string);

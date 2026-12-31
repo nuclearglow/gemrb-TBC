@@ -74,6 +74,8 @@ def InitMapWindow (Window):
 	# Map Control
 	if Label:
 		Label.SetText ("")
+		if not GameCheck.IsPST (): # an edit field in PST
+			Label.SetFlags (IE_GUI_LABEL_FULL_LINES, OP_OR)
 		Map = Window.ReplaceSubview(2, IE_GUI_MAP, Label)
 	else:
 		Map = Window.ReplaceSubview(2, IE_GUI_MAP)

@@ -8,6 +8,8 @@
 
 #include "Interface.h"
 
+#include "Strings/String.h"
+
 namespace GemRB {
 
 Label::Label(const Region& frame, Holder<Font> fnt, const String& string)
@@ -25,13 +27,48 @@ Label::Label(const Region& frame, Holder<Font> fnt, const String& string)
 void Label::DrawSelf(const Region& rgn, const Region& /*clip*/)
 {
 	if (font && Text.length()) {
+		const String& text = (flags & FullLines) ? FittingText(rgn.size) : Text;
 		if (flags & UseColor) {
-			font->Print(rgn, Text, Alignment, colors);
+			font->Print(rgn, text, Alignment, colors);
 		} else {
-			font->Print(rgn, Text, Alignment);
+			font->Print(rgn, text, Alignment);
 		}
 	}
 }
+
+String Label::FittingText(const Size& size) const
+{
+	const String dots = u"...";
+	const int maxLines = std::max(1, size.h / font->LineHeight);
+	String fitting;
+	size_t pos = 0;
+	for (int i = 1; pos < Text.length(); ++i) {
+		String line = Text.substr(pos, Text.find(u'\n', pos) - pos);
+		Font::StringSizeMetrics metrics = { Size(size.w, font->LineHeight), 0, 0, true };
+		font->StringSize(line, &metrics);
+		if (metrics.numChars < line.length()) {
+			line.resize(metrics.numChars);
+		}
+		pos = Text.find_first_not_of(WHITESPACE_STRING_W, pos + line.length());
+		RTrim(line);
+
+		if (pos == String::npos) {
+			return fitting + line;
+		}
+		if (i == maxLines) {
+			// make room for the dots: remove words, or letters if there is only one word
+			while (!line.empty() && font->StringSize(line + dots).w > size.w) {
+				const size_t space = line.find_last_of(u' ');
+				line.resize(space == String::npos ? line.length() - 1 : space);
+				RTrim(line);
+			}
+			return fitting + line + dots;
+		}
+		fitting += line + u'\n';
+	}
+	return fitting;
+}
+
 /** This function sets the actual Label Text */
 void Label::SetText(String string)
 {
