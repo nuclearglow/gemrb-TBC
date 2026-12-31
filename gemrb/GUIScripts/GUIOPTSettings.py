@@ -179,7 +179,8 @@ class SettingsWindow:
 	# --- what shows ---
 
 	def Settings (self):
-		return self.sections[self.section][1]
+		"""The settings of the section that show now."""
+		return [setting for setting in self.sections[self.section][1] if not (setting.hidden and setting.hidden ())]
 
 	def IsGrid (self):
 		"""A section of boxes with more settings than rows shows two columns."""
@@ -405,7 +406,7 @@ class SettingsWindow:
 		text.SetFont ("MSGLOG14", 0)
 		text.SetColor (TEXT)
 		text.SetText ("[color=ffd68c]Set the defaults again?[/color]\n\nThis section: %s.\nAll settings: each section. The keys do not change.\n\nCancel in the settings window undoes this." % self.sections[self.section][0])
-		answers = (("This section", lambda: self.Answer ([self.Settings ()])),
+		answers = (("This section", lambda: self.Answer ([self.sections[self.section][1]])),
 			("All settings", lambda: self.Answer ([settings for name, settings in self.sections])),
 			("Keep mine", lambda: self.Answer ()))
 		for i, ((x, y, w), (label, action)) in enumerate (zip (((44, 190, 270), (48, 221, 263), (67, 252, 228)), answers)):

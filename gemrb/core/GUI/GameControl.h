@@ -24,6 +24,7 @@
 #include "GUI/EventMgr.h"
 #include "GUI/GameControlDefs.h"
 #include "GUI/LootCircle.h"
+#include "GUI/ThreatRange.h"
 #include "GUI/ZoomView.h"
 #include "Video/Video.h"
 
@@ -119,6 +120,7 @@ private:
 	ieDword buttonCaster = 0;
 	CloudBorders cloudBorders;
 	LootCircle lootCircle;
+	ThreatRange threatRange;
 	// outside turn-based mode: the walk to the place of the cast
 	TurnBasedRouteKey castRouteKey;
 	TurnBasedRoute castRoute;
@@ -206,6 +208,7 @@ private:
 	void StartAreaPreview();
 	void UpdateAreaPreview();
 	void UpdateLootCircle();
+	void UpdateThreatRange();
 	void UpdateAttackPreview();
 	void WarnPortraits();
 	void DrawZoomedMap(Map* area, uint32_t debugFlags, const Region& clip);
@@ -293,6 +296,7 @@ public:
 	}
 	const CloudBorders& GetCloudBorders() const { return cloudBorders; }
 	const LootCircle& GetLootCircle() const { return lootCircle; }
+	const ThreatRange& GetThreatRange() const { return threatRange; }
 	/** A script removed the object below the mouse. */
 	void ForgetHoverObject() { overMe = nullptr; }
 	/** Shows the area of a spell or an item that starts at once: the mouse is on its button. */

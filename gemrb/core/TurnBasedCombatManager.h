@@ -428,6 +428,12 @@ public:
 	// Check if attacker can make an opportunity attack against target in this round
 	bool CanMakeOpportunityAttack(const Actor* attacker, const Actor* target) const;
 
+	// Check if the actor can make an opportunity attack now, against a creature that comes into its reach
+	bool HasThreatRange(const Actor* actor) const;
+
+	// Check if target is an enemy that the actor sees in its melee reach
+	bool IsInThreatRange(const Actor* actor, const Actor* target) const;
+
 	// A spell, a shot, a wand or a scroll gives the enemies in reach a free attack (docs/RULES.md, B85, B115)
 	bool ActionsProvoke() const { return rules.freeAttacks == TurnRules::FreeAttacks::All; }
 

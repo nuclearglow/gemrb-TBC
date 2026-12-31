@@ -71,6 +71,8 @@ public:
 	static TBCLaneLayout CurrentLayout();
 	// The small icon of the spell that an actor with the status "Casting" casts, else nullptr.
 	static Holder<Sprite2D> CastingSpellIcon(const Actor* actor);
+	// The actor of the slot at this point of the screen, else nullptr
+	static const Actor* ActorAt(const Point& pos);
 	// Move a lane with arrows by a number of slots. Negative: show the slots at the left.
 	static void ScrollLane(int steps);
 

@@ -3958,6 +3958,36 @@ static PyObject* GemRB_GetAreaPreview(PyObject* /*self*/, PyObject* args)
 	return AreaPreviewState(preview);
 }
 
+PyDoc_STRVAR(GemRB_GetThreatRange__doc,
+	     "===== GetThreatRange =====\n\
+\n\
+**Prototype:** GemRB.GetThreatRange ()\n\
+\n\
+**Description:** Returns the red circles that show the reach of the free attacks now. Tests use this.\n\
+\n\
+**Return value:** a list of dictionaries: id of the creature, centre, half (half of the width and of the height),\n\
+marks (global IDs of the marked enemies)\n\
+");
+
+static PyObject* GemRB_GetThreatRange(PyObject* /*self*/, PyObject* /*args*/)
+{
+	GET_GAMECONTROL();
+	PyObject* list = PyList_New(0);
+	for (const auto& circle : gc->GetThreatRange().GetCircles()) {
+		PyObject* marks = PyList_New(0);
+		for (ieDword id : circle.marks) {
+			PyObject* mark = PyLong_FromLong(id);
+			PyList_Append(marks, mark);
+			Py_DECREF(mark);
+		}
+		PyObject* item = Py_BuildValue("{s:i,s:(ii),s:(ii),s:N}", "id", circle.id, "centre", circle.centre.x, circle.centre.y,
+					       "half", circle.half.w, circle.half.h, "marks", marks);
+		PyList_Append(list, item);
+		Py_DECREF(item);
+	}
+	return list;
+}
+
 PyDoc_STRVAR(GemRB_GetCloudBorders__doc,
 	     "===== GetCloudBorders =====\n\
 \n\
@@ -15635,6 +15665,7 @@ static PyMethodDef GemRBMethods[] = {
 	METHOD(GetAreaHits, METH_NOARGS),
 	METHOD(GetAreaPreview, METH_VARARGS),
 	METHOD(GetCloudBorders, METH_NOARGS),
+	METHOD(GetThreatRange, METH_NOARGS),
 	METHOD(ShowButtonArea, METH_VARARGS),
 	METHOD(SetTurnBasedScrollOffset, METH_VARARGS),
 	METHOD(GetMouseScrollSpeed, METH_NOARGS),

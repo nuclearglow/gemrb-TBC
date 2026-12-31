@@ -124,6 +124,7 @@ FILE(GLOB gemrb_core_LIB_SRCS
 	GUI/TextSystem/Font.cpp
 	GUI/TextSystem/GemMarkup.cpp
 	GUI/TextSystem/TextContainer.cpp
+	GUI/ThreatRange.cpp
 	GUI/Tooltip.cpp
 	GUI/View.cpp
 	GUI/Window.cpp

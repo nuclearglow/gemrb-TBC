@@ -89,10 +89,19 @@ public:
 	struct CircleLook {
 		float clear = 1.0F; // the fill: 1 usual, 0 solid, 2 no fill
 		float width = 1.0F; // the solid part of the border, pixels of the map
+		float light = 0.35F; // the part of white in the border
 		bool turning = false; // the border has long parts that turn slowly, as the border of a cloud
 	};
 	/** A circle on the ground without a spell. empty: no fill */
 	void ShowCircle(const Map* map, const Point& at, int radius, const Color& color, bool empty, const CircleLook& look);
+	/** half: half of the width and of the height, pixels of the map */
+	void ShowCircle(const Map* map, const Point& at, const Size& half, const Color& color, bool empty, const CircleLook& look);
+	/** The value of CircleLook::clear for a fill with this transparency. 100 percent: only the border */
+	static float GetClear(int percent);
+	/** The party knows that this creature is there */
+	static bool IsKnown(const Map* map, const Actor* actor);
+	/** A faint mark around the feet circle of a creature. pos: on the screen of the map, feet: the size of the feet circle */
+	static void DrawFaintMark(const Point& pos, int feet, const Color& color);
 	bool IsVisible() const { return visible && IsActive(); }
 	/** Below the creatures */
 	void Draw(const Point& viewport) const;
@@ -130,6 +139,7 @@ private:
 	bool fullPath = false; // show a bolt also after its first bounce from a wall
 	bool alone = false; // a circle without a spell, look is its look
 	CircleLook look;
+	Size circleHalf; // only for a circle without a spell
 
 	bool Start(const ResRef& name);
 	template<typename Effects>

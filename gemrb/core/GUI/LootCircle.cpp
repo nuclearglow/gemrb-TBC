@@ -26,7 +26,6 @@ namespace GemRB {
 constexpr int EDGE = 3; // pixels
 constexpr int HOVER_FEET = 15; // a large body is over a point that is this far from its pile
 constexpr size_t MAX_EDGES = 200;
-constexpr float USUAL_TRANSPARENCY = 73.3F; // percent, the average of the fill of a spell area without the moving waves
 
 static const Color colorCircle(255, 200, 60, 255);
 
@@ -34,8 +33,7 @@ static const Color colorCircle(255, 200, 60, 255);
 static float GetClear(int percent)
 {
 	if (percent < 50 || percent > 100 || percent % 5) percent = 80;
-	if (percent <= USUAL_TRANSPARENCY) return percent / USUAL_TRANSPARENCY;
-	return 1 + (percent - USUAL_TRANSPARENCY) / (100 - USUAL_TRANSPARENCY);
+	return AreaPreview::GetClear(percent);
 }
 
 // for each LootRow::Side

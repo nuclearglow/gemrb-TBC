@@ -1937,29 +1937,17 @@ bool TBCPanelControl::HitTest(const Point& p) const
 	return lane.PointInside(pos);
 }
 
-String TBCPanelControl::TooltipText() const
+const Actor* TBCPanelControl::ActorAt(const Point& pos)
 {
-	GameControl* gc = core->GetGameControl();
-	if (!gc) return View::TooltipText();
-	if (!core->IsTurnBased() || core->tbcManager.pause_before_fight) {
-		return gc->TooltipText();
-	}
+	if (!core->IsTurnBased() || core->tbcManager.pause_before_fight) return nullptr;
 
-	Point pos = gc->ScreenMousePos();
 	if (Art().ok) {
-		TBCLaneLayout layout = CurrentLayout();
-		for (const auto& slot : layout.slots) {
+		for (const auto& slot : CurrentLayout().slots) {
 			Region frame = slot.picture;
 			frame.ExpandAllSides(FRAME_IN);
-			if (frame.PointInside(pos)) {
-				return GameControl::ActorTooltipText(core->tbcManager.initiatives[slot.list][slot.index].actor);
-			}
+			if (frame.PointInside(pos)) return core->tbcManager.initiatives[slot.list][slot.index].actor;
 		}
-		// The bar and the plate cover the map: no map tooltip there.
-		if (layout.bar.PointInside(pos) || (!layout.plate.size.IsInvalid() && layout.plate.PointInside(pos))) {
-			return String();
-		}
-		return gc->TooltipText();
+		return nullptr;
 	}
 
 	int screenWidth = core->config.Width;
@@ -1972,11 +1960,26 @@ String TBCPanelControl::TooltipText() const
 		for (size_t slot = 0; slot < shown.size(); slot++) {
 			Actor* actor = core->tbcManager.initiatives[list][shown[slot]].actor;
 			Region slotRegion(Point(SlotX(xOffset, slot), SlotY(IsCurrentActorSlot(actor, list))), Size(PORTRAIT_WIDTH, SLOT_HEIGHT));
-			if (slotRegion.PointInside(pos)) {
-				return GameControl::ActorTooltipText(actor);
-			}
+			if (slotRegion.PointInside(pos)) return actor;
 		}
-		xOffset += static_cast<int>(ShownSlots(list).size()) * SLOT_WIDTH + LIST_SEPARATOR;
+		xOffset += static_cast<int>(shown.size()) * SLOT_WIDTH + LIST_SEPARATOR;
+	}
+	return nullptr;
+}
+
+String TBCPanelControl::TooltipText() const
+{
+	GameControl* gc = core->GetGameControl();
+	if (!gc) return View::TooltipText();
+
+	const Point pos = gc->ScreenMousePos();
+	if (const Actor* actor = ActorAt(pos)) return GameControl::ActorTooltipText(actor);
+	// The bar and the plate cover the map: no map tooltip there.
+	if (core->IsTurnBased() && !core->tbcManager.pause_before_fight && Art().ok) {
+		TBCLaneLayout layout = CurrentLayout();
+		if (layout.bar.PointInside(pos) || (!layout.plate.size.IsInvalid() && layout.plate.PointInside(pos))) {
+			return String();
+		}
 	}
 	return gc->TooltipText();
 }

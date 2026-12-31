@@ -377,9 +377,10 @@ static int OpportunityAttackLimit(const Actor* actor)
 	return (warrior ? 3 : 1) + static_cast<int>(actor->GetXPLevel(true)) / 5;
 }
 
-bool TurnBasedCombatManager::CanMakeOpportunityAttack(const Actor* attacker, const Actor* target) const
+// The part of the rule that is the same for each target
+static bool HasOpportunityAttack(const TurnBasedCombatManager& tbc, const Actor* attacker)
 {
-	if (rules.freeAttacks == TurnRules::FreeAttacks::Off || attacker->AuraCooldown) {
+	if (tbc.rules.freeAttacks == TurnRules::FreeAttacks::Off || attacker->AuraCooldown) {
 		return false;
 	}
 	// The attack ends Sanctuary, Invisibility and Hide in Shadows. A protected party member does not
@@ -387,61 +388,75 @@ bool TurnBasedCombatManager::CanMakeOpportunityAttack(const Actor* attacker, con
 	if (attacker->IsInExtendedParty() && attacker->IsInvisibleTo(nullptr)) {
 		return false;
 	}
-	int count = 0;
-	for (const auto& attack : opportunityAttacks) {
-		if (attack.first != attacker->GetGlobalID()) {
-			continue;
-		}
-		// one opportunity attack against one opponent in each round
-		if (attack.second == target->GetGlobalID()) {
-			return false;
-		}
-		count++;
-	}
+	const auto& attacks = tbc.opportunityAttacks;
+	const auto count = std::count_if(attacks.begin(), attacks.end(), [attacker](const std::pair<ieDword, ieDword>& attack) {
+		return attack.first == attacker->GetGlobalID();
+	});
 	return count < OpportunityAttackLimit(attacker);
+}
+
+// The body and the weapon permit an opportunity attack
+static bool CanStrike(const Actor* attacker)
+{
+	// can attack?
+	if (attacker->GetStance() == IE_ANI_DIE ||
+	    attacker->GetStance() == IE_ANI_TWITCH ||
+	    attacker->GetStance() == IE_ANI_SLEEP ||
+	    attacker->GetStance() == IE_ANI_CAST) {
+		return false;
+	}
+	// can move?
+	if (attacker->Immobile() ||
+	    (attacker->Modified[IE_STATE_ID] & (STATE_CANTMOVE | STATE_PANIC)) ||
+	    (attacker->GetBase(IE_STATE_ID) & (STATE_CANTMOVE | STATE_PANIC))) {
+		return false;
+	}
+	// melee weapon only
+	const ITMExtHeader* header = attacker->GetWeapon(false);
+	return !header || header->AttackType == ITEM_AT_MELEE;
+}
+
+// The attacker sees an enemy
+static bool SeesEnemy(const Actor* attacker, const Actor* target)
+{
+	// enemy?
+	if (attacker == target || (target->IsPC() && attacker->IsPC()) || EARelation(target, attacker) != EAR_HOSTILE) {
+		return false;
+	}
+	// current area?
+	if (attacker->GetCurrentArea() != target->GetCurrentArea()) {
+		return false;
+	}
+	// can see?
+	return !target->IsInvisibleTo(attacker) && CanSee(attacker, target, true, 0);
+}
+
+bool TurnBasedCombatManager::CanMakeOpportunityAttack(const Actor* attacker, const Actor* target) const
+{
+	// one opportunity attack against one opponent in each round
+	const auto attack = std::make_pair(attacker->GetGlobalID(), target->GetGlobalID());
+	return HasOpportunityAttack(*this, attacker) &&
+		std::find(opportunityAttacks.begin(), opportunityAttacks.end(), attack) == opportunityAttacks.end();
+}
+
+bool TurnBasedCombatManager::HasThreatRange(const Actor* actor) const
+{
+	// a neutral creature has no enemies
+	const ieDword side = actor->GetStat(IE_EA);
+	if (side > EA_GOODCUTOFF && side < EA_EVILCUTOFF) return false;
+	return !IsDead(actor) && CanStrike(actor) && HasOpportunityAttack(*this, actor);
+}
+
+bool TurnBasedCombatManager::IsInThreatRange(const Actor* actor, const Actor* target) const
+{
+	return !IsDead(target) && SeesEnemy(actor, target) && WithinPersonalRange(actor, target, actor->GetWeaponRange(false));
 }
 
 bool TurnBasedCombatManager::ReadyForOpportunityAttack(Actor* enemy, Actor* target) const
 {
-	if (!enemy || enemy == target) {
-		return false;
-	}
-	if (target->IsPC() && enemy->IsPC()) {
-		return false;
-	}
-	// enemy?
-	if (EARelation(target, enemy) != EAR_HOSTILE) {
-		return false;
-	}
-	// can attack?
-	if (enemy->GetStance() == IE_ANI_DIE ||
-	    enemy->GetStance() == IE_ANI_TWITCH ||
-	    enemy->GetStance() == IE_ANI_SLEEP ||
-	    enemy->GetStance() == IE_ANI_CAST) {
-		return false;
-	}
-	// can move?
-	if (enemy->Immobile() ||
-	    (enemy->Modified[IE_STATE_ID] & (STATE_CANTMOVE | STATE_PANIC)) ||
-	    (enemy->GetBase(IE_STATE_ID) & (STATE_CANTMOVE | STATE_PANIC))) {
-		return false;
-	}
-	// current area?
-	if (enemy->GetCurrentArea() != target->GetCurrentArea()) {
-		return false;
-	}
-	// can see?
-	if (target->IsInvisibleTo(enemy) || !CanSee(enemy, target, true, 0)) {
-		return false;
-	}
-	// melee weapon only
-	const ITMExtHeader* header = enemy->GetWeapon(false);
-	if (header && header->AttackType != ITEM_AT_MELEE) {
-		return false;
-	}
 	// The attack is free: the enemy needs no attack of the round, only an opportunity attack
 	// that is left (docs/RULES.md, B33).
-	return CanMakeOpportunityAttack(enemy, target);
+	return enemy && CanStrike(enemy) && SeesEnemy(enemy, target) && CanMakeOpportunityAttack(enemy, target);
 }
 
 bool TurnBasedCombatManager::ProvokeByAction(Actor* actor)

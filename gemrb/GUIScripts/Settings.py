@@ -41,6 +41,7 @@ class Setting:
 		self.shows = () # choice: the values that only show, a click does not select them
 		self.apply = None # makes a new value work at once
 		self.available = None # the setting shows only if this gives True
+		self.hidden = None # the setting does not show while this gives True. A different setting can change it.
 		self.locked = None # the player cannot change it if this gives True
 		for name, value in more.items ():
 			setattr (self, name, value)
@@ -155,6 +156,7 @@ def Sections ():
 	ap = "Auto Pause State"
 	log = "Effect Text Level"
 	gui = "GUIEnhancements"
+	noThreat = lambda: GemRB.GetVar ("TB Opportunity Attacks") == 0
 
 	general = [
 		Slider ("Difficulty", "Difficulty Level", "Strength of enemies and damage to the party.", 2, 0, 4, 1,
@@ -218,6 +220,10 @@ def Sections ():
 		Box ("Show spell areas", "Show Spell Areas", "The area of a spell or a weapon shows while you select the target. Clouds have a border.", 1),
 		Box ("Fancy spell areas", "Fancy Spell Area Effect", "Slow waves of colour fill the area of a spell."),
 		Box ("Full lightning path", "Show Lightning Bolt full path", "The full way of a lightning bolt shows, with each bounce."),
+		Choice ("Threat range", "TB Threat Range", "A red circle shows how far a creature can make opportunity attacks. On hover: only with the mouse on the creature or on its portrait.", 2,
+			((2, "On"), (1, "On hover"), (0, "Off")), hidden = noThreat),
+		Slider ("Threat range opacity", "TB Threat Range Opacity", "How strongly the red colour fills the circle. At 0, only the border shows.", 25, 0, 50, 5,
+			show = lambda value: "%d %%" % value, hidden = noThreat),
 	]) + _Group ("Messages", [
 		Box ("Enemy actions", "TB Enemy Action Log", "The log tells what an enemy does in a turn-based fight, for example an attack, a spell or a retreat. This does not change the lines of damage and conditions.", 1),
 		Choice ("Saving throws", "TB Saving Throw Log", "The saving throws of a turn-based fight in the log. Result: only saved or failed. Numbers: also the roll and the necessary number.", 2,

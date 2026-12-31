@@ -27,6 +27,7 @@
 
 #include "GUI/Button.h"
 #include "GUI/EventMgr.h"
+#include "GUI/TBCPanelControl.h"
 #include "GUI/TextArea.h"
 #include "GUI/WindowManager.h"
 #include "GameScript/GSUtils.h"
@@ -483,6 +484,10 @@ void GameControl::WillDraw(const Region& /*drawFrame*/, const Region& /*clip*/)
 		Perf::Zone zone("lootcircle");
 		UpdateLootCircle();
 	}
+	{
+		Perf::Zone zone("threatrange");
+		UpdateThreatRange();
+	}
 
 	bool update_scripts = !(DialogueFlags & DF_FREEZE_SCRIPTS);
 
@@ -725,6 +730,17 @@ bool GameControl::IsMouseOnTargetPortrait() const
 	return lastActorID && core->GetWindowManager()->GetHoverWindow() == GemRB::GetWindow(0, "PORTWIN");
 }
 
+// The creature at this point of the map. Party members also if they are invisible.
+static Actor* FindActorAt(const Map* area, const Point& p)
+{
+	Actor* actor = area->GetActor(p, GA_NO_DEAD | GA_NO_UNSCHEDULED);
+	// In turn-based mode, the body of a creature is also a target, not only the circle at its feet
+	if (!actor && core->IsTurnBased()) {
+		actor = area->GetActorBySprite(p, GA_NO_DEAD | GA_NO_UNSCHEDULED);
+	}
+	return actor;
+}
+
 // TBC: only in the turn of a party member: not in the turn of an enemy, not in an opportunity attack
 static bool WaitsForOrder(const Actor* actor, const Map* area)
 {
@@ -956,6 +972,27 @@ void GameControl::UpdateLootCircle()
 	}
 }
 
+// The red circles in a turn-based fight. The mouse can be on the creature, on its portrait in the turn order lane,
+// or on its portrait in the right bar.
+void GameControl::UpdateThreatRange()
+{
+	const Map* area = CurrentArea();
+	if (!area || InDialog() || screenFlags.Test(ScreenFlags::Cutscene)) {
+		threatRange.Update(nullptr, nullptr, 1);
+		return;
+	}
+	const Actor* hovered = nullptr;
+	if (ThreatRange::GetShow() == ThreatRange::Show::Hover) {
+		if (IsMouseOnTargetPortrait()) {
+			hovered = GetLastActor();
+		} else if (core->GetWindowManager()->GetHoverWindow() == GetWindow()) {
+			const View* panel = SubviewAt(ConvertPointFromScreen(screenMousePos));
+			hovered = panel ? (dynamic_cast<const TBCPanelControl*>(panel) ? TBCPanelControl::ActorAt(screenMousePos) : nullptr) : FindActorAt(area, GameMousePos());
+		}
+	}
+	threatRange.Update(area, hovered, Zoom());
+}
+
 void GameControl::UpdateAreaPreview()
 {
 	Map* area = CurrentArea();
@@ -1068,6 +1105,7 @@ void GameControl::DrawTurnBasedRoute() const
 
 void GameControl::DrawTargetReticles() const
 {
+	threatRange.Draw(viewport.origin);
 	cloudBorders.Draw(viewport.origin);
 	GetAreaPreview().Draw(viewport.origin);
 	lootCircle.Draw(viewport.origin);
@@ -2011,12 +2049,7 @@ void GameControl::UpdateLastActor(const Point& screenPos)
 
 	// GameMousePos() can have the position of the previous event here: OnGlobalMouseMove runs after OnMouseOver
 	Point gameMousePos = ConvertPointToMap(screenPos);
-	// let us target party members even if they are invisible
-	lastActor = area->GetActor(gameMousePos, GA_NO_DEAD | GA_NO_UNSCHEDULED);
-	// In turn-based mode, the body of a creature is also a target, not only the circle at its feet
-	if (!lastActor && core->IsTurnBased()) {
-		lastActor = area->GetActorBySprite(gameMousePos, GA_NO_DEAD | GA_NO_UNSCHEDULED);
-	}
+	lastActor = FindActorAt(area, gameMousePos);
 	if (lastActor && lastActor->Modified[IE_EA] >= EA_CONTROLLED) {
 		// A creature is visible when its feet are visible (see Map::DrawMap). The point under the mouse can be in the fog.
 		if (!lastActor->ValidTarget(targetTypes) || !area->IsVisible(lastActor->Pos)) {

@@ -31,6 +31,7 @@ constexpr int RAYS = 144;
 constexpr int BANDS = 6;
 constexpr int SCREEN_FEET = 100; // a larger circle has no fill: it covers the full screen
 constexpr float LINE_HALF = 9; // pixels
+constexpr float USUAL_TRANSPARENCY = 73.3F; // percent, the average of the fill of a spell area without the moving waves
 // The long parts of a border that turns, in rays: the length with the gap, the length of the line, the speed for each second
 constexpr int DASH = 12;
 constexpr int DASH_LINE = 9;
@@ -428,7 +429,18 @@ void AreaPreview::BuildShape(Area& area, const Projectile& pro, const Map* map, 
 	}
 }
 
+float AreaPreview::GetClear(int percent)
+{
+	if (percent <= USUAL_TRANSPARENCY) return percent / USUAL_TRANSPARENCY;
+	return 1 + (percent - USUAL_TRANSPARENCY) / (100 - USUAL_TRANSPARENCY);
+}
+
 void AreaPreview::ShowCircle(const Map* map, const Point& at, int radius, const Color& color, bool empty, const CircleLook& newLook)
+{
+	ShowCircle(map, at, Size(radius * 16, radius * 12), color, empty, newLook);
+}
+
+void AreaPreview::ShowCircle(const Map* map, const Point& at, const Size& half, const Color& color, bool empty, const CircleLook& newLook)
 {
 	alone = true;
 	look = newLook;
@@ -439,22 +451,22 @@ void AreaPreview::ShowCircle(const Map* map, const Point& at, int radius, const 
 	fancy = core->GetDictionary().Get("Fancy Spell Area Effect", 0) != 0;
 	areas.resize(1);
 	Area& area = areas[0];
-	area.radius = radius;
+	area.radius = half.w / 16;
 	area.color = color;
 	area.centre = at;
+	circleHalf = half;
 	area.border.clear();
 	area.fill.clear();
 	const bool walls = !bool(map->GetBlocked(at) & PathMapFlags::SIDEWALL);
 	for (int i = 0; i < RAYS; ++i) {
 		const float angle = 2 * M_PI * i / RAYS;
-		const Point p(at.x + std::lround(radius * 16 * std::cos(angle)), at.y + std::lround(radius * 12 * std::sin(angle)));
+		const Point p(at.x + std::lround(half.w * std::cos(angle)), at.y + std::lround(half.h * std::sin(angle)));
 		area.border.push_back(p);
 		area.fill.push_back(walls ? StopAtWall(map, at, p) : p);
 	}
 }
 
-// the party knows that this creature is there
-static bool IsKnown(const Map* map, const Actor* actor)
+bool AreaPreview::IsKnown(const Map* map, const Actor* actor)
 {
 	if (actor->InParty) return true;
 	if (actor->GetStat(IE_NOCIRCLE) || actor->GetStat(IE_AVATARREMOVAL)) return false;
@@ -725,7 +737,7 @@ void AreaPreview::DrawBorder(const Area& area, const Point& viewport, const Colo
 void AreaPreview::DrawCircle(const Area& area, const Point& viewport, const Color& color) const
 {
 	Triangles mesh;
-	const Color bright = Mix(color, ColorWhite, place.blocked ? 0.1F : 0.35F);
+	const Color bright = Mix(color, ColorWhite, place.blocked ? 0.1F : look.light);
 	const Point c = area.centre - viewport;
 	const float turned = Seconds() * DASH_SPEED;
 	for (int i = 0; i < RAYS; ++i) {
@@ -744,27 +756,18 @@ void AreaPreview::DrawCircle(const Area& area, const Point& viewport, const Colo
 		const float b = 2 * M_PI * (i + to) / RAYS;
 		const int next = (i + 1) % RAYS;
 		const bool open = area.border[i] == area.fill[i] && area.border[next] == area.fill[next];
-		mesh.Line(c.x + area.radius * 16 * std::cos(a), c.y + area.radius * 12 * std::sin(a),
-			  c.x + area.radius * 16 * std::cos(b), c.y + area.radius * 12 * std::sin(b),
+		mesh.Line(c.x + circleHalf.w * std::cos(a), c.y + circleHalf.h * std::sin(a),
+			  c.x + circleHalf.w * std::cos(b), c.y + circleHalf.h * std::sin(b),
 			  look.width, look.width * 0.75F, WithAlpha(open ? bright : color, open ? 230 : 120));
 	}
 	mesh.Draw();
 }
 
-void AreaPreview::DrawMark(const Mark& mark, const Point& viewport) const
+// The ring and the fill around the feet circle. edge: the alpha of the fill at the ring, line: the alpha of the ring
+static void DrawFootMark(const Point& pos, int feet, const Color& color, float edge, float line, float width)
 {
-	const Actor* actor = place.map->GetActorByGlobalID(mark.id);
-	if (!actor) return;
-	// the caster stands at the end of its walk
-	const Point pos = (actor == place.caster ? place.from : actor->Pos) - viewport;
-	const float feet = actor->CircleSize2Radius();
 	const float rx = feet * 4 + 5;
 	const float ry = feet * 3 + 4;
-	Color color = mark.color;
-	float power = 1;
-	if (mark.danger) power = 0.55F + 0.45F * std::sin(Seconds() * 8);
-	if (place.later) color = Grayish(color);
-
 	Triangles mesh;
 	constexpr int PARTS = 32;
 	for (int i = 0; i < PARTS; ++i) {
@@ -775,11 +778,29 @@ void AreaPreview::DrawMark(const Mark& mark, const Point& viewport) const
 		float bx = pos.x + rx * std::cos(b);
 		float by = pos.y + ry * std::sin(b);
 		mesh.Add(pos.x, pos.y, WithAlpha(color, 20));
-		mesh.Add(ax, ay, WithAlpha(color, 30 + 110 * power));
-		mesh.Add(bx, by, WithAlpha(color, 30 + 110 * power));
-		mesh.Line(ax, ay, bx, by, mark.danger ? 2.5F : 1.5F, 1.5F, WithAlpha(color, mark.danger ? 90 + 165 * power : 235));
+		mesh.Add(ax, ay, WithAlpha(color, edge));
+		mesh.Add(bx, by, WithAlpha(color, edge));
+		mesh.Line(ax, ay, bx, by, width, 1.5F, WithAlpha(color, line));
 	}
 	mesh.Draw();
+}
+
+void AreaPreview::DrawFaintMark(const Point& pos, int feet, const Color& color)
+{
+	DrawFootMark(pos, feet, color, 90, 130, 1.5F);
+}
+
+void AreaPreview::DrawMark(const Mark& mark, const Point& viewport) const
+{
+	const Actor* actor = place.map->GetActorByGlobalID(mark.id);
+	if (!actor) return;
+	// the caster stands at the end of its walk
+	const Point pos = (actor == place.caster ? place.from : actor->Pos) - viewport;
+	Color color = mark.color;
+	float power = 1;
+	if (mark.danger) power = 0.55F + 0.45F * std::sin(Seconds() * 8);
+	if (place.later) color = Grayish(color);
+	DrawFootMark(pos, actor->CircleSize2Radius(), color, 30 + 110 * power, mark.danger ? 90 + 165 * power : 235, mark.danger ? 2.5F : 1.5F);
 }
 
 // the caster stands here when the spell starts
