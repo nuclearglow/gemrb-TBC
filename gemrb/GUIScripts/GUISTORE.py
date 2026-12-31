@@ -347,6 +347,10 @@ def InitStoreShoppingWindow (Window):
 		else:
 			Label.SetText ("")
 
+		# the left list is the bag, not a store
+		Label = Window.GetControl (0x1000002d)
+		Label.SetText (Store['StoreName'])
+
 		# buy price ...
 		Label = Window.GetControl (0x1000002f)
 		Label.SetText ("")
