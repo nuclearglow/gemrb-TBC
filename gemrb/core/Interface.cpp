@@ -2114,7 +2114,10 @@ Tooltip Interface::CreateTooltip()
 	colors.fg = displaymsg->GetColor(GUIColors::TOOLTIP);
 	colors.bg = displaymsg->GetColor(GUIColors::TOOLTIPBG);
 
-	return Tooltip(u"", GetFont(TooltipFontResRef), colors, std::move(TooltipBG));
+	// bgturn: with the sharp fonts, the tooltip has its own smaller font. Two lines of TOOLFONT fill the full background
+	Holder<Font> font = GetFont("TIPTEXT");
+	if (!font) font = GetFont(TooltipFontResRef);
+	return Tooltip(u"", std::move(font), colors, std::move(TooltipBG));
 }
 
 /** Get the Save game manager */
