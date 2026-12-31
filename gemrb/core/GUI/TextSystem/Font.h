@@ -170,9 +170,9 @@ private:
 	// Blit to the sprite or screen if canvas is NULL
 	size_t RenderText(const String&, Region&, ieByte alignment, const PrintColors*,
 			  Point* = NULL, ieByte** canvas = NULL, bool grow = false) const;
-	// render a single line of text. called by RenderText()
+	// render a single line of text. called by RenderText(). An enlarged letter shows only if visible
 	size_t RenderLine(const String& string, const Region& rgn,
-			  Point& dp, const PrintColors*, ieByte** canvas = NULL) const;
+			  Point& dp, const PrintColors*, ieByte** canvas = NULL, bool visible = true) const;
 
 	size_t Print(Region rgn, const String& string, ieByte Alignment, const PrintColors* colors, Point* point = nullptr) const;
 

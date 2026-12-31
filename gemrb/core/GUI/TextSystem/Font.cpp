@@ -364,7 +364,10 @@ size_t Font::RenderText(const String& string, Region& rgn, ieByte alignment, con
 								     Size(lineSize.w, LineHeight)),
 							      ColorWhite, false);
 				}
-				linePos = RenderLine(line, lineRgn, linePoint, colors, canvas);
+				// the tail of a letter can go below its line: a line out of view must not show it in the next line.
+				// a large initial is higher than its line
+				const bool visible = string.length() == 1 || sclip.IntersectsRegion(lineRgn);
+				linePos = RenderLine(line, lineRgn, linePoint, colors, canvas, visible);
 			}
 			if (linePos == 0) {
 				break; // if linePos == 0 then we would loop till we are out of bounds so just stop here
@@ -430,7 +433,7 @@ float Font::WordWidth(const String& word) const
 }
 
 size_t Font::RenderLine(const String& line, const Region& lineRgn,
-			Point& dp, const PrintColors* colors, ieByte** canvas) const
+			Point& dp, const PrintColors* colors, ieByte** canvas, bool visible) const
 {
 	assert(lineRgn.h == LineHeight);
 
@@ -506,7 +509,7 @@ size_t Font::RenderLine(const String& line, const Region& lineRgn,
 			if (enlarged.picture && !canvas) {
 				Color color = colors ? colors->fg : plainColor;
 				if (color.a == 0) color.a = 255; // the color table of the game has no alpha
-				VideoDriver->BlitGlyph(enlarged.picture, pen + lineRgn.x + enlarged.x, dp.y + lineRgn.y + enlarged.y, enlarged.w, enlarged.h, color);
+				if (visible) VideoDriver->BlitGlyph(enlarged.picture, pen + lineRgn.x + enlarged.x, dp.y + lineRgn.y + enlarged.y, enlarged.w, enlarged.h, color);
 			} else if (canvas) {
 				BlitGlyphToCanvas(curGlyph, blitPoint, *canvas, lineRgn.size);
 			} else {
