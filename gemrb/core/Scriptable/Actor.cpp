@@ -9825,9 +9825,11 @@ bool Actor::AdvanceAnimations()
 		}
 	} else {
 		// update animation, maybe advance a frame (if enough time has passed)
-		first->NextFrame();
+		const auto& tbc = core->tbcManager;
+		const float speed = tbc.currentTurnBasedActor == this ? tbc.EnemyWalkSpeed() : 1.0f;
+		first->NextFrame(speed);
 		if (firstShadow) {
-			firstShadow->NextFrame();
+			firstShadow->NextFrame(speed);
 		}
 	}
 

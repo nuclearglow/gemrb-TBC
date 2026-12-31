@@ -252,7 +252,7 @@ public:
 	/** if party size exceeds this amount, a callback will be called */
 	size_t partysize = 6;
 	std::atomic_uint32_t GameTime { 0 };
-	uint32_t animationTimeOffset = 0; // the ticks that RewindGameTime removed from GameTime
+	uint32_t animationTimeOffset = 0; // the difference between the animation clock and GameTime
 	ieDword RealTime = 0;
 	ieWord WhichFormation = 0; // 0-4 index into Formations, not an actual formation!
 	ieWord Formations[5] {};
@@ -510,6 +510,8 @@ public:
 	void RewindGameTime(uint32_t value);
 	/** The clock of the animations, particles and overhead texts. It never goes back at the end of a fight. */
 	uint32_t GetAnimationTime() const { return GameTime + animationTimeOffset; }
+	/** TBC: the last tick was an extra one for a fast walk. The animation clock keeps the speed of the real time. */
+	void SkipAnimationTick() { animationTimeOffset--; }
 
 private:
 	/** reads the challenge rating table */

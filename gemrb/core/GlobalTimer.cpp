@@ -183,6 +183,7 @@ bool GlobalTimer::Update()
 	const GameControl* gc;
 	tick_t thisTime = GetMilliseconds();
 	bool extraUpdate = false;
+	bool fastWalk = false;
 
 	if (!startTime) {
 		goto end;
@@ -200,10 +201,14 @@ bool GlobalTimer::Update()
 
 	DoGlide();
 
+	// An enemy walks faster (the option "Movement speed"): Interface::Main does more game updates.
+	// The viewport, the fades and the animation clock keep their speed.
+	fastWalk = core->tbcManager.EnemyWalkSpeed() > 1.0f;
 	if (UpdateViewport(thisTime) == false) {
 		// In the environment phase, Interface::Main does more game updates in one frame.
 		// These updates do not move the viewport and do not change startTime.
-		if (!core->IsTurnBased() || !core->tbcManager.InEnvironmentPhase()) {
+		const bool environment = core->IsTurnBased() && core->tbcManager.InEnvironmentPhase();
+		if (!environment && (!fastWalk || IsFading() || shakeCounter)) {
 			return false;
 		}
 		extraUpdate = true;
@@ -239,6 +244,7 @@ bool GlobalTimer::Update()
 		if (thisTime) {
 			//this measures in-world time (affected by effects, actions, etc)
 			game->AdvanceTime(1);
+			if (extraUpdate && fastWalk) game->SkipAnimationTick();
 			// drop an area comment, party oneliner or initiate party banter (with Interact)
 			// party comments have a priority, but they happen half of the time, at most
 			if (!game->CheckPartyBanter()) {
@@ -253,7 +259,9 @@ bool GlobalTimer::Update()
 	}
 end:
 	if (!extraUpdate) {
-		startTime = thisTime;
+		// The updates of a fast walk are not a multiple of a tick: keep the rest of the time
+		const tick_t interval = 1000 / core->Time.ticksPerSec;
+		startTime = fastWalk ? thisTime - (thisTime - startTime) % interval : thisTime;
 	}
 	return true;
 }

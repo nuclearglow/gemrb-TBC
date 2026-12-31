@@ -385,6 +385,10 @@ public:
 		return turnBasedEnable && !cutscenePlays && currentTurnBasedActor == nullptr && timeTurnBased < timeTurnBasedNeed;
 	}
 
+	// The option "Movement speed": 1 to 4 while an enemy walks in its turn, else 1.
+	// The game does more updates in the same time, thus the walk has the same steps and the same length.
+	float EnemyWalkSpeed() const;
+
 	// Get current slot info
 	int GetCurrentTurnBasedSlotNum() const { return currentTurnBasedSlot; }
 	int GetCurrentTurnBasedListNum() const { return currentTurnBasedList; }

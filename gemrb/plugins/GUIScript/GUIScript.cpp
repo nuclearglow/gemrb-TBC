@@ -3698,6 +3698,7 @@ playing: an attack, a spell or an opportunity attack plays.\n\
 opportunity: the global ID of the actor that moves while an opportunity attack runs, else 0.\n\
 lane slots: free is True for the extra slot that marks a free attack (attack of opportunity).\n\
 Each entry of order has icons: the status icons that the lane shows, the same values as GetPlayerStates.\n\
+It also has the animation of the actor: stance, and frame (the number of the picture, -1: none).\n\
 lane round: the square of the round ring. lane bar: the stone bar from the centre of the ring. lane posts: one before each group of extra attacks.\n\
 A lane wider than 3/4 of the window has arrows (left and right button) and hidden (the hidden slots at each side).\n\
 ");
@@ -3752,9 +3753,10 @@ static PyObject* GemRB_GetTurnBasedState(PyObject* /*self*/, PyObject* /*args*/)
 	PyObject* order = PyList_New(0);
 	for (int list = 0; list < TurnBasedCombatManager::MAX_ATTACK_LISTS; list++) {
 		for (const InitiativeSlot& slot : tbc.initiatives[list]) {
-			const Actor* actor = slot.actor;
+			Actor* actor = slot.actor;
 			if (!actor) continue;
 
+			const auto parts = actor->GetCurrentStanceAnim();
 			bool isCurrent = actor == tbc.currentTurnBasedActor && list == tbc.currentTurnBasedList;
 			String text = actor->overHead.IsDisplaying() ? actor->overHead.GetText() : String();
 			PyObject* icons = PyList_New(0);
@@ -3765,7 +3767,7 @@ static PyObject* GemRB_GetTurnBasedState(PyObject* /*self*/, PyObject* /*args*/)
 			}
 			// picture: the size of the slot picture (a portrait), or None (the lane draws the animation)
 			PyObject* picture = slot.image ? Py_BuildValue("[i,i]", slot.image->Frame.w, slot.image->Frame.h) : (Py_IncRef(Py_None), Py_None);
-			PyObject* entry = Py_BuildValue("{s:i,s:N,s:I,s:i,s:O,s:d,s:O,s:O,s:i,s:i,s:N,s:N,s:N,s:N}",
+			PyObject* entry = Py_BuildValue("{s:i,s:N,s:I,s:i,s:O,s:d,s:O,s:O,s:i,s:i,s:N,s:N,s:N,s:N,s:i,s:i}",
 							"list", list,
 							"name", PyString_FromStringObj(actor->GetShortName()),
 							"id", actor->GetGlobalID(),
@@ -3779,7 +3781,9 @@ static PyObject* GemRB_GetTurnBasedState(PyObject* /*self*/, PyObject* /*args*/)
 							"text", PyString_FromStringObj(text),
 							"pos", Py_BuildValue("[i,i]", actor->Pos.x, actor->Pos.y),
 							"picture", picture,
-							"icons", icons);
+							"icons", icons,
+							"stance", static_cast<int>(actor->GetStance()),
+							"frame", parts.empty() ? -1 : static_cast<int>(parts[0].first->GetCurrentFrameIndex()));
 			PyList_Append(order, entry);
 			Py_DecRef(entry);
 		}

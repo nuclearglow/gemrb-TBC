@@ -2825,6 +2825,16 @@ void TurnBasedCombatManager::ToggleTurnBased()
 // Routes
 // =============================================================================
 
+float TurnBasedCombatManager::EnemyWalkSpeed() const
+{
+	const Actor* actor = currentTurnBasedActor;
+	if (!actor || !core->IsTurnBased() || WaitsForFreeAttack()) return 1.0f;
+	if (actor->IsPC() || actor->GetStat(IE_EA) < EA_EVILCUTOFF || !actor->InMove()) return 1.0f;
+	// it waits for its way or for a different creature
+	if (actor->GetStance() != IE_ANI_WALK && actor->GetStance() != IE_ANI_RUN) return 1.0f;
+	return Clamp<int>(core->GetDictionary().Get("TB Enemy Movement Speed", 100), 100, 400) / 100.0f;
+}
+
 float TurnBasedCombatManager::StepCost(const Actor* actor, float_t dx, float_t dy)
 {
 	float dist = std::hypot(dx, dy);
