@@ -773,6 +773,8 @@ void GameControl::UpdateTurnBasedRoute()
 		lastCursor != IE_CURSOR_BLOCKED && !(lastCursor & IE_CURSOR_GRAY);
 	// panels and the turn order lane cover the map: a pointer on them is not on the ground behind them
 	show = show && (!IsMapCoveredAtMouse() || IsMouseOnTargetPortrait());
+	// a different window is in front: the pointer of the map keeps its last place (OnGlobalMouseMove)
+	show = show && !window->IsDisabled();
 	Point dest;
 	Point keyDest;
 	int distance = 0;
