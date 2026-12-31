@@ -68,6 +68,8 @@ private:
 	Holder<Font> ftext;
 	//current area
 	ResRef currentArea;
+	// the entry of the world map where the party is
+	ResRef partyPlace;
 	// the mouse moved the map since the last button press
 	bool dragged = false;
 

@@ -42,6 +42,13 @@ WorldMapControl::WorldMapControl(const Region& frame, Holder<Font> font, const C
 	// visible immediately and without the need for area travel
 	worldmap->CalculateDistances(currentArea, WMPDirection::NONE);
 
+	// the areas in houses are not on the world map
+	const WorldMap* places = worldmap;
+	const WMPAreaEntry* place = places->GetArea(currentArea);
+	if (!place) place = places->GetArea(game->WorldMapArea);
+	if (!place) place = places->FindNearestEntry(currentArea);
+	partyPlace = place ? place->AreaName : currentArea;
+
 	SetAction([this](const Control* /*this*/) {
 		//this also updates visible locations
 		WorldMap* map = core->GetWorldMap();
@@ -78,9 +85,6 @@ void WorldMapControl::DrawSelf(const Region& rgn, const Region& /*clip*/)
 
 	std::vector<Point> potentialIndicators;
 	unsigned int ec = worldmap->GetEntryCount();
-	ResRef current = currentArea;
-	const auto nearest = worldmap->FindNearestEntry(currentArea);
-	if (nearest) current = nearest->AreaName;
 
 	for (unsigned int i = 0; i < ec; i++) {
 		WMPAreaEntry* m = worldmap->GetEntry(i);
@@ -109,7 +113,7 @@ void WorldMapControl::DrawSelf(const Region& rgn, const Region& /*clip*/)
 
 		// intro and late-chapter candlekeep share the same entry, so we need to check both names
 		// but bg2 ar1700 has bad data (ar1800), causing two indicators to be displayed, so defer
-		if (areaIndicator && (m->AreaResRef == current || m->AreaName == current)) {
+		if (areaIndicator && (m->AreaResRef == partyPlace || m->AreaName == partyPlace)) {
 			Point indicatorPos = offset - icon->Frame.origin;
 			indicatorPos.x += areaIndicator->Frame.x + icon->Frame.w / 2 - areaIndicator->Frame.w / 2;
 			// bg2 centered also vertically, while the rest didn't
@@ -173,8 +177,8 @@ void WorldMapControl::ScrollTo(const Point& pos)
 	const Holder<Sprite2D> MapMOS = worldmap->GetMapMOS();
 
 	if (pos.IsZero()) {
-		// center worldmap on current area
-		const WMPAreaEntry* areaEntry = worldmap->GetArea(currentArea);
+		// center worldmap on the place of the party
+		const WMPAreaEntry* areaEntry = worldmap->GetArea(partyPlace);
 		if (areaEntry) {
 			Pos.x = areaEntry->pos.x - frame.w / 2;
 			Pos.y = areaEntry->pos.y - frame.h / 2;

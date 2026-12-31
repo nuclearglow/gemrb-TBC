@@ -266,7 +266,7 @@ public:
 	ieDword zoomLevel = 100; // ee-style zoom, 0 or 100: default zoom level, >100: zoomed out, <100: zoomed in
 	ResRef AnotherArea;
 	ResRef CurrentArea;
-	ResRef WorldMapArea;
+	ResRef WorldMapArea; // the place of the party on the world map
 	ResRef LastMasterArea; // last party-visited master area
 	ResRef LoadMos;
 	ResRef ArrivalSaveArea; // the party left a fight: make the auto save when it arrives here (B379)
@@ -348,6 +348,8 @@ public:
 	bool MasterArea(const ResRef& area) const;
 	/** Dynamically adding an area to master areas*/
 	void SetMasterArea(const ResRef& area);
+	/** Finds the place of the current area on the world map */
+	void UpdateWorldMapArea(const Map* oldArea);
 	/** place persistent actors in the fresly loaded area*/
 	void PlacePersistents(Map* map, const ResRef& resRef);
 	/** Returns slot of the map, if it was already loaded,

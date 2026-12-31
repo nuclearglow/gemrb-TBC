@@ -23,11 +23,14 @@
 #include "ScriptEngine.h"
 #include "Spell.h"
 #include "TableMgr.h"
+#include "TileMap.h"
+#include "WorldMap.h"
 
 #include "GUI/GameControl.h"
 #include "GUI/WindowManager.h"
 #include "GameScript/GSUtils.h"
 #include "GameScript/GameScript.h"
+#include "Scriptable/InfoPoint.h"
 #include "Streams/DataStream.h"
 #include "Video/Pixels.h"
 
@@ -701,9 +704,11 @@ Map* Game::GetMap(const ResRef& areaName, bool change)
 		return GetMap(index);
 	}
 
+	const Map* oldArea = area;
 	MapIndex = index;
 	area = GetMap(index);
 	CurrentArea = areaName;
+	UpdateWorldMapArea(oldArea);
 	if (area->MasterArea) LastMasterArea = areaName;
 	// change the tileset if needed
 	area->ChangeMap(IsDay());
@@ -720,6 +725,31 @@ Map* Game::GetMap(const ResRef& areaName, bool change)
 	}
 
 	return area;
+}
+
+void Game::UpdateWorldMapArea(const Map* oldArea)
+{
+	const WorldMap* worldmap = core->GetWorldMap();
+	if (worldmap->GetArea(CurrentArea)) {
+		WorldMapArea = CurrentArea;
+		return;
+	}
+
+	// a house: its exit leads to the place
+	const bool known = worldmap->GetArea(WorldMapArea) != nullptr;
+	if (known && area->TMap->GetTravelTo(WorldMapArea)) return;
+	for (const auto& ip : area->TMap->GetInfoPoints()) {
+		if (ip->Type == ST_TRAVEL && worldmap->GetArea(ip->Destination)) {
+			WorldMapArea = ip->Destination;
+			return;
+		}
+	}
+
+	// a different floor of the same house, or a loaded game: the place does not change
+	if (known && (!oldArea || oldArea == area || oldArea->TMap->GetTravelTo(CurrentArea) || area->TMap->GetTravelTo(oldArea->GetScriptRef()))) return;
+
+	const WMPAreaEntry* entry = worldmap->FindNearestEntry(CurrentArea);
+	if (entry) WorldMapArea = entry->AreaName;
 }
 
 bool Game::MasterArea(const ResRef& area) const

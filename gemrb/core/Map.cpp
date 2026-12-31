@@ -279,12 +279,6 @@ void Map::MoveToNewArea(const ResRef& newArea, const ieVariable& entrance, unsig
 	Game* game = core->GetGame();
 	const Map* map = game->GetMap(newArea, false); // add a GUIEnhancement bit for this if anyone ever complains we only show the first loadscreen
 	if (EveryOne & CT_GO_CLOSER) {
-		//copy the area name if it exists on the worldmap
-		const WMPAreaEntry* entry = core->GetWorldMap()->FindNearestEntry(newArea);
-		if (entry) {
-			game->WorldMapArea = entry->AreaName;
-		}
-
 		// perform autosave, but not in ambush and other special areas
 		game->ArrivalSaveArea.Reset();
 		if (map && !(map->AreaFlags & AF_NOSAVE)) {
