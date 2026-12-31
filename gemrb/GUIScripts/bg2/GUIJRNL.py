@@ -77,6 +77,12 @@ def InitJournalWindow (JournalWindow):
 	Button = JournalWindow.GetControl (10)
 	Button.SetText (4627)
 	Button.OnPress (ToggleOrderWindow)
+	# this button is taller than its neighbors: move its label to their line
+	frame = Button.GetFrame ()
+	neighbor = JournalWindow.GetControl (8).GetFrame ()
+	Button.SetFlags (IE_GUI_BUTTON_ALIGN_ANCHOR, OP_OR)
+	# the label is in the center of the area below the anchor, so it moves by half of the anchor
+	Button.SetAnchor (0, 2 * neighbor["y"] + neighbor["h"] - 2 * frame["y"] - frame["h"])
 	Chapter = GemRB.GetGameVar("chapter")
 	if Chapter > 65535:
 		Chapter = 0
