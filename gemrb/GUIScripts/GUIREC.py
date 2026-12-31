@@ -111,7 +111,7 @@ def UpdateRecordsWindow (Window):
 
 	# dual-classable
 	Button = Window.GetControl (0)
-	if GUICommon.CanDualClass (pc):
+	if GUICommon.CanDualClass (pc) and not LUCommon.IsDead (pc):
 		Button.SetState (IE_GUI_BUTTON_ENABLED)
 	else:
 		Button.SetState (IE_GUI_BUTTON_DISABLED)
