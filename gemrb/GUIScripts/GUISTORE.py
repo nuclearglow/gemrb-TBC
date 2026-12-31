@@ -264,7 +264,7 @@ def OpenStoreWindow ():
 
 	return
 
-def SetupBorders (btn):
+def SetupBorders (btn, selected = False):
 		UnusableColor = {'r' : 255, 'g' : 128, 'b' : 128, 'a' : 64}
 		DisabledColor = {'r': 61, 'g': 47, 'b': 24, 'a': 100}
 
@@ -275,9 +275,11 @@ def SetupBorders (btn):
 		else:
 			IDColor = {'r' : 32, 'g' : 32, 'b' : 192, 'a' : 128}
 
-		btn.SetBorder (0, IDColor, 0, 1)
-		btn.SetBorder (1, UnusableColor, 0, 1)
-		btn.SetBorder (2, DisabledColor, 0, 1)
+		# the colors must not cover the selection frame of the button picture
+		rect = btn.GetInsetFrame (6) if selected else None
+		btn.SetBorder (0, IDColor, 0, 1, rect)
+		btn.SetBorder (1, UnusableColor, 0, 1, rect)
+		btn.SetBorder (2, DisabledColor, 0, 1, rect)
 
 def InitStoreShoppingWindow (Window):
 	global LeftButton, RightButton, Inventory
@@ -1450,6 +1452,7 @@ def RedrawStoreIdentifyWindow (Window):
 			Button.SetFlags (IE_GUI_BUTTON_NO_IMAGE, OP_NAND)
 			Button.SetFlags (IE_GUI_BUTTON_PICTURE, OP_OR)
 			if Flags & SHOP_ID:
+				SetupBorders (Button, Flags & SHOP_SELECT)
 				if Flags & SHOP_SELECT:
 					Button.SetState (IE_GUI_BUTTON_SELECTED)
 				else:
@@ -1680,9 +1683,7 @@ def RedrawStoreStealWindow (Window):
 	return
 
 def SetupItems (pc, Slot, Button, Label, i, storetype, steal = False):
-	Button.EnableBorder (0, False)
-	Button.EnableBorder (1, False)
-	Button.EnableBorder (2, False)
+	SetupBorders (Button)
 
 	if Slot == None:
 		# BG1 doesnt have empty slots on the window bg
@@ -1704,9 +1705,6 @@ def SetupItems (pc, Slot, Button, Label, i, storetype, steal = False):
 	state = IE_GUI_BUTTON_DISABLED
 	Price = None
 	
-	if not GemRB.CanUseItemType (SLOT_ANY, Slot['ItemResRef'], pc):
-		Button.EnableBorder (1, True)
-
 	if storetype == ITEM_STORE:
 		LeftTopIndex = GemRB.GetVar("LeftTopIndex")
 		Price = max(1, GetRealPrice (pc, "buy", Item, Slot))
@@ -1746,6 +1744,10 @@ def SetupItems (pc, Slot, Button, Label, i, storetype, steal = False):
 				Price = 1
 
 	Button.SetState(state)
+	if state == IE_GUI_BUTTON_SELECTED:
+		SetupBorders (Button, True)
+	if not GemRB.CanUseItemType (SLOT_ANY, Slot['ItemResRef'], pc):
+		Button.EnableBorder (1, True)
 	if Flags & SHOP_ID:
 		Name = GemRB.GetString (Item['ItemName'])
 		Button.EnableBorder (0, True)
