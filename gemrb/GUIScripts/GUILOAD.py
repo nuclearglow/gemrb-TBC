@@ -91,7 +91,7 @@ def ScrollBarUpdated (sb):
 			SlotName = Games[ActPos].GetName ()
 			SlotDate = Games[ActPos].GetGameDate ()
 			if GameCheck.IsBG1 ():
-				ChapterTitle = GemRB.GetString (16202 + int(GemRB.GetToken ("CHAPTER0")))
+				ChapterTitle = GemRB.GetString (16202 + max (0, Games[ActPos].GetChapter ()))
 				SlotDate = ChapterTitle + ". " + SlotDate
 			PreviewButton.SetPicture (Games[ActPos].GetPreview())
 		else:

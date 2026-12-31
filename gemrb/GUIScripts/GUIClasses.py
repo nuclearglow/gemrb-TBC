@@ -397,6 +397,7 @@ class GSlider(GControl):
 class GSaveGame:
 	methods = {
 		'GetBiography': _GemRB.SaveGame_GetBiography,
+		'GetChapter': _GemRB.SaveGame_GetChapter,
 		'GetCharacters': _GemRB.SaveGame_GetCharacters,
 		'GetDate': _GemRB.SaveGame_GetDate,
 		'GetGameDate': _GemRB.SaveGame_GetGameDate,

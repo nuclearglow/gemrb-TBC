@@ -5337,6 +5337,26 @@ static PyObject* GemRB_SaveGame_GetGameDate(PyObject* /*self*/, PyObject* args)
 	return PyUnicode_Decode(date.c_str(), date.length(), core->TLKEncoding.encoding.c_str(), "strict");
 }
 
+PyDoc_STRVAR(GemRB_SaveGame_GetChapter__doc,
+	     "===== SaveGame_GetChapter =====\n\
+\n\
+**Prototype:** GemRB.SaveGame_GetChapter ()\n\
+\n\
+**Metaclass Prototype:** GetChapter ()\n\
+\n\
+**Description:** Returns the chapter of the saved game.\n\
+\n\
+**Return value:** int, -1 if the save has no chapter");
+
+static PyObject* GemRB_SaveGame_GetChapter(PyObject* /*self*/, PyObject* args)
+{
+	PyObject* Slot;
+	PARSE_ARGS(args, "O", &Slot);
+
+	Holder<SaveGame> save = CObject<SaveGame>(Slot);
+	return PyLong_FromLong(save->GetChapter());
+}
+
 PyDoc_STRVAR(GemRB_SaveGame_GetSaveID__doc,
 	     "===== SaveGame_GetSaveID =====\n\
 \n\
@@ -15716,6 +15736,7 @@ static PyMethodDef GemRBInternalMethods[] = {
 	METHOD(SaveGame_GetBiography, METH_VARARGS),
 	METHOD(SaveGame_GetCharacters, METH_VARARGS),
 	METHOD(SaveGame_GetDate, METH_VARARGS),
+	METHOD(SaveGame_GetChapter, METH_VARARGS),
 	METHOD(SaveGame_GetGameDate, METH_VARARGS),
 	METHOD(SaveGame_GetName, METH_VARARGS),
 	METHOD(SaveGame_GetPortrait, METH_VARARGS),

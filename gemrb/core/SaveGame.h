@@ -52,6 +52,8 @@ public:
 		return Date;
 	}
 	const std::string& GetGameDate() const;
+	/** Returns the chapter of the saved game, or -1 if the save has no chapter */
+	int GetChapter() const;
 	const std::string& GetSlotName() const
 	{
 		return SlotName;
@@ -74,6 +76,8 @@ private:
 	ResRef Prefix;
 	std::string Date;
 	mutable std::string GameDate;
+	mutable int Chapter = -1;
+	mutable bool ChapterRead = false;
 	std::string SlotName;
 	int PortraitCount;
 	int SaveID;

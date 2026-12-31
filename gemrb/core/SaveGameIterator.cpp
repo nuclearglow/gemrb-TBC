@@ -53,23 +53,6 @@ static std::string ParseGameDate(DataStream* ds)
 	// bg1 displays 7 hours less in game, sigh
 	if (core->HasFeature(GFFlags::BREAKABLE_WEAPONS)) {
 		GameTime -= core->Time.startingTime;
-
-		// also read the Chapter global, since bg1 displays it
-		// we don't want to parse the whole dictionary, so just estimate it by
-		// grabbing the chapter from the last journal entry
-		ieDword journalCount;
-		ieByte chapter = 0;
-		ds->Seek(0x4c, GEM_STREAM_START);
-		ds->ReadDword(journalCount);
-		if (journalCount) {
-			ieDword journalOffset;
-			ds->ReadDword(journalOffset);
-			// seek to the last 12 byte entry and skip the text and time fields
-			ds->Seek(journalOffset + (journalCount - 1) * 12 + 8, GEM_STREAM_START);
-			ds->Read(&chapter, 1);
-		}
-
-		SetTokenAsString("CHAPTER0", chapter);
 	}
 	delete ds;
 
@@ -110,6 +93,34 @@ static std::string ParseGameDate(DataStream* ds)
 	} else {
 		return a + c;
 	}
+}
+
+/** Read the CHAPTER global from the save game ds. */
+static int ParseChapter(DataStream* ds)
+{
+	char signature[4];
+	ds->Read(signature, 4);
+	if (memcmp(signature, "GAME", 4) != 0) {
+		return -1;
+	}
+
+	// all versions have the globals at the same place
+	ieDword offset;
+	ieDword count;
+	ds->Seek(0x38, GEM_STREAM_START);
+	ds->ReadDword(offset);
+	ds->ReadDword(count);
+	ds->Seek(offset, GEM_STREAM_START);
+	for (ieDword i = 0; i < count; i++) {
+		ieVariable name;
+		ieDword value;
+		if (ds->ReadVariable(name) <= 0) break;
+		ds->Seek(8, GEM_CURRENT_POS);
+		ds->ReadDword(value);
+		if (name == "CHAPTER") return static_cast<int>(value);
+		ds->Seek(40, GEM_CURRENT_POS);
+	}
+	return -1;
 }
 
 SaveGame::SaveGame(path_t path, const path_t& name, const ResRef& prefix, std::string slotname, int pCount, int saveID)
@@ -208,6 +219,16 @@ const std::string& SaveGame::GetGameDate() const
 	if (GameDate.empty())
 		GameDate = ParseGameDate(GetGame());
 	return GameDate;
+}
+
+int SaveGame::GetChapter() const
+{
+	if (!ChapterRead) {
+		std::unique_ptr<DataStream> ds { GetGame() };
+		if (ds) Chapter = ParseChapter(ds.get());
+		ChapterRead = true;
+	}
+	return Chapter;
 }
 
 // mission pack save dir or the main one?

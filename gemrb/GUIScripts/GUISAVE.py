@@ -95,10 +95,11 @@ def OpenSaveWindow ():
 def GetSaveTime (Pos):
 	GameDate = Games[Pos].GetGameDate ()
 	if GameCheck.IsBG2OrEE ():
-		Chapter = GemRB.GetGameVar ("CHAPTER") & 0x7fffffff
-		GameDate = GemRB.GetString (str_chapter[Chapter-1]) + " " + GameDate
+		Chapter = Games[Pos].GetChapter ()
+		if 1 <= Chapter <= len(str_chapter):
+			GameDate = GemRB.GetString (str_chapter[Chapter-1]) + " " + GameDate
 	elif GameCheck.IsBG1 ():
-		ChapterTitle = GemRB.GetString (16202 + int(GemRB.GetToken ("CHAPTER0")))
+		ChapterTitle = GemRB.GetString (16202 + max (0, Games[Pos].GetChapter ()))
 		GameDate = ChapterTitle + ". " + GameDate
 	return GameDate
 
