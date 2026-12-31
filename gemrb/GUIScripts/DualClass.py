@@ -237,6 +237,9 @@ def DCMainDonePress ():
 	# dump any equipped items that are now unusable
 	DumpUnusableItems (pc)
 
+	# show the values of the new class now, not when the game time continues
+	GemRB.RefreshAfterLevelUp (pc)
+
 	GUIREC.UpdateActorDescription (GemRB.GetView ("WIN_TOP"))
 
 	# close our window
