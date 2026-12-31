@@ -630,7 +630,14 @@ def UpdateStoreStealWindow (Window):
 ToggleStoreStealWindow = GUICommonWindows.CreateTopWinLoader(windowIDs["steal"], "GUISTORE", GUICommonWindows.ToggleWindow, InitStoreStealWindow, UpdateStoreStealWindow, False, StoreWindowPlacement)
 OpenStoreStealWindow = GUICommonWindows.CreateTopWinLoader(windowIDs["steal"], "GUISTORE", GUICommonWindows.OpenWindowOnce, InitStoreStealWindow, UpdateStoreStealWindow, False, StoreWindowPlacement)
 
+# the last text of the donation box
+DonationText = "0"
+# True if a deletion made this text
+DonationCut = False
+
 def InitStoreDonateWindow (Window):
+	global DonationText, DonationCut
+
 	Window.AddAlias('WINDONAT')
 
 	PositionStoreWinRelativeTo(Window)
@@ -659,18 +666,24 @@ def InitStoreDonateWindow (Window):
 
 	# Entry
 	Field = Window.GetControlAlias ('STOTEDIT')
-	Field.SetText ("0")
+	DonationText = "0"
+	DonationCut = False
+	Field.SetText (DonationText)
 	Field.OnChange (lambda: UpdateStoreDonateWindow(Window))
 	Field.SetFlags (IE_GUI_TEXTEDIT_ALPHACHARS, OP_NAND)
 	Field.Focus()
 
 	def SetItemAmount (Number):
+		global DonationText, DonationCut
+
 		MaxAmount = GemRB.GameGetPartyGold()
 		if Number < 0:
 			Number = 0
 		elif Number > MaxAmount:
 			Number = MaxAmount
-		Field.SetText (str(Number))
+		DonationText = str(Number)
+		DonationCut = False
+		Field.SetText (DonationText)
 		Button = Window.GetControlAlias ("DONATE")
 		Button.SetDisabled (not Number)
 
@@ -685,13 +698,32 @@ def InitStoreDonateWindow (Window):
 	return
 
 def UpdateStoreDonateWindow (Window):
+	global DonationText, DonationCut
+
 	UpdateStoreCommon (Window, "STOTITLE", None, "STOGOLD")
 	Field = Window.GetControl (5)
-	donation = int("0"+Field.QueryText ())
+	text = Field.QueryText ()
+	# A typed number replaces the zeros. Zeros that stay after a deletion can get a new first digit.
+	if len(text) > len(DonationText) and not DonationText.strip ("0"):
+		number = text
+		if DonationText == "0" and not DonationCut and text[0] != "0":
+			# the cursor was before the first 0
+			number = text[:-1]
+		number = number.lstrip ("0") or "0"
+		# SetText moves the cursor to the end.
+		if number != text:
+			text = number
+			Field.SetText (text)
+	if text != DonationText:
+		DonationCut = len(text) < len(DonationText)
+	donation = int("0"+text)
 	gold = GemRB.GameGetPartyGold ()
 	if donation>gold:
 		donation = gold
-		Field.SetText (str(gold) )
+		text = str(gold)
+		DonationCut = False
+		Field.SetText (text)
+	DonationText = text
 
 	Button = Window.GetControlAlias ("DONATE")
 	Button.SetDisabled(not donation)
