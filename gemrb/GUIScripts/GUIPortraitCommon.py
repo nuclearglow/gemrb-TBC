@@ -33,7 +33,8 @@ PortraitSuffix = {
 	"set": "G" if (GameCheck.IsBG1 () or GameCheck.IsIWD1 ()) else "L",
 }
 
-WindowButtonPosition = {
+# the control IDs of the portrait windows: chargen (GUICG) and record (GUIREC)
+ChargenButtonPosition = {
 	"Portrait": 1,
 	"Left": 2,
 	"Right": 3,
@@ -46,6 +47,21 @@ WindowButtonPosition = {
 	"CustomPortraitList": 4,
 }
 
+RecordButtonPosition = {
+	"Portrait": 0,
+	"Left": 1,
+	"Right": 2,
+	"Custom": 5,
+	"Done": 3,
+	"BackOrCancel": 4,
+	"CustomPortrait": 10,
+	"CustomDone": 10,
+	"CustomCancel": 11,
+	"CustomPortraitList": 3,
+}
+
+WindowButtonPosition = ChargenButtonPosition
+
 def OnLoad(PortraitModification = False):
 	global AppearanceWindow, PortraitButton, PortraitsTable
 	global Gender, InGUIRECMode, WindowButtonPosition
@@ -57,20 +73,10 @@ def OnLoad(PortraitModification = False):
 	# Window
 	if InGUIRECMode:
 		AppearanceWindow = GemRB.LoadWindow(18, "GUIREC")
-		WindowButtonPosition = {
-			"Portrait": 0,
-			"Left": 1,
-			"Right": 2,
-			"Custom": 5,
-			"Done": 3,
-			"BackOrCancel": 4,
-			"CustomPortrait": 10,
-			"CustomDone": 10,
-			"CustomCancel": 11,
-			"CustomPortraitList": 3,
-		}
+		WindowButtonPosition = RecordButtonPosition
 	else:
 		AppearanceWindow = GemRB.LoadWindow(11, "GUICG")
+		WindowButtonPosition = ChargenButtonPosition
 		# Optional extra setup
 		if GameCheck.UsesBG2GUI ():
 			import CharGenCommon
