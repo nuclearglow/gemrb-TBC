@@ -616,6 +616,13 @@ void WindowManager::DrawTooltip(Point pos) const
 		return;
 	}
 
+	if (hoverWin && hoverWin->IsDisabled()) {
+		// a disabled window takes no mouse events: its text is for an old mouse position
+		TooltipTime = 0;
+		tooltip.tt.SetText(u"");
+		return;
+	}
+
 	if (trackingWin) { // if the mouse is held down we don't want tooltips
 		TooltipTime = GetMilliseconds();
 	}
