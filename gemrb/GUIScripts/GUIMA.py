@@ -221,7 +221,11 @@ def AddNoteWindow ():
 		Label.SetFlags (IE_GUI_BUTTON_RADIOBUTTON, OP_SET)
 		Label.SetVarAssoc ("Color", i)
 		Label.OnPress (NoteLabel.Focus)
-		
+
+	# each SetVarAssoc selects its flag, so bind the flag of the note last
+	Color = min (GemRB.GetVar ("MapControlColor"), 7)
+	NoteWindow.GetControl (4 + Color).SetVarAssoc ("Color", Color)
+
 	def SetMapNote (Text):
 		PosX = GemRB.GetVar ("MapControlX")
 		PosY = GemRB.GetVar ("MapControlY")

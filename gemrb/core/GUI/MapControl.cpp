@@ -225,6 +225,9 @@ void MapControl::ClickHandle(const MouseEvent&) const
 	auto& vars = core->GetDictionary();
 	vars.Set("MapControlX", notePos.x);
 	vars.Set("MapControlY", notePos.y);
+	// the note window selects the flag of this color, a new note gets the last flag
+	const MapNote* note = MyMap ? MyMap->MapNoteAtPoint(notePos, 1) : nullptr;
+	vars.Set("MapControlColor", note && !note->readonly ? note->color : 7);
 
 	if (LinkedLabel && LinkedLabel->ControlType == IE_GUI_EDIT && GetValue() == EDIT_NOTE) {
 		static_cast<TextEdit*>(LinkedLabel)->SetBackground(TextEditBG::Editing);
