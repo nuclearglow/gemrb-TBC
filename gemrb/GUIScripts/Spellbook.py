@@ -516,6 +516,26 @@ def GetIWD2Spells (kit, usability, level, baseClass = -1):
 
 	return spells
 
+def GetHiddenSpells ():
+	"""Returns the names of the spells that no class can choose, or None if the game has no list of them."""
+
+	# hidebase has the spells that the original game hides. A mod can replace hidespl, but not hidebase.
+	Tables = [GemRB.LoadTable (Name, True, True) for Name in ("hidebase", "hidespl")]
+	if not any (Tables):
+		return None
+
+	Hidden = set()
+	for Table in filter (None, Tables):
+		# a table of TobEx does not have the column IS_HIDDEN: each row is a hidden spell
+		HasFlag = Table.GetColumnIndex ("IS_HIDDEN") is not None
+		for i in range (Table.GetRowCount ()):
+			SpellName = Table.GetRowName (i).upper ()
+			if not HasFlag or Table.GetValue (SpellName, "IS_HIDDEN", GTV_INT):
+				Hidden.add (SpellName)
+			else:
+				Hidden.discard (SpellName)
+	return Hidden
+
 def GetMageSpells (Kit, Alignment, Level, baseClass = -1):
 	MageSpells = []
 	v = CommonTables.Aligns.FindValue (3, Alignment)
@@ -528,13 +548,13 @@ def GetMageSpells (Kit, Alignment, Level, baseClass = -1):
 	SpellsTable = GemRB.LoadTable ("spells")
 	# bg2 didn't use spells.2da for this, even missing 8th and 9th level columns
 	# and then bgee added a table to unhardcode it instead of just fixing the data
-	HideSpellTable = GemRB.LoadTable ("hidespl", True, True)
+	HiddenSpells = GetHiddenSpells ()
 	SpellCount = SpellsTable.GetValue ("MAGE", str(Level), GTV_INT)
-	if HideSpellTable:
+	if HiddenSpells is not None:
 		SpellCount = 99 # max for a two-char string
 	for i in range(SpellCount):
 		SpellName = "SPWI%d%02d"%(Level,i+1)
-		if HideSpellTable and HideSpellTable.GetValue (SpellName, "IS_HIDDEN", GTV_INT):
+		if HiddenSpells and SpellName in HiddenSpells:
 			continue
 		ms = GemRB.GetSpell (SpellName, 1)
 		if ms == None:
@@ -617,13 +637,13 @@ def GetLearnablePriestSpells (Class, Alignment, Level, booktype=0):
 		return spells
 
 	SpellsTable = GemRB.LoadTable ("spells")
-	HideSpellTable = GemRB.LoadTable ("hidespl", True, True) # see comment in GetMageSpells
+	HiddenSpells = GetHiddenSpells () # see comment in GetMageSpells
 	SpellCount = SpellsTable.GetValue ("PRIEST", str (Level), GTV_INT)
-	if HideSpellTable:
+	if HiddenSpells is not None:
 		SpellCount = 99 # max for a two-char string
 	for i in range(SpellCount):
 		SpellName = "SPPR%d%02d"%(Level,i+1)
-		if HideSpellTable and HideSpellTable.GetValue (SpellName, "IS_HIDDEN", GTV_INT):
+		if HiddenSpells and SpellName in HiddenSpells:
 			continue
 		ms = GemRB.GetSpell(SpellName, 1)
 		if ms == None:
