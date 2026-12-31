@@ -30,6 +30,11 @@ def OpenSaveWindow ():
 	global SaveWindow, Games, ScrollBar, CurrentPreview
 	global num_rows, ctrl_offset, sav_version, strs
 
+	# CanSave shows the reason in the message log. The menu hides the log: close it.
+	if not GemRB.CanSave ():
+		GUICommonWindows.CloseTopWindow ()
+		return
+
 	# temporarily reenable the game window, so the screenshot does not get tinted darker
 	GameWin = GemRB.GetView("GAMEWIN")
 	GameWin.SetDisabled (False)
