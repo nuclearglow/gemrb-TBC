@@ -5524,6 +5524,10 @@ static void ExtractPaths(std::vector<String>& strings, DirectoryIterator& dirIt,
 			}
 		}
 		string.resize(pos);
+		// the backup of each new character (CharGenEnd.py, CharGenGui.py): the player did not export it
+		if (type == DIRECTORY_CHR_EXPORTS && stricmp(name.c_str(), "gembak.chr") == 0) {
+			continue;
+		}
 		strings.emplace_back(std::move(string));
 	} while (++dirIt);
 }
