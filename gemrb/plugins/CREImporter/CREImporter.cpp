@@ -2039,6 +2039,10 @@ int CREImporter::PutHeader(DataStream* stream, const Actor* actor) const
 	//decrease the hp back to the one without constitution bonus
 	// (but only player classes can have it)
 	tmpWord = (ieWord) (tmpWord - actor->GetHpAdjustment(actor->GetXPLevel(false), false));
+	// a dead actor has no hp, and the load does not add the bonus
+	if (actor->BaseStats[IE_STATE_ID] & STATE_DEAD) {
+		tmpWord = 0;
+	}
 	stream->WriteWord(tmpWord);
 	stream->WriteScalar<Actor::stat_t, ieWord>(actor->BaseStats[IE_MAXHITPOINTS]);
 	stream->WriteDword(actor->BaseStats[IE_ANIMATION_ID]);

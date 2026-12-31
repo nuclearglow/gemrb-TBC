@@ -6728,6 +6728,10 @@ void Actor::InitStatsOnLoad()
 	if (oldHP > 0 && hp <= 0 && !(BaseStats[IE_STATE_ID] & STATE_DEAD)) {
 		hp = level;
 	}
+	// A dead actor has no hp. An old save can have a wrong value.
+	if (BaseStats[IE_STATE_ID] & STATE_DEAD) {
+		hp = 0;
+	}
 	SetBaseHP(this, hp);
 
 	SetupFist();
