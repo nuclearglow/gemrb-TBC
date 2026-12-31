@@ -293,6 +293,7 @@ public:
 	void CursorHome();
 	void CursorEnd();
 	void AdvanceCursor(int);
+	size_t CursorPosition() const { return cursorPos; }
 
 	bool OnMouseDown(const MouseEvent& /*me*/, unsigned short /*Mod*/) override;
 	bool OnMouseDrag(const MouseEvent& /*me*/) override;

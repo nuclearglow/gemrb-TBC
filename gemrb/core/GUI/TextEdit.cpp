@@ -85,7 +85,23 @@ void TextEdit::OnTextInput(const TextEvent& te)
 		}
 	}
 
+	const String text = QueryText();
+	const size_t cursor = textContainer.CursorPosition();
+	while (i > 0 && !Fits(String(text).insert(cursor, te.text, 0, i))) {
+		--i;
+	}
+
 	textContainer.InsertText(te.text.substr(0, i));
+}
+
+bool TextEdit::Fits(const String& text) const
+{
+	if (maxWidth <= 0) return true;
+
+	const auto font = textContainer.TextFont();
+	const int width = std::min(maxWidth, frame.w - core->GetCursorSprite()->Frame.w);
+	// StringSize gives the width of a label, StringSizeWidth also counts the spaces at the end
+	return font->StringSize(text).w <= width && int(font->StringSizeWidth(text, 0)) <= width;
 }
 
 /** Sets the Text of the current control */
@@ -95,11 +111,22 @@ void TextEdit::SetText(String string)
 	textContainer.DeleteContentsInRect(rect);
 
 	if (string.length() > max) {
-		textContainer.AppendText(string.substr(0, max));
-	} else {
-		textContainer.AppendText(std::move(string));
+		string.resize(max);
 	}
+	while (!string.empty() && !Fits(string)) {
+		string.pop_back();
+	}
+	textContainer.AppendText(std::move(string));
 	textContainer.CursorEnd();
+}
+
+void TextEdit::SetMaxWidth(int width)
+{
+	maxWidth = width;
+	const String text = QueryText();
+	if (!Fits(text)) {
+		SetText(text);
+	}
 }
 
 void TextEdit::SetBufferLength(size_t buflen)

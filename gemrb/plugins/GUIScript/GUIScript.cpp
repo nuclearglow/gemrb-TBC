@@ -1386,6 +1386,32 @@ static PyObject* GemRB_TextEdit_SetBufferLength(PyObject* self, PyObject* args)
 	Py_RETURN_NONE;
 }
 
+PyDoc_STRVAR(GemRB_TextEdit_SetMaxWidth__doc,
+	     "===== TextEdit_SetMaxWidth =====\n\
+\n\
+**Metaclass Prototype:** SetMaxWidth (Width)\n\
+\n\
+**Description:** bgturn: Limits the text of a TextEdit control to a width. \n\
+The text also stops at the width of the control. A text that is too long is cut.\n\
+\n\
+**Parameters:**\n\
+  * Width - the maximum width in pixels, 0 for no limit\n\
+\n\
+**Return value:** N/A");
+
+static PyObject* GemRB_TextEdit_SetMaxWidth(PyObject* self, PyObject* args)
+{
+	int width;
+	PARSE_ARGS(args, "Oi", &self, &width);
+
+	TextEdit* te = GetView<TextEdit>(self);
+	ABORT_IF_NULL(te);
+
+	te->SetMaxWidth(width);
+
+	Py_RETURN_NONE;
+}
+
 PyDoc_STRVAR(GemRB_Control_SetText__doc,
 	     "===== Control_SetText =====\n\
 \n\
@@ -15800,6 +15826,7 @@ static PyMethodDef GemRBInternalMethods[] = {
 	METHOD(TextArea_SetChapterText, METH_VARARGS),
 	METHOD(TextArea_SetOptions, METH_VARARGS),
 	METHOD(TextEdit_SetBufferLength, METH_VARARGS),
+	METHOD(TextEdit_SetMaxWidth, METH_VARARGS),
 	METHOD(View_AddAlias, METH_VARARGS),
 	METHOD(View_AddSubview, METH_VARARGS),
 	METHOD(View_Focus, METH_VARARGS),

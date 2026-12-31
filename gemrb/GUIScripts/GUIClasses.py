@@ -317,6 +317,7 @@ class GTextArea(GControl, Scrollable):
 class GTextEdit(GControl):
 	methods = {
 		'SetBufferLength': _GemRB.TextEdit_SetBufferLength,
+		'SetMaxWidth': _GemRB.TextEdit_SetMaxWidth,
 	}
 
 	def OnDone(self, handler):

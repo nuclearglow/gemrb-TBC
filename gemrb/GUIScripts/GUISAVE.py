@@ -221,6 +221,8 @@ def OpenConfirmWindow (btn):
 			AreaPreview.SetPicture (CurrentPreview)
 
 	NameField = ConfirmWindow.GetControl (ctrl_offset[7])
+	# The lists show only the first line of a name
+	NameField.SetMaxWidth (SaveWindow.GetControl (ctrl_offset[3]).GetFrame ()["w"])
 	NameField.SetText (Slotname)
 	NameField.OnChange (EditChange)
 
