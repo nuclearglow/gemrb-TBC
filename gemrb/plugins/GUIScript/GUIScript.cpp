@@ -11361,6 +11361,13 @@ static Actor* TBCGiver(Actor* actor)
 	return giver;
 }
 
+static bool IsTooFarToPass(const Actor* giver, const Actor* receiver)
+{
+	unsigned int maxDistance = gamedata->GetMiscRule("MAX_DRAGGING_DISTANCE");
+	return giver->GetCurrentArea() != receiver->GetCurrentArea() ||
+		SquaredPersonalDistance(giver, receiver) > maxDistance * maxDistance;
+}
+
 // Turn-based fight: a character gives an item only to a character next to it, and it costs the main
 // action of the giver (docs/RULES.md, B212). A dead character gets no item, also with no fight (B381).
 // Show a message and give false if this is not possible now.
@@ -11795,6 +11802,19 @@ static PyObject* GemRB_DropDraggedItem(PyObject* /*self*/, PyObject* args)
 		actor = giver;
 	}
 
+	// too far away from the character that dragged the item?
+	giver = game->GetActorByGlobalID(dragOwner);
+	if (giver && giver != actor && (!Force || Slot < 0) && IsTooFarToPass(giver, actor)) {
+		if (!Force || Slot != -2) {
+			displaymsg->DisplayConstantString(HCStrings::TooFarAway, GUIColors::WHITE);
+		}
+		if (!Force) {
+			return PyLong_FromLong(ASI_FAILED);
+		}
+		// the window closes: the item goes back
+		actor = giver;
+	}
+
 	if (Slot >= 0) {
 		Slot = core->QuerySlot(Slot);
 	}
@@ -11875,16 +11895,6 @@ static PyObject* GemRB_DropDraggedItem(PyObject* /*self*/, PyObject* args)
 		default:
 			Slottype = core->QuerySlotType(Slot);
 			Effect = core->QuerySlotEffects(Slot);
-	}
-
-	// too far away?
-	unsigned int maxPassingDistance = gamedata->GetMiscRule("MAX_DRAGGING_DISTANCE");
-	const Actor* current = game->FindPC(game->GetSelectedPCSingle());
-	if (current && current != actor && !Force &&
-	    (actor->GetCurrentArea() != current->GetCurrentArea() ||
-	     SquaredPersonalDistance(actor, current) > maxPassingDistance * maxPassingDistance)) {
-		displaymsg->DisplayConstantString(HCStrings::TooFarAway, GUIColors::WHITE);
-		return PyLong_FromLong(ASI_FAILED);
 	}
 
 	CREItem* slotitem = core->GetDraggedItem()->item;
