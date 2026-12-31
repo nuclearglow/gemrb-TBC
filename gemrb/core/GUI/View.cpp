@@ -658,6 +658,10 @@ bool View::SetFlags(unsigned int arg_flags, BitOp opcode)
 	if (flags != oldflags) {
 		FlagsChanged(oldflags);
 		MarkDirty();
+		// a hidden view does not draw: the superview must draw over the old pixels
+		if (superView && (flags & ~oldflags & Invisible)) {
+			superView->MarkDirty();
+		}
 
 		if (window && window->FocusedView() == this) {
 			if (CanLockFocus() == false) {
