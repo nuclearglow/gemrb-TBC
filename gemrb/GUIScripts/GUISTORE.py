@@ -163,6 +163,21 @@ def PositionStoreWinRelativeTo(win):
 
 	storewin.SetFrame(storeframe)
 
+def SelectLivingPC ():
+	"""Selects a living character, if the selected one is dead. Only the healing window is for dead characters."""
+
+	def IsDead (pc):
+		return GemRB.GetPlayerStat (pc, IE_STATE_ID) & STATE_DEAD
+
+	# a bag in the inventory of a dead character stays with this character
+	if Inventory or not IsDead (GemRB.GameGetSelectedPCSingle ()):
+		return
+
+	living = [pc for pc in range (1, GemRB.GetPartySize () + 1) if not IsDead (pc)]
+	if living:
+		shopper = GemRB.GetVar ("BARTER_PC")
+		GemRB.GameSelectPCSingle (shopper if shopper in living else living[0])
+
 def OpenStoreWindow ():
 	global Store
 	global StoreWindow
@@ -182,6 +197,9 @@ def OpenStoreWindow ():
 		PortraitWindow = GemRB.GetView ("PORTWIN")
 		if PortraitWindow:
 			PortraitWindow.SetDisabled (False)
+
+		if func != OpenStoreHealWindow:
+			SelectLivingPC ()
 		return func()
 	
 	store_funcs = (lambda: ChangeStoreView(OpenStoreShoppingWindow),
