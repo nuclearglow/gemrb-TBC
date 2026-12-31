@@ -49,12 +49,6 @@ def PlayPress():
 	return
 
 def CreditsPress():
-	# arbitrary choice between custom jukebox and actual credits
-	if GameCheck.IsBG1() or GameCheck.IsBG2OrEE ():
-		if MovieWindow:
-			MovieWindow.Close ()
-		GemRB.SetNextScript ("GUISONGS")
-	else:
-		GemRB.PlayMovie ("CREDITS",1)
-
+	# BG2 has a different name for the credits film
+	GemRB.PlayMovie ("ENDCRDIT" if GameCheck.IsBG2OrEE () else "CREDITS", 1)
 	return
