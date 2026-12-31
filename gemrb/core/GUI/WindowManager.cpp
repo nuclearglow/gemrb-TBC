@@ -649,6 +649,12 @@ void WindowManager::DrawTooltip(Point pos) const
 				tooltip.tooltip_sound = core->GetAudioPlayback().PlayDefaultSound(DS_TOOLTIP, SFXChannel::GUI);
 			}
 			tooltip.reset = false;
+		} else if (hoverWin != gameWin) {
+			// the view can get a new text while the mouse does not move
+			const String text = hoverWin->TooltipText();
+			if (text != currentText) {
+				tooltip.tt.SetText(text);
+			}
 		}
 		if (tooltip.tt.GetText().empty()) {
 			// nothing to draw
