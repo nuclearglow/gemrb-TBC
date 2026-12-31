@@ -327,11 +327,40 @@ def OpenColorPicker (row, pc, PickedColor, pack = "GUICG"):
 
 	return ColorPicker
 
+PickerStat = None
+
 def SelectPickerColor (stat):
-	pc = GemRB.GameGetSelectedPCSingle ()
-	Picker = SelectColorForPC (stat, pc, "GUIINV")
-	Picker.SetAction (lambda: GemRB.SetPlayerStat (pc, stat, GemRB.GetVar ("PickedColor")), ACTION_WINDOW_CLOSED)
+	global PickerStat
+
+	PickerStat = stat
+	Picker = SelectColorForPC (stat, GemRB.GameGetSelectedPCSingle (), "GUIINV")
+
+	def SaveColor ():
+		# the selection can change while the picker is open
+		GemRB.SetPlayerStat (GemRB.GameGetSelectedPCSingle (), stat, GemRB.GetVar ("PickedColor"))
+		Picker.Close ()
+
+	for Button in GetPickerButtons (Picker):
+		Button.OnPress (SaveColor)
 	return
+
+# the buttons that have a color
+def GetPickerButtons (Picker):
+	buttons = [Picker.GetControl (i) for i in range(34)]
+	return [Button for Button in buttons if Button.VarName == "PickedColor"]
+
+# marks the color of the selected character in an open picker
+def UpdatePicker ():
+	Picker = GemRB.GetView ("GUIINV", 3)
+	if not Picker:
+		return
+
+	pc = GemRB.GameGetSelectedPCSingle ()
+	PickedColor = ColorStatsFromPC (pc)[PickerStat] & 0xFF
+	for Button in GetPickerButtons (Picker):
+		Button.SetState (IE_GUI_BUTTON_SELECTED if Button.Value == PickedColor else IE_GUI_BUTTON_ENABLED)
+	# as the inventory: a dead character cannot change its colors
+	GUICommon.AdjustWindowVisibility (Picker, pc, False)
 
 # overlay more images for weapons, shields and helmets
 # body armor already dictates the base paperdoll

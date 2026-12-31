@@ -119,6 +119,7 @@ def UpdateInventoryWindow (Window):
 
 	for i in range (SlotCount):
 		InventoryCommon.UpdateSlot (pc, i)
+	PaperDoll.UpdatePicker ()
 	return
 
 ToggleInventoryWindow = GUICommonWindows.CreateTopWinLoader(2, "GUIINV", GUICommonWindows.ToggleWindow, InitInventoryWindow, UpdateInventoryWindow, True)
