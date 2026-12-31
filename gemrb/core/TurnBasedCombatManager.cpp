@@ -2286,6 +2286,13 @@ void TurnBasedCombatManager::UpdateSurrenders()
 // cannot end.
 void TurnBasedCombatManager::UpdateLeavers()
 {
+	// A familiar that goes into the pack stays in the game, but it is in no area. It is not dead (B512).
+	for (const InitiativeSlot& slot : initiatives[0]) {
+		if (slot.actor && !slot.actor->InParty && !slot.actor->GetCurrentArea()) {
+			leavers.insert(slot.actor->GetGlobalID());
+		}
+	}
+
 	for (auto it = leavers.begin(); it != leavers.end();) {
 		ieDword id = *it;
 		auto slot = std::find_if(initiatives[0].begin(), initiatives[0].end(), [id](const InitiativeSlot& other) {

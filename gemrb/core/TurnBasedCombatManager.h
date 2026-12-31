@@ -259,7 +259,8 @@ public:
 	ieDword charmedInTurn = 0;
 	void NoteCharm(const Actor* actor);
 
-	// Global IDs of the creatures that left the party (B167), are imprisoned (B222) or petrified (B364) and still have a slot
+	// Global IDs of the creatures that left the party (B167), are imprisoned (B222), petrified (B364)
+	// or in no area (B512) and still have a slot
 	std::set<ieDword> leavers;
 	// The hostile creatures of the turn order. One that becomes neutral leaves it.
 	std::set<ieDword> foes;
