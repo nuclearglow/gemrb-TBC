@@ -210,13 +210,22 @@ def PlayPress():
 	GemRB.SetNextScript ("CharGen")
 	return
 
+def PlaceTrilogyQuestion (QuitWindow):
+	"""bgturn: the question covers the buttons of the menu. The field of BGTQUIT is higher than the menu,
+	thus the window shows the menu without its buttons and a field with the frame of a button."""
+	Pos = GemRB.GetView ("START2").GetPos ()
+	QuitWindow.SetPos (Pos[0], Pos[1] + 309)
+	menu = "BGTMENU" if GemRB.GetVar ("oldgame") == 1 else "BGTTOB"
+	QuitWindow.SetBackground (GemRB.ComposeSprite (640, 171, [
+		(menu, (0, 309, 640, 171), (0, 0, 640, 171), None, 1.0),
+		(GemRB.GetSprite ("BGTBTN", -1, 1, 0), None, (218, 67, 206, 66), (20, 10, 20, 10), 1.0)]))
+	QuitWindow.GetControl (0).SetFrame ({ "x": 240, "y": 85, "w": 162, "h": 40 })
+
 def ExitPress():
 	#quit subwindow
 	QuitWindow = GemRB.LoadWindow (3, MenuFile ())
 	if GameCheck.HasBGTMenu ():
-		# the message covers the buttons of the menu
-		Pos = GemRB.GetView ("START2").GetPos ()
-		QuitWindow.SetPos (Pos[0], Pos[1] + 309)
+		PlaceTrilogyQuestion (QuitWindow)
 	else:
 		Pos = QuitWindow.GetPos ()
 		QuitWindow.SetPos (Pos[0] - 3, Pos[1] + 12)
