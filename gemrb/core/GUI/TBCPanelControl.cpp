@@ -82,6 +82,8 @@ namespace {
 	const Color COLOR_HP_DAMAGE(128, 0, 0, 128);
 	// A dead party member: the same tint as its portrait at the side of the screen (B59)
 	const Color COLOR_DEAD_TINT(64, 64, 64, 255);
+	// The middle of the picture behind an animation (B511)
+	const Color COLOR_ANIMATION_GROUND(100, 112, 124, 230);
 	// Each damage shows: the red part has at least this part of the picture height (1/8)
 	constexpr int MIN_DAMAGE_DIVISOR = 8;
 
@@ -321,6 +323,29 @@ namespace {
 		return true;
 	}
 
+	// The ground behind an animation. It is light in the middle, so a dark creature shows clearly (B511).
+	const Holder<Sprite2D>& AnimationGround()
+	{
+		static auto* ground = new Holder<Sprite2D>();
+		if (*ground) return *ground;
+
+		const Color& color = COLOR_ANIMATION_GROUND;
+		auto* pixels = static_cast<uint32_t*>(malloc(size_t(PORTRAIT_WIDTH) * SLOT_HEIGHT * 4));
+		for (int y = 0; y < SLOT_HEIGHT; y++) {
+			for (int x = 0; x < PORTRAIT_WIDTH; x++) {
+				// from -1 to 1
+				const float dx = (2 * x + 1) / static_cast<float>(PORTRAIT_WIDTH) - 1.0f;
+				const float dy = (2 * y + 1) / static_cast<float>(SLOT_HEIGHT) - 1.0f;
+				const float light = 1.0f - 0.7f * std::min(1.0f, dx * dx * dx * dx + dy * dy);
+				const uint32_t alpha = static_cast<uint32_t>(color.a * light);
+				pixels[y * PORTRAIT_WIDTH + x] = color.r | (uint32_t(color.g) << 8) | (uint32_t(color.b) << 16) | (alpha << 24);
+			}
+		}
+		static const PixelFormat fmt(4, 0x000000ff, 0x0000ff00, 0x00ff0000, 0xff000000);
+		*ground = VideoDriver->CreateSprite(Region(0, 0, PORTRAIT_WIDTH, SLOT_HEIGHT), pixels, fmt);
+		return *ground;
+	}
+
 	// Draws the animation of an actor that has no portrait.
 	// Rest stances (stand, walk): the box of all the rest frames is in the horizontal middle of the
 	// picture, and its top is 4 pixels below the top edge. A box that is lower than the picture is in
@@ -362,12 +387,13 @@ namespace {
 			restBoxes[key] = frame;
 		}
 
-		int top = (SLOT_HEIGHT > box.h ? (SLOT_HEIGHT - box.h) / 2 : 0) + 4;
+		int top = std::max(4, (SLOT_HEIGHT - box.h) / 2);
 		Point anchor(pic.x + (PORTRAIT_WIDTH - box.w) / 2 - box.x, pic.y + top - box.y);
 		if (!rest) {
 			anchor.x = pic.x + (PORTRAIT_WIDTH - frame.w) / 2 - frame.x;
 			anchor.y = pic.y + top - std::max(box.y, frame.y);
 		}
+		VideoDriver->BlitSprite(AnimationGround(), pic);
 		actor->Draw(Region(anchor, Size(PORTRAIT_WIDTH, SLOT_HEIGHT)), COLOR_WHITE, COLOR_WHITE, BlitFlags::BLENDED, true);
 	}
 
