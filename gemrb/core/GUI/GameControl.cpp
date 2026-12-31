@@ -2902,6 +2902,29 @@ static bool RefuseTargetInOtherArea(const Actor* source, const Actor* tgt)
 	return true;
 }
 
+// A spell for a dead character, for example Raise Dead, does nothing useful on a living one. Refuse the target and tell
+// the player why. Without this, the order uses the spell and the action (B471).
+static bool RefuseLivingTarget(Actor* source, const Actor* tgt, const ResRef& spellRes)
+{
+	if (!tgt->ValidTarget(GA_NO_DEAD)) {
+		return false;
+	}
+	const Spell* spl = gamedata->GetSpell(spellRes, true);
+	if (!spl) {
+		return false;
+	}
+	const int level = std::max<int>(1, source->GetCasterLevel(spl->SpellType));
+	const SPLExtHeader* header = spl->GetExtHeader(spl->GetHeaderIndexFromLevel(level));
+	const bool needsDead = header && header->Target == TARGET_DEAD;
+	gamedata->FreeSpell(spl, spellRes, false);
+	if (!needsDead) {
+		return false;
+	}
+	String msg = fmt::format(u"{} is alive. This spell needs a dead character.", tgt->GetShortName());
+	displaymsg->DisplayString(std::move(msg), GUIColors::WHITE, nullptr);
+	return true;
+}
+
 // In turn-based mode one use of an item gives one shot, also if the item has more targets (B96).
 // The other shots have no action, so the last shot, the one that uses the charge, never comes.
 static bool ItemGivesOneShot(Actor* source)
@@ -3017,6 +3040,10 @@ void GameControl::TryToCast(Actor* source, const Actor* tgt)
 		return;
 	}
 	if (RefuseTargetInOtherArea(source, tgt)) {
+		ResetTargetMode();
+		return;
+	}
+	if (spellOrItem >= 0 && RefuseLivingTarget(source, tgt, spellName)) {
 		ResetTargetMode();
 		return;
 	}
