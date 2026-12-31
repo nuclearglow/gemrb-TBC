@@ -510,6 +510,7 @@ specifying 1 in a bit signifies a requirement */
 unsigned int Inventory::DestroyItem(const ResRef& resref, ieDword flags, ieDword count)
 {
 	unsigned int destructed = 0;
+	bool lost = false;
 	size_t slot = Slots.size();
 
 	while (slot--) {
@@ -548,10 +549,12 @@ unsigned int Inventory::DestroyItem(const ResRef& resref, ieDword flags, ieDword
 		}
 		delete item;
 		destructed += removed;
+		// The weapon of a spell is not an item of the party.
+		if ((int) slot != SLOT_MAGIC) lost = true;
 		if (count && (destructed >= count))
 			break;
 	}
-	if (destructed && Owner && Owner->InParty) {
+	if (lost && Owner && Owner->InParty) {
 		displaymsg->DisplayMsgCentered(HCStrings::LostItem, FT_ANY, GUIColors::XPCHANGE);
 	}
 
