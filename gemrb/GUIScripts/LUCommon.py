@@ -99,6 +99,11 @@ def LimitToOneLevel (Level, LevelDiff, Classes):
 		Level[i] -= LevelDiff[i] - NewDiff
 		LevelDiff[i] = NewDiff
 
+# the state is set only after the death animation, the general type at the moment of death
+def IsDead (pc):
+	if GemRB.GetPlayerStat (pc, IE_STATE_ID) & STATE_DEAD: return True
+	return GemRB.GetPlayerStat (pc, IE_GENERAL, 1) == GEN_DEAD
+
 def CanLevelUp(actor):
 	"""Returns true if the actor can level up."""
 	

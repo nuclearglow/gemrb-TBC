@@ -366,7 +366,7 @@ def UpdatePortraitWindow ():
 			elif pcID == GemRB.GetVar("BARTER_PC") and not GemRB.GetView("WIN_INV"): # don't show in bags
 				flag = bytearray([155]) # shopping icon
 
-		if LUCommon.CanLevelUp (pcID):
+		if LUCommon.CanLevelUp (pcID) and not LUCommon.IsDead (pcID):
 			if GameCheck.IsBG2OrEE ():
 				flag = flag + blank + bytearray([255])
 			else:
