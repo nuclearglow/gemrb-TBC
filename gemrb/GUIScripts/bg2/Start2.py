@@ -239,6 +239,8 @@ def ExitPress():
 	CancelButton.OnPress (QuitWindow.Close)
 	ConfirmButton.MakeDefault()
 	CancelButton.MakeEscape()
+	# a click on the menu must not put it in front of the question
+	QuitWindow.ShowModal (MODAL_SHADOW_NONE)
 	return
 
 def OptionsPress():
