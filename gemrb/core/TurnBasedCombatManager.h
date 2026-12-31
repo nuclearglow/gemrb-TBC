@@ -243,6 +243,8 @@ public:
 	bool UpdatePartySightings();
 	// An enemy that saw the party can search for it or attack it
 	bool PartySearched() const;
+	// No creature has the turn and the environment phase is over
+	bool RoundComplete() const;
 	// The party is out of view, but the fight continues. enemyPresent: the party sees an enemy.
 	bool SearchContinues(bool enemyPresent);
 	// Let the current enemy search for the party if its script gives no order

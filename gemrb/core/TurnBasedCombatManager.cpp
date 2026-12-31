@@ -658,6 +658,11 @@ bool TurnBasedCombatManager::PartySearched() const
 	return false;
 }
 
+bool TurnBasedCombatManager::RoundComplete() const
+{
+	return roundTurnBased && !currentTurnBasedActor && timeTurnBased >= timeTurnBasedNeed;
+}
+
 bool TurnBasedCombatManager::SearchContinues(bool enemyPresent)
 {
 	bool found = UpdatePartySightings();
@@ -672,9 +677,7 @@ bool TurnBasedCombatManager::SearchContinues(bool enemyPresent)
 	if (!roundPartyLost) {
 		roundPartyLost = roundTurnBased;
 	}
-	// The round is complete when no actor has the turn and the clock is at the deadline
-	bool roundComplete = !currentTurnBasedActor && timeTurnBased >= timeTurnBasedNeed;
-	if (roundComplete && roundTurnBased >= roundPartyLost + SEARCH_ROUNDS) {
+	if (RoundComplete() && roundTurnBased >= roundPartyLost + SEARCH_ROUNDS) {
 		return false;
 	}
 	return PartySearched();
@@ -2375,7 +2378,9 @@ bool TurnBasedCombatManager::IsIdleUnconscious(const Actor* actor) const
 		return false;
 	}
 	auto it = unconsciousAttacked.find(actor->GetGlobalID());
-	return it == unconsciousAttacked.end() || roundTurnBased > it->second + 1;
+	// At the end of the full round without an attack, no new round starts (B518)
+	int round = roundTurnBased + (RoundComplete() && !TimeStopRuns() ? 1 : 0);
+	return it == unconsciousAttacked.end() || round > it->second + 1;
 }
 
 void TurnBasedCombatManager::RemoveActor(Actor* actor)
