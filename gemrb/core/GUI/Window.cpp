@@ -216,6 +216,9 @@ void Window::SetFocused(View* ctrl)
 String Window::TooltipText() const
 {
 	if (hoverView) {
+		// the view or a part of the window can hide while the mouse does not move
+		const Point mousePos = ConvertPointFromScreen(EventMgr::MousePos());
+		if (!hoverView->IsVisible() || !Region(Point(), Dimensions()).PointInside(mousePos)) return String();
 		return hoverView->TooltipText();
 	}
 	return ScrollView::TooltipText();
