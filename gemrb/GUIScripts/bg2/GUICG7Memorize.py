@@ -42,7 +42,8 @@ def OnLoad ():
 	SpellsWindow = None
 	Books = []
 	# a sorcerer does not memorize spells
-	if GameCheck.IsBGT ("bg1") and not Spellbook.HasSorcererBook (MyChar):
+	newGame = GameCheck.IsBGT ("bg1") or GameCheck.IsBGT ("soa")
+	if newGame and not Spellbook.HasSorcererBook (MyChar):
 		for spellType, levels in (IE_SPELL_TYPE_WIZARD, 9), (IE_SPELL_TYPE_PRIEST, 7):
 			Books += [(spellType, level) for level in range (levels) if SpellsToSelect (spellType, level) > 0]
 
