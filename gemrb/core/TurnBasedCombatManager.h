@@ -553,7 +553,8 @@ public:
 	// The party can be in more than one area in a fight (docs/RULES.md, B97).
 	// A living party member is in the area
 	static bool HasParty(const Map* area);
-	// The area in view. In a fight also each other area with a living party member.
+	// The area in view. In a fight, also when turn-based mode goes off and on in it, each other area
+	// with a living party member.
 	bool IsFightArea(const Map* area) const;
 	// A living enemy of the turn order is in the area
 	bool HasFoe(const Map* area) const;

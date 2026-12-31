@@ -1453,7 +1453,9 @@ bool TurnBasedCombatManager::HasParty(const Map* area)
 bool TurnBasedCombatManager::IsFightArea(const Map* area) const
 {
 	const Game* game = core->GetGame();
-	return area && game && (area == game->GetCurrentArea() || (roundTurnBased && HasParty(area)));
+	// The rolls stay when turn-based mode goes off and on in a fight (B522)
+	bool fight = roundTurnBased || !initiativeRolls.empty();
+	return area && game && (area == game->GetCurrentArea() || (fight && HasParty(area)));
 }
 
 bool TurnBasedCombatManager::HasFoe(const Map* area) const
@@ -1980,14 +1982,14 @@ void TurnBasedCombatManager::UpdateTurnBased()
 			}
 		}
 
-		// Move the party members of the area in view into the initiative list. A look at an area without
-		// an enemy of the fight adds nobody (docs/RULES.md, B413).
-		const Map* viewArea = game->GetCurrentArea();
-		if (HasFoe(viewArea)) {
-			for (Actor* pc : game->GetPCs()) {
-				if (!pc->InInitiativeList() && pc->GetCurrentArea() == viewArea) {
-					pc->MoveToInitiativeList();
-				}
+		// Move the party members into the initiative list, also in an area that is not in view (B522).
+		// A party member in an area without an enemy of the fight does not join (docs/RULES.md, B413).
+		// If it was in the fight when turn-based mode went off, it keeps its place (F218).
+		for (Actor* pc : game->GetPCs()) {
+			if (pc->InInitiativeList()) continue;
+			bool keepsPlace = !roundTurnBased && initiativeRolls.count(pc->GetGlobalID());
+			if (keepsPlace || HasFoe(pc->GetCurrentArea())) {
+				pc->MoveToInitiativeList();
 			}
 		}
 
@@ -2249,15 +2251,21 @@ bool TurnBasedCombatManager::AllyJoins(const Actor* actor) const
 
 void TurnBasedCombatManager::AddAllies() const
 {
-	const Game* game = core->GetGame();
-	const Map* area = game->GetCurrentArea();
-	if (!area) {
-		return;
+	Game* game = core->GetGame();
+	std::vector<const Map*> areas { game->GetCurrentArea() };
+	for (const Actor* pc : game->GetPCs()) {
+		const Map* area = pc->GetCurrentArea();
+		if (IsFightArea(area) && std::find(areas.begin(), areas.end(), area) == areas.end()) {
+			areas.push_back(area);
+		}
 	}
-	for (Actor* actor : area->GetAllActors()) {
-		// The same creatures as in Map::UpdateScripts: only a creature that runs its scripts takes part
-		if (!IsDead(actor) && (actor->GetInternalFlag() & IF_ACTIVE) && actor->Schedule(game->GetGameTimeReal(), false) && AllyJoins(actor)) {
-			actor->MoveToInitiativeList();
+	for (const Map* area : areas) {
+		if (!area) continue;
+		for (Actor* actor : area->GetAllActors()) {
+			// The same creatures as in Map::UpdateScripts: only a creature that runs its scripts takes part
+			if (!IsDead(actor) && (actor->GetInternalFlag() & IF_ACTIVE) && actor->Schedule(game->GetGameTimeReal(), false) && AllyJoins(actor)) {
+				actor->MoveToInitiativeList();
+			}
 		}
 	}
 }
