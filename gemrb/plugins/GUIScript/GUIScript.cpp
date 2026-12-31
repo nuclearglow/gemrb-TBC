@@ -3722,6 +3722,7 @@ A point (x, y) of the area is on the screen at ((x - viewport[0]) * zoom, (y - v
 target: the global ID of the last target that the lane set. view: the game view, in map coordinates.\n\
 playing: an attack, a spell or an opportunity attack plays.\n\
 opportunity: the global ID of the actor that moves while an opportunity attack runs, else 0.\n\
+turn: the global ID of the actor that has the turn, also while an opportunity attack interrupts it, else 0.\n\
 lane slots: free is True for the extra slot that marks a free attack (attack of opportunity).\n\
 Each entry of order has icons: the status icons that the lane shows, the same values as GetPlayerStates.\n\
 It also has the animation of the actor: stance, and frame (the number of the picture, -1: none).\n\
@@ -3838,9 +3839,10 @@ static PyObject* GemRB_GetTurnBasedState(PyObject* /*self*/, PyObject* /*args*/)
 	} else {
 		Py_IncRef(route);
 	}
+	const Actor* turnHolder = tbc.FreeAttackRuns() ? tbc.currentTurnBasedActorOld : tbc.currentTurnBasedActor;
 	Point origin = gc ? gc->Viewport().origin : Point();
 	PyObject* view = gc ? LaneRect(gc->Viewport()) : (Py_IncRef(Py_None), Py_None);
-	return Py_BuildValue("{s:O,s:O,s:O,s:O,s:i,s:i,s:N,s:N,s:N,s:N,s:[i,i],s:d,s:i,s:N,s:I}",
+	return Py_BuildValue("{s:O,s:O,s:O,s:O,s:i,s:i,s:N,s:N,s:N,s:N,s:[i,i],s:d,s:i,s:N,s:I,s:I}",
 			     "enabled", core->IsTurnBasedEnabled() ? Py_True : Py_False,
 			     "stopping", tbc.stopPending ? Py_True : Py_False,
 			     "playing", tbc.ActionPlays() ? Py_True : Py_False,
@@ -3855,7 +3857,8 @@ static PyObject* GemRB_GetTurnBasedState(PyObject* /*self*/, PyObject* /*args*/)
 			     "zoom", gc ? gc->Zoom() : 1.0,
 			     "target", tbc.lastTurnBasedTarget,
 			     "view", view,
-			     "opportunity", tbc.currentTurnBasedActorOld ? tbc.opportunity : 0);
+			     "opportunity", tbc.currentTurnBasedActorOld ? tbc.opportunity : 0,
+			     "turn", turnHolder ? turnHolder->GetGlobalID() : 0);
 }
 
 PyDoc_STRVAR(GemRB_SetTestAttackRolls__doc,

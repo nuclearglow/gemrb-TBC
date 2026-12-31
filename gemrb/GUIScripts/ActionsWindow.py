@@ -1334,8 +1334,12 @@ def EmptiedButtonRightPress ():
 	return
 
 def ActionStopPressed ():
+	# In a turn-based fight, Stop acts only on the character who has the turn (docs/RULES.md, B502)
+	tbc = GemRB.GetTurnBasedState ()
+	fighters = [slot["id"] for slot in tbc["order"]] if tbc["active"] else []
 	for i in GemRB.GetSelectedActors():
-		GemRB.ClearActions (i)
+		if i == tbc["turn"] or i not in fighters:
+			GemRB.ClearActions (i)
 	return
 
 def ActionTalkPressed ():
