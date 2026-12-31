@@ -353,6 +353,10 @@ def UpdatePortraitWindow ():
 
 	pc = GemRB.GameGetSelectedPCSingle ()
 
+	# a bag is also a store, but it closes the inventory window: only the store type shows the difference
+	Store = GemRB.GetStore ()
+	inBag = Store is not None and Store["StoreType"] in (4, 5) # the containers of bg2 and iwd2
+
 	def SetIcons(Button):
 		pcID = Button.Value
 		# character - 1 == bam cycle
@@ -363,7 +367,7 @@ def UpdatePortraitWindow ():
 			# as far as I can tell only BG2 has icons for talk or store
 			if pcID == GemRB.GetVar("DLG_SPEAKER"):
 				flag = bytearray([154]) # dialog icon
-			elif pcID == GemRB.GetVar("BARTER_PC") and not GemRB.GetView("WIN_INV"): # don't show in bags
+			elif pcID == GemRB.GetVar("BARTER_PC") and not inBag:
 				flag = bytearray([155]) # shopping icon
 
 		if LUCommon.CanLevelUp (pcID) and not LUCommon.IsDead (pcID):
