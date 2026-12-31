@@ -134,6 +134,9 @@ def SetupFormation (btn):
 		Button.SetFlags (IE_GUI_BUTTON_NORMAL, OP_SET)
 		Button.SetSprites ("GUIBTBUT", 0, 0, 1, 2, 3)
 		Button.SetBAM ("FORM%x"%i, 0, 0, -1)
+		# the button still has the tooltip and the keys of the group action
+		Button.SetTooltip ("")
+		SetBarKeys (Button, i)
 		Button.SetVarAssoc ("Value", i)
 		Button.OnPress (lambda: SelectFormationPreset (btn.Value))
 		Button.SetState (IE_GUI_BUTTON_UNPRESSED)
