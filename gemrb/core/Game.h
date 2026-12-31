@@ -262,6 +262,7 @@ public:
 	ieDword CurrentLink = 0; //named currentLink in original engine (set to -1)
 	ieDword Reputation = 0;
 	ieDword ControlStatus = 0; // used in bg2, iwd (where you can switch panes off)
+	bool scriptHidesGUI = false; // a script set CS_HIDEGUI, not the player
 	ieDword Expansion = 0; // mostly used by BG2. IWD games set it to 3 on newgame
 	ieDword zoomLevel = 100; // ee-style zoom, 0 or 100: default zoom level, >100: zoomed out, <100: zoomed in
 	ResRef AnotherArea;

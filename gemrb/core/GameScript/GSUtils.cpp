@@ -1276,8 +1276,13 @@ void BeginDialog(Scriptable* Sender, const Holder<Action> parameters, int Flags)
 		}
 	}
 
+	// the player hid the GUI, not a script or a cutscene: DialogStarted and DialogEnded need this state
+	const Game* currentGame = core->GetGame();
+	const bool playerHidesGUI = (currentGame->ControlStatus & CS_HIDEGUI) && !currentGame->scriptHidesGUI && !core->InCutSceneMode(false);
+
 	// starting a dialog ends cutscenes!
 	core->SetCutSceneMode(false);
+	if (playerHidesGUI) core->ToggleViewsVisible(false, "HIDE_CUT");
 
 	ResRef Dialog;
 	AutoTable pdtable;
