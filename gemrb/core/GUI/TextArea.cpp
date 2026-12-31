@@ -735,7 +735,8 @@ void TextArea::SetScrollbar(ScrollBar* sb)
 	SetFrame(combined);
 	SetMargins(margins);
 
-	Point origin = ConvertPointFromWindow(sb->Frame().origin);
+	// the scrollbar has the coordinates of our superview, but a new text area has no superview yet
+	Point origin = ConvertPointFromSuper(sb->Frame().origin);
 	sb->SetFrameOrigin(origin);
 	// reset increment, since the scrollbar was not attached in the ctor
 	sb->StepIncrement = LineHeight();
