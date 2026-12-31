@@ -10180,6 +10180,9 @@ void Actor::Draw(const Region& vp, Color baseTint, Color tint, BlitFlags flags, 
 		trans = std::max<uint8_t>(trans, 180);
 	}
 
+	// TBC: the turn order lane shows an invisible creature clearly, as the portrait of an invisible party member (B469)
+	if (force && (State & CFGCache.stateInvisible)) trans = 0;
+
 	// slimes, air elementals and shadows are half transparent by themselves;
 	// invisibility, blur and other effects come on top of it
 	if (anims->GetFlags() & AV_TRANSLUCENT) {

@@ -239,19 +239,25 @@ namespace {
 		return stance == IE_ANI_AWAKE || stance == IE_ANI_READY || stance == IE_ANI_HEAD_TURN || stance == IE_ANI_WALK;
 	}
 
+	constexpr int MAX_MARK_PIXELS = 4; // a mark on the ground has at most this number of pixels
+	constexpr int MIN_MARK_GAP = 16; // the body is more than this number of rows above the mark
+
 	// Adds the box of the visible pixels of a frame to box. The box is relative to the anchor point.
 	// The palette is the palette of the animation part (the colours of the actor). Transparent pixels,
 	// the shadow (palette index 1) and dark pixels (outline) are not visible.
+	// A few pixels far below the body are also not visible: the Wizard Eye has a mark on the ground (B469).
 	bool AddVisibleBox(const Holder<Sprite2D>& sprite, const Holder<Palette>& partPalette, Region& box, bool hasBox)
 	{
 		const Region& frame = sprite->Frame;
 		const PixelFormat& format = sprite->Format();
 		Holder<Palette> palette = partPalette ? partPalette : format.palette;
 		bool indexed = format.Bpp == 1 && palette;
-		int x0 = frame.w;
-		int y0 = frame.h;
-		int x1 = -1;
-		int y1 = -1;
+		struct Row {
+			int count = 0;
+			int x0 = 0;
+			int x1 = 0;
+		};
+		std::vector<Row> rows(frame.h);
 		Sprite2D::Iterator it = sprite->GetIterator();
 		for (int i = 0; i < frame.w * frame.h; ++i, ++it) {
 			Color c;
@@ -268,10 +274,30 @@ namespace {
 				continue;
 			}
 			const Point& pos = it.Position();
-			x0 = std::min(x0, pos.x);
-			x1 = std::max(x1, pos.x);
-			y0 = std::min(y0, pos.y);
-			y1 = std::max(y1, pos.y);
+			Row& row = rows[pos.y];
+			row.x0 = row.count ? std::min(row.x0, pos.x) : pos.x;
+			row.x1 = row.count ? std::max(row.x1, pos.x) : pos.x;
+			row.count++;
+		}
+
+		int x0 = frame.w;
+		int y0 = frame.h;
+		int x1 = -1;
+		int y1 = -1;
+		int marks = 0; // the number of visible pixels below row y
+		for (int y = frame.h - 1; y >= 0; --y) {
+			const Row& row = rows[y];
+			if (!row.count) continue;
+			if (y1 >= 0 && marks <= MAX_MARK_PIXELS && y0 - y > MIN_MARK_GAP) {
+				x0 = frame.w;
+				x1 = -1;
+				y1 = -1;
+			}
+			x0 = std::min(x0, row.x0);
+			x1 = std::max(x1, row.x1);
+			y0 = y;
+			y1 = std::max(y1, y);
+			marks += row.count;
 		}
 		if (x1 < 0) {
 			return hasBox;
