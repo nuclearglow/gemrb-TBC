@@ -21,6 +21,7 @@ TextEdit::TextEdit(const Region& frame, unsigned short maxLength, Point p)
 	textContainer.SetAlignment(IE_FONT_ALIGN_MIDDLE | IE_FONT_ALIGN_LEFT | IE_FONT_SINGLE_LINE);
 	textContainer.SetColors(ColorWhite, ColorBlack);
 	View::AddSubviewInFrontOfView(&textContainer);
+	textContainer.SetAutoResizeFlags(ResizeAll, BitOp::SET);
 
 	textContainer.callback = METHOD_CALLBACK(&TextEdit::TextChanged, this);
 

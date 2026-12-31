@@ -242,6 +242,8 @@ private:
 	size_t printPos = 0;
 	bool focused = false;
 	Point cursorPoint;
+	// the height of the lines above the frame
+	int scroll = 0;
 
 private:
 	String TextFrom(ContentList::const_iterator) const;
@@ -250,6 +252,8 @@ private:
 
 	void MoveCursorToPoint(const Point& p);
 	LayoutRegions::const_iterator FindCursorRegion(const Layout&) const;
+	/** Scrolls a text that is too long to the line of the cursor. Returns the height of the full lines, or 0 if all lines fit */
+	int ScrollToCursor();
 
 	void DrawSelf(const Region& drawFrame, const Region& clip) override;
 	void DrawContents(const Layout& layout, Point point) override;

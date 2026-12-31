@@ -213,6 +213,12 @@ def AddNoteWindow ():
 	else:
 		NoteLabel = NoteWindow.GetControl (1)
 		NoteLabel.SetBackground (None)
+		if GemRB.GetVar ("Sharp Fonts Set") and GameCheck.IsBG2OrEE ():
+			# the high resolution font has higher lines: make room for 5 lines
+			frame = NoteLabel.GetFrame ()
+			frame['y'] -= 25
+			frame['h'] += 25
+			NoteLabel.SetFrame (frame)
 
 	NoteLabel.SetText (Text)
 

@@ -740,13 +740,55 @@ String TextContainer::TextFrom(ContentList::const_iterator it) const
 void TextContainer::DrawSelf(const Region& drawFrame, const Region& clip)
 {
 	printPos = 0;
-	ContentContainer::DrawSelf(drawFrame, clip);
+	const int visible = ScrollToCursor();
+	if (visible) {
+		// show only full lines. A letter such as "g" can go 1 pixel below its line
+		Region lines = VideoDriver->GetScreenClip();
+		lines.h = std::min(lines.h, drawFrame.y + margin.top + visible + 1 - lines.y);
+		if (lines.h <= 0) return;
+		VideoDriver->SetScreenClip(&lines);
+	}
+	ContentContainer::DrawSelf(Region(drawFrame.origin - Point(0, scroll), drawFrame.size), clip);
 
 	if (layout.empty() && Editable() && focused) {
 		Holder<Sprite2D> cursor = core->GetCursorSprite();
 		Point p(drawFrame.x + margin.left, drawFrame.y + margin.top + cursor->Frame.y);
 		VideoDriver->BlitSprite(cursor, p);
 	}
+}
+
+int TextContainer::ScrollToCursor()
+{
+	const int height = frame.h - margin.top - margin.bottom;
+	const int visible = height - height % font->LineHeight;
+	// a field with one line does not scroll, and a container that grows shows all lines
+	if (!Editable() || (Flags() & RESIZE_HEIGHT) || visible < 2 * font->LineHeight || layout.empty()) {
+		scroll = 0;
+		return 0;
+	}
+
+	const Region& last = layout.back().regions.back()->region;
+	const int hidden = last.y + last.h - visible;
+	if (hidden <= 0) {
+		scroll = 0;
+		return 0;
+	}
+
+	size_t pos = 0;
+	for (const auto& l : layout) {
+		const size_t length = static_cast<const TextSpan*>(l.content)->Text().length();
+		if (cursorPos <= pos + length) {
+			auto it = FindCursorRegion(l);
+			if (it != l.regions.end()) {
+				const Region& line = (*it)->region;
+				scroll = std::max(line.y + line.h - visible, std::min(scroll, line.y));
+			}
+			break;
+		}
+		pos += length;
+	}
+	scroll = std::min(scroll, hidden);
+	return visible;
 }
 
 LayoutRegions::const_iterator
@@ -800,11 +842,12 @@ void TextContainer::SizeChanged(const Size& oldSize)
 	}
 }
 
-void TextContainer::MoveCursorToPoint(const Point& p)
+void TextContainer::MoveCursorToPoint(const Point& point)
 {
 	if (Editable() == false)
 		return;
 
+	const Point p = point + Point(0, scroll);
 	const Layout* layout = LayoutAtPoint(p);
 
 	if (layout) {
