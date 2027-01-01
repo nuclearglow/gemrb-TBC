@@ -56,11 +56,13 @@ def OnLoad():
 	IsMulti = GUICommon.IsMultiClassed (Slot, 1)
 	Level = GemRB.GetPlayerStat (Slot, IE_LEVEL)
 	if IsMulti[0]>1:
-		for i in range (1, IsMulti[0]):
-			ClassName = GUICommon.GetClassRowName (IsMulti[i], "class")
+		# the classes can have different levels: use the level of the mage class
+		LevelStats = [IE_LEVEL, IE_LEVEL2, IE_LEVEL3]
+		for i in range (IsMulti[0]):
+			ClassName = GUICommon.GetClassRowName (IsMulti[i + 1], "class")
 			if CommonTables.ClassSkills.GetValue (ClassName, "MAGESPELL", GTV_STR) != "*":
-				Level = GemRB.GetPlayerStat (Slot, IE_LEVEL2+i-1)
-			break
+				Level = GemRB.GetPlayerStat (Slot, LevelStats[i])
+				break
 
 	LUSpellSelection.OpenSpellsWindow (Slot, TableName, Level, Level, KitValue, 1)
 
