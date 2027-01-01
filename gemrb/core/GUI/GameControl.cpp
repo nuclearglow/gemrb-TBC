@@ -749,8 +749,8 @@ Actor* GameControl::FindActorAt(const Map* area, const Point& p) const
 	if (actor) return actor;
 	// In turn-based mode, the body of a creature is also a target, not only the circle at its feet
 	if (core->IsTurnBased()) return area->GetActorBySprite(p, flags);
-	// Outside a fight, the body of a person is a target for a conversation. All other bodies are ground.
-	if (targetMode != TargetMode::None && targetMode != TargetMode::Talk) return nullptr;
+	// Outside a fight, the body of a person is a target for a conversation or an attack. All other bodies are ground.
+	if (targetMode != TargetMode::None && targetMode != TargetMode::Talk && targetMode != TargetMode::Attack) return nullptr;
 	actor = area->GetActorBySprite(p, flags | GA_NO_HIDDEN);
 	return actor && IsPerson(actor) ? actor : nullptr;
 }
@@ -3501,6 +3501,13 @@ bool GameControl::OnMouseUp(const MouseEvent& me, unsigned short Mod)
 
 		// The point can be on the body, not in the circle: PerformSelectedAction does not find the person
 		if (targetMode == TargetMode::Talk && !core->IsTurnBased() && GetLastActor()) {
+			PerformActionOn(GetLastActor());
+			ClearMouseState();
+			return true;
+		}
+
+		// The same for an attack. A button that goes up at a different place gives no attack.
+		if (targetMode == TargetMode::Attack && !core->IsTurnBased() && GetLastActor() && FindActorAt(CurrentArea(), p) == GetLastActor()) {
 			PerformActionOn(GetLastActor());
 			ClearMouseState();
 			return true;
