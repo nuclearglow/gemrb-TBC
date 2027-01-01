@@ -76,19 +76,27 @@ bool Font::GlyphAtlasPage::AddGlyph(ieWord chr, const Glyph& g)
 
 	int glyphH = g.size.h + std::abs(g.pos.y);
 	if (glyphH > SheetRegion.h) {
-		// must grow to accommodate this glyph
+		// must grow to accommodate this glyph. The glyphs of this page get their place in the new memory
+		ieByte* newData = (ieByte*) calloc(SheetRegion.w, size_t(glyphH) * g.bytesPerPx);
+		assert(newData);
+		const size_t length = size_t(SheetRegion.w) * SheetRegion.h * g.bytesPerPx;
+		if (Sheet) {
+			const ieByte* pixels = static_cast<const ieByte*>(Sheet->LockSprite());
+			std::copy(pixels, pixels + length, newData);
+			Sheet->UnlockSprite();
+		} else {
+			std::copy(pageData, pageData + length, newData);
+		}
+		for (auto& entry : glyphs) {
+			entry.second.pixels = newData + (entry.second.pixels - pageData);
+		}
 		if (Sheet) {
 			// if we already have a sheet we need to destroy it before we can add more glyphs
-			pageData = (ieByte*) calloc(SheetRegion.w, size_t(glyphH) * g.bytesPerPx);
-			const ieByte* pixels = static_cast<const ieByte*>(Sheet->LockSprite());
-			std::copy(pixels, pixels + (Sheet->Frame.w * Sheet->Frame.h) * g.bytesPerPx, pageData);
-			Sheet->UnlockSprite();
 			Sheet = nullptr;
 		} else {
-			pageData = (ieByte*) realloc(pageData, size_t(SheetRegion.w * glyphH) * g.bytesPerPx);
+			free(pageData);
 		}
-
-		assert(pageData);
+		pageData = newData;
 		SheetRegion.h = glyphH;
 	} else if (Sheet) {
 		// we need to lock/unlock the sprite because we are updating its pixels
@@ -187,21 +195,34 @@ void Font::Follow(Holder<Font> font)
 	source = std::move(font);
 }
 
+static constexpr ieWord WIDE_SPACE = 0xa0;
+
 void Font::SetSpare(Holder<Font> font)
 {
 	constexpr ieWord FIRST = '!';
-	constexpr ieWord WIDE_SPACE = 0xa0;
+	constexpr ieWord UNUSED = 0x7f; // no code page has a letter here: the picture of this code shows that a letter is missing
+	constexpr int DOT = 1; // some fonts have one pixel for a code that they do not use
 	spare = std::move(font);
+	spare->Baseline = Baseline;
+
+	const auto inkOf = [](const Glyph* g) {
+		ptrdiff_t ink = 0;
+		for (int y = 0; g && g->pixels && y < g->size.h; ++y) {
+			// the glyph is at the row pos.y of its page
+			const ieByte* row = g->pixels + ptrdiff_t(std::max(0, g->pos.y) + y) * g->pitch * g->bytesPerPx;
+			ink += std::count_if(row, row + ptrdiff_t(g->size.w) * g->bytesPerPx, [](ieByte pixel) { return pixel != 0; });
+		}
+		return ink;
+	};
+	const Glyph* unused = FindGlyph(UNUSED);
+	const auto unusedInk = inkOf(unused);
 	missing.reset();
 	for (ieWord chr = FIRST; chr < missing.size(); ++chr) {
-		if (chr == WIDE_SPACE) continue;
 		const Glyph* g = FindGlyph(chr);
-		bool ink = false;
-		for (int y = 0; g && g->pixels && !ink && y < g->size.h; ++y) {
-			const ieByte* row = g->pixels + ptrdiff_t(y) * g->pitch * g->bytesPerPx;
-			ink = std::any_of(row, row + ptrdiff_t(g->size.w) * g->bytesPerPx, [](ieByte pixel) { return pixel != 0; });
-		}
-		missing[chr] = !ink;
+		const auto ink = inkOf(g);
+		// the colors and the empty rows of this picture can be different
+		const bool same = chr >= UNUSED && g && unused && ink == unusedInk && g->size.w == unused->size.w && g->pos == unused->pos;
+		missing[chr] = ink <= DOT || chr == WIDE_SPACE || same;
 	}
 }
 
@@ -283,7 +304,11 @@ const Glyph& Font::GetGlyph(ieWord chr) const
 {
 	if (source) return source->GetGlyph(chr);
 	const Glyph* g = FindGlyph(chr);
-	if (spare && (chr < missing.size() ? missing[chr] : !g)) return spare->GetGlyph(chr);
+	if (spare && (chr < missing.size() ? missing[chr] : !g)) {
+		const Glyph& letter = spare->GetGlyph(chr);
+		const Glyph* space = FindGlyph(' ');
+		return space && (chr == WIDE_SPACE || !letter.enlarged.picture) ? *space : letter;
+	}
 
 	// potentially fall back to first usable glyph
 	for (size_t i = 0; !g; i++) {
@@ -510,7 +535,7 @@ size_t Font::RenderLine(const String& line, const Region& lineRgn,
 			// process glyphs in word
 			currChar = word[i];
 			// for now, silently skip chars we cannot serve
-			if (currChar > AtlasIndex.size()) {
+			if (!spare && currChar > AtlasIndex.size()) {
 				continue;
 			}
 			if (currChar == u'\r' || currChar == u'\n') {
@@ -544,7 +569,7 @@ size_t Font::RenderLine(const String& line, const Region& lineRgn,
 				if (visible) VideoDriver->BlitGlyph(enlarged.picture, pen + lineRgn.x + enlarged.x, dp.y + lineRgn.y + enlarged.y, enlarged.w, enlarged.h, color);
 			} else if (canvas) {
 				BlitGlyphToCanvas(curGlyph, blitPoint, *canvas, lineRgn.size);
-			} else {
+			} else if (FindGlyph(currChar) == &curGlyph) { // not a space in place of a missing letter
 				size_t pageIdx = AtlasIndex[currChar].pageIdx;
 				if (pageIdx < Atlas.size()) {
 					Holder<GlyphAtlasPage> page = Atlas[pageIdx];

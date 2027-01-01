@@ -191,7 +191,7 @@ public:
 
 	/** From now on, this font shows the letters of a different font. Each control that has this font shows them too. */
 	void Follow(Holder<Font> font);
-	/** A font of the game has an empty picture for some letters. A different font shows them. */
+	/** A font of the game has an empty picture or a dot for some letters. A different font shows them. */
 	void SetSpare(Holder<Font> font);
 
 	// advance < 0 means "use the sprite width", which is all a BAM font has to go on;
