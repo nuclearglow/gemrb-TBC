@@ -299,8 +299,7 @@ def OpenMageSpellInfoWindow (spell, kind):
 			Button.OnPress (lambda: OpenMageSpellRemoveWindow(Window, spell['CurrentIndex']))
 			Button.SetText (63668)
 
-	Label = Window.GetControl (0x0fffffff)
-	Label.SetText (spell['SpellName'])
+	Spellbook.SetSpellInfoName (Window, spell['SpellName'])
 
 	Button = Window.GetControl (2)
 	Button.SetSpellIcon (spell['SpellResRef'], 1)

@@ -477,6 +477,24 @@ def SelectModalFeat ():
 	ActionsWindow.UpdateActionsWindow ()
 
 #################################################################
+# routines for the description windows of the mage and priest books
+
+def SetSpellInfoName (Window, spellName):
+	"""Show the name of the spell in the description window.
+
+	BG2 has the name in the title line. The empty label to the right gives its space to a long name."""
+	name = Window.GetControl (0x10000000)
+	if GameCheck.IsBG2OrEE ():
+		empty = name
+		name = Window.GetControl (0x0fffffff)
+		if empty:
+			frame = name.GetFrame ()
+			right = empty.GetFrame ()
+			frame["w"] = max (frame["w"], right["x"] + right["w"] - frame["x"])
+			name.SetFrame (frame)
+	name.SetText (spellName)
+
+#################################################################
 # routines used during character generation and levelup
 #################################################################
 

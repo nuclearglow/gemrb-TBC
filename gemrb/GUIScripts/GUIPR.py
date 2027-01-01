@@ -204,11 +204,7 @@ def OpenPriestSpellInfoWindow (spell):
 	Button.SetText (15416)
 	Button.OnPress (Window.Close)
 
-	if GameCheck.IsBG2OrEE ():
-		Label = Window.GetControl (0x0fffffff)
-	else:
-		Label = Window.GetControl (0x10000000)
-	Label.SetText (spell['SpellName'])
+	Spellbook.SetSpellInfoName (Window, spell['SpellName'])
 
 	Button = Window.GetControl (2)
 	Button.SetSpellIcon (spell['SpellResRef'], 1)
