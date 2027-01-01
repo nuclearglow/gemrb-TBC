@@ -992,9 +992,18 @@ class TradeWindow:
 			self.note = "This item cannot leave the backpack."
 		self.Update ()
 
+	def RefuseDead (self, person):
+		"""A dead character gets no item: it goes back to its owner. Gives True for a dead character."""
+		# the dead state comes only after the death animation
+		if person.Alive () and GemRB.GetPlayerStat (person.pc, IE_HITPOINTS) > 0:
+			return False
+		self.note = "%s is dead and cannot get an item." % person.name
+		self.PutBack ()
+		return True
+
 	def PutDown (self, person, i):
 		"""A click on a backpack slot with an item on the pointer"""
-		if not GemRB.IsDraggingItem ():
+		if not GemRB.IsDraggingItem () or self.RefuseDead (person):
 			return
 		number = person.cells[i].number
 		if number is None:
@@ -1038,6 +1047,8 @@ class TradeWindow:
 		if not GemRB.IsDraggingItem ():
 			return
 		person = self.people[pc - 1]
+		if self.RefuseDead (person):
+			return
 		free = GemRB.GetSlots (pc, SLOT_INVENTORY, -1)
 		if not free:
 			self.note = "%s has no free slot." % person.name
