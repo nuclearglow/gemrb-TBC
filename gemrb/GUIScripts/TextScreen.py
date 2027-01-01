@@ -77,7 +77,11 @@ def StartTextScreen ():
 	Table = GemRB.LoadTable (TableName)
 	if GameCheck.IsBG2OrEE ():
 		LoadPic = Table.GetValue (-1, -1)
-		if LoadPic.startswith ("*"): # BG2 epilogues
+		if isinstance (LoadPic, int):
+			# BGT uses the BG1 tables of the voyages and the end of the expansion. Their value is a number.
+			# GUICHAP has the BG1 windows 58 to 61 for the numbers 8 to 11. Each window has its own picture.
+			ID = 50 + LoadPic
+		elif LoadPic.startswith ("*"): # BG2 epilogues
 			ID = 63
 			LoadPic = LoadPic.replace ("*", "")
 		elif re.match ("GUICHP[0-8]B$", LoadPic, re.I):
