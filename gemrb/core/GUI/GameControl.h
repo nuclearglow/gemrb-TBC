@@ -228,6 +228,8 @@ private:
 	void ApplyZoom(const Map* area);
 	/** The camera moved. */
 	void CameraChanged();
+	/** The selected spell or item needs a creature: the ground is not a target. */
+	bool TargetsOnlyCreature() const;
 	/** The creature at this point of the map. The target mode decides if a body is a target. */
 	Actor* FindActorAt(const Map* area, const Point& p) const;
 	/** Find the creature at this point of the screen. */

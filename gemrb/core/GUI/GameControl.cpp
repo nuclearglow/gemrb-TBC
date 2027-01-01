@@ -749,6 +749,11 @@ static bool IsEnemy(const Actor* actor)
 		actor->GetStat(IE_DONOTJUMP) != DNJ_BIRD && !actor->GetStat(IE_NOCIRCLE);
 }
 
+bool GameControl::TargetsOnlyCreature() const
+{
+	return targetMode == TargetMode::Cast && !(targetTypes & GA_POINT);
+}
+
 // The creature at this point of the map. Party members also if they are invisible.
 Actor* GameControl::FindActorAt(const Map* area, const Point& p) const
 {
@@ -758,10 +763,13 @@ Actor* GameControl::FindActorAt(const Map* area, const Point& p) const
 	// In turn-based mode, the body of a creature is also a target, not only the circle at its feet
 	if (core->IsTurnBased()) return area->GetActorBySprite(p, flags);
 	// Outside a fight, the body of a person is a target for a conversation or an attack.
-	// The body of an enemy is a target for an attack. All other bodies are ground.
-	if (targetMode != TargetMode::None && targetMode != TargetMode::Talk && targetMode != TargetMode::Attack) return nullptr;
+	// The body of an enemy is a target for an attack, and for a spell or an item that needs a creature.
+	// All other bodies are ground.
+	const bool isCast = TargetsOnlyCreature();
+	if (targetMode != TargetMode::None && targetMode != TargetMode::Talk && targetMode != TargetMode::Attack && !isCast) return nullptr;
 	actor = area->GetActorBySprite(p, flags | GA_NO_HIDDEN);
 	if (!actor) return nullptr;
+	if (isCast) return IsEnemy(actor) ? actor : nullptr;
 	return IsPerson(actor) || (targetMode != TargetMode::Talk && IsEnemy(actor)) ? actor : nullptr;
 }
 
@@ -2233,7 +2241,8 @@ void GameControl::UpdateCursor()
 		// knock ignores that
 		bool blocked = bool(area->GetBlocked(gameMousePos) & (PathMapFlags::PASSABLE | PathMapFlags::TRAVEL | PathMapFlags::ACTOR));
 		bool ignoreSM = gamedata->GetSpecialSpell(spellName) & SpecialSpell::AreaTarget;
-		if (!ignoreSM && (!blocked || (!(targetTypes & GA_POINT) && !lastActor))) {
+		// the ground behind the body of a creature does not matter
+		if (!ignoreSM && (TargetsOnlyCreature() ? !lastActor : !blocked)) {
 			nextCursor |= IE_CURSOR_GRAY;
 		}
 	} else if (targetMode == TargetMode::Defend) {
@@ -3534,6 +3543,13 @@ bool GameControl::OnMouseUp(const MouseEvent& me, unsigned short Mod)
 			return true;
 		}
 
+		// The same for a spell or an item that needs a creature
+		if (TargetsOnlyCreature() && !core->IsTurnBased() && GetLastActor() && FindActorAt(CurrentArea(), p) == GetLastActor()) {
+			PerformActionOn(GetLastActor());
+			ClearMouseState();
+			return true;
+		}
+
 		if (RefuseStealAt(p)) {
 			ClearMouseState();
 			return true;
@@ -4104,7 +4120,8 @@ void GameControl::PerformActionOn(Actor* actor)
 void GameControl::SetTargetMode(TargetMode mode)
 {
 	// the mode decides if the body of a person is a target (see FindActorAt)
-	if (mode != targetMode) cameraMoved = true;
+	// a different spell can have different targets
+	if (mode != targetMode || mode == TargetMode::Cast) cameraMoved = true;
 	targetMode = mode;
 	if (mode != TargetMode::Cast) areaPreview.Stop();
 	Window* win = GemRB::GetWindow(0, "PORTWIN");
