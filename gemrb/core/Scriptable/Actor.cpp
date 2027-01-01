@@ -4457,6 +4457,14 @@ void Actor::StartCharmedTurn()
 	}
 }
 
+bool Actor::LosesTurnToCharm() const
+{
+	const ieDword state = GetStat(IE_STATE_ID);
+	if (!(state & STATE_CHARMED) || GetStat(IE_EA) != EA_CHARMEDPC || HasDireCharm(this)) return false;
+	// Panic and confusion give an action, also to a charmed actor. Berserk does not (IsBerserkInFight).
+	return !(state & (STATE_PANIC | STATE_CONFUSED));
+}
+
 void Actor::EndCharmedTurn()
 {
 	if (CastingSpell || GetStance() == IE_ANI_CAST || !HasDireCharm(this)) return;

@@ -806,6 +806,8 @@ public:
 	void StartConfusedTurn(bool attackOnly);
 	// Turn-based mode: a party member with a dire charm or a domination of an enemy attacks the party in its turn
 	void StartCharmedTurn();
+	// A plain charm of an enemy on a party member gives no action: the turn is lost
+	bool LosesTurnToCharm() const;
 	// The order of the charm ends with the turn: the charm or the fight can end before the next turn
 	void EndCharmedTurn();
 	// Turn-based mode: an actor in panic runs away from the source of the fear in its turn

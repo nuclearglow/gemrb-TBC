@@ -993,11 +993,12 @@ void TurnBasedCombatManager::FirstRoundStart()
 		displaymsg->DisplayString(std::move(rollLog), GUIColors::GOLD, 0);
 	}
 	// Tell the player who acts first, also when it is an enemy. The turn of an actor that cannot act
-	// (stunned, held, asleep, in the maze) ends without action, so name the first actor that can act (B35, B221).
+	// (stunned, held, asleep, charmed, in the maze) ends without action, so name the first actor that can act
+	// (B35, B221, B542).
 	const Actor* first = currentTurnBasedActor ? currentTurnBasedActor : initiatives[0][0].actor;
 	for (const InitiativeSlot& slot : initiatives[0]) {
 		const Actor* actor = slot.actor;
-		if (actor && !IsDead(actor) && !actor->Immobile() && !actor->GetStat(IE_AVATARREMOVAL) && !(actor->GetStat(IE_STATE_ID) & STATE_CANTMOVE)) {
+		if (actor && !IsDead(actor) && !actor->Immobile() && !actor->GetStat(IE_AVATARREMOVAL) && !(actor->GetStat(IE_STATE_ID) & STATE_CANTMOVE) && !actor->LosesTurnToCharm()) {
 			first = actor;
 			break;
 		}

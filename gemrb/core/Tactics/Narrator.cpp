@@ -133,9 +133,17 @@ void Observe(Actor* actor)
 
 void TurnStart(Actor* actor)
 {
-	if (!Narrates()) return;
+	const ieDword state = actor->GetStat(IE_STATE_ID);
+	if (!Narrates() || state & STATE_DEAD) return;
 	const Condition* condition = Current(actor);
-	if (condition && condition->turn) Say(actor, condition->turn);
+	if (condition && condition->turn) {
+		Say(actor, condition->turn);
+	} else if (actor->InParty && state & STATE_FEEBLE) {
+		// Panic and confusion give no action to a feebleminded member. Other feebleminded creatures can act.
+		Say(actor, u"is feebleminded and loses the turn.");
+	} else if (actor->LosesTurnToCharm()) {
+		Say(actor, u"is charmed and loses the turn.");
+	}
 }
 
 void SavingThrow(Actor* actor, const String& name, int roll, int needed)
