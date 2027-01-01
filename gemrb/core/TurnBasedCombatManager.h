@@ -558,6 +558,8 @@ public:
 	bool IsFightArea(const Map* area) const;
 	// A living enemy of the turn order is in the area
 	bool HasFoe(const Map* area) const;
+	// A party member that is not in the fight, in an area without an enemy of the fight. It walks at once (docs/RULES.md, B529).
+	bool WalksOutsideFight(const Actor* actor) const;
 	// The visible creature that has the turn in an area that is not in view. Null: no such creature.
 	const Actor* ActorInOtherArea() const;
 
