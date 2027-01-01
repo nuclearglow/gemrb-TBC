@@ -1401,15 +1401,17 @@ bool Inventory::SetEquippedSlot(ieWordSigned slotcode, ieWord header, bool noFX)
 	//unequipping (fist slot will be used now)
 	if (slotcode == IW_NO_EQUIPPED || IsSlotEmpty(newslot)) {
 		Equipped = IW_NO_EQUIPPED;
+		// AddSlotEffects refreshes the stats, and the number of attacks depends on the cached weapon
+		CacheAllWeaponInfo();
 		//fist slot equipping effects
 		AddSlotEffects(SLOT_FIST);
-		CacheAllWeaponInfo();
 		UpdateWeaponAnimation();
 		return true;
 	}
 
 	//equipping a weapon
 	Equipped = slotcode;
+	CacheAllWeaponInfo();
 	int effects = core->QuerySlotEffects(newslot);
 	if (effects) {
 		CREItem* item = GetSlotItem(newslot);
@@ -1430,7 +1432,6 @@ bool Inventory::SetEquippedSlot(ieWordSigned slotcode, ieWord header, bool noFX)
 			}
 		}
 	}
-	CacheAllWeaponInfo();
 	UpdateWeaponAnimation();
 	return true;
 }
