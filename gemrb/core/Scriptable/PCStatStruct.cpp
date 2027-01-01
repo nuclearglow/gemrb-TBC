@@ -100,25 +100,25 @@ void PCStatsStruct::InitQuickSlot(unsigned int which, ieWord slot, ieWord header
 			break;
 		case ACT_WEAPON1:
 			QuickWeaponSlots[0] = slot;
-			QuickWeaponHeaders[0] = header;
+			QuickWeaponHeaders[0] = headerIndex;
 			QuickWeaponSlots[4] = slot2;
 			QuickWeaponHeaders[4] = header;
 			break;
 		case ACT_WEAPON2:
 			QuickWeaponSlots[1] = slot;
-			QuickWeaponHeaders[1] = header;
+			QuickWeaponHeaders[1] = headerIndex;
 			QuickWeaponSlots[5] = slot2;
 			QuickWeaponHeaders[5] = header;
 			break;
 		case ACT_WEAPON3:
 			QuickWeaponSlots[2] = slot;
-			QuickWeaponHeaders[2] = header;
+			QuickWeaponHeaders[2] = headerIndex;
 			QuickWeaponSlots[6] = slot2;
 			QuickWeaponHeaders[6] = header;
 			break;
 		case ACT_WEAPON4:
 			QuickWeaponSlots[3] = slot;
-			QuickWeaponHeaders[3] = header;
+			QuickWeaponHeaders[3] = headerIndex;
 			QuickWeaponSlots[7] = slot2;
 			QuickWeaponHeaders[7] = header;
 			break;

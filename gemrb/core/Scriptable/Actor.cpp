@@ -6660,7 +6660,7 @@ void Actor::ReinitQuickSlots() const
 			PCStats->GetSlotAndIndex(which, idx, headerIndex);
 			if (idx != slot || headerIndex == 0xffff) {
 				// If slot just became filled, set it to filled
-				SetupQuickSlot(which, ieWord(slot), 0);
+				SetupQuickSlot(which, ieWord(slot), inventory.GetItemAbility(slot));
 			}
 		}
 	}

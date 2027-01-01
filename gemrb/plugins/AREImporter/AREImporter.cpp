@@ -2118,7 +2118,7 @@ void AREImporter::PutItems(DataStream* stream, const Map* map) const
 					flags &= ~IE_INV_ITEM_UNDROPPABLE;
 				}
 			}
-			stream->WriteDword(flags & (IE_INV_ITEM_ACQUIRED - 1));
+			stream->WriteDword(flags & ((IE_INV_ITEM_ACQUIRED - 1) | IE_INV_ITEM_ABILITY));
 		}
 	}
 }

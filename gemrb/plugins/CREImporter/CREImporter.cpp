@@ -2004,9 +2004,9 @@ int CREImporter::PutInventory(DataStream* stream, const Actor* actor, unsigned i
 		// it's more complicated, but too complicated right now, bg2ee test save shows both behaviours
 		bool force = actor->GetLongName() != u"Cespenar"; // HACK
 		if (force && (actor->creVersion == CREVersion::V1_0 || actor->creVersion == CREVersion::V1_1 || actor->creVersion == CREVersion::V1_2)) {
-			stream->WriteDword(tmpDword & (IE_INV_ITEM_UNDROPPABLE - 1));
+			stream->WriteDword(tmpDword & ((IE_INV_ITEM_UNDROPPABLE - 1) | IE_INV_ITEM_ABILITY));
 		} else if (!force || actor->creVersion == CREVersion::V9_0 || actor->creVersion == CREVersion::V2_2) {
-			stream->WriteDword(tmpDword & (IE_INV_ITEM_ACQUIRED - 1));
+			stream->WriteDword(tmpDword & ((IE_INV_ITEM_ACQUIRED - 1) | IE_INV_ITEM_ABILITY));
 		} else {
 			stream->WriteDword(tmpDword);
 		}

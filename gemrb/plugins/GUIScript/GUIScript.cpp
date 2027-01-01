@@ -10905,7 +10905,7 @@ the slot will not be looked up again.\n\
     * IE_INV_ITEM_EQUIPPED = 0x40,  The item is currently equipped.\n\
     * IE_INV_ITEM_STACKED = 0x80,   The item is a stacked item.\n\
   * 'Header'  - Item's extended header assigned to the inventory slot (the\n\
-  ability to use). Only applicable to quickslots. -1 for a creature that \n\
+  ability to use). Only applicable to quickslots and the backpack. -1 for a creature that \n\
   is not a party member.\n\
   * 'Slot'  - The same as the slot parameter.\n\
   * 'LauncherSlot' - The slot of the launcher, if any, 0 otherwise.\n\
@@ -10932,6 +10932,7 @@ static PyObject* GemRB_GetSlotItem(PyObject* /*self*/, PyObject* args)
 		auto slot = translated ? idx : core->QuerySlot(idx);
 		if (actor->PCStats) {
 			header = actor->PCStats->GetHeaderForSlot(slot);
+			if (actor->inventory.InBackpack(slot)) header = actor->inventory.GetItemAbility(slot);
 		}
 		si = actor->inventory.GetSlotItem(slot);
 		launcherSlot = actor->inventory.FindSlotRangedWeapon(slot);
@@ -13563,6 +13564,11 @@ static PyObject* GemRB_SetupQuickItemSlot(PyObject* /*self*/, PyObject* args)
 
 	if (translation) {
 		slot = static_cast<ieWord>(core->QuerySlot(slot));
+	}
+	// not a quick slot: the item keeps the ability until it goes into one
+	if (!qslotID && actor->inventory.InBackpack(slot)) {
+		actor->inventory.SetItemAbility(slot, headerIndex);
+		Py_RETURN_NONE;
 	}
 	// recache info for potentially changed ammo or weapon ability
 	actor->inventory.SetEquipped(static_cast<ieWordSigned>(actor->inventory.GetEquipped()), headerIndex); // reset EquippedHeader

@@ -103,7 +103,11 @@ enum ieCREItemFlagBits : uint32_t {
 	IE_INV_ITEM_NOT_OFFHAND = 0x2000000,
 	IE_INV_ITEM_ADAMANTINE = 0x4000000,
 	IE_INV_ITEM_MAGICBIT = 0x8000000, // iwd: the magic bit was set in the file, so it needs to be saved again
+	// the ability (extended header) that the player chose, for an item that is not in a quick slot
+	IE_INV_ITEM_ABILITY = 0x70000000, //this is a gemrb extension
 };
+
+static constexpr int ITEM_ABILITY_SHIFT = 28; // the first bit of IE_INV_ITEM_ABILITY
 
 #define IE_INV_DEPLETABLE (IE_INV_ITEM_MAGICAL | IE_INV_ITEM_DESTRUCTIBLE)
 
@@ -288,6 +292,8 @@ public:
 	/** Changes the inventory flags */
 	/** flags: see ieCREItemFlagBits */
 	bool ChangeItemFlag(ieDword slot, ieDword value, BitOp mode) const;
+	ieWord GetItemAbility(unsigned int slot) const;
+	void SetItemAbility(unsigned int slot, ieWord ability) const;
 	/** Equips the item, don't use it directly for weapons */
 	bool EquipItem(ieDword slot);
 	bool UnEquipItem(ieDword slot, bool removecurse) const;

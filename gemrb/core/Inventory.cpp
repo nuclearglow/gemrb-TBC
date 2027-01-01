@@ -574,6 +574,12 @@ CREItem* Inventory::RemoveItem(unsigned int slot, unsigned int count)
 		return NULL;
 	}
 
+	// the item keeps the ability of its quick slot
+	if (InventoryType == ieInventoryType::CREATURE && Owner && Owner->PCStats) {
+		int header = Owner->PCStats->GetHeaderForSlot(slot);
+		if (header >= 0) SetItemAbility(slot, ieWord(header));
+	}
+
 	if (!count || !(item->Flags & IE_INV_ITEM_STACKED) || (count >= item->Usages[0])) {
 		KillSlot(slot);
 		return item;
@@ -668,6 +674,8 @@ int Inventory::AddSlotItem(CREItem* item, int slot, int slottype, bool ranged)
 		if (!Slots[slot]) {
 			item->Flags |= IE_INV_ITEM_ACQUIRED;
 			SetSlotItem(item, slot);
+			// a quick slot can still have the ability of the item that was here before
+			if (Owner && Owner->PCStats) Owner->PCStats->InitQuickSlot(0, ieWord(slot), GetItemAbility(slot));
 			EquipItem(slot);
 			return ASI_SUCCESS;
 		}
@@ -966,6 +974,32 @@ bool Inventory::ChangeItemFlag(ieDword slot, ieDword arg, BitOp op) const
 	return true;
 }
 
+// The ability that the player chose for the item, see IE_INV_ITEM_ABILITY
+ieWord Inventory::GetItemAbility(unsigned int slot) const
+{
+	const CREItem* item = GetSlotItem(slot);
+	if (!item) return 0;
+
+	ieWord ability = ieWord((item->Flags & IE_INV_ITEM_ABILITY) >> ITEM_ABILITY_SHIFT);
+	if (!ability) return 0;
+
+	const Item* itm = gamedata->GetItem(item->ItemResRef, true);
+	if (!itm) return 0;
+	if (!itm->GetExtHeader(ability)) ability = 0;
+	gamedata->FreeItem(itm, item->ItemResRef, false);
+	return ability;
+}
+
+void Inventory::SetItemAbility(unsigned int slot, ieWord ability) const
+{
+	CREItem* item = GetSlotItem(slot);
+	if (!item) return;
+
+	ieDword bits = ieDword(ability) << ITEM_ABILITY_SHIFT;
+	if (ability > (IE_INV_ITEM_ABILITY >> ITEM_ABILITY_SHIFT)) bits = 0;
+	item->Flags = (item->Flags & ~IE_INV_ITEM_ABILITY) | bits;
+}
+
 //this is the low level equipping
 //all checks have been made previously
 bool Inventory::EquipItem(ieDword slot)
@@ -1020,9 +1054,7 @@ bool Inventory::EquipItem(ieDword slot)
 			newHeader = 0;
 			if (Owner->PCStats) {
 				int eheader = Owner->PCStats->GetHeaderForSlot(slot);
-				if (eheader >= 0) {
-					newHeader = eheader;
-				}
+				newHeader = eheader >= 0 ? ieWord(eheader) : GetItemAbility(slot);
 			}
 			header = itm->GetExtHeader(newHeader);
 			if (!header) { // in case of broken saves
@@ -1046,7 +1078,9 @@ bool Inventory::EquipItem(ieDword slot)
 				return false;
 			}
 			if (equip != IW_NO_EQUIPPED) {
-				Owner->SetupQuickSlot(ACT_WEAPON1 + weaponslot, slot, newHeader);
+				// the ability belongs to the weapon, not to its ammunition
+				bool ammunition = core->QuerySlotEffects(slot) == SLOT_EFFECT_MISSILE;
+				Owner->SetupQuickSlot(ACT_WEAPON1 + weaponslot, slot, ammunition ? 0 : newHeader);
 			}
 			SetEquippedSlot(equip, newHeader);
 			effect = 0; // SetEquippedSlot will already call AddSlotEffects
