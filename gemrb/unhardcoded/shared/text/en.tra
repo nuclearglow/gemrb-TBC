@@ -970,6 +970,10 @@ After 4 rounds or more, the shape starts to hurt the character. After 8 rounds o
 @6531 = ~Identified: {0}. Click an item to read about it.~
 @6532 = ~Close the store?~
 @6533 = ~You marked items. If you close the store, you lose the marks.~
+@6534 = ~Steal the item?~
+@6535 = ~You marked items. If the theft fails, the store closes and you lose the marks.~
+@6536 = ~Steal~
+@6537 = ~You marked items. The store can close after the rest. Then you lose the marks.~
 
 // Other windows
 @7000 = ~Casting: the character casts a spell. A hit or a failed saving throw stops the spell, and the spell is lost. No Armor Class bonus from Dexterity.~

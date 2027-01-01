@@ -1662,6 +1662,7 @@ def MakePopup (number, alias, w, h):
 
 class CloseWindow:
 	"""The question before the store closes and the marks are lost. trade: the window below it, None for a classic part of the store"""
+	TITLE, TEXT, BUTTON = 6532, 6533, 204
 	def __init__ (self, trade = None):
 		self.trade = trade
 		self.front = {}
@@ -1669,11 +1670,11 @@ class CloseWindow:
 		self.Window = Window = MakePopup (902, "WIN_TRADE_CLOSE", w, h)
 		title = self.AddLabel (Window, (0, 27, w, 22), "STONESML", CENTER)
 		title.SetColor (Loot.YELLOW)
-		title.SetText (T (6532))
+		title.SetText (T (self.TITLE))
 		text = self.AddLabel (Window, (28, 53, w - 56, 48), "NORMAL", IE_FONT_ALIGN_CENTER | IE_FONT_ALIGN_MIDDLE)
 		text.SetColor (Loot.LIGHT)
-		text.SetText (T (6533))
-		self.TextButton (Window, (w // 2 - 124, h - 48, 116, 36), T (204), lambda: self.Confirm ())[0].MakeDefault ()
+		text.SetText (T (self.TEXT))
+		self.TextButton (Window, (w // 2 - 124, h - 48, 116, 36), T (self.BUTTON), lambda: self.Confirm ())[0].MakeDefault ()
 		self.TextButton (Window, (w // 2 + 8, h - 48, 116, 36), T (203), lambda: self.Close ())[0].MakeEscape ()
 		Window.ShowModal (MODAL_SHADOW_GRAY)
 
@@ -1694,6 +1695,17 @@ class CloseWindow:
 			if self.trade:
 				self.trade.popup = None
 			window.Close ()
+
+class StealWindow (CloseWindow):
+	"""The question before a theft that can close the store. steal: does the theft"""
+	TITLE, TEXT, BUTTON = 6534, 6535, 6536
+	def __init__ (self, steal):
+		self.steal = steal
+		super ().__init__ ()
+
+	def Confirm (self):
+		self.Close ()
+		self.steal ()
 
 class AmountWindow:
 	"""How many of a stack: a slider, a button for one step on each side, three arrows (none, half, all)

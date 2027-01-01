@@ -1724,6 +1724,14 @@ def StealPressed (btn):
 	LeftIndex = GetSelectedStoreItem (pc)
 	if LeftIndex is None:
 		return
+	# bgturn: a failed theft closes the store, and the marks of the trade window are lost
+	import TradeWindow
+	if TradeWindow.IsSaved ():
+		TradeWindow.StealWindow (lambda: Steal (btn.Window, pc, LeftIndex))
+	else:
+		Steal (btn.Window, pc, LeftIndex)
+
+def Steal (Window, pc, LeftIndex):
 	#percentage skill check, if fails, trigger StealFailed
 	#if difficulty = 0 and skill=100, automatic success
 	#if difficulty = 0 and skill=50, 50% success
@@ -1737,7 +1745,7 @@ def StealPressed (btn):
 		import TradeWindow
 		TradeWindow.Taken (LeftIndex, count)
 		GemRB.PlaySound(DEF_STOLEN)
-		UpdateStoreStealWindow (btn.Window)
+		UpdateStoreStealWindow (Window)
 	else:
 		GemRB.StealFailed ()
 		CloseStoreWindow ()
@@ -2132,6 +2140,10 @@ def RentRoom ():
 	#textarea
 	TextArea = Window.GetControl (3)
 	TextArea.SetText (strrefs["confirmrest"])
+	# bgturn: the store closes for a dream, and the marks of the trade window are lost
+	import TradeWindow
+	if TradeWindow.IsSaved ():
+		TextArea.Append ("\n\n" + GemRB.Translate (6537))
 
 	Window.ShowModal (MODAL_SHADOW_GRAY)
 	return
