@@ -1091,7 +1091,6 @@ def AbilitiesItemWindow (slot_item, pc):
 	item = GemRB.GetItem (slot_item["ItemResRef"])
 	Tips = item["Tooltips"]
 
-	GemRB.SetVar ("Ability", slot_item["Header"])
 	for i in range(3):
 		Button = Window.GetControl (i+1)
 		if GameCheck.IsBG2OrEE ():
@@ -1107,6 +1106,13 @@ def AbilitiesItemWindow (slot_item, pc):
 			Button.SetItemIcon ("",3)
 			Text.SetText ("")
 			Button.SetState (IE_GUI_BUTTON_DISABLED)
+
+	# SetVarAssoc changes the variable, so mark the current ability after the loop.
+	# Read the item again: slot_item can be older than the last choice.
+	header = max (GemRB.GetSlotItem (pc, slot_item["Slot"])["Header"], 0)
+	GemRB.SetVar ("Ability", header)
+	if header < min (len(Tips), 3):
+		Window.GetControl (header+1).SetState (IE_GUI_BUTTON_SELECTED)
 
 	TextArea = Window.GetControl (8)
 	TextArea.SetText (11322)
