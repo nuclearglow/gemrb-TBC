@@ -445,7 +445,7 @@ def OpenBiographyWindow ():
 
 	TextArea = BiographyWindow.GetControl (0)
 	pc = GemRB.GameGetSelectedPCSingle ()
-	if GameCheck.IsBG1 () and GemRB.GetPlayerName (pc, 2) == 'none':
+	if GameCheck.IsBG1 () and GemRB.GetPlayerName (pc, 2).lower () == 'none':
 		TextArea.SetText (GetProtagonistBiography (pc))
 	else:
 		TextArea.SetText (GemRB.GetPlayerString (pc, BioStrRefSlot))
