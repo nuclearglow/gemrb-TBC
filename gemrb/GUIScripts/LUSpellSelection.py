@@ -379,7 +379,7 @@ def UpdateScrollBar (ScrollBar, SpellCount):
 			count = GUICommon.ceildiv (extraCount, 6) + 1
 		else: # there are five rows of 5 spells in level up of sorcerers
 			count = GUICommon.ceildiv (extraCount - 1, 5) + 1
-		ScrollBar.SetVarAssoc ("SpellTopIndex", count, 0, count)
+		ScrollBar.SetVarAssoc ("SpellTopIndex", 0, 0, count)
 	else:
 		ScrollBar.SetVarAssoc ("SpellTopIndex", 0)
 		ScrollBar.SetVisible (False)
