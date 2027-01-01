@@ -738,7 +738,10 @@ void TextArea::SetScrollbar(ScrollBar* sb)
 	const Region& sbr = sb->Frame();
 	const Region& tar = Frame();
 
+	// without the space of a cut line: the new frame has a different one
 	ContentContainer::Margin margins = GetMargins();
+	margins.top -= cutTop;
+	margins.bottom -= cutBottom;
 
 	Region combined = Region::RegionEnclosingRegions(sbr, tar);
 	margins.top += tar.y - combined.y;
@@ -752,6 +755,8 @@ void TextArea::SetScrollbar(ScrollBar* sb)
 
 	SetFrame(combined);
 	SetMargins(margins);
+	cutTop = cutBottom = 0;
+	if (Flags() & (FullLines | LongText)) FitFullLines((Flags() & FullLines) && IsAtEnd());
 
 	// the scrollbar has the coordinates of our superview, but a new text area has no superview yet
 	Point origin = ConvertPointFromSuper(sb->Frame().origin);
