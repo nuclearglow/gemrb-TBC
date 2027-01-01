@@ -3227,6 +3227,18 @@ int Actor::GetConHPBonus(ieDword level1, ieDword level2, ieDword level3)
 	return bonus;
 }
 
+bool Actor::RemoveFamiliarBonus(const Actor* familiar)
+{
+	static EffectRef fx_familiar_bond_ref = { "FamiliarBond", -1 };
+	if (familiar->BaseStats[IE_EA] != EA_FAMILIAR) return false;
+	const Effect* bond = familiar->fxqueue.HasEffect(fx_familiar_bond_ref);
+	if (!bond) return false;
+
+	stat_t& maxHP = BaseStats[IE_MAXHITPOINTS];
+	maxHP = maxHP > bond->Parameter1 ? maxHP - bond->Parameter1 : 1;
+	return true;
+}
+
 // recalculates the constitution bonus to hp and adds it to the stat
 void Actor::RefreshHP()
 {

@@ -6478,7 +6478,7 @@ void GameScript::ExportParty(Scriptable* /*Sender*/, Holder<Action> parameters)
 	const Game* game = core->GetGame();
 	int i = game->GetPartySize(false);
 	while (i--) {
-		const Actor* actor = game->GetPC(i, false);
+		Actor* actor = game->GetPC(i, false);
 		std::string fname = fmt::format("{}{}", parameters->string0Parameter, i + 1);
 		core->WriteCharacter(fname, actor);
 	}

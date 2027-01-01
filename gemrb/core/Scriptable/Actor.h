@@ -991,6 +991,9 @@ public:
 	/** The constitution bonus to the maximum hp, for the current levels or for other levels */
 	int GetConHPBonus() const;
 	int GetConHPBonus(ieDword level1, ieDword level2, ieDword level3);
+	/** Takes the maximum hp that the familiar gave from this mage. Returns false if the creature is not a familiar.
+	 * Use only the first familiar of a game: an upgrade (ToB) gives no new bonus and keeps the old familiar first */
+	bool RemoveFamiliarBonus(const Actor* familiar);
 	/** Updates the stats and the hit points after a level up. No game time must pass */
 	void RefreshAfterLevelUp();
 	/* does all the housekeeping after loading the actor from file */

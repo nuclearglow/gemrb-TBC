@@ -4039,7 +4039,7 @@ int Interface::SwapoutArea(Map* map) const
 	return 0;
 }
 
-int Interface::WriteCharacter(StringView name, const Actor* actor) const
+int Interface::WriteCharacter(StringView name, Actor* actor) const
 {
 	if (!actor) {
 		return -1;
@@ -4055,6 +4055,14 @@ int Interface::WriteCharacter(StringView name, const Actor* actor) const
 	if (HasFeature(GFFlags::HAS_EE_EFFECTS)) {
 		chrPaths[0] = "";
 	}
+
+	// the character file has no familiar, so it must not have the bonus of the familiar
+	const auto maxHP = actor->BaseStats[IE_MAXHITPOINTS];
+	if (actor == game->GetPC(0, false)) {
+		for (int i = 0; i < game->GetNPCCount(); i++) {
+			if (actor->RemoveFamiliarBonus(game->GetNPC(i))) break;
+		}
+	}
 	bool saved = false;
 	FileStream str;
 	for (auto& chrPath : chrPaths) {
@@ -4065,6 +4073,7 @@ int Interface::WriteCharacter(StringView name, const Actor* actor) const
 		path = chrPath;
 		break;
 	}
+	actor->BaseStats[IE_MAXHITPOINTS] = maxHP;
 	if (!saved) {
 		Log(WARNING, "Core", "Character cannot be saved: {}", name);
 		return -1;

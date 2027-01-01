@@ -319,6 +319,17 @@ std::vector<std::unique_ptr<Actor>> GAMImporter::LoadPCs()
 		std::unique_ptr<Actor> actor { GetActor(aM, true) };
 		if (actor) pcs.push_back(std::move(actor));
 	}
+	if (pcs.empty()) return pcs;
+
+	// the familiar does not come with its mage, the protagonist, so the mage must not have its bonus
+	str->Seek(0x30, GEM_STREAM_START);
+	str->ReadDword(NPCOffset);
+	str->ReadDword(NPCCount);
+	for (unsigned int i = 0; i < NPCCount; i++) {
+		str->Seek(NPCOffset + (i * PCSize), GEM_STREAM_START);
+		std::unique_ptr<Actor> npc { GetActor(aM, false) };
+		if (npc && pcs[0]->RemoveFamiliarBonus(npc.get())) break;
+	}
 	return pcs;
 }
 
