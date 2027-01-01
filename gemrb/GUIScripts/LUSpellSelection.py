@@ -785,13 +785,28 @@ def SpellsPickPress ():
 				# make sure we learn at least 1 specialist spell
 				if SpellsSelectPointsLeft[SpellLevel] == 1 and not HasSpecialistSpell () \
 				and Spells[SpellLevel][j][1] != 2:
-					SpellsTextArea.SetText (33381)
 					break
 
 				# save our spell and decrement the points left
 				SpellBook[j] = 1
 				SpellsSelectPointsLeft[SpellLevel] -= 1
 				break
+
+	# the table does not have a spell of each school: take the first one from the list
+	if SpellsSelectPointsLeft[SpellLevel] > 0 and not HasSpecialistSpell ():
+		for j in range (len (Spells[SpellLevel])):
+			if Spells[SpellLevel][j][1] == 2:
+				SpellBook[j] = 1
+				SpellsSelectPointsLeft[SpellLevel] -= 1
+				break
+
+	# the table can have too few spells
+	for j in range (len (Spells[SpellLevel])):
+		if SpellsSelectPointsLeft[SpellLevel] == 0:
+			break
+		if Spells[SpellLevel][j][1] and not SpellBook[j]:
+			SpellBook[j] = 1
+			SpellsSelectPointsLeft[SpellLevel] -= 1
 
 	# show the spells and update the counts
 	ShowSelectedSpells ()
