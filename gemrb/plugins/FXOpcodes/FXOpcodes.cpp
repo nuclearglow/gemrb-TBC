@@ -5833,8 +5833,9 @@ int fx_familiar_constitution_loss(Scriptable* /*Owner*/, Actor* target, Effect* 
 		return FX_APPLIED;
 	}
 
-	//familiar died
-	Actor* master = core->GetGame()->FindPC(1);
+	// The familiar died. Only the protagonist can have one: see fx_find_familiar.
+	// FindPC(1) gives the first portrait, which can be a different character (B634).
+	Actor* master = core->GetGame()->GetPC(0, false);
 	if (!master) return FX_NOT_APPLIED;
 
 	//lose 1 point of constitution
