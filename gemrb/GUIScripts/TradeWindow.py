@@ -953,7 +953,9 @@ class TradeWindow:
 		self.before = (key, self.sell.get (key, 0))
 		if key in self.sell:
 			del self.sell[key]
-		elif person.Alive () and not self.Blocked (key, item):
+		elif not person.Alive ():
+			self.note = "%s is dead and cannot sell an item." % person.name
+		elif not self.Blocked (key, item):
 			self.Mark (key, item["Usages0"] if IsStack (GemRB.GetItem (item["ItemResRef"])) else 1)
 		else:
 			self.note = "The store does not buy this item."
