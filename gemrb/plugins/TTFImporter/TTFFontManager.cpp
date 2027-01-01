@@ -38,8 +38,8 @@ const std::vector<FT_Face>& FallbackFaces()
 	static bool loaded = false;
 	if (loaded) return fallbacks;
 	loaded = true;
-	// this font has Latin, Cyrillic and Greek letters
-	for (const char* name : { "hdtext" }) {
+	// Latin, Cyrillic and Greek, then Chinese, Japanese and Korean
+	for (const char* name : { "hdtext", "hdasia" }) {
 		auto manager = gamedata->GetResourceHolder<FontManager>(StringView(name), true, IE_TTF_CLASS_ID);
 		const auto* ttf = dynamic_cast<const TTFFontManager*>(manager.get());
 		if (!ttf || !ttf->Face()) continue;

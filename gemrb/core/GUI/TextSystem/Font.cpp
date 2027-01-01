@@ -483,6 +483,18 @@ size_t Font::RenderText(const String& string, Region& rgn, ieByte alignment, con
 	return charCount;
 }
 
+// The width of a letter. An Asian text can have a space after each letter: these spaces have no width.
+float Font::Advance(const String& string, size_t pos) const
+{
+	if (wordSpace > 0 && string[pos] == u' ') {
+		const auto asian = [](char16_t chr) { return chr >= 0x2e80; };
+		const bool before = pos > 0 && asian(string[pos - 1]);
+		const bool after = pos + 1 < string.length() && asian(string[pos + 1]);
+		if (!before && !after) return wordSpace;
+	}
+	return GetGlyph(string[pos]).advance;
+}
+
 // The width of a text without spaces
 float Font::WordWidth(const String& word) const
 {
@@ -525,7 +537,7 @@ size_t Font::RenderLine(const String& line, const Region& lineRgn,
 
 		StringSizeMetrics metrics = { lineRgn.size, 0, 0, true };
 		StringSize(word, &metrics);
-		if (dp.x == 0 && metrics.forceBreak) {
+		if ((dp.x == 0 || linePos == 0) && metrics.forceBreak) {
 			done = true;
 			word.resize(metrics.numChars);
 			assert(metrics.size.w <= lineRgn.w);
@@ -589,7 +601,7 @@ size_t Font::RenderLine(const String& line, const Region& lineRgn,
 					page->Draw(currChar, Region(blitPoint, curGlyph.size), colors);
 				}
 			}
-			pen += curGlyph.advance;
+			pen += Advance(line, linePos + i);
 			dp.x = static_cast<int>(std::ceil(pen));
 		}
 		linePos += i;
@@ -607,6 +619,42 @@ size_t Font::Print(const Region& rgn, const String& string, ieByte alignment, Po
 size_t Font::Print(const Region& rgn, const String& string, ieByte alignment, const PrintColors& colors, Point* point) const
 {
 	return Print(rgn, string, alignment, &colors, point);
+}
+
+// A word that is a little too wide for its control gets narrower letters. Only letters with more pixels can do this.
+bool Font::PrintNarrow(const String& word, const Region& rgn, ieByte alignment, const PrintColors* colors) const
+{
+	constexpr float NARROWEST = 0.75F;
+	if (VideoDriver->GuiDensity() == 1 || !(alignment & (IE_FONT_ALIGN_CENTER | IE_FONT_ALIGN_RIGHT))) return false;
+	if (word.find_first_of(WHITESPACE_STRING_W) != String::npos) return false;
+	// with room for two lines, the word breaks after the sign
+	const bool room = rgn.h >= 2 * LineHeight && !(alignment & IE_FONT_SINGLE_LINE);
+	if (room && word.find_first_of(u"/-") != String::npos) return false;
+	const float width = WordWidth(word);
+	const float scale = rgn.w / width;
+	if (width <= rgn.w || scale < NARROWEST) return false;
+	for (const char16_t letter : word) {
+		if (!GetGlyph(letter).enlarged.picture) return false;
+	}
+
+	int y = rgn.y;
+	if (alignment & IE_FONT_ALIGN_MIDDLE) {
+		y += (rgn.h - LineHeight) / 2;
+	} else if (alignment & IE_FONT_ALIGN_BOTTOM) {
+		y += rgn.h - LineHeight;
+	}
+	float pen = 0;
+	for (size_t i = 0; i < word.length(); ++i) {
+		const Glyph& glyph = GetGlyph(word[i]);
+		const auto& letter = glyph.enlarged;
+		if (i > 0) pen -= GetKerningOffset(word[i - 1], word[i]);
+		const Font& owner = spare && FindGlyph(word[i]) != &glyph ? *spare : *this;
+		Color color = colors ? colors->fg : owner.plainColor;
+		if (color.a == 0) color.a = 255;
+		VideoDriver->BlitGlyph(letter.picture, rgn.x + (pen + letter.x) * scale, y + letter.y, letter.w * scale, letter.h, color);
+		pen += glyph.advance;
+	}
+	return true;
 }
 
 size_t Font::Print(Region rgn, const String& string, ieByte alignment, const PrintColors* colors, Point* point) const
@@ -644,7 +692,7 @@ size_t Font::Print(Region rgn, const String& string, ieByte alignment, const Pri
 		}
 	}
 
-	size_t ret = RenderText(string, rgn, alignment, colors, &p);
+	size_t ret = PrintNarrow(string, rgn, alignment, colors) ? string.length() : RenderText(string, rgn, alignment, colors, &p);
 
 	if (point) {
 		*point = p;
@@ -664,8 +712,7 @@ size_t Font::StringSizeWidth(const String& string, size_t width, size_t* numChar
 			break;
 		}
 
-		const Glyph& curGlyph = GetGlyph(c);
-		float chrW = curGlyph.advance;
+		float chrW = Advance(string, i);
 		if (i > 0) {
 			chrW -= GetKerningOffset(string[i - 1], string[i]);
 		}
@@ -704,11 +751,11 @@ Size Font::StringSize(const String& string, StringSizeMetrics* metrics) const
 	float signW = 0;
 	const Size* stop = metrics ? &metrics->size : nullptr;
 	for (; i < string.length(); i++) {
-		const Glyph& curGlyph = GetGlyph(string[i]);
+		const float advance = Advance(string, i);
 		eos = (i == string.length() - 1);
 		ws = std::iswspace(string[i]);
 		if (!ws) {
-			float chrW = curGlyph.advance;
+			float chrW = advance;
 			if (lineW > 0) { // kerning
 				chrW -= GetKerningOffset(string[i - 1], string[i]);
 			}
@@ -731,7 +778,7 @@ Size Font::StringSize(const String& string, StringSizeMetrics* metrics) const
 			// spaceW is the *cumulative* whitespace between the 2 words
 			wordW += spaceW;
 			spaceW = 0;
-			if (curGlyph.enlarged.picture && !newline && (string[i] == u'/' || string[i] == u'-')) {
+			if (!newline && (string[i] == u'/' || string[i] == u'-') && GetGlyph(string[i]).enlarged.picture) {
 				sign = i;
 				signW = wordW;
 			}
@@ -746,7 +793,7 @@ Size Font::StringSize(const String& string, StringSizeMetrics* metrics) const
 					lineW += spaceW; // everything else appended later
 					newline = true;
 				} else if (ws && string[i] != u'\r') {
-					spaceW += curGlyph.advance;
+					spaceW += advance;
 				}
 				APPEND_TO_LINE(wordW);
 			}

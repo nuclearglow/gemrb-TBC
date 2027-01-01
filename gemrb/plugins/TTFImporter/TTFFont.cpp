@@ -273,6 +273,7 @@ TTFFont::TTFFont(Holder<Palette> pal, FT_Face face, int pxSize, int lineheight, 
 	if (spaceIndex && !FT_Load_Glyph(face, spaceIndex, FT_LOAD_DEFAULT | FT_LOAD_TARGET_MONO)) {
 		spaceWidth = FT_CEIL(face->glyph->advance.x);
 	}
+	if (core->TLKEncoding.zerospace) wordSpace = spaceWidth;
 	blank->Frame.w = core->TLKEncoding.zerospace ? 1 : spaceWidth;
 	CreateGlyphForCharSprite(' ', blank);
 	blank->Frame.w *= 4;

@@ -157,6 +157,7 @@ private:
 protected:
 	Holder<Palette> palette;
 	bool background = false;
+	float wordSpace = 0; // the width of a space between words that are not Asian, if the other spaces have no width
 	Color plainColor = ColorWhite; // of a text that has no color, for glyphs with more pixels
 	// Lazy font importers must distinguish an uncached glyph from a fallback
 	const Glyph* FindGlyph(ieWord chr) const;
@@ -173,6 +174,7 @@ public:
 
 private:
 	float WordWidth(const String& word) const;
+	float Advance(const String& string, size_t pos) const;
 	void CreateGlyphIndex(ieWord chr, ieWord pageIdx, const Glyph*);
 	// Blit to the sprite or screen if canvas is NULL
 	size_t RenderText(const String&, Region&, ieByte alignment, const PrintColors*,
@@ -182,6 +184,7 @@ private:
 			  Point& dp, const PrintColors*, ieByte** canvas = NULL, bool visible = true) const;
 
 	size_t Print(Region rgn, const String& string, ieByte Alignment, const PrintColors* colors, Point* point = nullptr) const;
+	bool PrintNarrow(const String& word, const Region& rgn, ieByte alignment, const PrintColors* colors) const;
 
 public:
 	Font(Holder<Palette> pal, ieWord lineheight, ieWord baseline, bool bg);

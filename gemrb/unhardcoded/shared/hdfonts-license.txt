@@ -10,6 +10,10 @@ They have changed letters and signs of Fondamento:
 Copyright (c) 2011 by Brian J. Bonislawsky DBA Astigmatic (AOETI) (astigma@astigmatic.com), with Reserved Font Names
 "Fondamento" and "Fondamento Italic"
 
+hdasia.ttf is Droid Sans Fallback of the Android project. Its license is the Apache License, Version 2.0:
+https://www.apache.org/licenses/LICENSE-2.0
+The license below is for the other fonts.
+
 This Font Software is licensed under the SIL Open Font License, Version 1.1.
 
 -----------------------------------------------------------
