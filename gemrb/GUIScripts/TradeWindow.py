@@ -3,7 +3,7 @@
 
 # TradeWindow.py - bgturn: the store window with all goods and the backpacks of the full party.
 # It opens over the window "buy and sell" of GUISTORE.py. The other parts of a store stay in GUISTORE.py.
-# Left: the goods, You buy and You sell. Right: the party. No item changes its owner before Trade.
+# Left: the goods, You buy and You sell. Right: the party with the open bags. No item changes its owner before Trade.
 
 import functools
 import itertools
@@ -107,6 +107,12 @@ def NameOf (slot, item):
 
 def IsStack (item):
 	return item["MaxStackAmount"] > 1
+
+def Most (item):
+	"""How many of the items in a slot the party can sell. Each mark in a bag is for "Lot" items."""
+	if "Lot" in item:
+		return item["Amount"]
+	return item["Usages0"] if IsStack (GemRB.GetItem (item["ItemResRef"])) else 1
 
 def OnGlow ():
 	"""The color of a text on the highlight. Yellow is not clear on a strong highlight."""
@@ -327,6 +333,7 @@ class GoodsRow:
 class PartyRow:
 	def __init__ (self, trade, pc, y):
 		self.pc = pc
+		self.y = y
 		view = trade.Party
 		self.name = GemRB.GetPlayerName (pc, 0)
 		self.back = trade.AddButton (view, (0, y - 2, 486, Loot.PC_ROW))
@@ -373,6 +380,15 @@ class PartyRow:
 		part, dark = [[(portrait, None, place, None, light)] if portrait else [] for light in (1.0, 0.4)]
 		self.faces = [Loot.FacePicture (part, (120, 100, 66)), Loot.FacePicture (part, (40, 255, 40)), Loot.FacePicture (dark, (70, 64, 54))]
 
+	def Place (self, y):
+		move, self.y = y - self.y, y
+		if move:
+			for view in (self.back, self.face, self.label, self.bag, self.load, self.limit, self.why):
+				left, top = view.GetPos ()
+				view.SetPos (left, top + move)
+			for cell in self.cells:
+				cell.Place (cell.place[0], cell.place[1] + move)
+
 	def Alive (self):
 		return not GemRB.GetPlayerStat (self.pc, IE_STATE_ID) & STATE_DEAD
 
@@ -417,6 +433,126 @@ class PartyRow:
 			trade.InFront (trade.Party, self.why)
 		self.why.SetVisible (self.far)
 
+@Loot.Kept
+def BagPicture (w, h):
+	"""The background of an open bag. It is darker than the row of its owner."""
+	return GemRB.ComposeSprite (w, h, [Fill ((0, 0, w, h - 2), 12, 10, 8, 130)] + Border (0, 0, w, h - 2, 120, 100, 66))
+
+class BagRow:
+	"""A bag. If it is open, its items show below its owner. Two bags of one kind have the same items in this game."""
+	def __init__ (self, trade, ref, pc, slot, opened):
+		self.ref = ref
+		self.pc = pc
+		self.slot = slot
+		self.open = opened
+		self.back = None
+		self.cells = []
+		self.Read (trade)
+
+	def Read (self, trade):
+		"""Reads the items. The engine has only one open bag, and it changes what the party can buy: close it at once."""
+		self.items = []
+		GemRB.LoadRighthandStore (self.ref)
+		bag = GemRB.GetStore (GUISTORE.STORE_BAG)
+		for i in range (bag["StoreItemCount"] if bag else 0):
+			item = GemRB.GetStoreItem (i, GUISTORE.STORE_BAG)
+			if not item:
+				# a mod removed it: the indices of the others stay
+				self.items.append (None)
+				continue
+			stack = IsStack (GemRB.GetItem (item["ItemResRef"]))
+			amount = max (1, item["Amount"])
+			lot = max (1, item["Usages0"]) if stack else 1
+			# the number of a stack is at the same place as in a backpack
+			self.items.append (dict (item, Amount = amount, Lot = lot, Stack = stack, Usages0 = lot * amount if stack else item["Usages0"],
+				Valid = GemRB.IsValidStoreItem (self.pc, i, GUISTORE.ITEM_BAG)))
+		GemRB.CloseRighthandStore ()
+		self.blocked = [bool (item) and trade.BagValue (item, 1) <= 0 for item in self.items]
+		self.height = max (1, -(-len (self.items) // 8)) * SLOT + 4
+
+	def Find (self, trade):
+		"""The bag can have a new place. Gives False if nobody has it."""
+		places = [(self.pc, self.slot)] + [(person.pc, slot) for person in trade.people for slot in GemRB.GetSlots (person.pc, SLOT_INVENTORY, 1)]
+		if GemRB.IsDraggingItem ():
+			held = GemRB.GetSlotItem (0, 0)
+			if held and held["ItemResRef"].upper () == self.ref:
+				return True
+		for place in places:
+			item = GemRB.GetSlotItem (*place)
+			if item and item["ItemResRef"].upper () == self.ref:
+				self.pc, self.slot = place
+				return True
+		return False
+
+	def Make (self, trade):
+		view = trade.Party
+		self.back = trade.AddButton (view, (0, 0, 486, self.height))
+		self.back.OnPress (lambda: trade.Select (self.pc))
+		self.back.SetAction (lambda: trade.PutBack (), IE_ACT_DRAG_DROP_DST)
+		self.name = trade.AddLabel (view, (48, 0, 96, SLOT), "NORMAL", IE_FONT_ALIGN_CENTER | IE_FONT_ALIGN_MIDDLE)
+		self.name.SetColor (Loot.LIGHT)
+		# the bag itself: a click puts it on You sell
+		self.bag = self.MakeCell (trade, lambda: trade.PressBag (self), lambda: GemRB.GetSlotItem (self.pc, self.slot))
+
+	def MakeCell (self, trade, press, item, double = None):
+		cell = Cell (trade, trade.Party)
+		cell.button.OnPress (press)
+		cell.button.OnDoublePress (double or press)
+		cell.button.OnRightPress (lambda: trade.ShowInfo (item ()))
+		cell.button.SetAction (lambda: trade.PutBack (), IE_ACT_DRAG_DROP_DST)
+		return cell
+
+	def Item (self, i):
+		return self.items[i] if i < len (self.items) else None
+
+	def Place (self, trade, y):
+		if not self.back:
+			self.Make (trade)
+		self.back.SetFrame ({ 'x' : 0, 'y' : y - 2, 'w' : 486, 'h' : self.height })
+		self.back.SetBackground (BagPicture (486, self.height))
+		self.name.SetPos (48, y)
+		self.bag.Place (3, y)
+		while len (self.cells) < self.height // SLOT * 8:
+			i = len (self.cells)
+			self.cells.append (self.MakeCell (trade, lambda _, i = i: trade.PressBagItem (self, i), lambda i = i: self.Item (i),
+				lambda _, i = i: trade.DoubleBagItem (self, i)))
+		for i, cell in enumerate (self.cells):
+			cell.Place (147 + i % 8 * SLOT, y + i // 8 * SLOT)
+
+	def Show (self, trade):
+		item = GemRB.GetSlotItem (self.pc, self.slot)
+		if not item or item["ItemResRef"].upper () != self.ref:
+			item = None # it is on the pointer
+		self.back.SetVisible (True)
+		self.name.SetVisible (True)
+		if item:
+			self.name.SetText (GemRB.FitText (NameOf (item, GemRB.GetItem (self.ref)), "NORMAL", 94, 3))
+		self.bag.Show (item, self.pc, (self.pc, self.slot) in trade.sell)
+		for i, cell in enumerate (self.cells):
+			item = self.Item (i)
+			if i >= self.height // SLOT * 8:
+				cell.SetVisible (False)
+				continue
+			number = trade.sell.get ((self.ref, i), 0)
+			badge = ""
+			if item and 0 < number < item["Amount"]:
+				badge = "-%d" % (number * item["Lot"])
+			elif item and item["Amount"] > 1 and not item["Stack"]:
+				badge = "x%d" % item["Amount"]
+			cell.Show (item, self.pc, number > 0, badge, False, item is not None and self.blocked[i])
+
+	def Hide (self):
+		"""The hidden row is at the top: it does not make the list longer"""
+		if not self.back:
+			return
+		self.back.SetVisible (False)
+		self.back.SetPos (0, 0)
+		self.name.SetVisible (False)
+		self.name.SetPos (48, 0)
+		for cell in [self.bag] + self.cells:
+			cell.SetVisible (False)
+			cell.Place (0, 0)
+
 class TradeWindow:
 	ACTION = 0
 	TITLE = 6510
@@ -434,7 +570,10 @@ class TradeWindow:
 		self.store = GUISTORE.Store
 		self.tab = "All"
 		self.buy = {} # index in the store: number of lots
-		self.sell = {} # (character, slot): number of items
+		self.sell = {} # (character, slot) or (bag, index in the bag): number of items
+		self.bags = {} # the name of a bag: BagRow
+		self.placed = [] # the open bags and their heights, as they show now
+		self.partyEnd = None
 		self.signs = {} # (character, slot): the content at the time of the mark
 		self.before = None # the mark before the last click, for a double click
 		self.origin = None # the slot of the item on the pointer
@@ -449,8 +588,10 @@ class TradeWindow:
 		self.pc = GemRB.GameGetSelectedPCSingle ()
 		saved = Saved.pop (self.ACTION, None)
 		if saved:
-			self.tab, self.buy, self.sell, self.signs, self.pc = saved
+			self.tab, self.buy, self.sell, self.signs, self.pc, bags = saved
 			GemRB.GameSelectPCSingle (self.pc)
+			for bag in bags:
+				self.bags[bag[0]] = BagRow (self, *bag)
 		# the character who talks to the merchant. The distance of the others is from here.
 		self.trader = GemRB.GetVar ("BARTER_PC") or self.pc
 		if self.IsFar (self.pc):
@@ -461,8 +602,7 @@ class TradeWindow:
 		H = GemRB.GetSystemVariable (SV_HEIGHT)
 		h = H - 4
 		ph = h - 170
-		bar = 16 if 22 + len (party) * Loot.PC_ROW > ph else 0
-		rw = 504 + bar
+		rw = 504 + 16 # an open bag can make the list longer: keep the place of the scroll bar
 		lw = min (760, W - 128 - 542) if W >= 1152 else W - 38 - rw
 		w = 14 + lw + 10 + rw + 14
 		self.lw, self.top, self.ph, self.size = lw, 80, ph, (w, h)
@@ -668,8 +808,27 @@ class TradeWindow:
 	def Goods (self, index):
 		return self.byIndex[index]
 
+	def BagValue (self, item, number):
+		"""The gold for a number of lots from a bag, 0: the store does not buy them"""
+		if self.store["StoreType"] == 3 or not item["Valid"] & SHOP_SELL:
+			return 0
+		pieces = 1 if item["Stack"] else number
+		price = self.Price ("buy", item, number * item["Lot"]) * pieces
+		return pieces if item["Valid"] & SHOP_ID and price > 0 else price
+
+	def ItemAt (self, key):
+		"""The item of a mark, from a backpack or from a bag"""
+		if key[0] in self.bags:
+			return self.bags[key[0]].Item (key[1])
+		return GemRB.GetSlotItem (*key)
+
+	def Owner (self, key):
+		return self.bags[key[0]].pc if key[0] in self.bags else key[0]
+
 	def SellValue (self, key, number = None):
 		"""The gold for the items of a backpack slot, 0: the store does not buy them"""
+		if key[0] in self.bags:
+			return self.BagValue (self.ItemAt (key), number if number is not None else self.sell.get (key, 1))
 		pc, slot = key
 		item = GemRB.GetSlotItem (pc, slot)
 		if not item or self.store["StoreType"] == 3: # temples buy nothing
@@ -694,7 +853,7 @@ class TradeWindow:
 	# --- show ---
 
 	def Mark (self, key, number):
-		item = GemRB.GetSlotItem (*key)
+		item = self.ItemAt (key)
 		if number:
 			self.sell[key] = number
 			self.signs[key] = (item["ItemResRef"], item["Usages0"])
@@ -709,9 +868,16 @@ class TradeWindow:
 		"""Finds the characters who are too far away. Removes their marks and the marks of slots with a different content."""
 		for person in self.people:
 			person.far = person.Alive () and self.IsFar (person.pc)
+		for ref, bag in list (self.bags.items ()):
+			if not bag.Find (self):
+				bag.Hide ()
+				del self.bags[ref]
+				self.sell = { key : number for key, number in self.sell.items () if key[0] != ref }
+			elif self.people[bag.pc - 1].far:
+				bag.open = False
 		for key in list (self.sell):
-			item = GemRB.GetSlotItem (*key)
-			if not item or self.people[key[0] - 1].far or (item["ItemResRef"], item["Usages0"]) != self.signs[key]:
+			item = self.ItemAt (key)
+			if not item or self.people[self.Owner (key) - 1].far or (item["ItemResRef"], item["Usages0"]) != self.signs[key]:
 				del self.sell[key]
 
 	def Update (self):
@@ -731,8 +897,9 @@ class TradeWindow:
 		buy, sell = self.Totals ()
 		self.UpdateShelves (buy, sell)
 		self.UpdateGoods ()
-		for person in self.people:
-			person.Show (self)
+		self.PlaceBags ()
+		for row in self.people + [bag for bag in self.bags.values () if bag.open]:
+			row.Show (self)
 
 		changed = bool (self.buy or self.sell)
 		poor = self.ShowGold (sell - buy, changed)
@@ -749,6 +916,38 @@ class TradeWindow:
 		self.change.SetColor (GREEN if difference > 0 else Loot.RED)
 		self.message.SetText (GemRB.FitText (T (6518, -after) if poor else self.note, "NORMAL", self.message.GetFrame ()["w"], 2))
 		return poor
+
+	def PlaceBags (self):
+		"""Each open bag is below its owner. The rows below it move down."""
+		bags = sorted ((bag for bag in self.bags.values () if bag.open), key = lambda bag: (bag.pc, bag.slot))
+		placed = [(bag, bag.pc, bag.height) for bag in bags]
+		if placed == self.placed:
+			return
+		self.placed = placed
+		for bag in self.bags.values ():
+			if not bag.open:
+				bag.Hide ()
+		y = 2
+		for person in self.people:
+			person.Place (y)
+			y += Loot.PC_ROW
+			for bag in bags:
+				if bag.pc == person.pc:
+					bag.Place (self, y)
+					y += bag.height
+		# the last view gives the height of the list
+		old = self.partyEnd
+		self.partyEnd = self.AddView (self.Party, IE_GUI_VIEW, { 'x' : 0, 'y' : y - 3, 'w' : 1, 'h' : 1 })
+		if old:
+			GemRB.RemoveView (old, True)
+		Scrollable.Scroll (self.Party, 0, 0, True)
+
+	def Reveal (self, bag):
+		"""Scrolls down to the end of an open bag"""
+		if self.Window and bag.open:
+			below = bag.back.GetWindowPos ()[1] + bag.height - self.Party.GetWindowPos ()[1] - self.Party.GetFrame ()["h"]
+			if below > 0:
+				Scrollable.Scroll (self.Party, 0, -below, True)
 
 	def SetListHeight (self, height):
 		"""The goods stay where they are: the engine moves them by the change of the height"""
@@ -804,11 +1003,12 @@ class TradeWindow:
 					cell.Show (None, self.pc, dim = True)
 					continue
 				key, number = visible[k]
-				slot = self.Goods (key)["Slot"] if i == 0 else GemRB.GetSlotItem (*key)
-				pc = self.pc if i == 0 else key[0]
+				slot = self.Goods (key)["Slot"] if i == 0 else self.ItemAt (key)
+				pc = self.pc if i == 0 else self.Owner (key)
+				count = number
 				if i == 1 and IsStack (GemRB.GetItem (slot["ItemResRef"])):
-					slot = dict (slot, Usages0 = number)
-				count = number if i == 0 else 1
+					slot = dict (slot, Usages0 = number * slot.get ("Lot", 1))
+					count = 1
 				cell.Show (slot, pc, False, "x%d" % count if count > 1 else "")
 			hidden = len (entries) - len (visible)
 			shelf["more"].SetPos (self.lx + 158 + cols * SLOT, y + 20)
@@ -823,7 +1023,7 @@ class TradeWindow:
 			cell.button.OnRightPress (lambda: cell.entry is not None and self.ShowInfo (self.Goods (cell.entry)["Slot"]))
 		else:
 			cell.button.OnPress (lambda: self.Unsell (cell.entry))
-			cell.button.OnRightPress (lambda: cell.entry is not None and self.ShowInfo (GemRB.GetSlotItem (*cell.entry)))
+			cell.button.OnRightPress (lambda: cell.entry is not None and self.ShowInfo (self.ItemAt (cell.entry)))
 		cell.button.SetAction (lambda: self.PutBack (), IE_ACT_DRAG_DROP_DST)
 		return cell
 
@@ -963,19 +1163,64 @@ class TradeWindow:
 			self.Select (person.pc)
 
 	def PressItem (self, person, slot, item):
-		"""The item of a character is on You sell, or not"""
+		"""The item of a character is on You sell, or not. A bag opens or closes."""
+		if GemRB.GetItem (item["ItemResRef"])["Function"] & ITM_F_CONTAINER:
+			self.ToggleBag (person.pc, slot, item)
+		else:
+			self.PressKey ((person.pc, slot), item)
+
+	def PressKey (self, key, item):
 		self.note = ""
-		key = (person.pc, slot)
 		self.before = (key, self.sell.get (key, 0))
+		person = self.people[self.Owner (key) - 1]
 		if key in self.sell:
 			del self.sell[key]
 		elif not person.Alive ():
 			self.note = T (6520, person.name)
-		elif not self.Blocked (key, item):
-			self.Mark (key, item["Usages0"] if IsStack (GemRB.GetItem (item["ItemResRef"])) else 1)
+		elif self.SellValue (key, Most (item)) > 0:
+			self.Mark (key, Most (item))
 		else:
 			self.note = T (6521)
 		self.Refresh ()
+
+	def ToggleBag (self, pc, slot, item):
+		self.note = ""
+		self.before = None
+		ref = item["ItemResRef"].upper ()
+		bag = self.bags.get (ref)
+		if not bag:
+			bag = self.bags[ref] = BagRow (self, ref, pc, slot, True)
+		else:
+			bag.open = not bag.open or (bag.pc, bag.slot) != (pc, slot)
+			bag.pc, bag.slot = pc, slot
+		self.Refresh ()
+		if bag.open:
+			# The second of two fast clicks must not go to a different item. The engine waits 250 ms for it.
+			GemRB.SetTimer (lambda: self.Reveal (bag), 300, 0)
+
+	def PressBag (self, bag):
+		"""A click on the bag in its own row: the bag itself is on You sell, or not"""
+		item = GemRB.GetSlotItem (bag.pc, bag.slot)
+		if GemRB.IsDraggingItem ():
+			self.PutBack ()
+		elif item:
+			self.PressKey ((bag.pc, bag.slot), item)
+
+	def PressBagItem (self, bag, i):
+		if GemRB.IsDraggingItem ():
+			self.PutBack ()
+		elif bag.Item (i):
+			self.PressKey ((bag.ref, i), bag.Item (i))
+		else:
+			self.note = ""
+			self.before = None
+			self.Select (bag.pc)
+
+	def DoubleBagItem (self, bag, i):
+		if not bag.Item (i) or GemRB.IsDraggingItem () or not self.people[bag.pc - 1].Able ():
+			self.PressBagItem (bag, i)
+		else:
+			self.ChooseNumber ((bag.ref, i), bag.Item (i))
 
 	def DoubleSlot (self, person, i):
 		item = person.Item (i)
@@ -985,15 +1230,15 @@ class TradeWindow:
 		self.DoubleItem (person, person.cells[i].number, item)
 
 	def DoubleItem (self, person, slot, item):
-		data = GemRB.GetItem (item["ItemResRef"])
-		if data["Function"] & ITM_F_CONTAINER:
-			self.OpenBag (person.pc, slot)
-			return
-		key = (person.pc, slot)
-		most = item["Usages0"]
-		if not IsStack (data) or most < 2:
+		# the first of the two clicks opened or closed a bag
+		if not GemRB.GetItem (item["ItemResRef"])["Function"] & ITM_F_CONTAINER:
+			self.ChooseNumber ((person.pc, slot), item)
+
+	def ChooseNumber (self, key, item):
+		most = Most (item)
+		if most < 2:
 			# no number to choose: this is only the second of two fast clicks
-			self.PressItem (person, slot, item)
+			self.PressKey (key, item)
 			return
 		number = self.before[1] if self.before and self.before[0] == key else self.sell.get (key, 0)
 		self.Mark (key, number)
@@ -1005,25 +1250,8 @@ class TradeWindow:
 			self.Refresh ()
 		buy, sell = self.Totals (key)
 		base = GemRB.GameGetPartyGold () + sell - buy
-		self.popup = AmountWindow (self, item, NameOf (item, data),
+		self.popup = AmountWindow (self, item, NameOf (item, GemRB.GetItem (item["ItemResRef"])),
 			number or most, most, lambda value: self.SellValue (key, value) if value else 0, base, False, Confirm)
-
-	def OpenBag (self, pc, slot):
-		"""The bags stay in the classic window"""
-		item = GemRB.GetSlotItem (pc, slot)
-		if self.before and self.before[0] == (pc, slot):
-			# the first of the two clicks does not put the bag on You sell
-			self.Mark (*self.before)
-		self.Keep ()
-		GemRB.GameSelectPCSingle (pc)
-		self.Close ()
-		if not GemRB.GetView ("WINSHOP"):
-			# only the window "buy and sell" shows a bag
-			GUISTORE.OpenShopBelow ()
-		# a new character closes the open bag: tell the store window before the bag opens
-		GUISTORE.GetPC ()
-		GemRB.LoadRighthandStore (item["ItemResRef"])
-		GUISTORE.UpdateStoreShoppingWindow (GemRB.GetView ("WINSHOP"))
 
 	def PickUp (self, person, i):
 		"""The player drags an item out of a backpack slot: it comes to the pointer"""
@@ -1149,7 +1377,18 @@ class TradeWindow:
 		purchases = [(index, number, self.Goods (index)) for index, number in self.buy.items ()]
 
 		# Sell first: the slots get free. New goods go to the end, so the indices of the others stay.
+		# The bags come before the backpacks: a bag can be on You sell too. From the end: an item that is sold out leaves the bag.
+		for (ref, i), number, value in sorted ((sale for sale in sales if sale[0][0] in self.bags), key = lambda sale: sale[0], reverse = True):
+			GemRB.LoadRighthandStore (ref)
+			GemRB.SetPurchasedAmount (i, number, GUISTORE.STORE_BAG)
+			if GemRB.ChangeStoreItem (self.bags[ref].pc, i, SHOP_SELL):
+				gold += value
+			else:
+				GemRB.SetPurchasedAmount (i, 0, GUISTORE.STORE_BAG)
+		GemRB.CloseRighthandStore ()
 		for (pc, slot), number, value in sales:
+			if pc in self.bags:
+				continue
 			item = GemRB.GetSlotItem (pc, slot)
 			part = number if IsStack (GemRB.GetItem (item["ItemResRef"])) and number < item["Usages0"] else 0
 			if GemRB.ChangeStoreItem (pc, slot, SHOP_SELL, part):
@@ -1177,6 +1416,8 @@ class TradeWindow:
 		GemRB.PlaySound (DEF_SOLD)
 
 		self.ReadGoods ()
+		for bag in self.bags.values ():
+			bag.Read (self)
 		self.buy = {}
 		for old, number in left:
 			# the goods can have a new index now
@@ -1188,7 +1429,8 @@ class TradeWindow:
 
 	def Keep (self):
 		"""This screen opens again as it is now"""
-		Saved[self.ACTION] = (self.tab, self.buy, self.sell, self.signs, self.pc)
+		bags = [(bag.ref, bag.pc, bag.slot, bag.open) for bag in self.bags.values ()]
+		Saved[self.ACTION] = (self.tab, self.buy, self.sell, self.signs, self.pc, bags)
 
 	def Leave (self, index, action):
 		"""A different part of the store. Buy, sell and identify are screens of this window, the others are classic."""
@@ -1209,7 +1451,7 @@ class TradeWindow:
 
 	def IsMarked (self):
 		"""Tells if an item is marked, here or on the other screen"""
-		return bool (self.buy or self.sell or any (buy or sell for _, buy, sell, _, _ in Saved.values ()))
+		return bool (self.buy or self.sell or any (buy or sell for _, buy, sell, *_ in Saved.values ()))
 
 	def Done (self):
 		"""Ends the visit. Marks are lost then: the player must confirm this"""
