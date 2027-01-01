@@ -981,8 +981,8 @@ bool Scriptable::ShowsSpellCast(const Spell* spl, ieDword spellnum) const
 
 void Scriptable::DisplaySpellCastMessage(ieDword tgt, const Spell* spl)
 {
-	// caster - Casts spellname : target OR
-	// caster - spellname : target (repeating spells)
+	// caster - Casts spellname : target
+	// A spell on a point has no target.
 	const Scriptable* target = nullptr;
 	if (tgt) {
 		target = area->GetActorByGlobalID(tgt);
@@ -991,18 +991,13 @@ void Scriptable::DisplaySpellCastMessage(ieDword tgt, const Spell* spl)
 		}
 	}
 
-	const String& spell = core->GetString(spl->SpellName);
-	String str;
+	String str = core->GetString(spl->SpellName);
+	// no "Casts " prefix for special powers (the originals erroneously left the space in)
+	if (spl->SpellType != IE_SPL_INNATE) {
+		str = fmt::format(u"{} {}", core->GetString(HCStrings::ActionCast, STRING_FLAGS::NONE), str);
+	}
 	if (target) {
-		// no "Casts " prefix for special powers (the originals erroneously left the space in)
-		if (spl->SpellType == IE_SPL_INNATE) {
-			str = fmt::format(u"{} : {}", spell, target->GetName());
-		} else {
-			const String msg = core->GetString(HCStrings::ActionCast, STRING_FLAGS::NONE);
-			str = fmt::format(u"{} {} : {}", msg, spell, target->GetName());
-		}
-	} else {
-		str = fmt::format(u"{} : {}", spell, GetName());
+		str += fmt::format(u" : {}", target->GetName());
 	}
 	if (!Tactics::HidesAction(this)) displaymsg->DisplayStringName(std::move(str), GUIColors::WHITE, this);
 	loggedSpell = spl->Name; // an effect on the caster can cast a different spell
