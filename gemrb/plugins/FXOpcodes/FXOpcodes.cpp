@@ -5752,6 +5752,17 @@ static Actor* GetFamiliar(Scriptable* Owner, const Actor* target, const Effect* 
 	return fam;
 }
 
+// The party has a familiar: next to the party, or in the pack as an item. In the pack, the creature stays in the
+// game, but it is in no area and its effects do not run. A dead familiar has no marker.
+static bool HasFamiliar(const Game* game)
+{
+	if (game->familiarBlock) return true;
+	for (int i = 0; i < game->GetNPCCount(); i++) {
+		if (game->GetNPC(i)->fxqueue.HasEffect(fx_familiar_marker_ref)) return true;
+	}
+	return false;
+}
+
 // 0xc0 FindFamiliar
 // param2 = 0 normal
 // param2 = 1 alignment is in param1
@@ -5768,9 +5779,8 @@ int fx_find_familiar(Scriptable* Owner, Actor* target, Effect* fx)
 	}
 
 	const Game* game = core->GetGame();
-	//FIXME: the familiar block field is not saved in the game and not set when the
-	//familiar is itemized, so a game reload will clear it (see how this is done in original)
-	if (game->familiarBlock) {
+	// The save does not have familiarBlock, so look for the familiar also (B635)
+	if (HasFamiliar(game)) {
 		displaymsg->DisplayConstantStringName(HCStrings::FamiliarBlock, GUIColors::RED, target);
 		return FX_NOT_APPLIED;
 	}
@@ -6130,6 +6140,7 @@ int fx_imprisonment(Scriptable* /*Owner*/, Actor* target, Effect* fx)
 		} else {
 			core->GetGame()->familiarBlock = false;
 			core->GetGame()->FamiliarOwner = 0;
+			target->fxqueue.RemoveAllEffects(fx_familiar_marker_ref);
 			target->GetCurrentArea()->RemoveActor(target);
 			return FX_NOT_APPLIED;
 		}
