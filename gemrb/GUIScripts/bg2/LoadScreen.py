@@ -16,18 +16,32 @@ from GUIDefines import *
 # "Press the 'Q' key to Quick Save the game."
 QUICK_SAVE_HINT = 60843
 
+# The key in the hint. Each language has its own text: 'Q', "q", Q with Chinese or Japanese text next to it,
+# or a different letter between quotation marks.
+LATIN = "A-Za-z\u00c0-\u024f"
+QUOTES = "'\"`\u00ab\u00bb\u2018-\u201f\u2039\u203a\u300c-\u300f"
+LETTER = r"[^\W\d_]"
+HINT_KEY = re.compile ("|".join ((
+	"(?<![%s])[Qq\uff31\uff51](?![%s])" % (LATIN, LATIN),
+	"(?<=[%s])%s(?=[%s])" % (QUOTES, LETTER, QUOTES),
+	"(?<=\u00ab\\s)%s(?=\\s\u00bb)" % LETTER)))
+
 def SetLoadScreen ():
 	return
 
 def GetHint (Table, Row):
-	"""The text of a hint. The quick save hint names the key of the player. No key: the next hint of the table."""
+	"""The text of a hint. The quick save hint names the key of the player.
+	The player has no key, or the text has no key: the next hint of the table."""
 	HintStr = Table.GetValue (Row, 0)
 	if HintStr != QUICK_SAVE_HINT or not KeyActions.Active:
 		return GemRB.GetString (HintStr)
 	Key = next ((KeyActions.KeyName (key) for key in KeyActions.Keys["QUICK_SAVE"] if key), None)
-	if not Key:
+	Found = 0
+	if Key:
+		Hint, Found = HINT_KEY.subn (lambda match: Key, GemRB.GetString (HintStr))
+	if not Found:
 		return GemRB.GetString (Table.GetValue (Row + 1, 0))
-	return re.sub (r"\bQ\b", lambda match: Key, GemRB.GetString (HintStr))
+	return Hint
 
 def StartLoadScreen ():
 	LoadScreen = GemRB.LoadWindow (0, "guils")
