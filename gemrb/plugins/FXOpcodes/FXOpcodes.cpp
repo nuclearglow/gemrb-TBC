@@ -5718,8 +5718,13 @@ static Actor* GetFamiliar(Scriptable* Owner, const Actor* target, const Effect* 
 	Game* game = core->GetGame();
 	game->AddNPC(fam);
 
+	// the bond keeps the hp bonus of the master: an upgraded familiar gives no new bonus (B638)
+	ieDword bonus = fam->GetBase(IE_HITPOINTS) / 2;
+	const Effect* oldBond = Owner ? nullptr : target->fxqueue.HasEffect(fx_familiar_constitution_loss_ref);
+	if (oldBond) bonus = oldBond->Parameter1;
+
 	//Add some essential effects
-	auto newfx = EffectQueue::CreateEffect(fx_familiar_constitution_loss_ref, fam->GetBase(IE_HITPOINTS) / 2, 0, FX_DURATION_INSTANT_PERMANENT);
+	auto newfx = EffectQueue::CreateEffect(fx_familiar_constitution_loss_ref, bonus, 0, FX_DURATION_INSTANT_PERMANENT);
 	core->ApplyEffect(std::move(newfx), fam, fam);
 
 	//the familiar marker needs to be set to 2 in case of ToB
@@ -5884,6 +5889,7 @@ int fx_familiar_marker(Scriptable* /*Owner*/, Actor* target, Effect* fx)
 
 		if (fam) {
 			//upgrade successful
+			target->fxqueue.RemoveAllEffects(fx_familiar_constitution_loss_ref);
 			target->DestroySelf();
 			return FX_NOT_APPLIED;
 		}
@@ -6121,6 +6127,21 @@ int fx_power_word_stun(Scriptable* Owner, Actor* target, Effect* fx)
 	return fx_set_stun_state(Owner, target, fx);
 }
 
+// The familiar goes away, but it is not dead: its master loses only the hp bonus (B638)
+static void RemoveFamiliarBond(Actor* familiar)
+{
+	const Effect* bond = familiar->fxqueue.HasEffect(fx_familiar_constitution_loss_ref);
+	if (!bond) return;
+
+	// not an effect: fx_maximum_hp_modifier does nothing for a dead master
+	Actor* master = core->GetGame()->GetPC(0, false);
+	if (master) {
+		int maxHP = signed(master->GetBase(IE_MAXHITPOINTS)) - signed(bond->Parameter1);
+		master->SetBase(IE_MAXHITPOINTS, std::max(1, maxHP));
+	}
+	familiar->fxqueue.RemoveAllEffects(fx_familiar_constitution_loss_ref);
+}
+
 //0xd3 State:Imprisonment (avatar removal plus portrait icon)
 int fx_imprisonment(Scriptable* /*Owner*/, Actor* target, Effect* fx)
 {
@@ -6138,6 +6159,7 @@ int fx_imprisonment(Scriptable* /*Owner*/, Actor* target, Effect* fx)
 			target->SetBase(IE_EA, EA_NEUTRAL);
 			target->SetPersistent(-1);
 		} else {
+			RemoveFamiliarBond(target);
 			core->GetGame()->familiarBlock = false;
 			core->GetGame()->FamiliarOwner = 0;
 			target->fxqueue.RemoveAllEffects(fx_familiar_marker_ref);
