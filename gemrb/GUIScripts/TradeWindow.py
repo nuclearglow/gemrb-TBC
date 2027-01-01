@@ -73,6 +73,17 @@ def Close ():
 	if Window:
 		Window.Close ()
 
+def IsSaved ():
+	"""Tells if an item is marked on a screen that is not open"""
+	return any (buy or sell for _, buy, sell, *_ in Saved.values ())
+
+def Done ():
+	"""Done on a classic part of the store. Marks are lost then: the player must confirm this"""
+	if IsSaved ():
+		CloseWindow ()
+	else:
+		GUISTORE.CloseStoreWindow ()
+
 def Taken (index, count):
 	"""A theft or a purchase in the classic window, from the goods at this index. count: the number of goods before it.
 	The marks stay on their goods."""
@@ -1451,7 +1462,7 @@ class TradeWindow:
 
 	def IsMarked (self):
 		"""Tells if an item is marked, here or on the other screen"""
-		return bool (self.buy or self.sell or any (buy or sell for _, buy, sell, *_ in Saved.values ()))
+		return bool (self.buy or self.sell or IsSaved ())
 
 	def Done (self):
 		"""Ends the visit. Marks are lost then: the player must confirm this"""
@@ -1650,8 +1661,8 @@ def MakePopup (number, alias, w, h):
 	return window
 
 class CloseWindow:
-	"""The question before the store closes and the marks are lost"""
-	def __init__ (self, trade):
+	"""The question before the store closes and the marks are lost. trade: the window below it, None for a classic part of the store"""
+	def __init__ (self, trade = None):
 		self.trade = trade
 		self.front = {}
 		w, h = 340, 172
@@ -1674,13 +1685,14 @@ class CloseWindow:
 
 	def Confirm (self):
 		self.Close ()
-		self.trade.End ()
+		GUISTORE.CloseStoreWindow ()
 
 	def Close (self):
 		if self.Window:
 			window = self.Window
 			self.Window = None
-			self.trade.popup = None
+			if self.trade:
+				self.trade.popup = None
 			window.Close ()
 
 class AmountWindow:

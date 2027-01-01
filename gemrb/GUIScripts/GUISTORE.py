@@ -109,6 +109,11 @@ def SetupScrollBar(ScrollBar, VarName, Count, Proxy, ProxyEnd, Callback):
 		AddScrollbarProxy(ScrollBar.Window, ScrollBar, Proxy, ProxyEnd)
 	return ScrollBar
 
+def PressDone ():
+	# bgturn: this asks before the marks of the trade window are lost
+	import TradeWindow
+	TradeWindow.Done ()
+
 def CloseStoreWindow ():
 	global StoreWindow, CureTable
 	
@@ -154,7 +159,7 @@ def PositionStoreWinRelativeTo(win):
 	# bgturn: it closes all of them, as Done
 	EscButton = win.CreateButton (99, 0, 0, 0, 0);
 	EscButton.MakeEscape ()
-	EscButton.OnPress (CloseStoreWindow)
+	EscButton.OnPress (PressDone)
 
 	winframe = win.GetFrame()
 	storeframe = storewin.GetFrame()
@@ -278,7 +283,7 @@ def OpenStoreWindow ():
 	# Done
 	Button = Window.GetControl (0)
 	Button.SetText (strrefs["done"])
-	Button.OnPress (CloseStoreWindow)
+	Button.OnPress (PressDone)
 	Button.MakeEscape()
 
 	#Store type icon
