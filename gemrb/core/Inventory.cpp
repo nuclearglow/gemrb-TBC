@@ -1377,7 +1377,8 @@ bool Inventory::SetEquippedSlot(ieWordSigned slotcode, ieWord header, bool noFX)
 	}
 
 	//if it is an illegal code, make it fist
-	if ((size_t) (GetWeaponSlot(slotcode)) > Slots.size()) {
+	// an empty quick weapon slot gives the code of the fist slot: FistsEquipped needs IW_NO_EQUIPPED
+	if ((size_t) (GetWeaponSlot(slotcode)) > Slots.size() || GetWeaponSlot(slotcode) == SLOT_FIST) {
 		slotcode = IW_NO_EQUIPPED;
 		EquippedHeader = 0;
 	}
