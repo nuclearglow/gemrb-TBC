@@ -258,6 +258,13 @@ enum FeedbackType {
 	FT_ANY = 0xffff
 };
 
+// bgturn: the values of "RT Attack Roll Log" and "TB Attack Roll Log"
+enum class AttackRollLog {
+	Off,
+	THAC0,
+	D20
+};
+
 // TODO: there is no reason why this can't be generated directly from
 // the inventory button drag event using the button value as the slot id
 // to get the appropriate CREItem
@@ -437,6 +444,8 @@ public:
 	void SetFeedbackLevel(int level);
 	/** returns true if the passed feedback type is enabled */
 	bool HasFeedback(int type) const;
+	/** The display of the attack rolls in the log, for the active mode */
+	AttackRollLog GetAttackRollLog() const;
 	/** Get the SaveGameIterator */
 	const std::unique_ptr<SaveGameIterator>& GetSaveGameIterator() const;
 	/** Get the Variables Dictionary */
@@ -683,6 +692,8 @@ private:
 	}
 
 	bool InitializeVarsWithINI(const path_t& iniFileName);
+	void SplitMessageSettings(const DataFileMgr& ini);
+	int GetModeSetting(StringView name) const;
 	void InitItemTypes();
 	bool ReadRandomItems();
 	bool ReadItemTable(const ResRef& item, const path_t& Prefix);

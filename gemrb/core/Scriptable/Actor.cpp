@@ -8144,6 +8144,14 @@ static bool RollHits(int roll, int tohit, int defense)
 	return roll + tohit > defense;
 }
 
+// The attack roll as in the 3rd and 5th edition: a high AC is good, and the bonus is for the roll.
+static String D20RollLog(const String& name, int roll, int tohit, int defense, const String& result)
+{
+	const int bonus = ReverseToHit ? 20 - tohit : tohit;
+	const int ac = ReverseToHit ? 20 - defense : defense;
+	return fmt::format(u"{} {} {} {} vs AC {} : {}", name, roll, bonus >= 0 ? u"+" : u"-", std::abs(bonus), ac, result);
+}
+
 void Actor::PerformAttack(ieDword gameTime)
 {
 	if (core->IsTurnBased()) {
@@ -8414,7 +8422,12 @@ void Actor::PerformAttack(ieDword gameTime)
 		} else {
 			hitMiss = core->GetString(HCStrings::Miss);
 		}
-		String rollLog = fmt::format(u"{} {} {} {} = {} : {}", leftRight, roll, (rollMod >= 0) ? u"+" : u"-", std::abs(rollMod), roll + rollMod, hitMiss);
+		String rollLog;
+		if (core->GetAttackRollLog() == AttackRollLog::D20) {
+			rollLog = D20RollLog(leftRight, roll, tohit, defense, hitMiss);
+		} else {
+			rollLog = fmt::format(u"{} {} {} {} = {} : {}", leftRight, roll, (rollMod >= 0) ? u"+" : u"-", std::abs(rollMod), roll + rollMod, hitMiss);
+		}
 		displaymsg->DisplayStringName(std::move(rollLog), GUIColors::WHITE, this);
 	}
 
@@ -8684,7 +8697,9 @@ void Actor::CalculateAttackResult()
 			hitMiss = core->GetString(DisplayMessage::GetStringReference(HCStrings::Miss));
 		}
 		String rollLog;
-		if (third) {
+		if (core->GetAttackRollLog() == AttackRollLog::D20) {
+			rollLog = D20RollLog(leftRight, roll, tohit, defence, hitMiss);
+		} else if (third) {
 			int TH = ToHit.GetTotal();
 			int AC = target->AC.GetTotal();
 			rollLog = fmt::format(u"{} {} vs {} (AC {} - ToHit {}) : {}", leftRight, roll, AC - TH, AC, TH, hitMiss);

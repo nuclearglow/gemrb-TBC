@@ -143,10 +143,20 @@ def _LogFont ():
 def _Has (variable):
 	return lambda: bool (GemRB.GetVar (variable))
 
+def _ModeMessages (mode, when, actions):
+	"""The messages that real time ("RT") and turn-based mode ("TB") set separately. Interface::GetModeSetting reads them."""
+	return [
+		Choice ("Attack rolls", mode + " Attack Roll Log", "The attack rolls %s in the log. THAC0: the classic numbers. D20: the roll and the bonus against the armor class, as in D&D 3rd and 5th edition." % when, 1,
+			ATTACK_ROLLS),
+		Box ("Combat information", mode + " Combat Log", "The log shows critical hits, saving throws and other combat data %s." % when, 1),
+		Box ("Enemy actions", mode + " Enemy Action Log", "The log tells what an enemy does %s, for example %s. This does not change the lines of damage and conditions." % (when, actions), 1),
+	]
+
 def _Loot (label, variable, help, default, low, high, step, unit):
 	return Slider (label, variable, help, default, low, high, step, show = lambda value: "%d %s" % (value, unit))
 
 DIFFICULTIES = ("Easy", "Normal", "Core rules", "Hard", "Insane")
+ATTACK_ROLLS = ((1, "THAC0"), (2, "D20"), (0, "Off"))
 SOUND_FREQUENCY = ((3, "Always"), (2, "Seldom"), (1, "Never"))
 
 def Sections ():
@@ -229,8 +239,7 @@ def Sections ():
 			((2, "On"), (1, "On hover"), (0, "Off")), hidden = noThreat),
 		Slider ("Threat range opacity", "TB Threat Range Opacity", "How strong the red colour of the circle and of its border is.", 20, 5, 50, 5,
 			show = lambda value: "%d %%" % max (5, value), hidden = noThreat),
-	]) + _Group ("Messages", [
-		Box ("Enemy actions", "TB Enemy Action Log", "The log tells what an enemy does in a turn-based fight, for example an attack, a spell or a retreat. This does not change the lines of damage and conditions.", 1),
+	]) + _Group ("Messages", _ModeMessages ("TB", "in a turn-based fight", "an attack, a spell or a retreat") + [
 		Choice ("Saving throws", "TB Saving Throw Log", "The saving throws of a turn-based fight in the log. Result: only saved or failed. Numbers: also the roll and the necessary number.", 2,
 			((0, "Off"), (1, "Result"), (2, "Numbers"))),
 		Box ("Round messages", "TB Round Log", "The log shows the start of each round, who has the first turn, and the environment phase.", 1),
@@ -247,14 +256,11 @@ def Sections ():
 		Slider ("Log text size", "Log Font Size", "Size of the text in the log and in dialogues. Smaller text shows more lines.", 13, 10, 16, 1,
 			show = str, available = _Has ("Sharp Fonts Set"), apply = _LogFont),
 		Box ("Subtitles", "Subtitles", "Spoken lines of characters also show as text."),
-		Bit ("To hit rolls", log, 1, "The log shows the attack rolls."),
-		Bit ("Combat information", log, 2, "The log shows damage and other combat data.", 1),
-		Bit ("Actions", log, 4, "The log shows the actions of creatures.", 1),
 		Bit ("State changes", log, 8, "The log shows conditions, for example asleep or poisoned.", 1),
 		Bit ("Selection text", log, 16, "The text of a selected character shows.", 1),
 		Bit ("Other messages", log, 32, "Experience points, gold and other messages.", 1),
 		Box ("Hit points over heads", "HP Over Head", "The hit points of party members show above them."),
-	]
+	] + _Group ("Real time with pause", _ModeMessages ("RT", "in real time", "an attack or a spell"))
 	graphics = [
 		Box ("Full screen", "Full Screen", "The game uses the full screen.", None,
 			apply = lambda: GemRB.SetFullScreen (GemRB.GetVar ("Full Screen"))),

@@ -2516,6 +2516,11 @@ bool Interface::InitializeVarsWithINI(const path_t& iniFileName)
 		}
 	}
 
+	// bgturn: only our own file in the modded game has the settings of an older version
+	if (opened && !config.KeymapFile.empty() && INIConfig.compare(0, 4, "gem-") == 0) {
+		SplitMessageSettings(*overrides);
+	}
+
 	// handle a few special cases
 	if (!overrides->GetKeyAsInt("Config", "Sound", 1))
 		config.AudioDriverName = "null";
@@ -2544,6 +2549,27 @@ bool Interface::InitializeVarsWithINI(const path_t& iniFileName)
 	}
 	Log(MESSAGE, "Core", "Using resolution {}x{}", config.Width, config.Height);
 	return true;
+}
+
+// bgturn: an older version has one value for both modes, in "Effect Text Level". Both modes start with it.
+// Turn-based mode already had its own value for the enemy actions.
+void Interface::SplitMessageSettings(const DataFileMgr& ini)
+{
+	const int level = ini.GetKeyAsInt("Game Options", "Effect Text Level", -1);
+	if (level == -1 || ini.GetKeyAsInt("Game Options", "RT Attack Roll Log", -1) != -1) return;
+
+	const int attackRolls = level & FT_TOHIT ? 1 : 0;
+	const int combat = level & FT_COMBAT ? 1 : 0;
+	vars.Set("RT Attack Roll Log", attackRolls);
+	vars.Set("TB Attack Roll Log", attackRolls);
+	vars.Set("RT Combat Log", combat);
+	vars.Set("TB Combat Log", combat);
+	vars.Set("RT Enemy Action Log", level & FT_ACTIONS ? 1 : 0);
+	if (!(level & FT_ACTIONS)) {
+		// The old setting also stopped the command sounds. Now only their own setting does this: 1 is "Never".
+		vars.Set("Command Sounds Frequency", 1);
+		vars.Set("Effect Text Level", level | FT_ACTIONS);
+	}
 }
 
 /** Saves the gemrb config variables from the whitelist to gem-INIConfig
@@ -3234,7 +3260,34 @@ void Interface::SetFeedbackLevel(int level)
 
 bool Interface::HasFeedback(int type) const
 {
+	// bgturn: the modded game has these settings for each mode
+	if (GetKeyActions()) {
+		if (type == FT_TOHIT) return GetAttackRollLog() != AttackRollLog::Off;
+		if (type == FT_COMBAT) return GetModeSetting("Combat Log") != 0;
+		if (type == FT_ACTIONS) return GetModeSetting("Enemy Action Log") != 0;
+	}
 	return FeedbackLevel & type;
+}
+
+// The value of a setting that real time with pause ("RT") and turn-based mode ("TB") have.
+int Interface::GetModeSetting(StringView name) const
+{
+	// IsTurnBased() is false for a moment between two rounds
+	const bool turns = IsTurnBased() || tbcManager.roundTurnBased > 0;
+	return vars.Get(fmt::format("{} {}", turns ? "TB" : "RT", name), 1);
+}
+
+AttackRollLog Interface::GetAttackRollLog() const
+{
+	if (!GetKeyActions()) return FeedbackLevel & FT_TOHIT ? AttackRollLog::THAC0 : AttackRollLog::Off;
+	switch (GetModeSetting("Attack Roll Log")) {
+		case 0:
+			return AttackRollLog::Off;
+		case 2:
+			return AttackRollLog::D20;
+		default:
+			return AttackRollLog::THAC0;
+	}
 }
 
 static const char* const saved_extensions[] = { ".are", ".sto", ".wmp", ".blb", nullptr };

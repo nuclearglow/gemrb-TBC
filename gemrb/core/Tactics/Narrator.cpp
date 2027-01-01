@@ -83,10 +83,10 @@ void Say(Actor* actor, const String& text)
 
 bool HidesAction(const Scriptable* actor)
 {
-	if (!actor || actor->Type != ST_ACTOR || !Narrates()) return false;
+	if (!core->GetKeyActions() || !actor || actor->Type != ST_ACTOR) return false;
 	const Actor* enemy = static_cast<const Actor*>(actor);
 	if (enemy->IsPC() || enemy->GetStat(IE_EA) < EA_EVILCUTOFF) return false;
-	return !core->GetDictionary().Get("TB Enemy Action Log", 1);
+	return !core->HasFeedback(FT_ACTIONS);
 }
 
 void SayAction(Actor* actor, const String& text)
