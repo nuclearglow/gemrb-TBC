@@ -8393,11 +8393,12 @@ void Actor::PerformAttack(ieDword gameTime)
 
 	bool critical = criticalroll >= attackRollDiceSides;
 	bool success = critical;
+	// autohit immobile enemies (true for atleast stun, sleep, timestop)
+	const bool autoHit = target->Immobile() || (target->GetStat(IE_STATE_ID) & STATE_SLEEP);
 	int defense = target->GetDefense(damagetype, wi.wflags, this);
 	int rollMod = ReverseToHit ? defense : tohit;
 	if (!critical) {
-		// autohit immobile enemies (true for atleast stun, sleep, timestop)
-		if (target->Immobile() || (target->GetStat(IE_STATE_ID) & STATE_SLEEP)) {
+		if (autoHit) {
 			success = true;
 		} else if (roll == 1) {
 			success = false;
@@ -8445,7 +8446,10 @@ void Actor::PerformAttack(ieDword gameTime)
 			hitMiss = core->GetString(HCStrings::Miss);
 		}
 		String rollLog;
-		if (core->GetAttackRollLog() == AttackRollLog::D20) {
+		if (success && autoHit) {
+			// the numbers did not decide this hit
+			rollLog = fmt::format(u"{} {} : {} (target cannot move)", leftRight, roll, hitMiss);
+		} else if (core->GetAttackRollLog() == AttackRollLog::D20) {
 			rollLog = D20RollLog(leftRight, roll, tohit, defense, hitMiss);
 		} else {
 			rollLog = fmt::format(u"{} {} {} {} = {} : {}", leftRight, roll, (rollMod >= 0) ? u"+" : u"-", std::abs(rollMod), roll + rollMod, hitMiss);
@@ -8668,10 +8672,11 @@ void Actor::CalculateAttackResult()
 
 	bool critical = criticalroll >= attackRollDiceSides;
 	bool success = critical;
+	// autohit immobile enemies (true for atleast stun, sleep, timestop)
+	const bool autoHit = target->Immobile() || (target->GetStat(IE_STATE_ID) & STATE_SLEEP);
 	int defence = target->GetDefense(damagetype, wi.wflags, this);
 	if (!critical) {
-		// autohit immobile enemies (true for atleast stun, sleep, timestop)
-		if (target->Immobile() || (target->GetStat(IE_STATE_ID) & STATE_SLEEP)) {
+		if (autoHit) {
 			success = true;
 		} else if (roll == 1) {
 			success = false;
@@ -8719,7 +8724,10 @@ void Actor::CalculateAttackResult()
 			hitMiss = core->GetString(DisplayMessage::GetStringReference(HCStrings::Miss));
 		}
 		String rollLog;
-		if (core->GetAttackRollLog() == AttackRollLog::D20) {
+		if (success && autoHit) {
+			// the numbers did not decide this hit
+			rollLog = fmt::format(u"{} {} : {} (target cannot move)", leftRight, roll, hitMiss);
+		} else if (core->GetAttackRollLog() == AttackRollLog::D20) {
 			rollLog = D20RollLog(leftRight, roll, tohit, defence, hitMiss);
 		} else if (third) {
 			int TH = ToHit.GetTotal();
