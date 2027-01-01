@@ -949,6 +949,8 @@ class TradeWindow:
 		item = GemRB.GetSlotItem (pc, slot)
 		GemRB.GameSelectPCSingle (pc)
 		self.Close ()
+		# a new character closes the open bag: tell the store window before the bag opens
+		GUISTORE.GetPC ()
 		GemRB.LoadRighthandStore (item["ItemResRef"])
 		GUISTORE.UpdateStoreShoppingWindow (GemRB.GetView ("WINSHOP"))
 
