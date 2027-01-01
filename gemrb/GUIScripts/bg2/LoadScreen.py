@@ -13,15 +13,19 @@ import GameCheck
 import KeyActions
 from GUIDefines import *
 
-# The hints that name a key: the letter in the English text, and the action of the key.
+# The hints that name a key: the key in the English text, and the action of the key.
 KEY_HINTS = {
 	60843: ("Q", "QUICK_SAVE"), # "Press the 'Q' key to Quick Save the game."
 	60844: ("H", "HIDE_INTERFACE"), # "You may use the "H" key to hide all of your interface panels."
+	38700: ("Tab", "SHOW_HIT_POINTS"), # "While your cursor is over a monster, you can press tab to look at ..."
+	38854: ("Tab", "SHOW_HIT_POINTS"), # "You can press tab while on the main screen and ..."
 }
 
 LATIN = "A-Za-z\u00c0-\u024f"
 QUOTES = "'\"`\u00ab\u00bb\u2018-\u201f\u2039\u203a\u300c-\u300f"
 ANY_LETTER = r"[^\W\d_]"
+# Tab, TAB, the long name (tabulator, tabulation), the full-width form, and the Japanese name
+TAB = "(?<![%s])(?i:tab(?:ula[%s]*|ul\u00e1[%s]*)?)(?![%s])|\uff34(?:\uff21\uff22|\uff41\uff42)|\u30bf\u30d6" % ((LATIN,) * 4)
 
 def SetLoadScreen ():
 	return
@@ -29,6 +33,8 @@ def SetLoadScreen ():
 def HintKey (Letter):
 	"""The pattern of the key in a hint. Each language has its own text: 'Q', "q", Q with Chinese or Japanese
 	text next to it, or a different letter between quotation marks."""
+	if Letter == "Tab":
+		return TAB
 	FullWidth = "".join (chr (ord (c) + 0xfee0) for c in (Letter, Letter.lower ()))
 	return "|".join ((
 		"(?<![%s])[%s%s%s](?![%s])" % (LATIN, Letter, Letter.lower (), FullWidth, LATIN),
