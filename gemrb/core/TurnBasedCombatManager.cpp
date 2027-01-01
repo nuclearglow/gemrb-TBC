@@ -1687,17 +1687,31 @@ bool TurnBasedCombatManager::EnvironmentWalkDone(const Actor* actor) const
 	return envWalkDone.count(actor->GetGlobalID()) > 0;
 }
 
+std::vector<ResRef> TurnBasedCombatManager::PartyAreas() const
+{
+	std::vector<ResRef> areas;
+	for (const Actor* pc : core->GetGame()->GetPCs()) {
+		if (!IsDead(pc)) areas.push_back(pc->AreaName);
+	}
+	return areas;
+}
+
+bool TurnBasedCombatManager::PartyLeft(const std::vector<ResRef>& areas) const
+{
+	const std::vector<ResRef> now = PartyAreas();
+	return std::none_of(now.begin(), now.end(), [&areas](const ResRef& area) {
+		return std::find(areas.begin(), areas.end(), area) != areas.end();
+	});
+}
+
 void TurnBasedCombatManager::StartCutscene(const Scriptable* runner)
 {
 	if (cutscenePlays || !roundTurnBased) {
 		return;
 	}
 	cutscenePlays = true;
-	cutsceneAreas.clear();
+	cutsceneAreas = PartyAreas();
 	cutsceneWaiters.clear();
-	for (const Actor* pc : core->GetGame()->GetPCs()) {
-		if (!IsDead(pc)) cutsceneAreas.push_back(pc->AreaName);
-	}
 	for (const InitiativeSlot& slot : initiatives[0]) {
 		Actor* actor = slot.actor;
 		if (!actor || actor == runner) continue;
@@ -1721,11 +1735,7 @@ void TurnBasedCombatManager::EndCutscene()
 	cutscenePlays = false;
 	cutsceneWaiters.clear();
 	Game* game = core->GetGame();
-	const auto& pcs = game->GetPCs();
-	bool stayed = std::any_of(pcs.begin(), pcs.end(), [this](const Actor* pc) {
-		return !IsDead(pc) && std::find(cutsceneAreas.begin(), cutsceneAreas.end(), pc->AreaName) != cutsceneAreas.end();
-	});
-	if (!stayed) {
+	if (PartyLeft(cutsceneAreas)) {
 		resetTurnBased();
 		return;
 	}
@@ -1757,6 +1767,17 @@ void TurnBasedCombatManager::UpdateTurnBased()
 	// No round starts in a cutscene
 	if (cutscene && (cutscenePlays || !roundTurnBased)) {
 		return;
+	}
+
+	// The fight is over when the party is in a different area, for example after a journey. An enemy that is
+	// in view there starts a new fight (B642).
+	if (roundTurnBased) {
+		std::vector<ResRef> areas = PartyAreas();
+		if (!areas.empty() && !fightAreas.empty() && PartyLeft(fightAreas)) {
+			resetTurnBased();
+		} else {
+			fightAreas = std::move(areas);
+		}
 	}
 
 	// A dialog that does not freeze the scripts must not move the fight on. The clock and the idle
@@ -2124,6 +2145,7 @@ void TurnBasedCombatManager::resetTurnBased()
 	cutscenePlays = false;
 	cutsceneAreas.clear();
 	cutsceneWaiters.clear();
+	fightAreas.clear();
 	roundTurnBased = 0;
 	timeTurnBased = 0;
 	timeTurnBasedNeed = 0;

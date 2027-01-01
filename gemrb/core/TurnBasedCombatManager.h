@@ -290,6 +290,11 @@ public:
 	void StartCutscene(const Scriptable* runner);
 	void EndCutscene();
 
+	std::vector<ResRef> fightAreas; // the areas of the living party members at the last update of the fight
+	std::vector<ResRef> PartyAreas() const;
+	// True if no living party member is in one of these areas
+	bool PartyLeft(const std::vector<ResRef>& areas) const;
+
 	// -------------------------------------------------------------------------
 	// Turn order (docs/RULES.md, F218)
 	// Each creature rolls its initiative one time in a fight. Haste and Slow change the number from the
