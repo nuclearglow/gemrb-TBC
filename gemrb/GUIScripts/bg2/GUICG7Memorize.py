@@ -42,7 +42,7 @@ def OnLoad ():
 	SpellsWindow = None
 	Books = []
 	# a sorcerer does not memorize spells
-	newGame = GameCheck.IsBGT ("bg1") or GameCheck.IsBGT ("soa")
+	newGame = GameCheck.IsBGT ("bg1") or GameCheck.IsBGT ("soa") or GameCheck.IsBGT ("tob")
 	if newGame and not Spellbook.HasSorcererBook (MyChar):
 		for spellType, levels in (IE_SPELL_TYPE_WIZARD, 9), (IE_SPELL_TYPE_PRIEST, 7):
 			Books += [(spellType, level) for level in range (levels) if SpellsToSelect (spellType, level) > 0]
@@ -78,7 +78,9 @@ def CountSlots (spellType, level):
 	"""Returns the number of spell slots at the start of the game."""
 
 	slots = GemRB.GetMemorizableSpellsCount (MyChar, spellType, level, 0)
-	if slots > 0 and spellType == IE_SPELL_TYPE_PRIEST:
+	# paladins and rangers get no bonus spells for wisdom (B254)
+	noBonus = GUICommon.GetClassRowName (MyChar) in ("PALADIN", "RANGER")
+	if slots > 0 and spellType == IE_SPELL_TYPE_PRIEST and not noBonus:
 		# the core adds the bonus for wisdom after the character generation
 		BonusTable = GemRB.LoadTable ("mxsplwis")
 		slots += BonusTable.GetValue (str(GemRB.GetPlayerStat (MyChar, IE_WIS)), str(level + 1), GTV_INT)
