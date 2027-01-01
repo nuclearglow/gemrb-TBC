@@ -13232,8 +13232,10 @@ static PyObject* GemRB_Window_SetupEquipmentIcons(PyObject* self, PyObject* args
 
 			if (item.Charges && item.Charges != 0xffff) {
 				SetItemText(btn, item.Charges, false);
-			} else if (!item.Charges && item.ChargeDepletion == CHG_NONE) {
-				btn->SetState(Button::State::DISABLED);
+			} else if (!item.Charges && (item.ChargeDepletion == CHG_NONE || item.ChargeDepletion == CHG_DAY)) {
+				// No use is left, or no use is left for today (B551). The disabled frame of guibtbut looks
+				// selected: keep the normal frame.
+				btn->SetDisabled(true);
 			}
 		}
 	}
