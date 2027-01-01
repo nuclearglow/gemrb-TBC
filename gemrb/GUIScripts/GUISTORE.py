@@ -205,7 +205,14 @@ def OpenStoreWindow ():
 
 		if func != OpenStoreHealWindow:
 			SelectLivingPC ()
-		return func()
+
+		stopped = GemRB.GamePause (3, 1)
+		window = func()
+		# the window that closes starts the game again: a bag from the inventory keeps the game stopped
+		if Inventory and stopped and not GemRB.GamePause (3, 1):
+			GUICommonWindows.CreateTopWinLoader.PauseState = False
+			GemRB.GamePause (1, 3)
+		return window
 	
 	def OpenShop ():
 		window = ChangeStoreView (OpenStoreShoppingWindow)
