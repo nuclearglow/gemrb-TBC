@@ -38,6 +38,9 @@ def OnLoad():
 			continue
 		MCRowIndices.append((i-1, Allowed))
 
+	# the load window and other windows also use this variable
+	GemRB.SetVar ("TopIndex", 0)
+
 	ButtonCount = 10
 	if len(MCRowIndices) > 10:
 		# add another button, there's another slot left
