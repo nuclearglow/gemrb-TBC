@@ -2264,6 +2264,13 @@ static void HandleActionOverride(Scriptable* target, const Holder<Action> aC)
 	// it shouldn't matter that we set it on all
 	newAction->flags |= ACF_OVERRIDE;
 
+	// This action only changes the texts and sounds of an actor. It must not stop the orders of the target,
+	// for example a spell: an invisible helper of BGT sets the biography directly after a load (B640).
+	if (actions[aC->actionID] == GameScript::SetPlayerSound) {
+		GameScript::SetPlayerSound(target, std::move(newAction));
+		return;
+	}
+
 	if (core->HasFeature(GFFlags::CLEARING_ACTIONOVERRIDE)) {
 		// bg2, but not iwd2, clears the previous non-actionoverriden actions in the queue
 		target->ClearActions(1);
