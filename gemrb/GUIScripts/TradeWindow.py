@@ -69,8 +69,9 @@ def Close ():
 	if Window:
 		Window.Close ()
 
-def Stolen (index, count):
-	"""A theft from the goods at this index. count: the number of goods before it. The marks stay on their goods."""
+def Taken (index, count):
+	"""A theft or a purchase in the classic window, from the goods at this index. count: the number of goods before it.
+	The marks stay on their goods."""
 	if TradeWindow.ACTION not in Saved:
 		return
 	buy = Saved[TradeWindow.ACTION][1]
@@ -962,6 +963,10 @@ class TradeWindow:
 	def OpenBag (self, pc, slot):
 		"""The bags stay in the classic window"""
 		item = GemRB.GetSlotItem (pc, slot)
+		if self.before and self.before[0] == (pc, slot):
+			# the first of the two clicks does not put the bag on You sell
+			self.Mark (*self.before)
+		self.Keep ()
 		GemRB.GameSelectPCSingle (pc)
 		self.Close ()
 		# a new character closes the open bag: tell the store window before the bag opens
@@ -1115,12 +1120,16 @@ class TradeWindow:
 		self.note = "No free slot: the rest stays on You buy." if left else ""
 		self.Update ()
 
+	def Keep (self):
+		"""This screen opens again as it is now"""
+		Saved[self.ACTION] = (self.tab, self.buy, self.sell, self.signs, self.pc)
+
 	def Leave (self, index, action):
 		"""A different part of the store. Buy, sell and identify are screens of this window, the others are classic."""
 		global Window
 		if GemRB.IsDraggingItem () or action == self.ACTION:
 			return
-		Saved[self.ACTION] = (self.tab, self.buy, self.sell, self.signs, self.pc)
+		self.Keep ()
 		self.Close ()
 		if action in SCREENS:
 			Window = SCREENS[action] ()

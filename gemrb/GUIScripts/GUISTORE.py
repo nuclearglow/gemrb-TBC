@@ -1179,6 +1179,7 @@ def BuyPressed ():
 		ErrorWindow (strrefs["itemstoocostly"])
 		return
 
+	import TradeWindow
 	pc = GemRB.GameGetSelectedPCSingle ()
 	LeftCount = Store['StoreItemCount']
 	#going backwards because removed items shift the slots
@@ -1190,9 +1191,12 @@ def BuyPressed ():
 			Price = max (GetRealPrice (pc, "sell", Item, Slot), 1)
 
 			Bought = Slot['Purchased']
+			count = GemRB.GetStore ()["StoreItemCount"]
 			if not GemRB.ChangeStoreItem (pc, i-1, SHOP_BUY):
 				# the items that did not fit stay in the store
 				Bought -= GemRB.GetStoreItem (i-1)['Purchased']
+			# bgturn: the trade window keeps its marks
+			TradeWindow.Taken (i-1, count)
 			GemRB.GameSetPartyGold (GemRB.GameGetPartyGold () - Price * Bought)
 
 	UpdateStoreShoppingWindow (GemRB.GetView('WINSHOP'))
@@ -1723,7 +1727,7 @@ def StealPressed (btn):
 		GemRB.ChangeStoreItem (pc, LeftIndex, SHOP_STEAL)
 		# bgturn: the trade window keeps its marks
 		import TradeWindow
-		TradeWindow.Stolen (LeftIndex, count)
+		TradeWindow.Taken (LeftIndex, count)
 		GemRB.PlaySound(DEF_STOLEN)
 		UpdateStoreStealWindow (btn.Window)
 	else:
