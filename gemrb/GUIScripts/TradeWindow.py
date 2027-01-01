@@ -69,6 +69,21 @@ def Close ():
 	if Window:
 		Window.Close ()
 
+def Stolen (index, count):
+	"""A theft from the goods at this index. count: the number of goods before it. The marks stay on their goods."""
+	if TradeWindow.ACTION not in Saved:
+		return
+	buy = Saved[TradeWindow.ACTION][1]
+	if GemRB.GetStore ()["StoreItemCount"] < count:
+		# sold out: the goods after it have a new index
+		marks = { i - (i > index) : number for i, number in buy.items () if i != index }
+		buy.clear ()
+		buy.update (marks)
+	elif index in buy:
+		amount = GemRB.GetStoreItem (index)["Amount"]
+		if amount != -1:
+			buy[index] = min (buy[index], amount)
+
 def Opacity ():
 	return min (50, max (10, GemRB.GetVar ("Trade Highlight Opacity") or 25))
 

@@ -1719,7 +1719,11 @@ def StealPressed (btn):
 	skill = GemRB.GetPlayerStat (pc, IE_PICKPOCKET)
 	difficulty = GemRB.Roll (1, 100, Store['StealFailure'])
 	if skill > difficulty:
+		count = GemRB.GetStore ()["StoreItemCount"]
 		GemRB.ChangeStoreItem (pc, LeftIndex, SHOP_STEAL)
+		# bgturn: the trade window keeps its marks
+		import TradeWindow
+		TradeWindow.Stolen (LeftIndex, count)
 		GemRB.PlaySound(DEF_STOLEN)
 		UpdateStoreStealWindow (btn.Window)
 	else:
