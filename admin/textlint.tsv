@@ -1,0 +1,158 @@
+gemrb/GUIScripts/ActionsWindow.py	def Action
+gemrb/GUIScripts/ActionsWindow.py	def Action
+gemrb/GUIScripts/Console.py	History:
+gemrb/GUIScripts/GUIMG.py	Every round
+gemrb/GUIScripts/GUIMG.py	Got turned
+gemrb/GUIScripts/GUIMG.py	In personal space
+gemrb/GUIScripts/GUIMG.py	Someone died
+gemrb/GUIScripts/GUIMG.py	Spell state
+gemrb/GUIScripts/GUIMG.py	Time of day
+gemrb/GUIScripts/GUIMG.py	Took damage
+gemrb/GUIScripts/GUIMG.py	Was hit
+gemrb/GUIScripts/GUIOPT.py	Command Sounds Frequency
+gemrb/GUIScripts/GUIOPT.py	Selection Sounds Frequency
+gemrb/GUIScripts/GUIOPTExtra.py	Always display PC hitpoints over their heads, not just when pressing TAB?
+gemrb/GUIScripts/GUIOPTExtra.py	Auto Pause State
+gemrb/GUIScripts/GUIOPTExtra.py	Back
+gemrb/GUIScripts/GUIOPTExtra.py	Bored Timeout
+gemrb/GUIScripts/GUIOPTExtra.py	Camera Follows Turn
+gemrb/GUIScripts/GUIOPTExtra.py	Color actors detected by infravision differently?
+gemrb/GUIScripts/GUIOPTExtra.py	Command Sound Frequency
+gemrb/GUIScripts/GUIOPTExtra.py	Debug option to prefix every string with its string reference from dialog.tlk.
+gemrb/GUIScripts/GUIOPTExtra.py	Detailed configuration from gem-
+gemrb/GUIScripts/GUIOPTExtra.py	Display subtitles in movies? Same as Display Subtitles.
+gemrb/GUIScripts/GUIOPTExtra.py	Duplicate any floating text to the message window?
+gemrb/GUIScripts/GUIOPTExtra.py	Enhanced Graphics
+gemrb/GUIScripts/GUIOPTExtra.py	Enhancements
+gemrb/GUIScripts/GUIOPTExtra.py	Extra configuration windows and GemRB-only option setting.
+gemrb/GUIScripts/GUIOPTExtra.py	Fancy Spell Area Effect
+gemrb/GUIScripts/GUIOPTExtra.py	Gamma Correction
+gemrb/GUIScripts/GUIOPTExtra.py	GemRB   options
+gemrb/GUIScripts/GUIOPTExtra.py	GemRB options
+gemrb/GUIScripts/GUIOPTExtra.py	Here you can change various settings that may otherwise not be exposed in the options window. It's the same as editing the [color=0xff0000]gem-%s[/color] file directly.\n\nFirst some of the more interesting options are listed, then every other that appears in the file, except for the list of already seen movies. Some may require a restart to truly take effect.
+gemrb/GUIScripts/GUIOPTExtra.py	Hidden options
+gemrb/GUIScripts/GUIOPTExtra.py	High Resolution GUI
+gemrb/GUIScripts/GUIOPTExtra.py	How often do pcs get bored and comment on it or area specifics.
+gemrb/GUIScripts/GUIOPTExtra.py	IWD2: the optional detailed feedback on combat and action rolls.
+gemrb/GUIScripts/GUIOPTExtra.py	IWD2: the starting points to distribute when creating characters.
+gemrb/GUIScripts/GUIOPTExtra.py	Important: this is not drawing FPS! This setting determines how quickly the game ticks its own clock. The default of 30 means 15 ticks per second. This influences effect application, script action execution, walking and in general speeds up or slows down the gameplay.
+gemrb/GUIScripts/GUIOPTExtra.py	Improved Icons
+gemrb/GUIScripts/GUIOPTExtra.py	Keyboard Scroll Speed
+gemrb/GUIScripts/GUIOPTExtra.py	Loot Slider %d
+gemrb/GUIScripts/GUIOPTExtra.py	Mouse Scroll Speed
+gemrb/GUIScripts/GUIOPTExtra.py	Page Down
+gemrb/GUIScripts/GUIOPTExtra.py	Page Up
+gemrb/GUIScripts/GUIOPTExtra.py	Print character quotes (from their voice set) to the message window? Otherwise only the audio will play. Can also be used to override the two movie subtitle settings if they are disabled.
+gemrb/GUIScripts/GUIOPTExtra.py	Roll HP on level up or use the maximum the dice allow?
+gemrb/GUIScripts/GUIOPTExtra.py	Same as Display Movie Subtitles.
+gemrb/GUIScripts/GUIOPTExtra.py	Scale up enemy damage at higher difficulty levels?
+gemrb/GUIScripts/GUIOPTExtra.py	Selection Sound Frequency
+gemrb/GUIScripts/GUIOPTExtra.py	Set to 0 to enable zooming in and out with the mouse wheel. Middle button click resets the zoom level.
+gemrb/GUIScripts/GUIOPTExtra.py	Should button tooltips show their associated hotkey?
+gemrb/GUIScripts/GUIOPTExtra.py	Show Lightning Bolt full path
+gemrb/GUIScripts/GUIOPTExtra.py	Smooth Zooming
+gemrb/GUIScripts/GUIOPTExtra.py	Toggle the availability of the debug console accessible with ctrl-space and cheat keys.
+gemrb/GUIScripts/GUIOPTExtra.py	Use sneak attack damage calculations instead of the backstab multiplier?
+gemrb/GUIScripts/GUIOPTExtra.py	When resting outside, do you want to rest until fully healed? Healing spells will be cast every 8 hours, but this can still make you sleep for hundreds of days. You can fail quests that rely on timers.
+gemrb/GUIScripts/GUIOPTSettings.py	Settings Row %d
+gemrb/GUIScripts/GUIOPTSettings.py	Settings Row %d
+gemrb/GUIScripts/InventoryCommon.py	Open container
+gemrb/GUIScripts/KeyActions.py	%s cannot have the key %s: %s needs it.
+gemrb/GUIScripts/KeyActions.py	%s has no key %s: you gave it to %s.
+gemrb/GUIScripts/KeyActions.py	%s has no list "keys".
+gemrb/GUIScripts/KeyActions.py	%s has version %r, but this game knows version %d.
+gemrb/GUIScripts/KeyActions.py	%s is not a list with up to two keys.
+gemrb/GUIScripts/KeyActions.py	%s: %s and %s have the key %s. Only %s gets it.
+gemrb/GUIScripts/KeyActions.py	%s: %s is in two sections. The game uses the last one.
+gemrb/GUIScripts/KeyActions.py	%s: %s is there two times. The game uses the last one.
+gemrb/GUIScripts/KeyActions.py	%s: the action %s is not there.
+gemrb/GUIScripts/KeyActions.py	%s: there is no action %s.
+gemrb/GUIScripts/KeyActions.py	%s: there is no action %s.
+gemrb/GUIScripts/KeyActions.py	%s: there is no action %s.
+gemrb/GUIScripts/KeyActions.py	Cannot read %s: %s
+gemrb/GUIScripts/KeyActions.py	Cannot write %s: %s
+gemrb/GUIScripts/KeyActions.py	Cannot write %s: %s
+gemrb/GUIScripts/KeyActions.py	Each action has a list with up to two keys: ["I"] or ["X", "L"]. [] means: no key. [null, "L"] means: only key 2.
+gemrb/GUIScripts/KeyActions.py	Enter, Space, Tab, Backspace, Insert, Delete, Home, End, Page Up, Page Down, Up, Down, Left, Right, Pause, Scroll Lock,
+gemrb/GUIScripts/KeyActions.py	In front of a key: Ctrl+, Shift+, Alt+. Example: Ctrl+Shift+F5.
+gemrb/GUIScripts/KeyActions.py	Names of keys: a character (A, 7, #), F1 to F12, Num 0 to Num 9, Num Plus, Num Minus, Num Star, Num Slash, Num Period,
+gemrb/GUIScripts/KeyActions.py	Num Minus
+gemrb/GUIScripts/KeyActions.py	Num Plus
+gemrb/GUIScripts/KeyActions.py	Page Down
+gemrb/GUIScripts/KeyActions.py	Page Up
+gemrb/GUIScripts/KeyActions.py	Plus, Minus, Equals, Comma, Period, Semicolon, Left Bracket, Right Bracket, Backslash.
+gemrb/GUIScripts/KeyActions.py	Real time with pause
+gemrb/GUIScripts/KeyActions.py	Scroll Lock
+gemrb/GUIScripts/KeyActions.py	Shift+Page Down
+gemrb/GUIScripts/KeyActions.py	Shift+Page Up
+gemrb/GUIScripts/KeyActions.py	The game reads this file when it starts and when the window Assign Keys opens. A wrong entry does not stop the game:
+gemrb/GUIScripts/KeyActions.py	The names of all actions are in the file with the default keys: config/keys/default.json.
+gemrb/GUIScripts/KeyActions.py	Turn Based Combat
+gemrb/GUIScripts/KeyActions.py	Your keys. This file has only the actions with keys that are different from the default keys.
+gemrb/GUIScripts/KeyActions.py	name places type target label help keys flags
+gemrb/GUIScripts/KeyActions.py	the action keeps its default key, and the log names the action.
+gemrb/GUIScripts/KeyActions.py	the key %s is fixed.
+gemrb/GUIScripts/KeyActions.py	the key %s is not known.
+gemrb/GUIScripts/KeyActions.py	this action needs a key.
+gemrb/GUIScripts/Settings.py	 Attack Roll Log
+gemrb/GUIScripts/Settings.py	 Combat Log
+gemrb/GUIScripts/Settings.py	 Enemy Action Log
+gemrb/GUIScripts/Settings.py	Auto Pause State
+gemrb/GUIScripts/Settings.py	Effect Text Level
+gemrb/GUIScripts/Settings.py	Page Down
+gemrb/GUIScripts/Settings.py	Page Up
+gemrb/GUIScripts/bg1/CharGen.py	Show name, create player
+gemrb/GUIScripts/bg1/CharGen.py	divine spells
+gemrb/GUIScripts/bg1/CharGen.py	hate race
+gemrb/GUIScripts/bg1/CharGen.py	mage spells
+gemrb/GUIScripts/demo/GUIINV.py	Armor class
+gemrb/GUIScripts/demo/GUIINV.py	Hair color
+gemrb/GUIScripts/demo/GUIINV.py	Hitpoints
+gemrb/GUIScripts/demo/GUIINV.py	Major color
+gemrb/GUIScripts/demo/GUIINV.py	Max hitpoints
+gemrb/GUIScripts/demo/GUIINV.py	Minor color
+gemrb/GUIScripts/demo/GUIINV.py	Skin color
+gemrb/GUIScripts/demo/GUIMA.py	Area map
+gemrb/GUIScripts/demo/GUIMA.py	Close
+gemrb/GUIScripts/demo/GUIMA.py	World map
+gemrb/GUIScripts/demo/MessageWindow.py	DEMO 
+gemrb/GUIScripts/demo/MessageWindow.py	[cap]D[/cap]emo 
+gemrb/GUIScripts/demo/Start.py	Jora the Seeker
+gemrb/GUIScripts/demo/Start.py	New demo
+gemrb/GUIScripts/demo/Start.py	Quit
+gemrb/GUIScripts/demo/Tests.py	TOTAL tests: %d\tsuccess: %d\tfailure: %d\n
+gemrb/GUIScripts/demo/Tests.py	Testing TextAreas\n
+gemrb/GUIScripts/demo/Tests.py	lalala
+gemrb/GUIScripts/pst/GUIOPT.py	Enable cheats
+gemrb/GUIScripts/pst/GUIOPT.py	Grab pointer
+gemrb/GUIScripts/pst/GUIOPT.py	Music Processing
+gemrb/GUIScripts/pst/GUIOPT.py	Open Inventory
+gemrb/GUIScripts/pst/GUIOPT.py	Open Mage Spells
+gemrb/GUIScripts/pst/GUIOPT.py	Open Priest Spells
+gemrb/GUIScripts/pst/GUIOPT.py	Pause Game
+gemrb/GUIScripts/pst/GUIOPT.py	Select Weapon
+gemrb/GUIScripts/pst/GUIOPT.py	Sound Processing
+gemrb/GUIScripts/pst/GUIOPT.py	Toggle fullscreen
+gemrb/GUIScripts/pst/GUIOPT.py	Volume Ambients
+gemrb/GUIScripts/pst/GUIOPT.py	Volume Movie
+gemrb/GUIScripts/pst/GUIOPT.py	Volume Music
+gemrb/GUIScripts/pst/GUIOPT.py	Volume SFX
+gemrb/GUIScripts/pst/GUIOPT.py	Volume Voices
+gemrb/core/GUI/Button.cpp	Enter
+gemrb/core/GUI/Button.cpp	Esc
+gemrb/core/GUI/Button.cpp	PgDn
+gemrb/core/GUI/Button.cpp	PgUp
+gemrb/core/GameScript/Actions.cpp	Auto-Save
+gemrb/core/Interface.cpp	???.??? fps
+gemrb/core/Interface.cpp	{:.3f} fps
+gemrb/core/SaveGameIterator.cpp	save
+gemrb/core/Scriptable/Actor.cpp	unknown
+gemrb/core/Scriptable/Scriptable.cpp	Area
+gemrb/core/Scriptable/Scriptable.cpp	Container
+gemrb/core/Scriptable/Scriptable.cpp	Door
+gemrb/core/Scriptable/Scriptable.cpp	Global
+gemrb/core/Scriptable/Scriptable.cpp	NONE
+gemrb/core/Scriptable/Scriptable.cpp	Proximity
+gemrb/core/Scriptable/Scriptable.cpp	Travel
+gemrb/core/Scriptable/Scriptable.cpp	Trigger
+gemrb/plugins/GUIScript/GUIScript.cpp	Error: 

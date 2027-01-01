@@ -586,7 +586,7 @@ def OpenLootOptionsWindow ():
 	"""The page of the loot circle and the loot window. It uses the sliders and the check box of the sound page."""
 
 	GemRB.GetView ("SUB_WIN", 1).Close ()
-	names = ("Always Enhanced Loot", "Loot Circle Radius", "Loot Circle Opacity", "Animated Loot Circle", "Loot Valuables Ratio", "Loot Distribution Preview")
+	names = ("Always Enhanced Loot", "Loot Circle Radius", "Loot Circle Opacity", "Animated Loot Circle", "Loot Valuables Ratio", "Loot Distribution Preview") # no-text
 	old = [GemRB.GetVar (name) for name in names]
 	alwaysText = T (4036)
 	radiusText = T (4037)

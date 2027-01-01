@@ -119,6 +119,25 @@ CONFIGURE_FMT()
 # last, since config.h also holds results of the steps above
 INCLUDE(config)
 
+# A new fixed text for the player stops the build: it cannot be translated.
+OPTION(TEXT_LINT "Stop the build at a new text for the player that cannot be translated" ON)
+FIND_PROGRAM(PYTHON3_PROGRAM NAMES python3 python)
+IF(TEXT_LINT AND PYTHON3_PROGRAM)
+	ADD_CUSTOM_TARGET(textlint ALL COMMAND ${PYTHON3_PROGRAM} admin/textlint.py
+		WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} COMMENT "Look for new text that cannot be translated" VERBATIM)
+ENDIF()
+
+# The test language: Language=xx in the configuration. A text without marks is not in the text file.
+SET(TEXT_FOLDER unhardcoded/shared/text)
+IF(PYTHON3_PROGRAM AND EXISTS "${CMAKE_SOURCE_DIR}/gemrb/${TEXT_FOLDER}/en.tra")
+	ADD_CUSTOM_COMMAND(OUTPUT "${CMAKE_BINARY_DIR}/xx.tra"
+		COMMAND ${PYTHON3_PROGRAM} admin/testlanguage.py gemrb/${TEXT_FOLDER}/en.tra "${CMAKE_BINARY_DIR}/xx.tra"
+		DEPENDS admin/testlanguage.py admin/textlint.py gemrb/${TEXT_FOLDER}/en.tra
+		WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} VERBATIM)
+	ADD_CUSTOM_TARGET(testlanguage ALL DEPENDS "${CMAKE_BINARY_DIR}/xx.tra")
+	INSTALL(FILES "${CMAKE_BINARY_DIR}/xx.tra" DESTINATION "${DATA_DIR}/${TEXT_FOLDER}")
+ENDIF()
+
 # The engine does not work without threads, enable them globally.
 FIND_PACKAGE(Threads REQUIRED)
 
