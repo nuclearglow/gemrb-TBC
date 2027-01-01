@@ -342,7 +342,13 @@ void Scriptable::ExecuteScript(int scriptCount)
 	}
 
 	Actor* act = Scriptable::As<Actor>(this);
-	if (act && (act->GetStat(IE_CASTERHOLD) || act->GetStat(IE_SUMMONDISABLE))) return;
+	// SummonDisable also holds the actions, but it stops the scripts only in the mode that hides the avatar.
+	// The invisible helpers of the games use the other mode: their scripts must run (B607).
+	if (act && act->GetStat(IE_SUMMONDISABLE)) {
+		if (act->GetStat(IE_AVATARREMOVAL)) return;
+	} else if (act && act->GetStat(IE_CASTERHOLD)) {
+		return;
+	}
 
 	// (EE-only?) bg2 special casing, probably fine elsewhere, so not ifdefing to bg2/bg2ee just yet
 	// don't touch if we're on autopilot for everything but the party, except for Edwin
