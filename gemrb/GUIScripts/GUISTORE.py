@@ -1145,7 +1145,7 @@ def SelectSteal(btn):
 def BagItemRefused (pc, action):
 	"""Tells if a character cannot move an item from or to the bag of a different character, and shows the reason.
 
-	In a turn-based fight this is a gift (docs/RULES.md, B212)."""
+	In a turn-based fight this is a gift (docs/RULES.md, B212). With no fight, a far character takes no item (B534)."""
 
 	problem = GemRB.GetBagItemProblem (pc, action)
 	if problem:

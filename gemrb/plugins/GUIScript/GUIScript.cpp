@@ -8188,19 +8188,39 @@ static String TBCGiveProblem(const Actor* giver, const Actor* receiver)
 	return u"";
 }
 
-// Turn-based fight: the owner of the open bag, if the actor is a different character (nullptr: no cost).
-// An item that goes between the two is a gift (docs/RULES.md, B212).
-static Actor* TBCBagOwner(const Store* store, Actor* actor)
+static bool IsTooFarToPass(const Actor* giver, const Actor* receiver)
+{
+	unsigned int maxDistance = gamedata->GetMiscRule("MAX_DRAGGING_DISTANCE");
+	return giver->GetCurrentArea() != receiver->GetCurrentArea() ||
+		SquaredPersonalDistance(giver, receiver) > maxDistance * maxDistance;
+}
+
+// The owner of the open bag, if the actor is a different character
+static Actor* OtherBagOwner(const Store* store, const Actor* actor)
 {
 	if (rhstore || (store->Type != StoreType::BG2Cont && store->Type != StoreType::IWD2Cont && store->Type != StoreType::Bag)) {
 		return nullptr;
 	}
 	// The character that opened the bag
 	Actor* owner = core->GetGame()->FindPC(core->GetDictionary().Get("BARTER_PC", 0));
-	if (!owner || owner == actor || (!TBCInFight(owner) && !TBCInFight(actor))) {
-		return nullptr;
-	}
-	return owner;
+	return owner == actor ? nullptr : owner;
+}
+
+// Turn-based fight: the owner of the open bag, if the actor is a different character (nullptr: no cost).
+// An item that goes between the two is a gift (docs/RULES.md, B212).
+static Actor* TBCBagOwner(const Store* store, Actor* actor)
+{
+	Actor* owner = OtherBagOwner(store, actor);
+	return owner && (TBCInFight(owner) || TBCInFight(actor)) ? owner : nullptr;
+}
+
+// No fight: the actor is too far from the owner of the open bag to take an item from it (docs/RULES.md, B534).
+// The distance is the same as for a gift in the inventory. Only the modded game has key actions.
+static bool IsTooFarFromBag(const Store* store, Actor* actor)
+{
+	if (!core->GetKeyActions() || TBCBagOwner(store, actor)) return false;
+	const Actor* owner = OtherBagOwner(store, actor);
+	return owner && IsTooFarToPass(owner, actor);
 }
 
 static void TBCPayLoot(Actor* actor, const Container& container, bool put)
@@ -9357,7 +9377,7 @@ static PyObject* ChangeStoreItem(Store* store, int slot, Actor* actor, StoreActi
 				}
 				if (!rhstore) {
 					Actor* owner = TBCBagOwner(store, actor);
-					if (owner && !TBCGiveProblem(owner, actor).empty()) {
+					if (owner ? !TBCGiveProblem(owner, actor).empty() : IsTooFarFromBag(store, actor)) {
 						break;
 					}
 					const ieWord wanted = si->PurchasedAmount;
@@ -9495,7 +9515,8 @@ PyDoc_STRVAR(GemRB_GetBagItemProblem__doc,
 **Prototype:** GemRB.GetBagItemProblem (PartyID, action)\n\
 \n\
 **Description:** Tells why a character cannot move an item from or to the open bag \n\
-of a different character in a turn-based fight. ChangeStoreItem fails then.\n\
+of a different character: the rules of a turn-based fight, or too far away to take \n\
+it with no fight. ChangeStoreItem fails then.\n\
 \n\
 **Parameters:**\n\
   * PartyID - the PC's position in the party\n\
@@ -9520,9 +9541,11 @@ static PyObject* GemRB_GetBagItemProblem(PyObject* /*self*/, PyObject* args)
 	}
 	String problem;
 	const Actor* owner = TBCBagOwner(store, actor);
+	bool sell = static_cast<StoreActionFlags>(action) == StoreActionFlags::Sell;
 	if (owner) {
-		bool sell = static_cast<StoreActionFlags>(action) == StoreActionFlags::Sell;
 		problem = sell ? TBCGiveProblem(actor, owner) : TBCGiveProblem(owner, actor);
+	} else if (!sell && IsTooFarFromBag(store, actor)) {
+		problem = core->GetString(DisplayMessage::GetStringReference(HCStrings::TooFarAway));
 	}
 	return PyString_FromStringObj(problem);
 }
@@ -11430,13 +11453,6 @@ static Actor* TBCGiver(Actor* actor)
 		return nullptr;
 	}
 	return giver;
-}
-
-static bool IsTooFarToPass(const Actor* giver, const Actor* receiver)
-{
-	unsigned int maxDistance = gamedata->GetMiscRule("MAX_DRAGGING_DISTANCE");
-	return giver->GetCurrentArea() != receiver->GetCurrentArea() ||
-		SquaredPersonalDistance(giver, receiver) > maxDistance * maxDistance;
 }
 
 // Turn-based fight: a character gives an item only to a character next to it, and it costs the main
