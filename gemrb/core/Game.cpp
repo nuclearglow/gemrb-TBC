@@ -342,6 +342,16 @@ void Game::ConsolidateParty() const
 	}
 }
 
+// The main character is the first PC. This variable keeps the status of a main character that is
+// out of the party, for example after petrification or imprisonment. The save has it also (B633).
+static const ieVariable MainCharacterAway("GB_MAIN_AWAY");
+
+static bool IsMainCharacterAway(const Actor* actor)
+{
+	auto lookup = actor->locals.find(MainCharacterAway);
+	return lookup != actor->locals.cend() && lookup->second;
+}
+
 int Game::LeaveParty(Actor* actor, bool returnCriticalItems)
 {
 	core->SetEventFlag(EF_PORTRAIT);
@@ -352,6 +362,10 @@ int Game::LeaveParty(Actor* actor, bool returnCriticalItems)
 	int slot = InParty(actor);
 	if (slot < 0) {
 		return slot;
+	}
+	// a first PC that only replaces the main character does not get the status
+	if (slot == 0 && protagonist == ProtagonistMode::Yes && std::none_of(NPCs.begin(), NPCs.end(), IsMainCharacterAway)) {
+		actor->locals[MainCharacterAway] = 1;
 	}
 	std::vector<Actor*>::iterator m = PCs.begin() + slot;
 	PCs.erase(m);
@@ -455,6 +469,7 @@ int Game::JoinParty(Actor* actor, int join)
 		return slot;
 	}
 	size_t size = PCs.size();
+	const bool mainCharacter = IsMainCharacterAway(actor);
 
 	if (join & JP_JOIN) {
 		//update kit abilities of actor
@@ -471,7 +486,7 @@ int Game::JoinParty(Actor* actor, int join)
 		actor->PCStats->JoinDate = GameTime;
 		//if the protagonist has the same portrait replace it
 		const Actor* prot = GetPC(0, false);
-		if (prot && (actor->SmallPortrait == prot->SmallPortrait || actor->LargePortrait == prot->LargePortrait)) {
+		if (prot && !mainCharacter && (actor->SmallPortrait == prot->SmallPortrait || actor->LargePortrait == prot->LargePortrait)) {
 			AutoTable ptab = gamedata->LoadTable("portrait");
 			if (ptab) {
 				actor->SmallPortrait = ptab->QueryField(actor->SmallPortrait, "REPLACEMENT");
@@ -506,7 +521,19 @@ int Game::JoinParty(Actor* actor, int join)
 		NPCs.erase(m);
 	}
 
-	PCs.push_back(actor);
+	if (mainCharacter) {
+		// the main character gets the first place back
+		actor->locals[MainCharacterAway] = 0;
+		for (const auto& pc : PCs) {
+			pc->InParty++;
+		}
+		if (size && SelectedSingle > 0) SelectedSingle++;
+		actor->InParty = 1;
+		PCs.insert(PCs.begin(), actor);
+		size = 0;
+	} else {
+		PCs.push_back(actor);
+	}
 	if (!actor->InParty) {
 		actor->InParty = (ieByte) (size + 1);
 	}
