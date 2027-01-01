@@ -104,7 +104,9 @@ public:
 			for (int x = 0; x < width * density; ++x) {
 				const uint8_t index = src[y / density * width + x / density];
 				// a font with a background has the cover of the pixel in the index, the other fonts have a color
-				const Color c = background ? ColorWhite : palette->GetColorAt(index);
+				// index 0 is transparent: its color must not show at the edge of a letter
+				const Color c = background ? ColorWhite : index ? palette->GetColorAt(index) :
+										  ColorBlack;
 				*dest++ = c.r;
 				*dest++ = c.g;
 				*dest++ = c.b;

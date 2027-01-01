@@ -11,9 +11,9 @@ FLOATTXT  FLOATTXT   1         1      0      0
 TOOLFONT  TOOLFONT   1         1      0      0
 TOOLTIP   TOOLFONT   1         1      0      0
 TIPTEXT   TOOLFONT   1         1      0      0
-NUMBER    NUMBER     0         1      0      0
-NUMBER2   NUMBER2    0         1      0      0
-NUMBER3   NUMBER3    0         1      0      0
+NUMBER    NUMBER     0         1      150    0
+NUMBER2   NUMBER2    0         1      150    0
+NUMBER3   NUMBER3    0         1      150    0
 MSGLOG10  NORMAL     1         1      77     0xe8dec8
 MSGLOG11  NORMAL     1         1      85     0xe8dec8
 MSGLOG12  NORMAL     1         1      92     0xe8dec8

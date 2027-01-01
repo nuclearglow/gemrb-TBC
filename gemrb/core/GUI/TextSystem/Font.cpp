@@ -204,6 +204,12 @@ void Font::SetSpare(Holder<Font> font)
 	constexpr int DOT = 1; // some fonts have one pixel for a code that they do not use
 	spare = std::move(font);
 	spare->Baseline = Baseline;
+	const Glyph* digit = FindGlyph('0');
+	if (!Baseline && digit) { // a font of numbers. The last row of a digit is its edge
+		const auto& sharp = digit->enlarged;
+		const float scale = sharp.picture ? sharp.h / digit->size.h : 1;
+		spare->Baseline = std::lround((digit->pos.y + digit->size.h - 1) * scale);
+	}
 
 	const auto inkOf = [](const Glyph* g) {
 		ptrdiff_t ink = 0;
@@ -304,7 +310,7 @@ const Glyph& Font::GetGlyph(ieWord chr) const
 {
 	if (source) return source->GetGlyph(chr);
 	const Glyph* g = FindGlyph(chr);
-	if (spare && (chr < missing.size() ? missing[chr] : !g)) {
+	if (spare && (!g || (chr < missing.size() && missing[chr]))) {
 		const Glyph& letter = spare->GetGlyph(chr);
 		const Glyph* space = FindGlyph(' ');
 		return space && (chr == WIDE_SPACE || !letter.enlarged.picture) ? *space : letter;
@@ -552,8 +558,14 @@ size_t Font::RenderLine(const String& line, const Region& lineRgn,
 			}
 
 			Point blitPoint = dp + lineRgn.origin + curGlyph.pos;
+			const bool own = FindGlyph(currChar) == &curGlyph;
+			Region place(blitPoint, curGlyph.size);
+			if (!own || curGlyph.enlarged.picture) { // a letter with more pixels can be higher or lower than this line
+				place.y = lineRgn.y;
+				place.h = lineRgn.h;
+			}
 			// use intersection because some rare glyphs can sometimes overlap lines
-			if (!lineRgn.IntersectsRegion(Region(blitPoint, curGlyph.size))) {
+			if (!lineRgn.IntersectsRegion(place)) {
 				if (InDebugMode(DebugMode::FONTS)) {
 					VideoDriver->DrawRect(lineRgn, ColorRed, false);
 				}
@@ -564,12 +576,13 @@ size_t Font::RenderLine(const String& line, const Region& lineRgn,
 
 			const auto& enlarged = curGlyph.enlarged;
 			if (enlarged.picture && !canvas) {
-				Color color = colors ? colors->fg : plainColor;
+				Color color = colors ? colors->fg : own || !spare ? plainColor :
+										    spare->plainColor;
 				if (color.a == 0) color.a = 255; // the color table of the game has no alpha
 				if (visible) VideoDriver->BlitGlyph(enlarged.picture, pen + lineRgn.x + enlarged.x, dp.y + lineRgn.y + enlarged.y, enlarged.w, enlarged.h, color);
 			} else if (canvas) {
 				BlitGlyphToCanvas(curGlyph, blitPoint, *canvas, lineRgn.size);
-			} else if (FindGlyph(currChar) == &curGlyph) { // not a space in place of a missing letter
+			} else if (own) { // not a space in place of a missing letter
 				size_t pageIdx = AtlasIndex[currChar].pageIdx;
 				if (pageIdx < Atlas.size()) {
 					Holder<GlyphAtlasPage> page = Atlas[pageIdx];
