@@ -1,7 +1,7 @@
 # GemRB - Infinity Engine Emulator
 # SPDX-License-Identifier: GPL-2.0-or-later
 
-# ShapeText.py - bgturn: the descriptions of the shape change abilities of a druid.
+# ShapeText.py - bgturn: the descriptions of the shape change abilities of a druid, and of the natural form ability of Polymorph Self.
 # The game data has the text of Barkskin or no text for these abilities.
 
 import GameCheck
@@ -27,6 +27,9 @@ Texts = {
 	"SPIN123": NATURAL,
 	"SPIN124": NATURAL,
 	"SPINHUM": NATURAL,
+	# Polymorph Self, and the cloak CLCK27
+	"SPWI490": NATURAL,
+	"SPWI491": NATURAL,
 }
 
 def GetDescription (spell):
