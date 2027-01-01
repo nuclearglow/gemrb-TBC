@@ -138,9 +138,6 @@ void TurnStart(Actor* actor)
 	const Condition* condition = Current(actor);
 	if (condition && condition->turn) {
 		Say(actor, condition->turn);
-	} else if (actor->InParty && state & STATE_FEEBLE) {
-		// Panic and confusion give no action to a feebleminded member. Other feebleminded creatures can act.
-		Say(actor, u"is feebleminded and loses the turn.");
 	} else if (actor->LosesTurnToCharm()) {
 		Say(actor, u"is charmed and loses the turn.");
 	}

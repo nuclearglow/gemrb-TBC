@@ -2729,6 +2729,13 @@ static bool SpendListSpell(Scriptable* Sender, const Action* parameters)
 	return actor->spellbook.HaveSpell(parameters->resref1Parameter, HS_DEPLETE);
 }
 
+// Turn-based mode: a feebleminded actor cannot cast (docs/RULES.md, B548). The spell of an effect, for example of a
+// potion or a weapon, and the spell of a cutscene are not orders.
+static bool TooFeebleToCast(const Actor* caster, const Action* parameters)
+{
+	return caster && caster->IsFeebleminded() && !(parameters->flags & ACF_EFFECT_CAST) && !core->InCutSceneMode(false);
+}
+
 // shared spellcasting action code for casting on scriptables
 void SpellCore(Scriptable* Sender, Holder<Action> parameters, int flags)
 {
@@ -2782,7 +2789,8 @@ void SpellCore(Scriptable* Sender, Holder<Action> parameters, int flags)
 	// plus prevent mazed actors from casting
 	// attacking is already blocked, but we can't skip script processing or the effect would never end
 	static EffectRef fx_maze_ref = { "Maze", -1 };
-	if (act && (act->Immobile() || act->fxqueue.HasEffect(fx_maze_ref))) {
+	const bool tooFeeble = TooFeebleToCast(act, parameters.get());
+	if (act && (tooFeeble || act->Immobile() || act->fxqueue.HasEffect(fx_maze_ref))) {
 		Sender->ReleaseCurrentAction();
 		if (core->IsTurnBased() && act->GetStance() == IE_ANI_CAST) {
 			act->SetStance(IE_ANI_READY);
@@ -3040,7 +3048,8 @@ void SpellPointCore(Scriptable* Sender, Holder<Action> parameters, int flags)
 		// plus prevent mazed actors from casting
 		// attacking is already blocked, but we can't skip script processing or the effect would never end
 		static EffectRef fx_maze_ref = { "Maze", -1 };
-		if (act->Immobile() || act->fxqueue.HasEffect(fx_maze_ref)) {
+		const bool tooFeeble = TooFeebleToCast(act, parameters.get());
+		if (tooFeeble || act->Immobile() || act->fxqueue.HasEffect(fx_maze_ref)) {
 			Sender->ReleaseCurrentAction();
 			if (core->IsTurnBased() && act->GetStance() == IE_ANI_CAST) {
 				act->SetStance(IE_ANI_READY);

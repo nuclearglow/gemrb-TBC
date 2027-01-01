@@ -3147,11 +3147,12 @@ int fx_cure_blind_state(Scriptable* /*Owner*/, Actor* target, Effect* /*fx*/)
 }
 
 // 0x4c State:Feeblemind
-int fx_set_feebleminded_state(Scriptable* /*Owner*/, Actor* target, Effect* /*fx*/)
+int fx_set_feebleminded_state(Scriptable* /*Owner*/, Actor* target, Effect* fx)
 {
 	// print("fx_set_feebleminded_state(%2d): Mod: %d, Type: %d", fx->Opcode, fx->Parameter1, fx->Parameter2);
 	STATE_SET(STATE_FEEBLE);
 	STAT_SET(IE_INT, 3);
+	if (fx->FirstApply) target->StopFeebleActions();
 	if (core->HasFeature(GFFlags::ENHANCED_EFFECTS)) {
 		target->AddPortraitIcon(PI::FEEBLEMIND);
 	}
@@ -6641,7 +6642,7 @@ int fx_cast_spell_on_condition(Scriptable* Owner, Actor* target, Effect* fx)
 			break;
 		case COND_HELPLESS:
 			// StateCheck(Myself, STATE_HELPLESS)
-			condition = (bool) (target->GetStat(IE_STATE_ID) & STATE_CANTMOVE);
+			condition = (bool) (target->GetStat(IE_STATE_ID) & (STATE_CANTMOVE | STATE_FEEBLE));
 			break;
 		case COND_POISONED:
 			// StateCheck(Myself, STATE_POISONED)

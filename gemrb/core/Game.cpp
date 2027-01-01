@@ -1334,7 +1334,9 @@ bool Game::EveryoneNearPoint(const Map* area, const Point& p, int flags) const
 				return false;
 			}
 
-			if (pc->GetStat(IE_STATE_ID) & STATE_CANTMOVE) {
+			ieDword cantMove = STATE_CANTMOVE;
+			if (!core->IsTurnBasedEnabled()) cantMove |= STATE_FEEBLE;
+			if (pc->GetStat(IE_STATE_ID) & cantMove) {
 				return false;
 			}
 		}

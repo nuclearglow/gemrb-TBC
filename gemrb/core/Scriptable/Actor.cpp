@@ -1178,6 +1178,9 @@ static void pcf_state(Actor* actor, ieDword oldValue, ieDword State)
 		actor->SetStance(IE_ANI_GET_UP);
 	}
 
+	// the buttons of the blocked abilities change
+	if ((oldValue ^ State) & STATE_FEEBLE) core->SetEventFlag(EF_ACTION);
+
 	if (actor->InParty) core->SetEventFlag(EF_PORTRAIT);
 	// panic and berserk change the color of the circle, also when they end
 	actor->SetCircleSize();
@@ -4379,7 +4382,7 @@ void Actor::StartPanickedTurn()
 bool Actor::IsBerserkInFight() const
 {
 	if (!InParty || !core->IsTurnBased() || !InInitiativeList()) return false;
-	return (Modified[IE_STATE_ID] & (STATE_BERSERK | STATE_MINDLESS)) == STATE_BERSERK;
+	return (Modified[IE_STATE_ID] & (STATE_BERSERK | (STATE_MINDLESS & ~STATE_FEEBLE))) == STATE_BERSERK;
 }
 
 // A party member made this copy with Simulacrum, Project Image or Mislead
@@ -4404,7 +4407,8 @@ bool Actor::ObeysPlayer() const
 	if (Immobile()) return false;
 	// A creature in the maze is not in the area: its turn must not wait for an order (B221)
 	if (GetStat(IE_AVATARREMOVAL)) return false;
-	constexpr ieDword actsAlone = (STATE_MINDLESS & ~STATE_CHARMED) | STATE_BERSERK;
+	ieDword actsAlone = (STATE_MINDLESS & ~STATE_CHARMED) | STATE_BERSERK;
+	if (core->IsTurnBasedEnabled()) actsAlone &= ~STATE_FEEBLE;
 	return !((Modified[IE_STATE_ID] | GetBase(IE_STATE_ID)) & actsAlone);
 }
 
@@ -4510,7 +4514,7 @@ bool Actor::OverrideActions()
 	// use the combat round size as the original;  also skald song duration matches it
 	// TBC: StartConfusedTurn gives the action. An action from here comes out of the turn, and the
 	// start of the turn deletes it. In its turn, the actor does only this action: no script runs.
-	bool confused = (GetStat(IE_STATE_ID) & (STATE_CONFUSED | STATE_FEEBLE)) == STATE_CONFUSED;
+	bool confused = GetStat(IE_STATE_ID) & STATE_CONFUSED;
 	if (turnBased && confused && core->tbcManager.currentTurnBasedActor == this) {
 		return true;
 	}
@@ -4521,7 +4525,8 @@ bool Actor::OverrideActions()
 	}
 
 	// feeblemind
-	if (Modified[IE_STATE_ID] & STATE_FEEBLE) {
+	// TBC: the actor can move and attack (B548)
+	if (Modified[IE_STATE_ID] & STATE_FEEBLE && !core->IsTurnBasedEnabled()) {
 		ForceOverrideAction(this, "NoAction()");
 	}
 
@@ -4749,6 +4754,28 @@ bool Actor::CheckSilenced() const
 bool Actor::IsSilencedFor(const Spell* spl) const
 {
 	return CheckSilenced() && !(gamedata->GetSpecialSpell(spl->Name) & SpecialSpell::Silence) && !(spl->Flags & SF_IGNORES_SILENCE);
+}
+
+bool Actor::IsFeebleminded() const
+{
+	return Modified[IE_STATE_ID] & STATE_FEEBLE && core->IsTurnBasedEnabled();
+}
+
+void Actor::StopFeebleActions()
+{
+	if (!IsFeebleminded()) return;
+	if (Modal.State != Modal::None) SetModal(Modal::None);
+	if ((SpellCountdown && CurrentActionState > 0) || waitingItemSpell) {
+		displaymsg->DisplayConstantStringName(HCStrings::SpellFailed, GUIColors::WHITE, this);
+		Stop();
+		SetStance(IE_ANI_READY);
+	}
+	core->SetEventFlag(EF_ACTION);
+}
+
+bool Actor::IsTooFeebleFor(const Item* item, int header) const
+{
+	return header >= 0 && item->ItemType != IT_POTION && IsFeebleminded();
 }
 
 void Actor::CheckCleave()
@@ -6874,7 +6901,9 @@ bool Actor::ValidTarget(int ga_flags, const Scriptable* checker) const
 	if (ga_flags & GA_SELECT) {
 		if (UnselectableTimer) return false;
 		if (Immobile()) return false;
-		if (Modified[IE_STATE_ID] & (STATE_MINDLESS ^ STATE_CHARMED)) {
+		ieDword noControl = STATE_MINDLESS ^ STATE_CHARMED;
+		if (core->IsTurnBasedEnabled()) noControl &= ~STATE_FEEBLE;
+		if (Modified[IE_STATE_ID] & noControl) {
 			return false;
 		}
 		// charmed actors are only selectable if they were charmed by the party
@@ -11190,6 +11219,10 @@ bool Actor::UseItemPoint(ieDword slot, int header, const Point& target, ieDword 
 	// ChargeItem can remove the item, so read the type before it
 	bool potion = itm->ItemType == IT_POTION;
 
+	if (IsTooFeebleFor(itm, header)) {
+		return false;
+	}
+
 	if (!TryUsingMagicDevice(itm, header)) {
 		ChargeItem(slot, header, item, itm, flags & UI_SILENT, !(flags & UI_NOCHARGE));
 		if (!core->IsTurnBased()) AuraCooldown = core->Time.attack_round_size;
@@ -11536,6 +11569,10 @@ bool Actor::UseItem(ieDword slot, int header, const Scriptable* target, ieDword 
 	gamedata->FreeItem(itm, itemRef, false);
 	// ChargeItem can remove the item, so read the type before it
 	bool potion = itm->ItemType == IT_POTION;
+
+	if (IsTooFeebleFor(itm, header)) {
+		return false;
+	}
 
 	if (!TryUsingMagicDevice(itm, header)) {
 		ChargeItem(slot, header, item, itm, flags & UI_SILENT, !(flags & UI_NOCHARGE));

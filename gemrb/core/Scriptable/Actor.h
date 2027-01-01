@@ -852,6 +852,12 @@ public:
 	bool CheckSilenced() const;
 	/* check if the silence of the actor stops this spell */
 	bool IsSilencedFor(const Spell* spl) const;
+	/* turn-based mode: a feebleminded actor can only move, attack and drink potions (docs/RULES.md, B548) */
+	bool IsFeebleminded() const;
+	/* turn-based mode: the song, the modal ability and the spell of an actor end when it becomes feebleminded */
+	void StopFeebleActions();
+	/* check if the feeblemind of the actor stops the use of this item. header: below 0 for a weapon attack */
+	bool IsTooFeebleFor(const Item* item, int header) const;
 	/* check and perform a cleave movement */
 	void CheckCleave();
 	/* deals damage to this actor */

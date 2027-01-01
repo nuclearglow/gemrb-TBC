@@ -2542,7 +2542,7 @@ void GameScript::RemoveTraps(Scriptable* Sender, Holder<Action> parameters)
 {
 	//only actors may try to pick a lock
 	Actor* actor = Scriptable::As<Actor>(Sender);
-	if (!actor) {
+	if (!actor || actor->IsFeebleminded()) {
 		Sender->ReleaseCurrentAction();
 		return;
 	}
@@ -2635,7 +2635,7 @@ void GameScript::PickLock(Scriptable* Sender, Holder<Action> parameters)
 	//only actors may try to pick a lock
 	Actor* actor = Scriptable::As<Actor>(Sender);
 
-	if (!actor) {
+	if (!actor || actor->IsFeebleminded()) {
 		Sender->ReleaseCurrentAction();
 		return;
 	}
@@ -4834,7 +4834,7 @@ void GameScript::MoveInventory(Scriptable* Sender, Holder<Action> parameters)
 void GameScript::PickPockets(Scriptable* Sender, Holder<Action> parameters)
 {
 	Actor* snd = Scriptable::As<Actor>(Sender);
-	if (!snd) {
+	if (!snd || snd->IsFeebleminded()) {
 		Sender->ReleaseCurrentAction();
 		return;
 	}
@@ -6254,7 +6254,7 @@ void GameScript::PlayBardSong(Scriptable* Sender, Holder<Action> parameters)
 {
 	Actor* actor = Scriptable::As<Actor>(Sender);
 	int songIdx = parameters->int0Parameter;
-	if (!actor || songIdx < 0 || songIdx > 5) {
+	if (!actor || actor->IsFeebleminded() || songIdx < 0 || songIdx > 5) {
 		return;
 	}
 
@@ -6269,7 +6269,7 @@ void GameScript::PlayBardSong(Scriptable* Sender, Holder<Action> parameters)
 void GameScript::BattleSong(Scriptable* Sender, Holder<Action> /*parameters*/)
 {
 	Actor* actor = Scriptable::As<Actor>(Sender);
-	if (!actor) {
+	if (!actor || actor->IsFeebleminded()) {
 		return;
 	}
 	// TBC: activating modal aura costs main action
@@ -6282,7 +6282,7 @@ void GameScript::BattleSong(Scriptable* Sender, Holder<Action> /*parameters*/)
 void GameScript::FindTraps(Scriptable* Sender, Holder<Action> /*parameters*/)
 {
 	Actor* actor = Scriptable::As<Actor>(Sender);
-	if (!actor) {
+	if (!actor || actor->IsFeebleminded()) {
 		return;
 	}
 	// TBC: activating modal aura costs main action
@@ -6295,7 +6295,7 @@ void GameScript::FindTraps(Scriptable* Sender, Holder<Action> /*parameters*/)
 void GameScript::Hide(Scriptable* Sender, Holder<Action> /*parameters*/)
 {
 	Actor* actor = Scriptable::As<Actor>(Sender);
-	if (!actor) {
+	if (!actor || actor->IsFeebleminded()) {
 		return;
 	}
 
@@ -6339,7 +6339,7 @@ void GameScript::Unhide(Scriptable* Sender, Holder<Action> /*parameters*/)
 void GameScript::Turn(Scriptable* Sender, Holder<Action> /*parameters*/)
 {
 	Actor* actor = Scriptable::As<Actor>(Sender);
-	if (!actor) {
+	if (!actor || actor->IsFeebleminded()) {
 		return;
 	}
 
@@ -7249,7 +7249,7 @@ void GameScript::UseItem(Scriptable* Sender, Holder<Action> parameters)
 		return;
 	}
 	const ITMExtHeader* hh = itm->GetExtHeader(header);
-	if (!hh) {
+	if (!hh || act->IsTooFeebleFor(itm, header)) {
 		gamedata->FreeItem(itm, itemres, false);
 		Sender->ReleaseCurrentAction();
 		return;
@@ -7369,6 +7369,14 @@ void GameScript::UseItemPoint(Scriptable* Sender, Holder<Action> parameters)
 	}
 
 	if (!ResolveItemName(itemres, act, Slot)) {
+		Sender->ReleaseCurrentAction();
+		return;
+	}
+
+	const Item* used = gamedata->GetItem(itemres, true);
+	const bool tooFeeble = used && act->IsTooFeebleFor(used, header);
+	if (used) gamedata->FreeItem(used, itemres, false);
+	if (tooFeeble) {
 		Sender->ReleaseCurrentAction();
 		return;
 	}

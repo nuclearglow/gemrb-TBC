@@ -34,7 +34,7 @@ namespace {
 
 	bool HasStatus(const Actor* actor)
 	{
-		return actor->Immobile() || (actor->GetStat(IE_STATE_ID) & (STATE_CANTMOVE | STATE_HELPLESS | STATE_SLEEP | STATE_STUNNED | STATE_PANIC | STATE_CONFUSED)) || actor->GetStat(IE_HELD);
+		return actor->Immobile() || (actor->GetStat(IE_STATE_ID) & (STATE_CANTMOVE | STATE_FEEBLE | STATE_HELPLESS | STATE_SLEEP | STATE_STUNNED | STATE_PANIC | STATE_CONFUSED)) || actor->GetStat(IE_HELD);
 	}
 
 	// A magic effect that everybody can see on a creature
@@ -290,6 +290,12 @@ namespace {
 		}
 	}
 
+	// An animal does not drink potions. A feebleminded creature can (docs/RULES.md, B548).
+	bool CanDrink(const Context& context)
+	{
+		return context.mind != Mind::Animal || context.actor->IsFeebleminded();
+	}
+
 	// What a potion is worth to the actor now
 	int PotionValue(const Context& context, const ResRef& resref, const ITMExtHeader& header)
 	{
@@ -310,7 +316,7 @@ void AddItemOptions(const Context& context, std::vector<Option>& options)
 	const bool quickAll = quickItems == TurnRules::QuickItems::All;
 	ForEachItemUse(actor, [&](const ResRef& resref, int slot, int index, const ITMExtHeader& header, ieWord type) {
 		if (type == POTION) {
-			if (quickItems != TurnRules::QuickItems::None || context.mind == Mind::Animal) return; // a potion is a quick action
+			if (quickItems != TurnRules::QuickItems::None || !CanDrink(context)) return; // a potion is a quick action
 			const int value = PotionValue(context, resref, header);
 			if (!value) return;
 			Step step;
@@ -321,6 +327,7 @@ void AddItemOptions(const Context& context, std::vector<Option>& options)
 			options.push_back({ { step }, value, fmt::format("drink {}", resref), false, false, Point(), 0, true });
 			return;
 		}
+		if (actor->IsFeebleminded()) return;
 		const bool quick = quickAll && (type == WAND || type == SCROLL);
 		if (quick && !core->tbcManager.HasFreeAction()) return;
 		const bool provokes = type == WAND || type == SCROLL;
@@ -479,7 +486,7 @@ void AdjustForReach(const Context& context, std::vector<Option>& options)
 bool FindQuickStep(const Context& context, Step& step)
 {
 	Actor* actor = context.actor;
-	if (context.mind == Mind::Animal || !core->tbcManager.HasFreeAction()) return false;
+	if (!CanDrink(context) || !core->tbcManager.HasFreeAction()) return false;
 	if (core->tbcManager.rules.quickItems == TurnRules::QuickItems::None) return false;
 	int best = 0;
 	ForEachItemUse(actor, [&](const ResRef& resref, int slot, int index, const ITMExtHeader& header, ieWord type) {
@@ -501,6 +508,7 @@ void AddSpellOptions(const Context& context, std::vector<Option>& options)
 {
 	const Actor* caster = context.actor;
 	if (caster->GetStat(IE_CASTERHOLD) || (caster->GetStat(IE_STATE_ID) & STATE_PANIC)) return;
+	if (caster->IsFeebleminded()) return;
 
 	std::set<ResRef> seen;
 	const Spellbook& book = caster->spellbook;

@@ -2183,7 +2183,7 @@ void GameControl::UpdateCursor()
 			nextCursor = IE_CURSOR_TALK;
 			//don't let the pc to talk to frozen/stoned creatures
 			ieDword state = lastActor->GetStat(IE_STATE_ID);
-			if (state & (STATE_CANTMOVE ^ STATE_SLEEP)) {
+			if (state & ((STATE_CANTMOVE | STATE_FEEBLE) ^ STATE_SLEEP)) {
 				nextCursor |= IE_CURSOR_GRAY;
 			}
 		} else {
@@ -2198,7 +2198,7 @@ void GameControl::UpdateCursor()
 		} else {
 			//don't let the pc to talk to frozen/stoned creatures
 			ieDword state = lastActor->GetStat(IE_STATE_ID);
-			if (state & (STATE_CANTMOVE ^ STATE_SLEEP)) {
+			if (state & ((STATE_CANTMOVE | STATE_FEEBLE) ^ STATE_SLEEP)) {
 				nextCursor |= IE_CURSOR_GRAY;
 			}
 		}
@@ -2768,10 +2768,25 @@ bool GameControl::RefuseTalk(const Actor* source)
 	return true;
 }
 
+// In turn-based mode a feebleminded character can only move, attack and drink potions (docs/RULES.md, B548).
+// Refuse other orders and tell the player why. use: what the character cannot do.
+bool GameControl::RefuseFeebleminded(const Actor* source, const char16_t* use)
+{
+	if (!source->IsFeebleminded()) {
+		return false;
+	}
+	String msg = fmt::format(u"{} is feebleminded and cannot {}.", source->GetShortName(), use);
+	displaymsg->DisplayString(std::move(msg), GUIColors::WHITE, nullptr);
+	return true;
+}
+
 // The button Thieving costs the main action of the turn. Refuse the order if the character cannot pay for it
 // now, and tell the player why. Without this, nothing happens (B327).
 bool GameControl::RefuseThieving(const Actor* source)
 {
+	if (RefuseFeebleminded(source, u"use a thief skill")) {
+		return true;
+	}
 	const TurnBasedCombatManager& tbc = core->tbcManager;
 	// RefuseOrder has the message for a character that does not have the turn
 	if (!core->IsTurnBased() || !source->InInitiativeList() || source != tbc.currentTurnBasedActor) {

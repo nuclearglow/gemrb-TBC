@@ -1363,6 +1363,10 @@ def ActionThievingRightPressed ():
 		StartBarConfiguration ()
 	return
 
+# A feebleminded character cannot use the skills, spells and special abilities of these buttons (docs/RULES.md, B548)
+FEEBLE_BLOCKED = (ACT_STEALTH, ACT_THIEVING, ACT_CAST, ACT_QSPELL1, ACT_QSPELL2, ACT_QSPELL3, ACT_TURN, ACT_INNATE,
+	ACT_BARDSONG, ACT_SEARCH, ACT_SHAPE, ACT_TAMING, ACT_SKILLS, ACT_WILDERNESS, ACT_DANCE)
+
 def SetupControls (Window, pc, actionOffset, customBar = None):
 	global fistDrawn
 
@@ -1413,6 +1417,9 @@ def SetupControls (Window, pc, actionOffset, customBar = None):
 				bookType = UnshiftBookType (bookType)
 			if bookType == IE_SPELL_TYPE_WIZARD:
 				state = IE_GUI_BUTTON_DISABLED
+		tooFeeble = actionRow[i] in FEEBLE_BLOCKED and GemRB.GetPlayerStat (pc, IE_STATE_ID) & STATE_FEEBLE
+		if tooFeeble:
+			state = IE_GUI_BUTTON_DISABLED
 
 		# a grey button does nothing, thus its function has no key
 		SetBarKeys (btn, i, SLOT_KEYS.get (actionRow[i], "") if state != IE_GUI_BUTTON_DISABLED else "")
@@ -1423,7 +1430,8 @@ def SetupControls (Window, pc, actionOffset, customBar = None):
 			btn.SetDisabled (True)
 		else:
 			btn.SetState (state)
-			btn.SetDisabled (False)
+			# a grey button still takes a click, but not for a blocked ability
+			btn.SetDisabled (bool (tooFeeble))
 
 		# you have to set this overlay up
 		# this state check looks bizarre, but without it most buttons get misrendered

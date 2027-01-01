@@ -13772,6 +13772,9 @@ static PyObject* GemRB_SetModalState(PyObject* /*self*/, PyObject* args)
 	bool togglingOff = actor->IsSelected() && modal != Modal::None && actor->Modal.State == modal;
 	bool enteringModal = modal != Modal::None && actor->Modal.State != modal;
 	bool leavingModal = (modal == Modal::None || togglingOff) && actor->Modal.State != Modal::None;
+	if (enteringModal && GameControl::RefuseFeebleminded(actor, u"use this ability")) {
+		Py_RETURN_NONE;
+	}
 	if ((enteringModal || leavingModal) && core->IsTurnBased() && actor->InInitiativeList()) {
 		bool thiefStealth = enteringModal && modal == Modal::Stealth && actor->GetThiefLevel() > 0;
 		if (!TBCSpendModalAction(actor, thiefStealth || leavingModal)) {
@@ -13941,7 +13944,8 @@ static PyObject* GemRB_SpellCast(PyObject* /*self*/, PyObject* args)
 
 	GET_GAMECONTROL();
 
-	if (GameControl::RefuseSpellOutOfTurn(actor) || GameControl::RefuseInFreeAttack(actor)) {
+	const char16_t* use = spelldata.type == IE_SPELL_TYPE_INNATE ? u"use a special ability" : u"cast a spell";
+	if (GameControl::RefuseFeebleminded(actor, use) || GameControl::RefuseSpellOutOfTurn(actor) || GameControl::RefuseInFreeAttack(actor)) {
 		gc->ResetTargetMode();
 		Py_RETURN_NONE;
 	}
@@ -14108,6 +14112,15 @@ static PyObject* GemRB_UseItem(PyObject* /*self*/, PyObject* args)
 	//is there any better check for a non existent item?
 	if (itemdata.itemName.IsEmpty()) {
 		Log(WARNING, "GUIScript", "Empty slot used?");
+		Py_RETURN_NONE;
+	}
+
+	const Item* item = gamedata->GetItem(itemdata.itemName, true);
+	const bool tooFeeble = item && actor->IsTooFeebleFor(item, static_cast<int>(itemdata.headerindex));
+	if (item) gamedata->FreeItem(item, itemdata.itemName, false);
+	if (tooFeeble) {
+		GameControl::RefuseFeebleminded(actor, u"use this item");
+		gc->ResetTargetMode();
 		Py_RETURN_NONE;
 	}
 
@@ -14414,7 +14427,7 @@ static PyObject* GemRB_HasSpecialItem(PyObject* /*self*/, PyObject* args)
 	GET_GAME();
 	GET_ACTOR_GLOBAL();
 
-	if (useup && (itemtype & 1) && GameControl::RefuseIdentifyInFight(actor, true)) {
+	if (useup && (GameControl::RefuseFeebleminded(actor, u"use this item") || ((itemtype & 1) && GameControl::RefuseIdentifyInFight(actor, true)))) {
 		return PyLong_FromLong(0);
 	}
 
@@ -14471,7 +14484,7 @@ static PyObject* GemRB_HasSpecialSpell(PyObject* /*self*/, PyObject* args)
 	GET_GAME();
 	GET_ACTOR_GLOBAL();
 
-	if (useup && (specialtype & 1) && GameControl::RefuseIdentifyInFight(actor)) {
+	if (useup && (GameControl::RefuseFeebleminded(actor, u"cast a spell") || ((specialtype & 1) && GameControl::RefuseIdentifyInFight(actor)))) {
 		return PyLong_FromLong(0);
 	}
 
