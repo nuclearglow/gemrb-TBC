@@ -6,9 +6,10 @@
 import GemRB
 import BgturnVersion
 import GameCheck
+import Start
 
 def OnLoad():
-	trilogy = GameCheck.HasBGTMenu () and GemRB.GetVar ("oldgame") == 1
+	trilogy = GameCheck.HasBGTMenu ()
 	# the window for the saved games also shows the saves of Throne of Bhaal
 	GemRB.SetVar ("All Campaigns", int (trilogy))
 	GemRB.SetVar ("Import Game", 0)
@@ -16,7 +17,7 @@ def OnLoad():
 		OpenTrilogyMenu ()
 		return
 
-	StartWindow = GemRB.LoadWindow (0, MenuFile ())
+	StartWindow = GemRB.LoadWindow (0, "START")
 	StartWindow.AddAlias("START2")
 	
 	if GameCheck.HasTOB() and GemRB.GetVar("oldgame") == 1 and not GameCheck.IsBG2EE ():
@@ -45,8 +46,6 @@ def OnLoad():
 		w = GemRB.GetSystemVariable (SV_WIDTH)
 		Label = StartWindow.CreateLabel(0x0fff0000, 0, y, w, 30, "REALMS", "", IE_FONT_SINGLE_LINE | IE_FONT_ALIGN_CENTER)
 		BgturnVersion.Show (Label)
-	elif GameCheck.HasBGTMenu ():
-		BgturnVersion.AddToMenu (StartWindow, 365)
 	else:
 		BgturnVersion.AddToMenu (StartWindow)
 
@@ -95,8 +94,15 @@ def TrilogyPicture (top):
 		("BGTMENU", (0, top, 640, 480 - top), (0, 0, 640, 480 - top), None, 1.0),
 		("TBTITLE", (0, hidden, 620, 344 - hidden), (10, 12 + hidden - top, 620, 344 - hidden), None, 1.0)]
 
+def ForCampaign (isTOB, action):
+	"""bgturn: the action of a button that selects the campaign first. The last button can have selected another one."""
+	def Press ():
+		Start.SetCampaign (isTOB)
+		action ()
+	return Press
+
 def OpenTrilogyMenu ():
-	"""bgturn: the menu of Baldur's Gate in BGT. One screen has all: no menu for one or more players."""
+	"""bgturn: the main screen of BGT, the only start screen. It has the buttons of all campaigns."""
 	import GUIOPTSettings
 	StartWindow = GemRB.LoadWindow (0, MenuFile ())
 	StartWindow.AddAlias ("START2")
@@ -105,10 +111,10 @@ def OpenTrilogyMenu ():
 
 	# the controls 0, 3 and 2 are the first row, 1, 5 and 4 the second row
 	for control, text, action in (
-		(0, 13728, NewSingle),
-		(3, 33093, PlayPress),
-		(2, 13729, LoadSingle),
-		(1, 15416, StartWindow.Close),
+		(0, 13728, ForCampaign (False, NewSingle)),
+		(3, 33093, ForCampaign (False, PlayPress)),
+		(2, "New ToB Game", ForCampaign (True, NewSingle)),
+		(1, 13729, ForCampaign (False, LoadSingle)),
 		(5, "Settings" if GUIOPTSettings.Active () else 13905, OptionsPress),
 		(4, 15417, ExitPress)):
 		Button = StartWindow.GetControl (control)
@@ -223,10 +229,7 @@ def PlaceTrilogyQuestion (QuitWindow):
 	thus the window shows the menu without its buttons and a field with the frame of a button."""
 	Pos = GemRB.GetView ("START2").GetPos ()
 	QuitWindow.SetPos (Pos[0], Pos[1] + 309)
-	picture = [("BGTTOB", (0, 309, 640, 171), (0, 0, 640, 171), None, 1.0)]
-	if GemRB.GetVar ("oldgame") == 1:
-		picture = TrilogyPicture (309)
-	QuitWindow.SetBackground (GemRB.ComposeSprite (640, 171, picture + [
+	QuitWindow.SetBackground (GemRB.ComposeSprite (640, 171, TrilogyPicture (309) + [
 		(GemRB.GetSprite ("BGTBTN", -1, 1, 0), None, (218, 67, 206, 66), (20, 10, 20, 10), 1.0)]))
 	QuitWindow.GetControl (0).SetFrame ({ "x": 240, "y": 85, "w": 162, "h": 40 })
 

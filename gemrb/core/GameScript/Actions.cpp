@@ -5715,11 +5715,19 @@ void GameScript::AdvanceTime(Scriptable* /*Sender*/, Holder<Action> parameters)
 // never advance a full day or more (in fact, duplicating this action does nothing)
 void GameScript::DayNight(Scriptable* /*Sender*/, Holder<Action> parameters)
 {
-	int delta = parameters->int0Parameter * core->Time.hour_size - core->GetGame()->GetGameTime() % core->Time.day_size;
+	Game* game = core->GetGame();
+	int delta = parameters->int0Parameter * core->Time.hour_size - game->GetGameTime() % core->Time.day_size;
 	if (delta < 0) {
 		delta += core->Time.day_size;
 	}
-	core->GetGame()->AdvanceTime(delta, false);
+	// BGT: the script of the first area sets the clock of a new game.
+	// The party does not spend this time together, so the join date moves with the clock.
+	if (game->GetGameTimeReal() < core->Time.defaultTicksPerSec) {
+		for (int i = 0; i < game->GetPartySize(false); ++i) {
+			game->GetPC(i, false)->PCStats->JoinDate += delta;
+		}
+	}
+	game->AdvanceTime(delta, false);
 }
 
 // most games take no parameters: RestParty()

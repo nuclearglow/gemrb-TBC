@@ -327,10 +327,10 @@ void Movable::BumpBack()
 void Movable::DoStep(unsigned int walkScale, ieDword time)
 {
 	// TBC: Only current actor can move. In the environment phase, an actor that is not
-	// in the turn order also moves, one walk in each phase (B40).
+	// in the turn order also moves, one walk in each phase (B40). A party member outside the fight always moves (B529).
 	Actor* tbcActor = Scriptable::As<Actor>(this);
 	const bool onTurn = core->IsTurnBased() && tbcActor && tbcActor == core->tbcManager.currentTurnBasedActor;
-	if (core->IsTurnBased() && tbcActor && !onTurn &&
+	if (core->IsTurnBased() && tbcActor && !onTurn && !core->tbcManager.WalksOutsideFight(tbcActor) &&
 	    (!core->tbcManager.InEnvironmentPhase() || tbcActor->InInitiativeList() || core->tbcManager.EnvironmentWalkDone(tbcActor))) {
 		ClearPath(true);
 		return;

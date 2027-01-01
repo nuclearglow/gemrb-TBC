@@ -1466,6 +1466,11 @@ bool TurnBasedCombatManager::HasFoe(const Map* area) const
 	       });
 }
 
+bool TurnBasedCombatManager::WalksOutsideFight(const Actor* actor) const
+{
+	return actor->InParty && !actor->InInitiativeList() && !HasFoe(actor->GetCurrentArea());
+}
+
 const Actor* TurnBasedCombatManager::ActorInOtherArea() const
 {
 	const Actor* actor = currentTurnBasedActor;
