@@ -109,9 +109,6 @@ def InitInventoryWindow (Window):
 			Button.SetBorder (1, color, 0, 0, Button.GetInsetFrame(2))
 
 	GemRB.SetVar ("TopIndex", 0)
-
-	# force unpause the game
-	GemRB.GamePause(0, 0)
 	return
 
 def UpdateInventoryWindow (Window):
@@ -131,8 +128,8 @@ def UpdateInventoryWindow (Window):
 		InventoryCommon.UpdateSlot (pc, i)
 	return
 
-ToggleInventoryWindow = GUICommonWindows.CreateTopWinLoader(2, "GUIINV", GUICommonWindows.ToggleWindow, InitInventoryWindow, UpdateInventoryWindow)
-OpenInventoryWindow = GUICommonWindows.CreateTopWinLoader(2, "GUIINV", GUICommonWindows.OpenWindowOnce, InitInventoryWindow, UpdateInventoryWindow)
+ToggleInventoryWindow = GUICommonWindows.CreateTopWinLoader(2, "GUIINV", GUICommonWindows.ToggleWindow, InitInventoryWindow, UpdateInventoryWindow, True)
+OpenInventoryWindow = GUICommonWindows.CreateTopWinLoader(2, "GUIINV", GUICommonWindows.OpenWindowOnce, InitInventoryWindow, UpdateInventoryWindow, True)
 
 def RefreshInventoryWindow (Window):
 	"""Partial redraw without resetting TopIndex."""
