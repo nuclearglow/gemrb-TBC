@@ -618,6 +618,8 @@ void GameControl::OutlineContainers() const
 	const Map* area = game->GetCurrentArea();
 
 	for (const auto& container : area->TMap->GetContainers()) {
+		// a trap that is gone must not keep its frame (B610)
+		container->Highlight = false;
 		if (container->Flags & CONT_DISABLED) {
 			continue;
 		}
