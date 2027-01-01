@@ -51,7 +51,7 @@ void ThreatRange::Update(const Map* area, const Actor* hovered, double zoom)
 	const TurnBasedCombatManager& tbc = core->tbcManager;
 	const int opacity = Clamp<int>(core->GetDictionary().Get("TB Threat Range Opacity", DEFAULT_OPACITY), MIN_OPACITY, MAX_OPACITY);
 	AreaPreview::CircleLook look;
-	look.clear = AreaPreview::GetClear(100 - opacity);
+	look.clear = AreaPreview::GetClear(opacity);
 	// the circle is only a hint: the border is as faint as the fill
 	look.line = opacity * 2.55F;
 	// not thinner on the screen when the map is small

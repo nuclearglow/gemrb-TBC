@@ -114,7 +114,7 @@ struct ConfigCache {
 	int difficultyLuckMod = 0;
 	int difficultyDamageMod = 0;
 	int difficultySaveMod = 0;
-	ieDword translucentShadows = 0;
+	uint8_t shadowAlpha = 255;
 	int fistStat = IE_CLASS;
 	Actor::stat_t stateInvisible = STATE_INVISIBLE; // used in many places, but different in engines
 	ieDword spellStatesSize = 0; // the spellStates bitfield was stored as a sequence of ints
@@ -1722,7 +1722,7 @@ GEM_EXPORT void UpdateActorConfig()
 
 	// iwd has a config option for leniency
 	CFGCache.noExtraDifficultyDmg = core->GetDictionary().Get("Suppress Extra Difficulty Damage", 0);
-	CFGCache.translucentShadows = core->GetDictionary().Get("Translucent Shadows", 0);
+	CFGCache.shadowAlpha = core->GetShadowAlpha();
 }
 
 static void ReadModalStates()
@@ -9785,7 +9785,7 @@ void Actor::DrawActorSprite(const Point& p, BlitFlags flags,
 		Holder<Sprite2D> currentFrame = anim->CurrentFrame();
 		if (currentFrame) {
 			if (palette) {
-				palette->TranslucentShadowColor(CFGCache.translucentShadows);
+				palette->SetShadowAlpha(CFGCache.shadowAlpha);
 				VideoDriver->BlitGameSpriteWithPalette(currentFrame, palette, p, flags, tint);
 			} else {
 				VideoDriver->BlitGameSpriteWithPalette(currentFrame, palette, p, flags, tint);

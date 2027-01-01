@@ -49,7 +49,7 @@ static const std::array<CycleType, 16> cTypes = {
 	CycleType::Three | CycleType::Five,
 };
 
-static ieDword TranslucentShadows = 0;
+static uint8_t shadowAlpha = 255;
 
 Holder<Animation> ScriptedAnimation::PrepareAnimation(const AnimationFactory& af, Animation::index_t cycle, Animation::index_t i, bool loop) const
 {
@@ -301,7 +301,7 @@ ScriptedAnimation::ScriptedAnimation(DataStream* stream)
 	}
 
 	SetPhase(P_ONSET);
-	TranslucentShadows = core->GetDictionary().Get("Translucent Shadows", 0);
+	shadowAlpha = core->GetShadowAlpha();
 
 	delete stream;
 }
@@ -725,7 +725,7 @@ void ScriptedAnimation::GetPaletteCopy()
 		if (!spr) continue;
 
 		palette = MakeHolder<Palette>(*spr->GetPalette());
-		palette->TranslucentShadowColor(TranslucentShadows);
+		palette->SetShadowAlpha(shadowAlpha);
 		break;
 	}
 }

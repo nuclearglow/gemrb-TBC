@@ -430,8 +430,9 @@ void AreaPreview::BuildShape(Area& area, const Projectile& pro, const Map* map, 
 	}
 }
 
-float AreaPreview::GetClear(int percent)
+float AreaPreview::GetClear(int opacity)
 {
+	const int percent = 100 - opacity;
 	if (percent <= USUAL_TRANSPARENCY) return percent / USUAL_TRANSPARENCY;
 	return 1 + (percent - USUAL_TRANSPARENCY) / (100 - USUAL_TRANSPARENCY);
 }

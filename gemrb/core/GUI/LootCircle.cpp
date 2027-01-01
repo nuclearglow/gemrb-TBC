@@ -30,10 +30,10 @@ constexpr size_t MAX_EDGES = 200;
 
 static const Color colorCircle(255, 200, 60, 255);
 
-// 50 to 100 percent in steps of 5. 100: only the border. A value of the old slider gives the default value.
+// 0 to 50 percent in steps of 5. 0: only the border. A different value gives the default value.
 static float GetClear(int percent)
 {
-	if (percent < 50 || percent > 100 || percent % 5) percent = 80;
+	if (percent < 0 || percent > 50 || percent % 5) percent = 20;
 	return AreaPreview::GetClear(percent);
 }
 
@@ -98,7 +98,7 @@ void LootCircle::Update(const GameControl& gc, const Point& mouse, bool onMap, b
 	}
 	if (!active) return;
 	AreaPreview::CircleLook look;
-	look.clear = GetClear(vars.Get("Loot Circle Transparency", 80));
+	look.clear = GetClear(vars.Get("Loot Circle Opacity", 20));
 	// not thinner on the screen when the map is small
 	look.width = 1 / std::min(1.0, gc.Zoom());
 	look.turning = vars.Get("Animated Loot Circle", 1) != 0;

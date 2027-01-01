@@ -2595,6 +2595,7 @@ bool Interface::InitializeVarsWithINI(const path_t& iniFileName)
 	if (opened && !config.KeymapFile.empty() && INIConfig.compare(0, 4, "gem-") == 0) {
 		SplitMessageSettings(*overrides);
 	}
+	if (opened) ConvertToOpacity(*overrides);
 
 	// handle a few special cases
 	if (!overrides->GetKeyAsInt("Config", "Sound", 1))
@@ -2645,6 +2646,29 @@ void Interface::SplitMessageSettings(const DataFileMgr& ini)
 		vars.Set("Command Sounds Frequency", 1);
 		vars.Set("Effect Text Level", level | FT_ACTIONS);
 	}
+}
+
+// bgturn: an older version and the original game have settings for transparency. The opacity settings start with the same look.
+void Interface::ConvertToOpacity(const DataFileMgr& ini)
+{
+	if (ini.GetKeyAsInt("Game Options", "Loot Circle Opacity", -1) == -1) {
+		const int transparency = ini.GetKeyAsInt("Game Options", "Loot Circle Transparency", -1);
+		// other values had the look of the default value
+		if (transparency >= 50 && transparency <= 100 && transparency % 5 == 0) {
+			vars.Set("Loot Circle Opacity", 100 - transparency);
+		}
+	}
+	if (ini.GetKeyAsInt("Game Options", "Shadow Opacity", -1) == -1 && ini.GetKeyAsInt("Program Options", "Translucent Shadows", 0)) {
+		vars.Set("Shadow Opacity", 50);
+	}
+}
+
+uint8_t Interface::GetShadowAlpha() const
+{
+	// only the modded game has the setting for the opacity
+	if (config.KeymapFile.empty()) return vars.Get("Translucent Shadows", 0) ? 128 : 255;
+	const int opacity = Clamp<int>(vars.Get("Shadow Opacity", 100), 0, 100);
+	return static_cast<uint8_t>((opacity * 255 + 50) / 100);
 }
 
 /** Saves the gemrb config variables from the whitelist to gem-INIConfig

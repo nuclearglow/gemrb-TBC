@@ -97,8 +97,8 @@ public:
 	void ShowCircle(const Map* map, const Point& at, int radius, const Color& color, bool empty, const CircleLook& look);
 	/** half: half of the width and of the height, pixels of the map */
 	void ShowCircle(const Map* map, const Point& at, const Size& half, const Color& color, bool empty, const CircleLook& look);
-	/** The value of CircleLook::clear for a fill with this transparency. 100 percent: only the border */
-	static float GetClear(int percent);
+	/** The value of CircleLook::clear for a fill with this opacity. 0 percent: only the border */
+	static float GetClear(int opacity);
 	/** The party knows that this creature is there */
 	static bool IsKnown(const Map* map, const Actor* actor);
 	/** A faint mark around the feet circle of a creature. pos: on the screen of the map, feet: the size of the feet circle */

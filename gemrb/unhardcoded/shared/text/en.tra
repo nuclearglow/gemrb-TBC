@@ -228,8 +228,8 @@ The configuration "Language=<language>" selects the file.
 @2051 = ~The golden loot circle shows with the mouse on a body or an item. The key {0} shows it also without this.~
 @2052 = ~Loot circle radius~
 @2053 = ~Size of the loot circle, 5 to 20 feet.~
-@2054 = ~Circle transparency~
-@2055 = ~How clearly the ground shows through the circle.~
+@2054 = ~Circle opacity~
+@2055 = ~How strong the colour in the circle is. 0 %: only the border shows.~
 @2056 = ~Animated loot circle~
 @2057 = ~The border of the circle turns slowly.~
 @2058 = ~Valuables from~
@@ -366,8 +366,8 @@ The configuration "Language=<language>" selects the file.
 @2189 = ~Painted portraits (made with AI) for creatures without a portrait.~
 @2190 = ~Natural~
 @2191 = ~Vivid~
-@2192 = ~Transparent shadows~
-@2193 = ~Creatures have soft, transparent shadows.~
+@2192 = ~Shadow opacity~
+@2193 = ~How dark the shadows of creatures are. 0 %: no shadows.~
 @2194 = ~Gore~
 @2195 = ~Creatures can burst into pieces.~
 @2196 = ~Screen shake~
@@ -811,8 +811,8 @@ Cancel in the settings window undoes this.~
 Default Value: off.~
 @4037 = ~Loot Circle Radius: the size of the golden circle, from 5 to 20 feet. The game loots all bodies and items in this circle.
 Default Value: 10 feet.~
-@4038 = ~Loot Circle Transparency: how clearly the ground shows through the golden circle, from 50 to 100 percent. A small value makes the circle more solid. With 100 percent, the game shows only the border of the circle.
-Default Value: 80 percent.~
+@4038 = ~Loot Circle Opacity: how strong the color in the golden circle is, from 0 to 50 percent. A large value makes the circle more solid. With 0 percent, the game shows only the border of the circle.
+Default Value: 20 percent.~
 @4039 = ~Take Valuables from: the button Take Valuables takes an item with this value or more in gold for each pound, from 1 to 50. It always takes gold, ammunition (arrows, bolts and bullets), quest items and items that are not identified.
 Default Value: 5 gold per lb.~
 @4040 = ~Loot Distribution Preview: with the mouse on Take All or Take Valuables, faint pictures show which backpack slots get the items. The golden slots, the warning, the new gold and the new weights always show.
@@ -825,8 +825,8 @@ Default Value: on.~
 @4045 = ~Loot Distribution Preview~
 @4046 = ~Loot Circle Radius~
 @4047 = ~{0} feet~
-@4048 = ~Circle Transparency~
-@4049 = ~Loot Circle Transparency~
+@4048 = ~Circle Opacity~
+@4049 = ~Loot Circle Opacity~
 @4050 = ~{0} percent~
 @4051 = ~Take Valuables from~
 @4052 = ~{0} gold per lb~

@@ -67,7 +67,7 @@ public:
 	Hash GetVersion() const;
 	bool IsNamed() const;
 	void SetColor(size_t index, const Color& c);
-	void TranslucentShadowColor(bool enable);
+	void SetShadowAlpha(uint8_t alpha);
 
 private:
 	Colors colors;

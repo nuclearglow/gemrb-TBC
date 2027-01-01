@@ -454,6 +454,8 @@ public:
 	const std::unique_ptr<SaveGameIterator>& GetSaveGameIterator() const;
 	/** Get the Variables Dictionary */
 	variables_t& GetDictionary();
+	/** The alpha of the shadows of creatures */
+	uint8_t GetShadowAlpha() const;
 	/** Get the Token Dictionary */
 	tokens_t& GetTokenDictionary();
 	const String& GetToken(const ieVariable& key, const String& fallback) const;
@@ -697,6 +699,7 @@ private:
 
 	bool InitializeVarsWithINI(const path_t& iniFileName);
 	void SplitMessageSettings(const DataFileMgr& ini);
+	void ConvertToOpacity(const DataFileMgr& ini);
 	int GetModeSetting(StringView name) const;
 	void InitItemTypes();
 	bool ReadRandomItems();

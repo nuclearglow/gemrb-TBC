@@ -586,11 +586,11 @@ def OpenLootOptionsWindow ():
 	"""The page of the loot circle and the loot window. It uses the sliders and the check box of the sound page."""
 
 	GemRB.GetView ("SUB_WIN", 1).Close ()
-	names = ("Always Enhanced Loot", "Loot Circle Radius", "Loot Circle Transparency", "Animated Loot Circle", "Loot Valuables Ratio", "Loot Distribution Preview")
+	names = ("Always Enhanced Loot", "Loot Circle Radius", "Loot Circle Opacity", "Animated Loot Circle", "Loot Valuables Ratio", "Loot Distribution Preview")
 	old = [GemRB.GetVar (name) for name in names]
 	alwaysText = T (4036)
 	radiusText = T (4037)
-	clearText = T (4038)
+	opacityText = T (4038)
 	ratioText = T (4039)
 	previewText = T (4040)
 	animatedText = T (4041)
@@ -672,9 +672,9 @@ def OpenLootOptionsWindow ():
 			GemRB.SetVar (name, low + size * GemRB.GetVar (position))
 			Show ()
 			help.SetText (text)
-		number = GemRB.GetVar (name) or default or low
-		if default and number not in range (low, high + 1, size):
-			number = default # a value of an old slider
+		number = GemRB.GetVar (name)
+		if number not in range (low, high + 1, size):
+			number = default or number or low
 		GemRB.SetVar (name, min (high, max (low, number)))
 		GemRB.SetVar (position, (GemRB.GetVar (name) - low) // size)
 		slider.SetVarAssoc (position, 1)
@@ -684,7 +684,7 @@ def OpenLootOptionsWindow ():
 
 	AddSlider (1, 5, 20, 7, T (4046), 4047, radiusText)
 	# the long name has no space in BG1
-	AddSlider (2, 50, 100, 10, T (4048) if GameCheck.IsBG1 () else T (4049), 4050, clearText, 5, 80)
+	AddSlider (2, 0, 50, 10, T (4048) if GameCheck.IsBG1 () else T (4049), 4050, opacityText, 5, 20)
 	AddSlider (4, 1, 50, 2, T (4051), 4052, ratioText)
 
 	Window.ShowModal (MODAL_SHADOW_GRAY)

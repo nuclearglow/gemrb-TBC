@@ -75,10 +75,10 @@ Palette::Colors::const_reference Palette::GetColorAt(size_t pos) const
 	return colors[pos];
 }
 
-void Palette::TranslucentShadowColor(bool enable)
+void Palette::SetShadowAlpha(uint8_t alpha)
 {
 	auto shadowColor = colors[1];
-	shadowColor.a = enable ? 128 : 255;
+	shadowColor.a = alpha;
 	SetColor(1, shadowColor);
 }
 

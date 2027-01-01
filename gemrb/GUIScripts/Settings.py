@@ -213,7 +213,7 @@ def Sections ():
 	lootSection = _Group (T (2049), [
 		Box (T (2050), "Always Enhanced Loot", T (2051, *loot)),
 		_Loot (T (2052), "Loot Circle Radius", T (2053), 10, 5, 20, 1, FEET),
-		_Loot (T (2054), "Loot Circle Transparency", T (2055), 80, 50, 100, 5, PERCENT),
+		_Loot (T (2054), "Loot Circle Opacity", T (2055), 20, 0, 50, 5, PERCENT),
 		Box (T (2056), "Animated Loot Circle", T (2057), 1),
 		_Loot (T (2058), "Loot Valuables Ratio", T (2059), 5, 1, 50, 1, GOLD_PER_POUND),
 		Box (T (2060), "Loot Distribution Preview", T (2061), 1),
@@ -299,7 +299,8 @@ def Sections ():
 			available = _Has ("Improved Icons Set"), apply = lambda: GemRB.SelectIconSet (GemRB.GetVar ("Improved Icons"))),
 		Choice (T (2188), "Monster Portraits", T (2189), 0,
 			((0, T (2009)), (1, T (2190)), (2, T (2191))), available = _Has ("Monster Portraits Set"), apply = _Portraits),
-		Box (T (2192), "Translucent Shadows", T (2193)),
+		Slider (T (2192), "Shadow Opacity", T (2193), 100, 0, 100, 10,
+			show = lambda value: T (PERCENT, value)),
 		Box (T (2194), "Gore", T (2195)),
 		Box (T (2196), "Critical Hit Screen Shake", T (2197), 1),
 	]

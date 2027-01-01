@@ -46,7 +46,7 @@ Holder<Sprite2D> PLTImporter::GetSprite2D(unsigned int type, ieDword paletteInde
 	}
 	constexpr unsigned char shadow = 7;
 	Palettes[shadow].fill(Color(0, 0, 0, 255));
-	const unsigned char shadowAlpha = core->GetDictionary().Get("Translucent Shadows", 0) ? 128 : 255;
+	const unsigned char shadowAlpha = core->GetShadowAlpha();
 
 	unsigned char* p = (unsigned char*) malloc(Width * Height * 4);
 	unsigned char* dest = p;
