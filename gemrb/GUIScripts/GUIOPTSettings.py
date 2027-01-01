@@ -168,7 +168,8 @@ class SettingsWindow:
 		self.bar.OnChange (lambda bar: self.OnScroll ())
 		window.SetEventProxy (self.bar)
 
-		self.help = window.CreateTextArea (201, 34, 362, 566, 48, "NORMAL")
+		self.help = window.CreateTextArea (201, 34, 362, 566, 48, "LONGTEXT")
+		self.help.AddAlias ("SETHELP")
 		self.help.SetColor (TEXT) # before the first text with a color
 
 		defaults = self.Plate (window, 211, 422, 413, KEY_PLATE, "STONESML", GemRB.Translate (206))
@@ -403,9 +404,7 @@ class SettingsWindow:
 		window = GemRB.CreateView (QUESTION_ID, IE_GUI_WINDOW, { "x": (width - 360) // 2, "y": (height - 360) // 2, "w": 360, "h": 360 })
 		window.SetFlags (WF_BORDERLESS, OP_OR)
 		window.SetBackground ("GUIERR2")
-		text = window.CreateTextArea (1, 86, 72, 208, 110, "NORMAL")
-		# The high resolution font NORMAL has higher lines: the text needs 120 pixels. The classic GUI does not have this font.
-		text.SetFont ("MSGLOG14", 0)
+		text = window.CreateTextArea (1, 86, 72, 208, 110, "LONGTEXT")
 		text.SetColor (TEXT)
 		text.SetText ("[color=ffd68c]%s[/color]\n\n%s" % (GemRB.Translate (2242), GemRB.Translate (2243, self.sections[self.section][0])))
 		answers = ((GemRB.Translate (2244), lambda: self.Answer ([self.sections[self.section][1]])),

@@ -410,7 +410,7 @@ def OpenBiographyEditWindow ():
 	CancelButton.SetText (13727)
 	CancelButton.MakeEscape()
 
-	TextArea = SubCustomizeWindow.ReplaceSubview(4, IE_GUI_TEXTAREA, "NORMAL")
+	TextArea = SubCustomizeWindow.ReplaceSubview(4, IE_GUI_TEXTAREA, "LONGTEXT")
 	TextArea.SetFlags(IE_GUI_TEXTAREA_EDITABLE, OP_OR)
 	TextArea.SetColor (ColorWhitish, TA_COLOR_NORMAL)
 	TextArea.SetText (BioStrRef)

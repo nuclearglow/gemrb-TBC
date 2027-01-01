@@ -420,6 +420,8 @@ public:
 	/** Returns a preloaded Font */
 	Holder<Font> GetFont(const ResRef&) const;
 	Holder<Font> GetTextFont() const;
+	/** The sharp font for long texts in the size of the setting. No font with the classic GUI */
+	Holder<Font> GetLongTextFont() const;
 	/** Returns the button font */
 	Holder<Font> GetButtonFont() const;
 	/** Get GUI Script Manager */

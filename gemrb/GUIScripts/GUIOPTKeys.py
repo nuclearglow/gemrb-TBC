@@ -194,7 +194,7 @@ class KeyWindow:
 		self.bar.OnChange (lambda bar: self.OnScroll ())
 		window.SetEventProxy (self.bar)
 
-		self.help = window.CreateTextArea (201, 34, 362, 566, 48, "NORMAL")
+		self.help = window.CreateTextArea (201, 34, 362, 566, 48, "LONGTEXT")
 		self.help.SetColor (TEXT) # before the first text with a color
 
 		self.tools = []

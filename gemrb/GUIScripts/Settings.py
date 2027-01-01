@@ -142,6 +142,13 @@ def _LogFont ():
 		import MessageWindow
 		MessageWindow.SetLogFont ()
 
+def _LongText ():
+	# the help text of the settings window shows the new size. The other windows get it when they open
+	text = GemRB.GetView ("SETHELP")
+	if text:
+		text.SetFont ("LONGTEXT", 0)
+		text.SetFont ("LONGTEXT", 1)
+
 def _Has (variable):
 	return lambda: bool (GemRB.GetVar (variable))
 
@@ -277,6 +284,8 @@ def Sections ():
 		Slider (T (2180), "Gamma Correction", T (2181), 0, 0, 5, 1, apply = _Gamma),
 		Box (T (2182), "High Resolution GUI", T (2183), 1,
 			available = _Has ("High Resolution GUI Set")),
+		Slider (T (2247), "Long Text Size", T (2248), 13, 10, 16, 1,
+			show = str, available = _Has ("Sharp Fonts Set"), apply = _LongText),
 		Box (T (2184), "Enhanced Graphics", T (2185), 1,
 			available = _Has ("Enhanced Graphics Set"), apply = lambda: GemRB.SelectAreaGraphics (GemRB.GetVar ("Enhanced Graphics"))),
 		Box (T (2186), "Improved Icons", T (2187), 1,

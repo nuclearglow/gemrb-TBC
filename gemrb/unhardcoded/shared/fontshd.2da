@@ -26,3 +26,10 @@
 22  VERSION   hdtitle    10       0      0         0      12           0xa0b8d2  0
 23  VERSIONS  hdtext     9        0      0         0      11           0xe8dec8  0
 24  TIPTEXT   hdtext     12       0      0         0      13           0xece4ce  0
+25  LONGTX10  hdtext     10       0      0         0      10           0xe8dec8  0
+26  LONGTX11  hdtext     11       0      0         0      11           0xe8dec8  0
+27  LONGTX12  hdtext     12       0      0         0      12           0xe8dec8  0
+28  LONGTX13  hdtext     13       0      0         0      13           0xe8dec8  0
+29  LONGTX14  hdtext     14       0      0         0      14           0xe8dec8  0
+30  LONGTX15  hdtext     15       0      0         0      15           0xe8dec8  0
+31  LONGTX16  hdtext     16       0      0         0      16           0xe8dec8  0

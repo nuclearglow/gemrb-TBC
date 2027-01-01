@@ -1551,7 +1551,13 @@ static PyObject* GemRB_TextArea_GetContentHeight(PyObject* self, PyObject* args)
 	const TextArea* ta = GetView<TextArea>(self);
 	ABORT_IF_NULL(ta);
 
-	return PyLong_FromLong(ta->ContentHeight());
+	int height = ta->ContentHeight();
+	if (ta->Flags() & TextArea::LongText) {
+		// the scripts scroll to this place to show a new text: give the start of its first line
+		const auto margins = ta->GetMargins();
+		height = std::max(0, height - margins.top - margins.bottom);
+	}
+	return PyLong_FromLong(height);
 }
 
 static inline void SetViewTooltipFromRef(View* view, ieStrRef ref)
@@ -2164,7 +2170,16 @@ static PyObject* GemRB_CreateView(PyObject* /*self*/, PyObject* args)
 			{
 				PyObject* font;
 				PARSE_ARGS(constructArgs, "O", &font);
-				view = new TextArea(rgn, core->GetFont(ResRefFromPy(font)));
+				ResRef fontRef = ResRefFromPy(font);
+				Holder<Font> longFont;
+				if (fontRef == "LONGTEXT") {
+					// bgturn: the font for long texts, NORMAL with the classic GUI
+					longFont = core->GetLongTextFont();
+					fontRef = "NORMAL";
+				}
+				TextArea* ta = new TextArea(rgn, longFont ? longFont : core->GetFont(fontRef));
+				if (longFont) ta->SetFlags(TextArea::LongText, BitOp::OR);
+				view = ta;
 			}
 			break;
 		case IE_GUI_LABEL:
@@ -2755,7 +2770,7 @@ PyDoc_STRVAR(GemRB_Control_SetFont__doc,
 **Description:** Sets font used for drawing button, label or textarea text.\n\
 \n\
 **Parameters:**\n\
-  * FontResref - a .bam resref which must be listed in fonts.2da\n\
+  * FontResref - a .bam resref which must be listed in fonts.2da. bgturn: LONGTEXT gives a textarea the sharp font for long texts\n\
   * which - for textareas set to 1 if you want to set the initials font\n\
 \n\
 **Return value:** bool, false if the game does not have this font (the old font stays)\n\
@@ -2771,19 +2786,22 @@ static PyObject* GemRB_Control_SetFont(PyObject* self, PyObject* args)
 	const Control* ctrl = GetView<Control>(self);
 	ABORT_IF_NULL(ctrl);
 	ResRef fontRef = ResRefFromPy(FontResRef);
-	if (!core->GetFont(fontRef)) {
+	const bool longText = fontRef == "LONGTEXT" && ctrl->ControlType == IE_GUI_TEXTAREA;
+	const auto font = longText ? core->GetLongTextFont() : core->GetFont(fontRef);
+	if (!font) {
 		// not each game and each GUI density has all fonts: keep the old font
 		Py_RETURN_FALSE;
 	}
 	if (ctrl->ControlType == IE_GUI_BUTTON) {
 		Button* button = GetView<Button>(self);
-		button->SetFont(core->GetFont(fontRef));
+		button->SetFont(font);
 	} else if (ctrl->ControlType == IE_GUI_LABEL) {
 		Label* label = GetView<Label>(self);
-		label->SetFont(core->GetFont(fontRef));
+		label->SetFont(font);
 	} else if (ctrl->ControlType == IE_GUI_TEXTAREA) {
 		TextArea* textArea = GetView<TextArea>(self);
-		textArea->SetFont(core->GetFont(fontRef), which);
+		if (!which) textArea->SetFlags(TextArea::LongText, longText ? BitOp::OR : BitOp::NAND);
+		textArea->SetFont(font, which);
 	}
 
 	Py_RETURN_TRUE;

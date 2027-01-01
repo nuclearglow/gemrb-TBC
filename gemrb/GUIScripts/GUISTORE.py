@@ -928,6 +928,7 @@ def InitStoreRumourWindow (Window):
 		TextArea = Window.GetControl (13)
 	else:
 		TextArea = Window.GetControl (11)
+	TextArea.SetFont ("NORMAL") # a label, not a long text
 	TextArea.SetText (strrefs["rumors"])
 
 	#tavern quality image

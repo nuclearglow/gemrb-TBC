@@ -317,6 +317,8 @@ void ContentContainer::WillDraw(const Region& drawFrame, const Region& clip)
 	// TODO: if we ever support horizontal scrollbars these will need to be fixed
 	sc.y += margin.top;
 	sc.h -= margin.top + margin.bottom;
+	// the tail of a letter of the sharp fonts can go 1 pixel below its line
+	if (margin.bottom && VideoDriver->GuiDensity() > 1) ++sc.h;
 
 	VideoDriver->SetScreenClip(&sc);
 }

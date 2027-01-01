@@ -16,7 +16,7 @@ def OnLoad ():
 	# the window can be open already, then it has the text area
 	if BioWindow.GetControl (5):
 		BioWindow.DeleteControl (5)
-		EditTextArea = BioWindow.ReplaceSubview(3, IE_GUI_TEXTAREA, "NORMAL")
+		EditTextArea = BioWindow.ReplaceSubview(3, IE_GUI_TEXTAREA, "LONGTEXT")
 		EditTextArea.AddAlias("BIO")
 	else:
 		EditTextArea = GemRB.GetView ("BIO")

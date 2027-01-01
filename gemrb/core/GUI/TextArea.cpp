@@ -377,17 +377,23 @@ bool TextArea::IsAtEnd() const
 	return -scrollview.ScrollOffset().y + scrollview.ContentRegion().h + LineHeight() >= ContentHeight();
 }
 
-// The space that is too small for a line becomes a part of the top margin
+// The space that is too small for a line becomes a part of the top margin. In a long text, of the bottom margin
 void TextArea::FitFullLines(bool atEnd)
 {
 	const int rowHeight = LineHeight();
 	if (rowHeight <= 0) return;
 
 	ContentContainer::Margin m = textMargins;
-	m.top -= cutLine;
+	m.top -= cutTop;
+	m.bottom -= cutBottom;
+	cutTop = cutBottom = 0;
 	const int space = frame.h - m.top - m.bottom;
-	cutLine = space > rowHeight ? static_cast<ieByte>(space % rowHeight) : 0;
-	m.top += cutLine;
+	if ((Flags() & (FullLines | LongText)) && space > rowHeight) {
+		ieByte& cut = (Flags() & FullLines) ? cutTop : cutBottom;
+		cut = static_cast<ieByte>(space % rowHeight);
+	}
+	m.top += cutTop;
+	m.bottom += cutBottom;
 	SetMargins(m);
 	UpdateTextFrame();
 
@@ -398,14 +404,14 @@ void TextArea::FitFullLines(bool atEnd)
 
 void TextArea::SizeChanged(const Size& /*oldSize*/)
 {
-	if (Flags() & FullLines) FitFullLines(IsAtEnd());
+	if (Flags() & (FullLines | LongText)) FitFullLines((Flags() & FullLines) && IsAtEnd());
 	UpdateScrollview();
 }
 
 void TextArea::FlagsChanged(unsigned int oldflags)
 {
-	if ((Flags() & FullLines) && !(oldflags & FullLines)) {
-		FitFullLines(IsAtEnd());
+	if ((Flags() ^ oldflags) & (FullLines | LongText)) {
+		FitFullLines((Flags() & FullLines) && IsAtEnd());
 	}
 
 	if (Flags() & View::IgnoreEvents) {
@@ -459,14 +465,14 @@ void TextArea::SetFont(Holder<Font> newFont, int which)
 	if (which) {
 		finit = std::move(newFont);
 	} else {
-		// the end of the text stays in view
-		const bool atEnd = IsAtEnd();
+		// the end of the text stays in view. A long text keeps its start
+		const bool atEnd = !(Flags() & LongText) && IsAtEnd();
 		ftext = std::move(newFont);
 		// it gives the height of the lines
 		textContainer->SetFont(ftext);
 		scrollview.SetScrollIncrement(LineHeight());
 		UpdateTextFrame();
-		if (Flags() & FullLines) {
+		if (Flags() & (FullLines | LongText)) {
 			FitFullLines(atEnd);
 		} else if (atEnd && ContentHeight() > frame.h) {
 			ScrollToY(frame.h - ContentHeight(), 0);

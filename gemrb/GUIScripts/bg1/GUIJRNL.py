@@ -52,6 +52,7 @@ def UpdateJournalWindow (JournalWindow):
 	# Title
 	Title = JournalWindow.GetControl (5)
 	Title.SetColor (ColorWhitish, TA_COLOR_INITIALS)
+	Title.SetFont ("TOOLFONT") # a label, not a long text
 	Title.SetText (16202 + Chapter)
 
 	# text area

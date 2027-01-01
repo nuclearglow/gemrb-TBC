@@ -365,8 +365,8 @@ size_t Font::RenderText(const String& string, Region& rgn, ieByte alignment, con
 							      ColorWhite, false);
 				}
 				// the tail of a letter can go below its line: a line out of view must not show it in the next line.
-				// a large initial is higher than its line
-				const bool visible = string.length() == 1 || sclip.IntersectsRegion(lineRgn);
+				// a large initial is higher than its line. The last pixel of the view is only for the tails of the last line
+				const bool visible = string.length() == 1 || (sclip.IntersectsRegion(lineRgn) && lineRgn.y < sclip.y + sclip.h - 1);
 				linePos = RenderLine(line, lineRgn, linePoint, colors, canvas, visible);
 			}
 			if (linePos == 0) {
@@ -626,6 +626,9 @@ Size Font::StringSize(const String& string, StringSizeMetrics* metrics) const
 	float w = 0, lineW = 0, wordW = 0, spaceW = 0;
 	bool newline = false, eos = false, ws = false, forceBreak = false;
 	size_t i = 0, charCount = 0;
+	// with the sharp fonts, a word that is too long for a line breaks after a slash or a hyphen, if it has one
+	size_t sign = 0;
+	float signW = 0;
 	const Size* stop = metrics ? &metrics->size : nullptr;
 	for (; i < string.length(); i++) {
 		const Glyph& curGlyph = GetGlyph(string[i]);
@@ -640,14 +643,28 @@ Size Font::StringSize(const String& string, StringSizeMetrics* metrics) const
 				// the word is longer than the line allows, but we allow a break mid-word
 				forceBreak = true;
 				newline = true;
+				if (signW > 0) {
+					// continue after the sign
+					i = sign;
+					wordW = signW;
+					chrW = 0;
+					eos = false;
+				}
 				APPEND_TO_LINE(wordW);
+				if (signW > 0) ++charCount; // the count includes the next letter, see below
+				signW = 0;
 			}
 			wordW += chrW;
 			// spaceW is the *cumulative* whitespace between the 2 words
 			wordW += spaceW;
 			spaceW = 0;
+			if (curGlyph.enlarged.picture && !newline && (string[i] == u'/' || string[i] == u'-')) {
+				sign = i;
+				signW = wordW;
+			}
 		} // no else
 		if (ws || eos) {
+			signW = 0;
 			if (WILL_WRAP(spaceW + wordW)) {
 				newline = true;
 			} else {

@@ -1816,6 +1816,12 @@ Holder<Font> Interface::GetTextFont() const
 	return GetFont(TextFontResRef);
 }
 
+Holder<Font> Interface::GetLongTextFont() const
+{
+	// only fontshd.2da has these fonts
+	return GetFont(ResRef(fmt::format("LONGTX{}", Clamp<int>(vars.Get("Long Text Size", 13), 10, 16))));
+}
+
 Holder<Font> Interface::GetButtonFont() const
 {
 	return GetFont(ButtonFontResRef);

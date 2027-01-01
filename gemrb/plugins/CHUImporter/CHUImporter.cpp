@@ -268,6 +268,13 @@ static void GetTextArea(DataStream* str, Control*& ctrl, const Region& ctrlFrame
 	str->ReadResRef(initResRef);
 	auto textFont = core->GetFont(fontResRef);
 	auto initialsFont = core->GetFont(initResRef);
+	// bgturn: with the sharp fonts, the player sets the size of long texts
+	const auto isPlain = [](const ResRef& font) { return font == "NORMAL" || font == "TOOLFONT"; };
+	const auto longFont = isPlain(fontResRef) ? core->GetLongTextFont() : nullptr;
+	if (longFont) {
+		textFont = longFont;
+		if (isPlain(initResRef)) initialsFont = longFont;
+	}
 	str->Read(&fore, 4);
 	str->Read(&init, 4);
 	str->Read(&back, 4);
@@ -286,6 +293,7 @@ static void GetTextArea(DataStream* str, Control*& ctrl, const Region& ctrlFrame
 			ta->SetScrollbar(sb);
 		}
 	}
+	if (longFont) ta->SetFlags(TextArea::LongText, BitOp::OR);
 }
 
 static void GetLabel(DataStream* str, Control*& ctrl, const Region& ctrlFrame)

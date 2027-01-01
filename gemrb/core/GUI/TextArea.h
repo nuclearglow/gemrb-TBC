@@ -212,8 +212,9 @@ private: // Private attributes
 	Holder<Font> finit, ftext;
 	GemMarkupParser parser;
 	ContentContainer::Margin textMargins;
-	// the part of the top margin that hides a cut line (FullLines)
-	ieByte cutLine = 0;
+	// the part of a margin that hides a cut line: the top margin for FullLines, the bottom margin for LongText
+	ieByte cutTop = 0;
+	ieByte cutBottom = 0;
 
 	Color colors[COLOR_TYPE_COUNT] = { ColorWhite };
 	Holder<Palette> invertedText;
@@ -248,7 +249,8 @@ public: //Events
 		AutoScroll = 1, // TextArea will automatically scroll when new text is appended
 		ClearHistory = 2, // TextArea will automatically purge old data as new data is added
 		Editable = 4, // TextArea text is editable
-		FullLines = 8 // TextArea never shows a part of a line at its edges
+		FullLines = 8, // TextArea never shows a part of a line at its edges
+		LongText = 16 // as FullLines, but the first line stays at its place
 	};
 
 	void ClearSelectOptions();

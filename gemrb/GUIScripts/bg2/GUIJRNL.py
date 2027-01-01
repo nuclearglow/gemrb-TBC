@@ -161,7 +161,7 @@ def AddUserEntry (note = None):
 
 	Window.DeleteControl (5)
 
-	Text = Window.ReplaceSubview (0, IE_GUI_TEXTAREA, "NORMAL")
+	Text = Window.ReplaceSubview (0, IE_GUI_TEXTAREA, "LONGTEXT")
 	Text.SetFlags (IE_GUI_TEXTAREA_EDITABLE, OP_OR)
 	Text.SetColor (ColorBlackish, TA_COLOR_NORMAL)
 	Text.SetColor ({'r' : 0xf0, 'g' : 0xb0, 'b' : 0x80, 'a' : 255}, TA_COLOR_BACKGROUND)
@@ -229,6 +229,7 @@ def UpdateLogWindow (JournalWindow):
 	GemRB.SetToken ("CurrentChapter", str(Chapter))
 	# CurrentChapter
 	Label = JournalWindow.GetControl (5)
+	Label.SetFont ("TOOLFONT") # a label, not a long text
 	Label.SetText (15873)
 	Label.SetFlags (IE_GUI_VIEW_IGNORE_EVENTS, OP_OR) # needed to prevent scrollbar appearing
 	Label.SetColor (ColorWhitish, TA_COLOR_INITIALS)
