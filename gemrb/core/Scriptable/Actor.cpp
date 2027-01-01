@@ -12946,12 +12946,14 @@ bool Actor::TryToHide()
 	if (third) {
 		roll = LuckyRoll(1, 20, GetArmorSkillPenalty(0));
 	} else {
-		roll = LuckyRoll(1, 100, GetArmorSkillPenalty(0));
+		int dieRoll = RAND(1, 100);
 		// critical failure
-		if (roll == 1) {
+		if (dieRoll == 1) {
 			HideFailed(this);
 			return false;
 		}
+		// A low roll is good: luck makes it lower. Bad luck can make it higher than 100, because the chance can also be higher
+		roll = std::max(1, dieRoll - signed(GetSafeStat(IE_LUCK)));
 	}
 
 	// check for disabled dualclassed thieves (not sure if we need it)
