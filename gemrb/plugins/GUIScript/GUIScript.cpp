@@ -14768,15 +14768,19 @@ static PyObject* GemRB_StealFailed(PyObject* /*self*/, PyObject* /*args*/)
 	}
 	GET_MAP();
 
+	const Actor* attacker = game->FindPC(game->GetSelectedPCSingle());
+	if (!attacker) {
+		Log(WARNING, "GUIScript", "No thief found!");
+		Py_RETURN_NONE;
+	}
+
+	// bgturn: tell which character failed to steal
+	displaymsg->DisplayConstantStringName(HCStrings::PickpocketFail, GUIColors::WHITE, attacker);
+
 	Actor* owner = map->GetActorByGlobalID(store->GetOwnerID());
 	if (!owner) owner = game->GetActorByGlobalID(store->GetOwnerID());
 	if (!owner) {
 		Log(WARNING, "GUIScript", "No owner found!");
-		Py_RETURN_NONE;
-	}
-	const Actor* attacker = game->FindPC(game->GetSelectedPCSingle());
-	if (!attacker) {
-		Log(WARNING, "GUIScript", "No thief found!");
 		Py_RETURN_NONE;
 	}
 
