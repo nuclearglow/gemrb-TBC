@@ -204,7 +204,11 @@ def HLAShowAbilities ():
 	HLAShowSelectedAbilities ()
 
 	GemRB.SetToken("number", str(HLACount))
-	HLATextArea.SetText(63817)
+	Text = GemRB.GetString (63817)
+	if HLACount == 1:
+		# the game text has only the plural
+		Text = Text.replace ("1 abilities", "1 ability")
+	HLATextArea.SetText (Text)
 
 	# show the points left
 	PointsLeftLabel = HLAWindow.GetControl (0x10000018)
