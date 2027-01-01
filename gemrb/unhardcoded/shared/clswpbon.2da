@@ -13,7 +13,7 @@ FIGHTER_MAGE            1                 0                 2
 FIGHTER_CLERIC          1                 0                 2
 FIGHTER_THIEF           1                 0                 2
 FIGHTER_MAGE_THIEF      1                 0                 2
-MAGE_THIEF              0                 0                 4
+MAGE_THIEF              0                 0                 3
 CLERIC_MAGE             0                 0                 3
 CLERIC_THIEF            0                 0                 3
 FIGHTER_DRUID           1                 0                 2
