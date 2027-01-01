@@ -42,6 +42,7 @@ TAB_TYPES = {
 }
 WEAPONS = (16, 17, 19, 20, 21, 22, 23, 25, 26, 28, 29, 30, 44, 57)
 STRIP_TIPS = 7 # the actions of a store
+MESSAGE = 76 # the smallest width of the message left of the gold: "You lack 1234 gold" in two lines
 
 Window = None # the open TradeWindow or IdentifyWindow
 # What a screen had when a different part of the store opened, by its action. Done removes it.
@@ -416,6 +417,7 @@ class PartyRow:
 class TradeWindow:
 	ACTION = 0
 	TITLE = "Buy and Sell"
+	BUTTONS = (("Trade", 136),) # the text buttons left of Done and their widths
 
 	def Look (self, person, cell):
 		"""(marked, the number on the slot, dim, red outline)"""
@@ -610,21 +612,32 @@ class TradeWindow:
 			button.OnPress (lambda _, i = i, action = action: self.Leave (i, action))
 			x += 66
 
-		right = rx + 492 - 120
-		done = self.TextButton (self.Window, (right, mid - 18, 120, 36), "Done", lambda: self.Done ())[0]
+		widths = self.ButtonWidths (rx + 492 - x)
+		right = rx + 492 - widths[-1]
+		done = self.TextButton (self.Window, (right, mid - 18, widths[-1], 36), "Done", lambda: self.Done ())[0]
 		done.MakeEscape ()
 		self.done = done
-		gx = self.MakeActions (mid, right) - 154
+		gx = self.MakeActions (mid, right, widths) - 154
 		self.coins = self.Fixed ((gx, mid - 14, 138, 28))
 		box = Loot.GoldBox (gx, mid + 14)
 		self.gold = self.Text (box)
 		self.change = self.Text ((box[0], mid - 30, box[2], 14))
 		self.message = self.Text ((x + 4, mid - 14, gx - x - 12, 28), "NORMAL", IE_FONT_ALIGN_RIGHT | IE_FONT_ALIGN_MIDDLE, Loot.WARNING)
 
-	def MakeActions (self, mid, right):
+	def ButtonWidths (self, room):
+		"""The widths of BUTTONS and Done. room: from the last part of the store to the right edge.
+		If there is no place for the gold and the message, each button is only as wide as its text."""
+		buttons = self.BUTTONS + (("Done", 120),)
+		widths = [w for _, w in buttons]
+		if sum (widths) + 8 * len (self.BUTTONS) + 154 + 12 + MESSAGE > room:
+			widths = [min (w, GemRB.GetTextWidth (text, "STONESML") + 18) for text, w in buttons]
+		return widths
+
+	def MakeActions (self, mid, right, widths):
 		"""The buttons left of Done. Gives the left edge of them."""
-		self.trade, self.tradeState = self.TextButton (self.Window, (right - 144, mid - 18, 136, 36), "Trade", lambda: self.Trade ())
-		return right - 144
+		left = right - 8 - widths[0]
+		self.trade, self.tradeState = self.TextButton (self.Window, (left, mid - 18, widths[0], 36), "Trade", lambda: self.Trade ())
+		return left
 
 	# --- the goods and the prices ---
 
@@ -1218,6 +1231,7 @@ class IdentifyWindow (TradeWindow):
 	"""Identify: the left side is the shelf of the items to identify, the backpacks give the items"""
 	ACTION = 1
 	TITLE = "Identify"
+	BUTTONS = (("Add Unidentified", 192), ("Identify", 136))
 
 	def MakeLeft (self):
 		self.unknown = set ()
@@ -1230,12 +1244,14 @@ class IdentifyWindow (TradeWindow):
 		self.MakeList ()
 		self.List.SetSize (self.lw - 18, self.top + self.ph - 8 - self.listTop)
 
-	def MakeActions (self, mid, right):
-		self.identify, self.identifyState = self.TextButton (self.Window, (right - 144, mid - 18, 136, 36), "Identify", lambda: self.Identify ())
-		self.add, self.addState = self.TextButton (self.Window, (right - 344, mid - 18, 192, 36), "Add Unidentified", lambda: self.AddAll ())
+	def MakeActions (self, mid, right, widths):
+		left = right - 8 - widths[1]
+		self.identify, self.identifyState = self.TextButton (self.Window, (left, mid - 18, widths[1], 36), "Identify", lambda: self.Identify ())
+		left -= 8 + widths[0]
+		self.add, self.addState = self.TextButton (self.Window, (left, mid - 18, widths[0], 36), "Add Unidentified", lambda: self.AddAll ())
 		self.add.SetAction (lambda: self.Hover (True), IE_ACT_MOUSE_ENTER)
 		self.add.SetAction (lambda: self.Hover (False), IE_ACT_MOUSE_LEAVE)
-		return right - 344
+		return left
 
 	def ReadGoods (self):
 		"""The rows of the shelf"""
