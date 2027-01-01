@@ -7953,8 +7953,10 @@ int Actor::GetToHit(ieDword Flags, const Actor* target)
 			generic += 4;
 		}
 
-		// melee vs. unarmed
-		generic += target->MeleePenalty() - MeleePenalty();
+		// melee vs. unarmed: a penalty with bare fists, a bonus against them
+		if ((Flags & WEAPON_STYLEMASK) != WEAPON_RANGED) {
+			generic += MeleePenalty() - target->MeleePenalty();
+		}
 
 		// add +4 attack bonus vs racial enemies
 		if (GetRangerLevel()) {
