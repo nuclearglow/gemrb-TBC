@@ -741,6 +741,14 @@ static bool IsPerson(const Actor* actor)
 		actor->GetStat(IE_DONOTJUMP) != DNJ_BIRD && !actor->GetStat(IE_NOCIRCLE);
 }
 
+// A click on this creature starts an attack (see UpdateCursor)
+static bool IsEnemy(const Actor* actor)
+{
+	const ieDword type = actor->GetStat(IE_EA);
+	return (type >= EA_EVILCUTOFF || type == EA_GOODBUTRED) &&
+		actor->GetStat(IE_DONOTJUMP) != DNJ_BIRD && !actor->GetStat(IE_NOCIRCLE);
+}
+
 // The creature at this point of the map. Party members also if they are invisible.
 Actor* GameControl::FindActorAt(const Map* area, const Point& p) const
 {
@@ -749,10 +757,12 @@ Actor* GameControl::FindActorAt(const Map* area, const Point& p) const
 	if (actor) return actor;
 	// In turn-based mode, the body of a creature is also a target, not only the circle at its feet
 	if (core->IsTurnBased()) return area->GetActorBySprite(p, flags);
-	// Outside a fight, the body of a person is a target for a conversation or an attack. All other bodies are ground.
+	// Outside a fight, the body of a person is a target for a conversation or an attack.
+	// The body of an enemy is a target for an attack. All other bodies are ground.
 	if (targetMode != TargetMode::None && targetMode != TargetMode::Talk && targetMode != TargetMode::Attack) return nullptr;
 	actor = area->GetActorBySprite(p, flags | GA_NO_HIDDEN);
-	return actor && IsPerson(actor) ? actor : nullptr;
+	if (!actor) return nullptr;
+	return IsPerson(actor) || (targetMode != TargetMode::Talk && IsEnemy(actor)) ? actor : nullptr;
 }
 
 // TBC: only in the turn of a party member: not in the turn of an enemy, not in an opportunity attack
@@ -2024,7 +2034,14 @@ bool GameControl::OnMouseOver(const MouseEvent& me)
 
 void GameControl::UpdateLastActorAfterMove()
 {
-	if (!cameraMoved || !CurrentArea() || !IsReceivingEvents()) return;
+	const Map* area = CurrentArea();
+	if (!area || !IsReceivingEvents()) return;
+	if (!cameraMoved) {
+		// outside a fight, a creature can walk away from the pointer or die below it
+		if (!lastActorID || core->IsTurnBased()) return;
+		const Actor* actor = area->GetActorByGlobalID(lastActorID);
+		if (actor && !actor->InMove() && actor->ValidTarget(GA_NO_DEAD | GA_NO_HIDDEN)) return;
+	}
 	// a click or a drag keeps its target until the button goes up
 	if (EventMgr::MouseDown() || EventMgr::FingerDown()) return;
 
@@ -3452,6 +3469,9 @@ bool GameControl::OnMouseUp(const MouseEvent& me, unsigned short Mod)
 		// A selection box can start on a person. Outside a fight, it is a click only if it also ends there.
 		const bool isBox = isSelectionRect && !core->IsTurnBased() && FindActorAt(CurrentArea(), p) != GetLastActor();
 
+		// A click without a target mode uses the creature of the cursor. An enemy can move below the pointer.
+		const bool isPlainClick = targetMode == TargetMode::None;
+
 		// handle actions
 		if (targetMode == TargetMode::None && lastActorID && !isBox) {
 			switch (lastCursor & ~IE_CURSOR_GRAY) {
@@ -3506,8 +3526,9 @@ bool GameControl::OnMouseUp(const MouseEvent& me, unsigned short Mod)
 			return true;
 		}
 
-		// The same for an attack. A button that goes up at a different place gives no attack.
-		if (targetMode == TargetMode::Attack && !core->IsTurnBased() && GetLastActor() && FindActorAt(CurrentArea(), p) == GetLastActor()) {
+		// The same for an attack. After a click on the weapon, a button that goes up at a different place gives no attack.
+		if (targetMode == TargetMode::Attack && !core->IsTurnBased() && GetLastActor() &&
+		    (isPlainClick || FindActorAt(CurrentArea(), p) == GetLastActor())) {
 			PerformActionOn(GetLastActor());
 			ClearMouseState();
 			return true;
