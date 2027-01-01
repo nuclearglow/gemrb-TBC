@@ -13,34 +13,41 @@ import GameCheck
 import KeyActions
 from GUIDefines import *
 
-# "Press the 'Q' key to Quick Save the game."
-QUICK_SAVE_HINT = 60843
+# The hints that name a key: the letter in the English text, and the action of the key.
+KEY_HINTS = {
+	60843: ("Q", "QUICK_SAVE"), # "Press the 'Q' key to Quick Save the game."
+	60844: ("H", "HIDE_INTERFACE"), # "You may use the "H" key to hide all of your interface panels."
+}
 
-# The key in the hint. Each language has its own text: 'Q', "q", Q with Chinese or Japanese text next to it,
-# or a different letter between quotation marks.
 LATIN = "A-Za-z\u00c0-\u024f"
 QUOTES = "'\"`\u00ab\u00bb\u2018-\u201f\u2039\u203a\u300c-\u300f"
-LETTER = r"[^\W\d_]"
-HINT_KEY = re.compile ("|".join ((
-	"(?<![%s])[Qq\uff31\uff51](?![%s])" % (LATIN, LATIN),
-	"(?<=[%s])%s(?=[%s])" % (QUOTES, LETTER, QUOTES),
-	"(?<=\u00ab\\s)%s(?=\\s\u00bb)" % LETTER)))
+ANY_LETTER = r"[^\W\d_]"
 
 def SetLoadScreen ():
 	return
 
+def HintKey (Letter):
+	"""The pattern of the key in a hint. Each language has its own text: 'Q', "q", Q with Chinese or Japanese
+	text next to it, or a different letter between quotation marks."""
+	FullWidth = "".join (chr (ord (c) + 0xfee0) for c in (Letter, Letter.lower ()))
+	return "|".join ((
+		"(?<![%s])[%s%s%s](?![%s])" % (LATIN, Letter, Letter.lower (), FullWidth, LATIN),
+		"(?<=[%s])%s(?=[%s])" % (QUOTES, ANY_LETTER, QUOTES),
+		"(?<=\u00ab\\s)%s(?=\\s\u00bb)" % ANY_LETTER))
+
 def GetHint (Table, Row):
-	"""The text of a hint. The quick save hint names the key of the player.
+	"""The text of a hint. A hint about a key names the key of the player.
 	The player has no key, or the text has no key: the next hint of the table."""
 	HintStr = Table.GetValue (Row, 0)
-	if HintStr != QUICK_SAVE_HINT or not KeyActions.Active:
+	if HintStr not in KEY_HINTS or not KeyActions.Active:
 		return GemRB.GetString (HintStr)
-	Key = next ((KeyActions.KeyName (key) for key in KeyActions.Keys["QUICK_SAVE"] if key), None)
+	Letter, Action = KEY_HINTS[HintStr]
+	Key = next ((KeyActions.KeyName (key) for key in KeyActions.Keys[Action] if key), None)
 	Found = 0
 	if Key:
-		Hint, Found = HINT_KEY.subn (lambda match: Key, GemRB.GetString (HintStr))
+		Hint, Found = re.subn (HintKey (Letter), lambda match: Key, GemRB.GetString (HintStr))
 	if not Found:
-		return GemRB.GetString (Table.GetValue (Row + 1, 0))
+		return GetHint (Table, Row + 1)
 	return Hint
 
 def StartLoadScreen ():
