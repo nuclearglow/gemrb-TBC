@@ -78,7 +78,7 @@ def InitOptionButton(Window, Index, HotKey = True):
 	if Index == 'Options':
 		import GUIOPTSettings
 		if GUIOPTSettings.Active ():
-			tip = "Settings"
+			tip = GemRB.Translate (200)
 	Button.SetTooltip (tip)
 	if HotKey and Button.SetKeyAction (KeyNames.get (Index)):
 		import KeyActions

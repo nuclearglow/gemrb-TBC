@@ -154,6 +154,7 @@ FILE(GLOB gemrb_core_LIB_SRCS
 	Strings/String.cpp
 	Strings/StringConversion.cpp
 	Strings/StringMap.cpp
+	Strings/Translation.cpp
 	System/swab.cpp
 	System/VFS.cpp
 	Video/Pixels.cpp

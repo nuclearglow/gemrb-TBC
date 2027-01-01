@@ -29,7 +29,10 @@ WHITE = Loot.RGBA (255, 255, 255)
 GREEN = Loot.RGBA (120, 235, 120)
 MOST = 99 # of goods without a limit
 
-TABS = ("All", "Melee", "Ranged", "Armor", "Clothing", "Jewelry", "Potions", "Scrolls", "Wands", "Other")
+T = GemRB.Translate
+
+# each kind of goods with the number of its text
+TABS = { "All": 6500, "Melee": 6501, "Ranged": 6502, "Armor": 6503, "Clothing": 6504, "Jewelry": 6505, "Potions": 6506, "Scrolls": 6507, "Wands": 6508, "Other": 6509 }
 # item types of the ITM files
 TAB_TYPES = {
 	"Armor": (2, 7, 12, 41, 47, 49, 53),
@@ -300,7 +303,7 @@ class GoodsRow:
 			self.texts = texts
 			name.SetText (GemRB.FitText (goods["Name"], "NORMAL", self.w - 66, 1))
 			each = goods["Price"]
-			price.SetText ("%d gold x%d = %d gold" % (each, count, each * count) if count > 1 else "%d gold" % each if each is not None else "")
+			price.SetText (T (6516, each, count, each * count) if count > 1 else T (6517, each) if each is not None else "")
 			amount.SetText ("(%d)" % goods["Amount"] if goods["Amount"] != -1 else goods.get ("Note", ""))
 		opacity = Opacity () if marked else 0
 		if self.opacity != opacity:
@@ -363,7 +366,7 @@ class PartyRow:
 		self.why.SetFont ("NORMAL")
 		self.why.SetColor (Loot.HELP)
 		self.why.SetBackground (Loot.NotePicture (328, 30, 215))
-		self.why.SetText (Loot.FAR % self.name)
+		self.why.SetText (T (Loot.FAR, self.name))
 		self.why.SetVisible (False)
 		portrait = GemRB.GetPlayerPortrait (pc, 1)["Sprite"] or GemRB.GetSprite ("NOPORTSM")
 		place = (2, 2) + Loot.FACE
@@ -416,8 +419,8 @@ class PartyRow:
 
 class TradeWindow:
 	ACTION = 0
-	TITLE = "Buy and Sell"
-	BUTTONS = (("Trade", 136),) # the text buttons left of Done and their widths
+	TITLE = 6510
+	BUTTONS = ((6511, 136),) # the text buttons left of Done and their widths
 
 	def Look (self, person, cell):
 		"""(marked, the number on the slot, dim, red outline)"""
@@ -475,7 +478,7 @@ class TradeWindow:
 
 		title = self.AddLabel (Window, (0, 7, w, 28), "REALMS", CENTER)
 		title.SetColor (Loot.TITLE)
-		title.SetText (self.TITLE)
+		title.SetText (T (self.TITLE))
 		if self.store["StoreName"] != -1:
 			subtitle = self.AddLabel (Window, (90, 45, w - 180, 20), "STONESML", CENTER)
 			subtitle.SetColor (Loot.LIGHT)
@@ -513,7 +516,7 @@ class TradeWindow:
 		self.shelfBar = Window.CreateScrollBar (self.NewID (), { 'x' : lx + lw - 23, 'y' : top + ph - 100, 'w' : 15, 'h' : 94 })
 		self.shelfBar.OnChange (lambda: self.ScrollShelves ())
 		self.shelfArea.SetEventProxy (self.shelfBar)
-		self.shelves = [self.MakeShelf (title, color) for title, color in (("Buy", Loot.RED), ("Sell", GREEN))]
+		self.shelves = [self.MakeShelf (title, color) for title, color in ((T (6514), Loot.RED), (T (6515), GREEN))]
 
 	def MakeList (self):
 		self.List = self.AddView (self.Window, IE_GUI_SCROLLVIEW, { 'x' : self.lx + 9, 'y' : self.listTop, 'w' : self.lw - 18, 'h' : 100 }, (ROW,))
@@ -552,7 +555,7 @@ class TradeWindow:
 	def MakeTabs (self, x, y, width):
 		rows, used = [[]], 0
 		for tab in TABS:
-			w = GemRB.GetTextWidth (tab, "STONESML") + 16
+			w = GemRB.GetTextWidth (T (TABS[tab]), "STONESML") + 16
 			if used + w > width and rows[-1]:
 				rows.append ([])
 				used = 0
@@ -567,7 +570,7 @@ class TradeWindow:
 			spare = (width - sum (w for _, w in row) - 3 * (len (row) - 1)) // len (row)
 			left = x
 			for tab, w in row:
-				self.tabs[tab] = self.TextButton (self.Window, (left, y + r * 27, w + spare, 24), tab, lambda _, tab = tab: self.SetTab (tab))[1]
+				self.tabs[tab] = self.TextButton (self.Window, (left, y + r * 27, w + spare, 24), T (TABS[tab]), lambda _, tab = tab: self.SetTab (tab))[1]
 				left += w + spare + 3
 		return len (rows) * 27 + 3
 
@@ -614,7 +617,7 @@ class TradeWindow:
 
 		widths = self.ButtonWidths (rx + 492 - x)
 		right = rx + 492 - widths[-1]
-		done = self.TextButton (self.Window, (right, mid - 18, widths[-1], 36), "Done", lambda: self.Done ())[0]
+		done = self.TextButton (self.Window, (right, mid - 18, widths[-1], 36), T (202), lambda: self.Done ())[0]
 		done.MakeEscape ()
 		self.done = done
 		gx = self.MakeActions (mid, right, widths) - 154
@@ -627,16 +630,16 @@ class TradeWindow:
 	def ButtonWidths (self, room):
 		"""The widths of BUTTONS and Done. room: from the last part of the store to the right edge.
 		If there is no place for the gold and the message, each button is only as wide as its text."""
-		buttons = self.BUTTONS + (("Done", 120),)
+		buttons = self.BUTTONS + ((202, 120),)
 		widths = [w for _, w in buttons]
 		if sum (widths) + 8 * len (self.BUTTONS) + 154 + 12 + MESSAGE > room:
-			widths = [min (w, GemRB.GetTextWidth (text, "STONESML") + 18) for text, w in buttons]
+			widths = [min (w, GemRB.GetTextWidth (T (text), "STONESML") + 18) for text, w in buttons]
 		return widths
 
 	def MakeActions (self, mid, right, widths):
 		"""The buttons left of Done. Gives the left edge of them."""
 		left = right - 8 - widths[0]
-		self.trade, self.tradeState = self.TextButton (self.Window, (left, mid - 18, widths[0], 36), "Trade", lambda: self.Trade ())
+		self.trade, self.tradeState = self.TextButton (self.Window, (left, mid - 18, widths[0], 36), T (6511), lambda: self.Trade ())
 		return left
 
 	# --- the goods and the prices ---
@@ -744,7 +747,7 @@ class TradeWindow:
 		self.gold.SetColor (WHITE if poor else OnGlow () if changed else Loot.YELLOW)
 		self.change.SetText ("%+d" % difference if difference else "")
 		self.change.SetColor (GREEN if difference > 0 else Loot.RED)
-		self.message.SetText (GemRB.FitText ("You lack %d gold" % -after if poor else self.note, "NORMAL", self.message.GetFrame ()["w"], 2))
+		self.message.SetText (GemRB.FitText (T (6518, -after) if poor else self.note, "NORMAL", self.message.GetFrame ()["w"], 2))
 		return poor
 
 	def SetListHeight (self, height):
@@ -899,7 +902,7 @@ class TradeWindow:
 		elif self.Goods (index)["Buyable"]:
 			self.buy[index] = 1
 		else:
-			self.note = "The store does not sell this item."
+			self.note = T (6519)
 		self.Refresh ()
 
 	def BuyMany (self, index):
@@ -967,11 +970,11 @@ class TradeWindow:
 		if key in self.sell:
 			del self.sell[key]
 		elif not person.Alive ():
-			self.note = "%s is dead and cannot sell an item." % person.name
+			self.note = T (6520, person.name)
 		elif not self.Blocked (key, item):
 			self.Mark (key, item["Usages0"] if IsStack (GemRB.GetItem (item["ItemResRef"])) else 1)
 		else:
-			self.note = "The store does not buy this item."
+			self.note = T (6521)
 		self.Refresh ()
 
 	def DoubleSlot (self, person, i):
@@ -1034,19 +1037,19 @@ class TradeWindow:
 			self.origin = key
 			self.held = self.sell.pop (key, 0)
 		else:
-			self.note = "This item cannot leave the backpack."
+			self.note = T (6522)
 		self.Update ()
 
 	def Refuse (self, person):
 		"""A dead character or one who is too far away gets no item: it goes back to its owner. Gives True then."""
 		if person.far:
-			self.note = Loot.FAR % person.name
+			self.note = T (Loot.FAR, person.name)
 			self.PutBack ()
 			return True
 		# the dead state comes only after the death animation
 		if person.Alive () and GemRB.GetPlayerStat (person.pc, IE_HITPOINTS) > 0:
 			return False
-		self.note = "%s is dead and cannot get an item." % person.name
+		self.note = T (6523, person.name)
 		self.PutBack ()
 		return True
 
@@ -1065,7 +1068,7 @@ class TradeWindow:
 		if stack:
 			count = min (count, data["MaxStackAmount"] - item["Usages0"])
 			if count <= 0:
-				self.note = "This stack is full."
+				self.note = T (6028)
 				self.Update ()
 				return
 		if self.origin and person.pc != self.origin[0]:
@@ -1073,7 +1076,7 @@ class TradeWindow:
 			if item and not stack:
 				load -= Loot.GetWeight (item)
 			if load > GemRB.GetMaxEncumbrance (person.pc):
-				self.note = "This item is too heavy for %s." % person.name
+				self.note = T (6029, person.name)
 				self.Update ()
 				return
 		self.note = ""
@@ -1100,7 +1103,7 @@ class TradeWindow:
 			return
 		free = GemRB.GetSlots (pc, SLOT_INVENTORY, -1)
 		if not free:
-			self.note = "%s has no free slot." % person.name
+			self.note = T (6524, person.name)
 			self.Update ()
 			return
 		for i, cell in enumerate (person.cells):
@@ -1180,7 +1183,7 @@ class TradeWindow:
 			same = [goods for goods in self.goods if all (goods["Slot"][key] == old["Slot"][key] for key in ("ItemResRef", "Usages0", "Flags"))]
 			if same:
 				self.buy[same[0]["Index"]] = number
-		self.note = "No free slot: the rest stays on You buy." if left else ""
+		self.note = T (6526) if left else ""
 		self.Update ()
 
 	def Keep (self):
@@ -1233,8 +1236,8 @@ class IdentifyWindow (TradeWindow):
 	"""Identify: the left side is the shelf of the items to identify, the backpacks give the items.
 	With no item on the shelf, it lists the items of the last Identify with their new names."""
 	ACTION = 1
-	TITLE = "Identify"
-	BUTTONS = (("Add Unidentified", 192), ("Identify", 136))
+	TITLE = 6512
+	BUTTONS = ((6513, 192), (6512, 136))
 
 	def MakeLeft (self):
 		self.unknown = set ()
@@ -1250,9 +1253,9 @@ class IdentifyWindow (TradeWindow):
 
 	def MakeActions (self, mid, right, widths):
 		left = right - 8 - widths[1]
-		self.identify, self.identifyState = self.TextButton (self.Window, (left, mid - 18, widths[1], 36), "Identify", lambda: self.Identify ())
+		self.identify, self.identifyState = self.TextButton (self.Window, (left, mid - 18, widths[1], 36), T (6512), lambda: self.Identify ())
 		left -= 8 + widths[0]
-		self.add, self.addState = self.TextButton (self.Window, (left, mid - 18, widths[0], 36), "Add Unidentified", lambda: self.AddAll ())
+		self.add, self.addState = self.TextButton (self.Window, (left, mid - 18, widths[0], 36), T (6513), lambda: self.AddAll ())
 		self.add.SetAction (lambda: self.Hover (True), IE_ACT_MOUSE_ENTER)
 		self.add.SetAction (lambda: self.Hover (False), IE_ACT_MOUSE_LEAVE)
 		return left
@@ -1308,11 +1311,11 @@ class IdentifyWindow (TradeWindow):
 		for person in self.people:
 			person.Show (self)
 		if self.sell:
-			title = "To identify: %d" % len (self.sell)
+			title = T (6527, len (self.sell))
 		elif self.found:
-			title = "Identified: %d. Click an item to read about it." % len (self.found)
+			title = T (6531, len (self.found))
 		else:
-			title = "Click an unidentified item of the party."
+			title = T (6528)
 		self.shelfTitle.SetText (title)
 		poor = self.ShowGold (-self.Cost (), bool (self.sell))
 		self.identifyState (False, bool (self.sell) and not poor)
@@ -1341,7 +1344,7 @@ class IdentifyWindow (TradeWindow):
 		elif key in self.unknown:
 			self.Mark (key, 1)
 		else:
-			self.note = "This item needs no identification."
+			self.note = T (6525)
 		self.Refresh ()
 
 	def DoubleItem (self, person, slot, item):
@@ -1404,7 +1407,7 @@ class AmountWindow:
 
 		title = self.AddLabel (Window, (0, 27, w, 22), "STONESML", CENTER)
 		title.SetColor (Loot.YELLOW)
-		title.SetText ("How many?")
+		title.SetText (T (6529))
 		cell = Cell (self, Window, False)
 		cell.Place ((w - SLOT) // 2, 53)
 		cell.Show (slot, trade.pc, True)
@@ -1438,8 +1441,8 @@ class AmountWindow:
 			self.steps.append ((step, button))
 		self.count = self.AddLabel (Window, (16, 181, w - 32, 20), "STONESML", CENTER)
 
-		self.ok, self.okState = self.TextButton (Window, (22, h - 48, 100, 36), "Confirm", lambda: self.Confirm ())
-		cancel = self.TextButton (Window, (w - 122, h - 48, 100, 36), "Cancel", lambda: self.Close ())[0]
+		self.ok, self.okState = self.TextButton (Window, (22, h - 48, 100, 36), T (208), lambda: self.Confirm ())
+		cancel = self.TextButton (Window, (w - 122, h - 48, 100, 36), T (203), lambda: self.Close ())[0]
 		cancel.MakeEscape ()
 		self.Update ()
 		Window.ShowModal (MODAL_SHADOW_GRAY)
@@ -1475,7 +1478,7 @@ class AmountWindow:
 			enabled = self.value > 0 if step < 0 else self.value < self.most
 			button.SetBackground (StepPicture (step > 0, enabled))
 			button.SetDisabled (not enabled)
-		self.count.SetText ("%d of %d" % (self.value, self.most))
+		self.count.SetText (T (6530, self.value, self.most))
 		self.count.SetColor (Loot.RED if poor else Loot.YELLOW)
 		self.okState (False, not poor)
 

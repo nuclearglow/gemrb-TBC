@@ -14,6 +14,8 @@ from GUIDefines import *
 from ie_stats import *
 from ie_slots import SLOT_INVENTORY, SLOT_QUIVER
 
+T = GemRB.Translate
+
 COLUMNS = 10 # the most slots in one line of the loot
 SLOT = 42 # pixels
 PC_ROW = 88
@@ -35,10 +37,9 @@ BLACK = RGBA (0, 0, 0)
 PLUS = RGBA (150, 255, 120)
 WARNING = RGBA (255, 150, 120)
 SIDES = (YELLOW, RED, RGBA (110, 230, 150), RGBA (120, 220, 235)) # items, enemy, friend, neutral
-SIDE_NAMES = (("Enemy", "Enemies"), ("Friend", "Friends"), ("Neutral", "Neutrals"))
-
-FAR = "%s is too far away"
-ILL = "%s is in no condition to loot"
+# numbers of texts
+SIDE_TEXTS = (1171, 1172, 1173) # as at the loot circle
+FAR, ILL = 6003, 6004
 
 Loot = None # the open window
 
@@ -231,12 +232,12 @@ def IsValuable (slot):
 def IsLoot (slot):
 	return True
 
-NOTHING = { IsLoot: "There is no loot.", IsValuable: "There are no valuables here." }
+NOTHING = { IsLoot: 6005, IsValuable: 6006 } # numbers of texts
 
 def GetRatio ():
 	return min (50, max (1, GemRB.GetVar ("Loot Valuables Ratio") or 5))
 
-STAYS = (("too heavy", "%d too heavy"), ("no free slot", "%d without a free slot"), ("only a part fits", "%d only in part"))
+STAYS = ((6007, 6008), (6009, 6010), (6011, 6012)) # numbers of texts
 
 def StayText (results):
 	"""Tells how many items stay on the ground and why"""
@@ -246,25 +247,22 @@ def StayText (results):
 	part = sum (state for state, _ in left)
 	heavy = sum (state == 0 and reason == 2 for state, reason in left)
 	reasons = [(n, one, more) for n, (one, more) in zip ((heavy, len (left) - part - heavy, part), STAYS) if n]
-	why = reasons[0][1] if len (reasons) == 1 else ", ".join ([more % n for n, _, more in reasons])
-	return "%s here: %s." % (Count (len (left), "item stays", "items stay"), why)
+	why = T (reasons[0][1]) if len (reasons) == 1 else ", ".join ([T (more, n) for n, _, more in reasons])
+	return T (6013, len (left), why)
 
 def GetRadius ():
 	return min (20, max (5, GemRB.GetVar ("Loot Circle Radius") or 10))
-
-def Count (n, one, more):
-	return "%d %s" % (n, one if n == 1 else more)
 
 def Summary (rows):
 	"""6 Enemies, 1 Friend, 1 Neutral have 36 Items, 13 Items on the ground"""
 	bodies = [sum (row["Bodies"][i] for row in rows) for i in range (3)]
 	have = sum (len (row["Items"]) for row in rows if row["Side"])
 	ground = sum (len (row["Items"]) for row in rows if not row["Side"])
-	onGround = Count (ground, "Item", "Items") + " on the ground"
-	who = [Count (n, *names) for n, names in zip (bodies, SIDE_NAMES) if n]
+	onGround = T (1174, ground)
+	who = [T (text, n) for n, text in zip (bodies, SIDE_TEXTS) if n]
 	if not who:
 		return onGround
-	text = "%s %s %s" % (", ".join (who), "has" if sum (bodies) == 1 else "have", Count (have, "Item", "Items"))
+	text = T (6014, ", ".join (who), sum (bodies), have)
 	return text + (", " + onGround if ground else "")
 
 # --- the window ---
@@ -449,7 +447,7 @@ class PartyRow:
 			view.SetDisabled (not self.able)
 		self.why.SetVisible (not self.able)
 		if not self.able:
-			self.why.SetText ((FAR if state == 1 else ILL) % self.name)
+			self.why.SetText (T (FAR if state == 1 else ILL, self.name))
 
 	def ShowLoad (self, new = None):
 		"""Shows the weight with the colours of the inventory window. new: the weight after a click"""
@@ -512,7 +510,7 @@ class LootWindow:
 		center = IE_FONT_ALIGN_CENTER | IE_FONT_ALIGN_MIDDLE | IE_FONT_SINGLE_LINE
 		label = self.AddLabel (Window, (0, 14 if GameCheck.IsBG1 () else 7, w, 28), "REALMS", center)
 		label.SetColor (TITLE)
-		label.SetText ("LOOT" if GameCheck.IsBG1 () else "Loot")
+		label.SetText (T (6000).upper () if GameCheck.IsBG1 () else T (6000))
 		self.Subtitle = self.AddLabel (Window, (90, 58 if GameCheck.IsBG1 () else 45, w - 180, 20), "STONESML", center)
 		self.Subtitle.SetColor (LIGHT)
 
@@ -524,7 +522,7 @@ class LootWindow:
 		self.people = [PartyRow (self, pc, 2 + i * PC_ROW) for i, pc in enumerate (party)]
 
 		self.pictures = [ButtonPicture (bw, 36, light) for light in (1.0, 1.35, 0.6)]
-		buttons = (("Take All", IsLoot, lambda: self.TakeMany (IsLoot)), ("Take Valuables", IsValuable, lambda: self.TakeMany (IsValuable)), ("Close", None, lambda: self.Close ()))
+		buttons = ((T (6001), IsLoot, lambda: self.TakeMany (IsLoot)), (T (6002), IsValuable, lambda: self.TakeMany (IsValuable)), (T (204), None, lambda: self.Close ()))
 		for i, (text, wanted, press) in enumerate (buttons):
 			button = self.AddButton (Window, (bx + i * (bw + 6), h - 53, bw, 36))
 			self.SetUpButton (button, text, wanted)
@@ -630,7 +628,7 @@ class LootWindow:
 				ground["Items"] += row["Items"]
 			else:
 				ground = row
-				ground["Name"] = "Items"
+				ground["Name"] = T (6015)
 				rows.append (row)
 		if self.gap:
 			# the slot of the item on the pointer stays, also if the row has no more items
@@ -708,16 +706,16 @@ class LootWindow:
 			warning = StayText (plan["Results"])
 			weights = plan["Weights"]
 			if not items:
-				text = NOTHING[self.hover]
+				text = T (NOTHING[self.hover])
 			elif full == self.count:
-				text = "Takes all items (%d)." % full
+				text = T (6016, full)
 			else:
-				text = "Takes %d of %s." % (full, Count (self.count, "item", "items"))
+				text = T (6017, full, self.count)
 			if plan["Passed"]:
-				more.append (("%d is too heavy for %s: another one takes it." if plan["Passed"] == 1 else "%d are too heavy for %s: others take them.") % (plan["Passed"], self.GetName ()))
+				more.append (T (6018, plan["Passed"], self.GetName ()))
 			if self.hover == IsValuable:
-				text += " Limit: %d gold per lb." % GetRatio ()
-				more.append ("Always gold, ammunition, quest items and unidentified items.")
+				text += " " + T (6019, GetRatio ())
+				more.append (T (6020))
 		for row in self.rows:
 			for slot in row.slots:
 				slot.Mark (slot.item and marks.get ((slot.item["Pile"], slot.item["Slot"])))
@@ -746,11 +744,11 @@ class LootWindow:
 					count[1] += 1
 			for i in (0, 1):
 				if count[i]:
-					hidden[i].append ("%s (%s)" % (person.name, Count (count[i], "slot", "slots")))
-		for view, label, names, where in zip (self.hidden, self.hiddenText, hidden, ("Above", "Below")):
+					hidden[i].append ("%s (%s)" % (person.name, T (6021, count[i])))
+		for view, label, names, where in zip (self.hidden, self.hiddenText, hidden, (6022, 6023)):
 			view.SetVisible (len (names) > 0)
 			if names:
-				label.SetText (GemRB.FitText ("%s: %s" % (where, ", ".join (names)), "NORMAL", 470, 1))
+				label.SetText (GemRB.FitText (T (where, ", ".join (names)), "NORMAL", 470, 1))
 
 	def GetName (self, pc = None):
 		return self.people[(pc or self.pc) - 1].name
@@ -785,9 +783,9 @@ class LootWindow:
 		number = max (1, item["Usages0"]) if data["MaxStackAmount"] > 1 else 1
 		weight = data["Weight"] * number
 		if item["ItemResRef"].upper () == GOLD:
-			value = "%d gold for the party" % number
+			value = T (6024, number)
 		else:
-			value = ("%d gold, " % (data["Price"] * number) if known else "Not identified, ") + "%d lb" % weight
+			value = T (6025, data["Price"] * number, weight) if known else T (6026, weight)
 		lines = [(GemRB.GetString (name), LIGHT), (value, HELP)]
 		width = max (GemRB.GetTextWidth (text, "NORMAL") for text, _ in lines) + 18
 		height = 13 * len (lines) + 10
@@ -852,7 +850,7 @@ class LootWindow:
 		if not GemRB.IsDraggingItem ():
 			self.Forget ()
 		if self.Update () and slot.pc and not self.origin:
-			self.SetMessage ("", "This item cannot leave the backpack of %s." % self.GetName (slot.pc))
+			self.SetMessage ("", T (6027, self.GetName (slot.pc)))
 
 	def PutDown (self, slot):
 		"""A click on a slot with an item on the pointer"""
@@ -869,7 +867,7 @@ class LootWindow:
 		if stack:
 			number = min (number, most - item["Usages0"])
 			if number <= 0:
-				self.SetMessage ("", "This stack is full.")
+				self.SetMessage ("", T (6028))
 				return
 		if slot.pc:
 			load = GemRB.GetPlayerStat (slot.pc, IE_ENCUMBRANCE) + GetWeight (held, number)
@@ -877,7 +875,7 @@ class LootWindow:
 				load -= GetWeight (item)
 			# a character with too much weight can move the own items
 			if load > max (GemRB.GetMaxEncumbrance (slot.pc), self.loads.get (slot.pc, 0)):
-				self.SetMessage ("", "This item is too heavy for %s." % self.GetName (slot.pc))
+				self.SetMessage ("", T (6029, self.GetName (slot.pc)))
 				return
 		place = (slot.pc, 0, slot.number) if slot.pc else (0, item["Pile"], item["Slot"])
 		result = self.Exchange (place)
@@ -886,7 +884,7 @@ class LootWindow:
 		elif result == 3:
 			self.swaps.append (place)
 		if self.Update () and not result:
-			self.SetMessage ("", "These items cannot change places.")
+			self.SetMessage ("", T (6030))
 
 	def PutOnGround (self):
 		"""A click on the loot with an item on the pointer"""
@@ -949,9 +947,9 @@ class LootWindow:
 		self.ShowSelected ()
 		warning = StayText (result["Results"])
 		if warning:
-			self.SetMessage ("%s is the last one that got an item." % self.GetName () if last else "", warning)
+			self.SetMessage (T (6031, self.GetName ()) if last else "", warning)
 		elif not items:
-			self.SetMessage (NOTHING[wanted])
+			self.SetMessage (T (NOTHING[wanted]))
 
 	def Close (self):
 		if self.Window:

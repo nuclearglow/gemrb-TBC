@@ -126,7 +126,7 @@ class SettingsWindow:
 			self.sectionButtons.append (button)
 
 		self.head = window.CreateLabel (20, NAME_X, 95, 390, 18, "STONESML", "", IE_FONT_ALIGN_LEFT | IE_FONT_ALIGN_MIDDLE)
-		self.info = window.CreateLabel (21, NAME_X, 116, 430, 20, "NORMAL", "Pause the game automatically. A turn-based fight does not pause.", IE_FONT_ALIGN_LEFT | IE_FONT_ALIGN_MIDDLE)
+		self.info = window.CreateLabel (21, NAME_X, 116, 430, 20, "NORMAL", GemRB.Translate (2240), IE_FONT_ALIGN_LEFT | IE_FONT_ALIGN_MIDDLE)
 
 		self.rows = []
 		for i in range (ROWS):
@@ -171,11 +171,11 @@ class SettingsWindow:
 		self.help = window.CreateTextArea (201, 34, 362, 566, 48, "NORMAL")
 		self.help.SetColor (TEXT) # before the first text with a color
 
-		defaults = self.Plate (window, 211, 422, 413, KEY_PLATE, "STONESML", "Defaults")
+		defaults = self.Plate (window, 211, 422, 413, KEY_PLATE, "STONESML", GemRB.Translate (206))
 		defaults.OnPress (lambda: self.AskDefaults ())
-		save = self.Plate (window, 220, 164, 441, DONE_PLATE, "STONESML", "Save & Close")
+		save = self.Plate (window, 220, 164, 441, DONE_PLATE, "STONESML", GemRB.Translate (207))
 		save.OnPress (lambda: self.Save ())
-		cancel = self.Plate (window, 221, 331, 441, CANCEL_PLATE, "STONEBIG", "Cancel")
+		cancel = self.Plate (window, 221, 331, 441, CANCEL_PLATE, "STONEBIG", GemRB.Translate (203))
 		cancel.OnPress (lambda: self.Cancel ())
 
 	# --- what shows ---
@@ -272,7 +272,7 @@ class SettingsWindow:
 		setting = self.Settings ()[self.row]
 		lines = "[color=ffd68c]%s:[/color] %s" % (setting.label, setting.help)
 		if setting.locked and setting.locked ():
-			lines += "\nYou cannot change this now."
+			lines += "\n" + GemRB.Translate (2241)
 		self.help.SetText (lines)
 
 	def Mark (self, name, selected):
@@ -407,10 +407,10 @@ class SettingsWindow:
 		# The high resolution font NORMAL has higher lines: the text needs 120 pixels. The classic GUI does not have this font.
 		text.SetFont ("MSGLOG14", 0)
 		text.SetColor (TEXT)
-		text.SetText ("[color=ffd68c]Set the defaults again?[/color]\n\nThis section: %s.\nAll settings: each section. The keys do not change.\n\nCancel in the settings window undoes this." % self.sections[self.section][0])
-		answers = (("This section", lambda: self.Answer ([self.sections[self.section][1]])),
-			("All settings", lambda: self.Answer ([settings for name, settings in self.sections])),
-			("Keep mine", lambda: self.Answer ()))
+		text.SetText ("[color=ffd68c]%s[/color]\n\n%s" % (GemRB.Translate (2242), GemRB.Translate (2243, self.sections[self.section][0])))
+		answers = ((GemRB.Translate (2244), lambda: self.Answer ([self.sections[self.section][1]])),
+			(GemRB.Translate (2245), lambda: self.Answer ([settings for name, settings in self.sections])),
+			(GemRB.Translate (2246), lambda: self.Answer ()))
 		for i, ((x, y, w), (label, action)) in enumerate (zip (((44, 190, 270), (48, 221, 263), (67, 252, 228)), answers)):
 			button = window.CreateButton (10 + i, x, y, w, 32)
 			button.SetSprites ("GUIERRB", i, 0, 1, 0, 1)

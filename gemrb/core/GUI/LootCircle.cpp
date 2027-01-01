@@ -16,6 +16,7 @@
 #include "GUI/GameControl.h"
 #include "Scriptable/Actor.h"
 #include "Scriptable/Container.h"
+#include "Strings/Translation.h"
 #include "Video/Perf.h"
 #include "Video/Video.h"
 
@@ -162,7 +163,7 @@ void LootCircle::Click(const GameControl& gc)
 		}
 	}
 	if (!walker) {
-		displaymsg->DisplayString(u"No character is in a condition to loot.", GUIColors::WHITE, nullptr);
+		displaymsg->DisplayString(Translate(1054), GUIColors::WHITE, nullptr);
 		return;
 	}
 	gc.CreateMovement(walker, centre, false);
@@ -318,14 +319,11 @@ void LootCircle::DrawText(const GameControl& gc) const
 		for (int side = 1; side < 4; ++side) count[side] += row.bodies[side];
 		if (row.side == LootRow::Side::Items) count[0] += static_cast<int>(row.slots.size());
 	}
-	AreaPreview::Lines lines { { u"Loot", Color(222, 222, 222, 255) } };
-	auto add = [&](int side, const String& one, const String& more) {
-		if (count[side]) lines.emplace_back(fmt::format(u"{} {}", count[side], count[side] == 1 ? one : more), sideColors[side]);
-	};
-	add(1, u"Enemy", u"Enemies");
-	add(2, u"Friend", u"Friends");
-	add(3, u"Neutral", u"Neutrals");
-	add(0, u"Item on the ground", u"Items on the ground");
+	AreaPreview::Lines lines { { Translate(1170), Color(222, 222, 222, 255) } };
+	if (count[1]) lines.emplace_back(Translate(1171, count[1]), sideColors[1]);
+	if (count[2]) lines.emplace_back(Translate(1172, count[2]), sideColors[2]);
+	if (count[3]) lines.emplace_back(Translate(1173, count[3]), sideColors[3]);
+	if (count[0]) lines.emplace_back(Translate(1174, count[0]), sideColors[0]);
 
 	const Point side(feet * 16, 0);
 	const Point right = gc.ConvertPointFromMap(centre + side) + Point(12, -40);

@@ -231,6 +231,7 @@ IF (BUILD_TESTING)
     tests/core/Strings/Test_CString.cpp
     tests/core/Strings/Test_String.cpp
     tests/core/Strings/Test_StringView.cpp
+    tests/core/Strings/Test_Translation.cpp
     tests/core/Strings/Test_UTF8Comparison.cpp
     tests/core/System/Test_VFS.cpp
   )

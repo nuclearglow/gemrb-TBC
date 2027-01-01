@@ -34,6 +34,7 @@
 #include "Scriptable/Container.h"
 #include "Scriptable/Door.h"
 #include "Scriptable/InfoPoint.h"
+#include "Strings/Translation.h"
 #include "Video/Perf.h"
 #include "Video/Video.h"
 #include "fmt/ranges.h"
@@ -2630,7 +2631,7 @@ bool GameControl::RefuseWhileCasting(const Actor* source)
 	if (!KeepsSpell(source)) {
 		return false;
 	}
-	String msg = fmt::format(u"{} is casting a spell.", source->GetShortName());
+	String msg = Translate(1005, source->GetShortName());
 	displaymsg->DisplayString(std::move(msg), GUIColors::WHITE, nullptr);
 	return true;
 }
@@ -2644,7 +2645,7 @@ bool GameControl::RefuseSpellOutOfTurn(Actor* source)
 	if (!core->IsTurnBased() || !source->InInitiativeList() || source->CastingSpell || source == core->tbcManager.currentTurnBasedActor) {
 		return false;
 	}
-	String msg = fmt::format(u"{} can cast a spell only in its own turn.", source->GetShortName());
+	String msg = Translate(1006, source->GetShortName());
 	displaymsg->DisplayString(std::move(msg), GUIColors::WHITE, nullptr);
 	return true;
 }
@@ -2678,7 +2679,7 @@ static bool RefuseOrder()
 	if (GameControl::RefuseWhileCasting(mainActor)) {
 		return true;
 	}
-	String msg = fmt::format(u"{} can act only in its own turn.", mainActor->GetShortName());
+	String msg = Translate(1000, mainActor->GetShortName());
 	displaymsg->DisplayString(std::move(msg), GUIColors::WHITE, nullptr);
 	return true;
 }
@@ -2694,7 +2695,7 @@ bool GameControl::RefuseStealFrom(const Actor* target)
 	if (!target->ValidTarget(targetTypes & GA_NO_ENEMY)) {
 		displaymsg->DisplayMsgAtLocation(HCStrings::PickpocketEvil, FT_ANY, thief, thief, GUIColors::WHITE);
 	} else if (!target->ValidTarget(targetTypes & GA_ACTION)) {
-		String msg = fmt::format(u"{} cannot steal from this creature.", thief->GetShortName());
+		String msg = Translate(1021, thief->GetShortName());
 		displaymsg->DisplayString(std::move(msg), GUIColors::WHITE, nullptr);
 	} else {
 		return false;
@@ -2732,7 +2733,7 @@ bool GameControl::RefuseIdentifyInFight(const Actor* source, bool useItem)
 		return false;
 	}
 	String name = source->GetShortName();
-	String msg = useItem ? fmt::format(u"{} cannot identify an item during a fight.", name) : fmt::format(u"{} cannot cast Identify during a fight.", name);
+	String msg = useItem ? Translate(1011, name) : Translate(1012, name);
 	displaymsg->DisplayString(std::move(msg), GUIColors::WHITE, nullptr);
 	return true;
 }
@@ -2743,7 +2744,7 @@ bool GameControl::RefuseInFreeAttack(const Actor* source)
 	if (!core->tbcManager.MakesFreeAttack(source)) {
 		return false;
 	}
-	String msg = fmt::format(u"{} can only attack in this turn.", source->GetShortName());
+	String msg = Translate(1001, source->GetShortName());
 	displaymsg->DisplayString(std::move(msg), GUIColors::WHITE, nullptr);
 	return true;
 }
@@ -2758,11 +2759,11 @@ bool GameControl::RefuseTalk(const Actor* source)
 	const TurnBasedCombatManager& tbc = core->tbcManager;
 	String msg;
 	if (source != tbc.currentTurnBasedActor) {
-		msg = fmt::format(u"{} can talk only in its own turn.", source->GetShortName());
+		msg = Translate(1018, source->GetShortName());
 	} else if (tbc.FreeAttackRuns() || tbc.currentTurnBasedList != 0) {
-		msg = fmt::format(u"{} can only attack in this turn.", source->GetShortName());
+		msg = Translate(1001, source->GetShortName());
 	} else if (!tbc.HasMainAction()) {
-		msg = fmt::format(u"{} has no action left to talk.", source->GetShortName());
+		msg = Translate(1019, source->GetShortName());
 	} else {
 		return false;
 	}
@@ -2771,13 +2772,13 @@ bool GameControl::RefuseTalk(const Actor* source)
 }
 
 // In turn-based mode a feebleminded character can only move, attack and drink potions (docs/RULES.md, B548).
-// Refuse other orders and tell the player why. use: what the character cannot do.
-bool GameControl::RefuseFeebleminded(const Actor* source, const char16_t* use)
+// Refuse other orders and tell the player why. text: the number of the message.
+bool GameControl::RefuseFeebleminded(const Actor* source, int text)
 {
 	if (!source->IsFeebleminded()) {
 		return false;
 	}
-	String msg = fmt::format(u"{} is feebleminded and cannot {}.", source->GetShortName(), use);
+	String msg = Translate(text, source->GetShortName());
 	displaymsg->DisplayString(std::move(msg), GUIColors::WHITE, nullptr);
 	return true;
 }
@@ -2786,7 +2787,7 @@ bool GameControl::RefuseFeebleminded(const Actor* source, const char16_t* use)
 // now, and tell the player why. Without this, nothing happens (B327).
 bool GameControl::RefuseThieving(const Actor* source)
 {
-	if (RefuseFeebleminded(source, u"use a thief skill")) {
+	if (RefuseFeebleminded(source, 1030)) {
 		return true;
 	}
 	const TurnBasedCombatManager& tbc = core->tbcManager;
@@ -2796,9 +2797,9 @@ bool GameControl::RefuseThieving(const Actor* source)
 	}
 	String msg;
 	if (tbc.FreeAttackRuns() || tbc.currentTurnBasedList != 0) {
-		msg = fmt::format(u"{} can only attack in this turn.", source->GetShortName());
+		msg = Translate(1001, source->GetShortName());
 	} else if (!tbc.HasMainAction()) {
-		msg = fmt::format(u"{} has no action left to use a thief skill.", source->GetShortName());
+		msg = Translate(1020, source->GetShortName());
 	} else {
 		return false;
 	}
@@ -2819,7 +2820,7 @@ bool GameControl::RefuseAttack(const Actor* source)
 	if (tbc.HasMainAction() || tbc.FreeAttackRuns() || tbc.VolleyRuns(source)) {
 		return false;
 	}
-	String msg = fmt::format(u"{} has no action left to attack.", source->GetShortName());
+	String msg = Translate(1017, source->GetShortName());
 	displaymsg->DisplayString(std::move(msg), GUIColors::WHITE, nullptr);
 	return true;
 }
@@ -2851,7 +2852,7 @@ static bool RefuseCastInTurn(Actor* source, int itemSlot, int spellType, const R
 		return true;
 	}
 	if (tbc.VolleyRuns(source)) {
-		displaymsg->DisplayString(fmt::format(u"{} is shooting.", source->GetShortName()), GUIColors::WHITE, nullptr);
+		displaymsg->DisplayString(Translate(1016, source->GetShortName()), GUIColors::WHITE, nullptr);
 		return true;
 	}
 	bool freeAction = false;
@@ -2870,17 +2871,17 @@ static bool RefuseCastInTurn(Actor* source, int itemSlot, int spellType, const R
 	String msg;
 	// A character can drink a potion in an extra turn (B36), but not throw one.
 	if (tbc.currentTurnBasedList != 0 && (!potion || onPoint)) {
-		msg = fmt::format(u"{} can only attack in this turn.", source->GetShortName());
+		msg = Translate(1001, source->GetShortName());
 	} else if (freeAction && !tbc.HasFreeAction()) {
-		msg = fmt::format(u"{} has no quick action left in this turn.", source->GetShortName());
+		msg = Translate(1003, source->GetShortName());
 	} else if (!freeAction && !needsNoAction && !tbc.HasMainAction()) {
-		const char16_t* use = u"cast a spell";
+		int text = 1007;
 		if (itemSlot >= 0) {
-			use = u"use this item";
+			text = 1008;
 		} else if (spellType == IE_SPELL_TYPE_INNATE) {
-			use = u"use a special ability";
+			text = 1009;
 		}
-		msg = fmt::format(u"{} has no action left to {}.", source->GetShortName(), use);
+		msg = Translate(text, source->GetShortName());
 	} else {
 		return false;
 	}
@@ -2904,7 +2905,7 @@ static bool RefuseSpellInSilence(const Actor* source, const ResRef& spellRes)
 	if (!silenced) {
 		return false;
 	}
-	String msg = fmt::format(u"{} is silenced and cannot cast this spell.", source->GetShortName());
+	String msg = Translate(1013, source->GetShortName());
 	displaymsg->DisplayString(std::move(msg), GUIColors::WHITE, nullptr);
 	return true;
 }
@@ -2916,7 +2917,7 @@ static bool RefuseTargetInOtherArea(const Actor* source, const Actor* tgt)
 	if (source->GetCurrentArea() == tgt->GetCurrentArea()) {
 		return false;
 	}
-	String msg = fmt::format(u"{} is not in this area.", tgt->GetShortName());
+	String msg = Translate(1014, tgt->GetShortName());
 	displaymsg->DisplayString(std::move(msg), GUIColors::WHITE, nullptr);
 	return true;
 }
@@ -2939,7 +2940,7 @@ static bool RefuseLivingTarget(Actor* source, const Actor* tgt, const ResRef& sp
 	if (!needsDead) {
 		return false;
 	}
-	String msg = fmt::format(u"{} is alive. This spell needs a dead character.", tgt->GetShortName());
+	String msg = Translate(1015, tgt->GetShortName());
 	displaymsg->DisplayString(std::move(msg), GUIColors::WHITE, nullptr);
 	return true;
 }

@@ -24,6 +24,8 @@ import KeyActions
 from GUIDefines import *
 from ie_sounds import GEM_SND_VOL_MUSIC, GEM_SND_VOL_AMBIENTS
 
+T = GemRB.Translate
+
 BOX, SLIDER, CHOICE = range (3)
 
 class Setting:
@@ -143,21 +145,24 @@ def _LogFont ():
 def _Has (variable):
 	return lambda: bool (GemRB.GetVar (variable))
 
-def _ModeMessages (mode, when, actions):
-	"""The messages that real time ("RT") and turn-based mode ("TB") set separately. Interface::GetModeSetting reads them."""
+def _ModeMessages (mode, rolls, combat, actions):
+	"""The messages that real time ("RT") and turn-based mode ("TB") set separately. Interface::GetModeSetting reads them.
+	rolls, combat, actions: the help texts."""
 	return [
-		Choice ("Attack rolls", mode + " Attack Roll Log", "The attack rolls %s in the log. THAC0: the classic numbers. D20: the roll and the bonus against the armor class, as in D&D 3rd and 5th edition." % when, 1,
+		Choice (T (2000), mode + " Attack Roll Log", rolls, 1,
 			ATTACK_ROLLS),
-		Box ("Combat information", mode + " Combat Log", "The log shows critical hits, saving throws and other combat data %s." % when, 1),
-		Box ("Enemy actions", mode + " Enemy Action Log", "The log tells what an enemy does %s, for example %s. This does not change the lines of damage and conditions." % (when, actions), 1),
+		Box (T (2001), mode + " Combat Log", combat, 1),
+		Box (T (2002), mode + " Enemy Action Log", actions, 1),
 	]
 
 def _Loot (label, variable, help, default, low, high, step, unit):
-	return Slider (label, variable, help, default, low, high, step, show = lambda value: "%d %s" % (value, unit))
+	"""unit: the number of the text for the value"""
+	return Slider (label, variable, help, default, low, high, step, show = lambda value: T (unit, value))
 
-DIFFICULTIES = ("Easy", "Normal", "Core rules", "Hard", "Insane")
-ATTACK_ROLLS = ((1, "THAC0"), (2, "D20"), (0, "Off"))
-SOUND_FREQUENCY = ((3, "Always"), (2, "Seldom"), (1, "Never"))
+FEET, PERCENT, GOLD_PER_POUND, TIMES = 2227, 2228, 2229, 2230 # a number with its unit
+DIFFICULTIES = (T (2003), T (2004), T (2005), T (2006), T (2007))
+ATTACK_ROLLS = ((1, T (2008)), (2, "D20"), (0, T (2009)))
+SOUND_FREQUENCY = ((3, T (2010)), (2, T (2011)), (1, T (2012)))
 
 def Sections ():
 	"""The sections of the window: (name, settings). The help texts have the present keys."""
@@ -169,129 +174,133 @@ def Sections ():
 	noThreat = lambda: GemRB.GetVar ("TB Opportunity Attacks") == 0
 
 	general = [
-		Slider ("Difficulty", "Difficulty Level", "Strength of enemies and damage to the party.", 2, 0, 4, 1,
+		Slider (T (2013), "Difficulty Level", T (2014), 2, 0, 4, 1,
 			show = lambda value: DIFFICULTIES[min (4, max (0, value))], locked = lambda: GemRB.GetVar ("Nightmare Mode") == 1),
-		Box ("Rest until healed", "Heal Party on Rest", "A rest continues until the party is healed."),
-		Slider ("Tooltip delay", "Tooltips", "Time before a tooltip shows. At the right end, no tooltip shows.", 50, 0, 100, 10,
+		Box (T (2015), "Heal Party on Rest", T (2016)),
+		Slider (T (2017), "Tooltips", T (2018), 50, 0, 100, 10,
 			apply = lambda: GemRB.UpdateTooltipDelay ()),
-		Box ("Keys on tooltips", "Hotkeys On Tooltips", "A tooltip also shows the key of the button.", 1),
+		Box (T (2019), "Hotkeys On Tooltips", T (2020), 1),
 	]
 	view = [
-		Slider ("Mouse scroll speed", "Mouse Scroll Speed", "Speed of the map at the edge of the screen.", 15, 0, 50, 5,
+		Slider (T (2021), "Mouse Scroll Speed", T (2022), 15, 0, 50, 5,
 			apply = lambda: GemRB.SetMouseScrollSpeed (GemRB.GetVar ("Mouse Scroll Speed"))),
-		Slider ("Key scroll speed", "Keyboard Scroll Speed", "Speed of the map with the scroll keys.", 64, 0, 64, 4),
-		Bit ("Stop scroll on focus loss", gui, GE_UNFOCUS_STOPS_SCROLLING, "The map stops when the mouse leaves the game window.", 1),
-		Box ("Smooth zooming", "Smooth Zooming", "The mouse wheel and the keys %s and %s change the size of the map." % zoom, 1),
-		Slider ("Circle markers", "GUI Feedback Level", "How many creatures have a coloured circle at their feet.", 5, 1, 6, 1),
-		Box ("Group infravision", "Infravision", "One character with infravision is enough for the red night view.", 1),
-		Box ("Dither always", "Always Dither", "A creature behind a wall always shows through the wall."),
-		Box ("Weather", "Weather", "Rain, snow and lightning show on the map.", 1),
+		Slider (T (2023), "Keyboard Scroll Speed", T (2024), 64, 0, 64, 4),
+		Bit (T (2025), gui, GE_UNFOCUS_STOPS_SCROLLING, T (2026), 1),
+		Box (T (2027), "Smooth Zooming", T (2028, *zoom), 1),
+		Slider (T (2029), "GUI Feedback Level", T (2030), 5, 1, 6, 1),
+		Box (T (2031), "Infravision", T (2032), 1),
+		Box (T (2033), "Always Dither", T (2034)),
+		Box (T (2035), "Weather", T (2036), 1),
 	]
 	party = [
-		Bit ("Identify on transfer", gui, GE_TRY_IDENTIFY_ON_TRANSFER, "The game tries to identify an item when you move it.", 1),
-		Bit ("Remember identified", gui, GE_PERSISTENT_IDENTIFICATION, "An item of a known kind is identified at once.", 1),
-		Bit ("Open bags directly", gui, GE_ALWAYS_OPEN_CONTAINER_ITEMS, "A bag opens its item list at once.", 1),
-		Bit ("Grey empty containers", gui, GE_CONTAINERS, "An empty chest has a grey outline.", 1),
-		Bit ("Mark new scrolls", gui, GE_MARK_SCROLLS, "A scroll that you can learn has an outline.", 1),
-		Box ("Always run", "Always Run", "Characters run and do not walk."),
+		Bit (T (2037), gui, GE_TRY_IDENTIFY_ON_TRANSFER, T (2038), 1),
+		Bit (T (2039), gui, GE_PERSISTENT_IDENTIFICATION, T (2040), 1),
+		Bit (T (2041), gui, GE_ALWAYS_OPEN_CONTAINER_ITEMS, T (2042), 1),
+		Bit (T (2043), gui, GE_CONTAINERS, T (2044), 1),
+		Bit (T (2045), gui, GE_MARK_SCROLLS, T (2046), 1),
+		Box (T (2047), "Always Run", T (2048)),
 	]
-	lootSection = _Group ("Loot", [
-		Box ("Enhanced Loot", "Always Enhanced Loot", "The golden loot circle shows with the mouse on a body or an item. The key %s shows it also without this." % loot),
-		_Loot ("Loot circle radius", "Loot Circle Radius", "Size of the loot circle, 5 to 20 feet.", 10, 5, 20, 1, "feet"),
-		_Loot ("Circle transparency", "Loot Circle Transparency", "How clearly the ground shows through the circle.", 80, 50, 100, 5, "%"),
-		Box ("Animated loot circle", "Animated Loot Circle", "The border of the circle turns slowly.", 1),
-		_Loot ("Valuables from", "Loot Valuables Ratio", "Take Valuables takes items with this value for each pound, or more.", 5, 1, 50, 1, "gp/lb"),
-		Box ("Loot preview", "Loot Distribution Preview", "Faint pictures show which backpack slots get the items.", 1),
-	]) + _Group ("Trading", [
-		Box ("Enhanced trading", "Enhanced Trading", "The trade window shows the goods of the merchant and the backpacks of the full party.", 1),
-		_Loot ("Trade Highlight Opacity", "Trade Highlight Opacity", "How strong the highlight of an item for purchase or sale shows.", 25, 10, 50, 5, "%"),
+	lootSection = _Group (T (2049), [
+		Box (T (2050), "Always Enhanced Loot", T (2051, *loot)),
+		_Loot (T (2052), "Loot Circle Radius", T (2053), 10, 5, 20, 1, FEET),
+		_Loot (T (2054), "Loot Circle Transparency", T (2055), 80, 50, 100, 5, PERCENT),
+		Box (T (2056), "Animated Loot Circle", T (2057), 1),
+		_Loot (T (2058), "Loot Valuables Ratio", T (2059), 5, 1, 50, 1, GOLD_PER_POUND),
+		Box (T (2060), "Loot Distribution Preview", T (2061), 1),
+	]) + _Group (T (2062), [
+		Box (T (2063), "Enhanced Trading", T (2064), 1),
+		_Loot (T (2065), "Trade Highlight Opacity", T (2066), 25, 10, 50, 5, PERCENT),
 	])
 	rules = [
-		Choice ("Opportunity attacks", "TB Opportunity Attacks", "A free attack of an enemy in reach. Walking: only if you walk away. All: also if you cast, shoot or use a wand or a scroll. For both sides.", 2,
-			((0, "Off"), (1, "Walking"), (2, "All"))),
-		Choice ("Turn order", "TB Turn Order", "One roll: the order stays for the full fight. Each round: all creatures roll again at the start of a round.", 0,
-			((0, "One roll"), (1, "Each round"))),
-		Choice ("Quick items", "TB Quick Items", "Items that cost only the quick action. Potions: a scroll or a wand costs the action, as a spell. None: all items cost the action.", 1,
-			((0, "None"), (1, "Potions"), (2, "All"))),
-		Choice ("A hit stops a spell", "TB Spell Hit", "A creature that is hit while it casts loses the spell. By a roll: more damage and a higher spell level make this more likely.", 0,
-			((0, "Always"), (1, "By a roll"))),
-		Choice ("Backpack and loot", "TB Free Backpack", "Costs action: in a fight, equipment, loot and gifts to a friend use the action. Free: they cost nothing in your own turn.", 0,
-			((0, "Costs action"), (1, "Free"))),
+		Choice (T (2067), "TB Opportunity Attacks", T (2068), 2,
+			((0, T (2009)), (1, T (2069)), (2, T (2070)))),
+		Choice (T (2071), "TB Turn Order", T (2072), 0,
+			((0, T (2073)), (1, T (2074)))),
+		Choice (T (2075), "TB Quick Items", T (2076), 1,
+			((0, T (2077)), (1, T (2078)), (2, T (2079)))),
+		Choice (T (2080), "TB Spell Hit", T (2081), 0,
+			((0, T (2082)), (1, T (2083)))),
+		Choice (T (2084), "TB Free Backpack", T (2085), 0,
+			((0, T (2086)), (1, T (2087)))),
 	]
 	# the values in the order of the rules
-	ruleSet = RuleSet ("Rule set", "Sets the five rules below. Standard: the rules of bgturn. Custom: you changed a rule yourself.", rules,
-		(("Standard", (2, 0, 1, 0, 0)), ("Strict AD&D", (1, 1, 0, 0, 0)), ("Relaxed", (1, 0, 2, 1, 1))), "Custom")
-	mode = Box ("Turn-based fights", "TB Fights", "Fights use turns. Off: fights run in real time. The key %s also changes this." % KeyActions.TextOf (("TB_MODE", "Enter")), 1)
-	fight = _Group ("Rules", [mode, ruleSet] + rules) + _Group ("Enemies", [
-		Choice ("Enemy skill", "TB Enemy Skill", "How well enemies fight. They get no extra strength and no extra knowledge. A stupid monster stays stupid.", 1,
-			((0, "Simple"), (1, "Normal"), (2, "Ruthless"))),
-		Slider ("Movement speed", "TB Enemy Movement Speed", "How fast enemies walk in their turns. They do not walk farther.", 100, 100, 400, 50,
-			show = lambda value: "%gx" % (value / 100.0)),
-	]) + _Group ("View", [
-		Choice ("Camera follows turn", "Camera Follows Turn", "The camera moves to the creature that has the turn. Enemies: only for the turns of enemies.", 1,
-			((0, "Off"), (2, "Enemies"), (1, "All"))),
-		Choice ("Camera speed", "TB Camera Speed", "How fast the camera moves to the next creature.", 1,
-			((0, "Slow"), (1, "Normal"), (2, "Fast"), (3, "At once"))),
-		Box ("Show spell areas", "Show Spell Areas", "The area of a spell or a weapon shows while you select the target. Clouds have a border.", 1),
-		Box ("Fancy spell areas", "Fancy Spell Area Effect", "Slow waves of colour fill the area of a spell."),
-		Box ("Full lightning path", "Show Lightning Bolt full path", "The full way of a lightning bolt shows, with each bounce."),
-		Choice ("Threat range", "TB Threat Range", "A red circle shows how far a creature can make opportunity attacks. On hover: only with the mouse on the creature or on its portrait.", 2,
-			((2, "On"), (1, "On hover"), (0, "Off")), hidden = noThreat),
-		Slider ("Threat range opacity", "TB Threat Range Opacity", "How strong the red colour of the circle and of its border is.", 20, 5, 50, 5,
-			show = lambda value: "%d %%" % max (5, value), hidden = noThreat),
-	]) + _Group ("Messages", _ModeMessages ("TB", "in a turn-based fight", "an attack, a spell or a retreat") + [
-		Choice ("Saving throws", "TB Saving Throw Log", "The saving throws of a turn-based fight in the log. Result: only saved or failed. Numbers: also the roll and the necessary number.", 2,
-			((0, "Off"), (1, "Result"), (2, "Numbers"))),
-		Box ("Round messages", "TB Round Log", "The log shows the start of each round, who has the first turn, and the environment phase.", 1),
+	ruleSet = RuleSet (T (2088), T (2089), rules,
+		((T (2090), (2, 0, 1, 0, 0)), (T (2091), (1, 1, 0, 0, 0)), (T (2092), (1, 0, 2, 1, 1))), T (2093))
+	mode = Box (T (2094), "TB Fights", T (2095, *KeyActions.TextOf (("TB_MODE", "Enter"))), 1)
+	fight = _Group (T (2096), [mode, ruleSet] + rules) + _Group (T (2097), [
+		Choice (T (2098), "TB Enemy Skill", T (2099), 1,
+			((0, T (2100)), (1, T (2101)), (2, T (2102)))),
+		Slider (T (2103), "TB Enemy Movement Speed", T (2104), 100, 100, 400, 50,
+			show = lambda value: T (TIMES, "%g" % (value / 100.0))),
+	]) + _Group (T (2105), [
+		Choice (T (2106), "Camera Follows Turn", T (2107), 1,
+			((0, T (2009)), (2, T (2108)), (1, T (2109)))),
+		Choice (T (2110), "TB Camera Speed", T (2111), 1,
+			((0, T (2112)), (1, T (2113)), (2, T (2114)), (3, T (2115)))),
+		Box (T (2116), "Show Spell Areas", T (2117), 1),
+		Box (T (2118), "Fancy Spell Area Effect", T (2119)),
+		Box (T (2120), "Show Lightning Bolt full path", T (2121)),
+		Choice (T (2122), "TB Threat Range", T (2123), 2,
+			((2, T (2124)), (1, T (2125)), (0, T (2009))), hidden = noThreat),
+		Slider (T (2126), "TB Threat Range Opacity", T (2127), 20, 5, 50, 5,
+			show = lambda value: T (PERCENT, max (5, value)), hidden = noThreat),
+	]) + _Group (T (2128), _ModeMessages ("TB", T (2129),
+		T (2130),
+		T (2131)) + [
+		Choice (T (2132), "TB Saving Throw Log", T (2133), 2,
+			((0, T (2009)), (1, T (2134)), (2, T (2135)))),
+		Box (T (2136), "TB Round Log", T (2137), 1),
 	])
 	pause = [
-		Box ("Centre on character", "Auto Pause Center", "The view moves to the character that caused the pause.", 1),
-	] + [Bit (label, ap, bit, "Pause when %s." % text) for label, bit, text in (
-		("Character hit", 4, "a character is hit"), ("Character injured", 8, "a character is badly injured"),
-		("Character dies", 16, "a character dies"), ("Character attacked", 2, "a character is attacked"),
-		("Weapon unusable", 1, "a weapon cannot be used"), ("Target gone", 32, "the target of a character is destroyed"),
-		("End of round", 64, "a round ends"), ("Enemy sighted", 128, "the party sees an enemy"),
-		("Spell cast", 512, "a spell is cast"), ("Trap found", 256, "a trap is found"))]
+		Box (T (2138), "Auto Pause Center", T (2139), 1),
+	] + [Bit (label, ap, bit, text) for label, bit, text in (
+		(T (2140), 4, T (2141)), (T (2142), 8, T (2143)),
+		(T (2144), 16, T (2145)), (T (2146), 2, T (2147)),
+		(T (2148), 1, T (2149)), (T (2150), 32, T (2151)),
+		(T (2152), 64, T (2153)), (T (2154), 128, T (2155)),
+		(T (2156), 512, T (2157)), (T (2158), 256, T (2159)))]
 	talk = [
-		Slider ("Log text size", "Log Font Size", "Size of the text in the log and in dialogues. Smaller text shows more lines.", 13, 10, 16, 1,
+		Slider (T (2160), "Log Font Size", T (2161), 13, 10, 16, 1,
 			show = str, available = _Has ("Sharp Fonts Set"), apply = _LogFont),
-		Box ("Subtitles", "Subtitles", "Spoken lines of characters also show as text."),
-		Bit ("State changes", log, 8, "The log shows conditions, for example asleep or poisoned.", 1),
-		Bit ("Selection text", log, 16, "The text of a selected character shows.", 1),
-		Bit ("Other messages", log, 32, "Experience points, gold and other messages.", 1),
-		Box ("Hit points over heads", "HP Over Head", "The hit points of party members show above them."),
-	] + _Group ("Real time with pause", _ModeMessages ("RT", "in real time", "an attack or a spell"))
+		Box (T (2162), "Subtitles", T (2163)),
+		Bit (T (2164), log, 8, T (2165), 1),
+		Bit (T (2166), log, 16, T (2167), 1),
+		Bit (T (2168), log, 32, T (2169), 1),
+		Box (T (2170), "HP Over Head", T (2171)),
+	] + _Group (T (2172), _ModeMessages ("RT", T (2173),
+		T (2174),
+		T (2175)))
 	graphics = [
-		Box ("Full screen", "Full Screen", "The game uses the full screen.", None,
+		Box (T (2176), "Full Screen", T (2177), None,
 			apply = lambda: GemRB.SetFullScreen (GemRB.GetVar ("Full Screen"))),
-		Slider ("Brightness", "Brightness Correction", "Makes the picture lighter or darker.", 0, 0, 40, 4, apply = _Gamma),
-		Slider ("Contrast", "Gamma Correction", "Changes the contrast of the picture.", 0, 0, 5, 1, apply = _Gamma),
-		Box ("High Resolution GUI", "High Resolution GUI", "Sharp pictures and texts for a large screen. Off: the classic GUI. A change works after a restart of the game.", 1,
+		Slider (T (2178), "Brightness Correction", T (2179), 0, 0, 40, 4, apply = _Gamma),
+		Slider (T (2180), "Gamma Correction", T (2181), 0, 0, 5, 1, apply = _Gamma),
+		Box (T (2182), "High Resolution GUI", T (2183), 1,
 			available = _Has ("High Resolution GUI Set")),
-		Box ("Enhanced graphics", "Enhanced Graphics", "Painted night scenes with lit windows, lamps and candles.", 1,
+		Box (T (2184), "Enhanced Graphics", T (2185), 1,
 			available = _Has ("Enhanced Graphics Set"), apply = lambda: GemRB.SelectAreaGraphics (GemRB.GetVar ("Enhanced Graphics"))),
-		Box ("Improved icons", "Improved Icons", "Improved icons for spells, scrolls and items.", 1,
+		Box (T (2186), "Improved Icons", T (2187), 1,
 			available = _Has ("Improved Icons Set"), apply = lambda: GemRB.SelectIconSet (GemRB.GetVar ("Improved Icons"))),
-		Choice ("AI portraits", "Monster Portraits", "Painted portraits (made with AI) for creatures without a portrait.", 0,
-			((0, "Off"), (1, "Natural"), (2, "Vivid")), available = _Has ("Monster Portraits Set"), apply = _Portraits),
-		Box ("Transparent shadows", "Translucent Shadows", "Creatures have soft, transparent shadows."),
-		Box ("Gore", "Gore", "Creatures can burst into pieces."),
-		Box ("Screen shake", "Critical Hit Screen Shake", "The screen shakes on a critical hit.", 1),
+		Choice (T (2188), "Monster Portraits", T (2189), 0,
+			((0, T (2009)), (1, T (2190)), (2, T (2191))), available = _Has ("Monster Portraits Set"), apply = _Portraits),
+		Box (T (2192), "Translucent Shadows", T (2193)),
+		Box (T (2194), "Gore", T (2195)),
+		Box (T (2196), "Critical Hit Screen Shake", T (2197), 1),
 	]
 	sound = [
-		_Volume ("Ambient volume", "Volume Ambients", "Wind, water, birds and other sounds of a place.", _Ambient),
-		_Volume ("Effects volume", "Volume SFX", "Weapons, spells, doors."),
-		_Volume ("Voice volume", "Volume Voices", "Spoken lines."),
-		_Volume ("Music volume", "Volume Music", "Music.", _Music),
-		_Volume ("Movie volume", "Volume Movie", "Sound of the movies."),
-		Box ("Environmental audio", "Environmental Audio", "Sound effects of the room, for example an echo in a cave.", 1),
-		Box ("Battle cries", "Attack Sounds", "Characters shout when they attack.", 1),
-		Box ("Footsteps", "Footsteps", "Characters make sounds when they walk.", 1),
-		Choice ("Command sounds", "Command Sounds Frequency", "How often a character answers an order.", 2, SOUND_FREQUENCY),
-		Choice ("Selection sounds", "Selection Sounds Frequency", "How often a character speaks when you select it.", 2, SOUND_FREQUENCY),
+		_Volume (T (2198), "Volume Ambients", T (2199), _Ambient),
+		_Volume (T (2200), "Volume SFX", T (2201)),
+		_Volume (T (2202), "Volume Voices", T (2203)),
+		_Volume (T (2204), "Volume Music", T (2205), _Music),
+		_Volume (T (2206), "Volume Movie", T (2207)),
+		Box (T (2208), "Environmental Audio", T (2209), 1),
+		Box (T (2210), "Attack Sounds", T (2211), 1),
+		Box (T (2212), "Footsteps", T (2213), 1),
+		Choice (T (2214), "Command Sounds Frequency", T (2215), 2, SOUND_FREQUENCY),
+		Choice (T (2216), "Selection Sounds Frequency", T (2217), 2, SOUND_FREQUENCY),
 	]
 
-	sections = (("General", general), ("View & Map", view), ("Party & Items", party), ("Loot & Trading", lootSection),
-		("Turn Based Combat", fight), ("Real time with pause", pause), ("Dialogue & Messages", talk),
-		("Graphics", graphics), ("Sound", sound))
+	sections = ((T (2218), general), (T (2219), view), (T (2220), party), (T (2221), lootSection),
+		(T (2222), fight), (T (2223), pause), (T (2224), talk),
+		(T (2225), graphics), (T (2226), sound))
 	return [(name, [setting for setting in settings if not setting.available or setting.available ()]) for name, settings in sections]

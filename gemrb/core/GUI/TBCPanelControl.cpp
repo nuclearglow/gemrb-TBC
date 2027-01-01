@@ -36,6 +36,7 @@
 #include "GUI/TextSystem/Font.h"
 #include "Scriptable/Actor.h"
 #include "Strings/StringConversion.h"
+#include "Strings/Translation.h"
 #include "Tactics/Awareness.h"
 #include "Video/Video.h"
 
@@ -1060,7 +1061,7 @@ namespace {
 			art.ring = MakeRing(art, 1);
 			const int density = VideoDriver->GuiDensity();
 			if (density > 1) art.ring->SetEnlarged(MakeRing(art, density));
-			art.word = MakeText(art, u"ROUND", art.wordInk);
+			art.word = MakeText(art, Translate(1175), art.wordInk);
 		}
 		if (art.numberRound != core->tbcManager.roundTurnBased) {
 			art.numberRound = core->tbcManager.roundTurnBased;
@@ -1075,7 +1076,7 @@ namespace {
 			// a font with more pixels
 			const int height = art.round->LineHeight;
 			constexpr ieByte align = IE_FONT_ALIGN_CENTER | IE_FONT_ALIGN_MIDDLE | IE_FONT_SINGLE_LINE;
-			art.round->Print(Region(cell.x, cy - height - 1, RING_D, height), u"ROUND", align);
+			art.round->Print(Region(cell.x, cy - height - 1, RING_D, height), Translate(1175), align);
 			art.round->Print(Region(cell.x, cy + 1, RING_D, height), RoundNumber(), align);
 			return;
 		}
@@ -1083,7 +1084,7 @@ namespace {
 			// no palette for the small text: the font at its size
 			ieByte align = IE_FONT_ALIGN_CENTER | IE_FONT_ALIGN_MIDDLE;
 			int lineH = art.big->LineHeight;
-			art.big->Print(Region(cell.x, cy - lineH, cell.w, lineH), u"ROUND", align);
+			art.big->Print(Region(cell.x, cy - lineH, cell.w, lineH), Translate(1175), align);
 			art.big->Print(Region(cell.x, cy, cell.w, lineH), RoundNumber(), align);
 			return;
 		}

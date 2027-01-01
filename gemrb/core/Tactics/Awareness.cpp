@@ -20,6 +20,7 @@
 
 #include "GameScript/GSUtils.h"
 #include "Scriptable/Actor.h"
+#include "Strings/Translation.h"
 
 #include <map>
 #include <set>
@@ -71,9 +72,9 @@ namespace {
 		if (TBXEnabled()) TBXLog(fmt::format("NOTICE roll={} needs={} {}", roll, needs, TBXActor(observer)));
 		if (roll < needs) return false;
 		if (SaveLogLevel() == SaveLog::Numbers) {
-			SayAction(observer, fmt::format(u"notices an invisible creature: Save vs Spell {}, needs {}.", roll, needs));
+			SayAction(observer, Translate(1130, roll, needs));
 		} else {
-			SayAction(observer, u"notices an invisible creature.");
+			SayAction(observer, Translate(1129));
 		}
 		return true;
 	}
@@ -301,7 +302,7 @@ void Shout(Actor* actor)
 		if (!WithinAudibleRange(actor, other->Pos)) continue;
 		heard = Alert(other, place) || heard;
 	}
-	if (heard) SayAction(actor, u"shouts for help.");
+	if (heard) SayAction(actor, Translate(1128));
 }
 
 bool IsAware(const Actor* actor)

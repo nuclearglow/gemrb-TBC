@@ -37,6 +37,10 @@ GameType=auto
 # Setting ignored for EE games.
 # Encoding=default
 
+# Language of the text that bgturn adds: the name of a file in unhardcoded/shared/text/ without ".tra".
+# A text that is missing in the file is English.
+# Language=en
+
 ###############################################################################
 #  Video Parameters                                                           #
 ###############################################################################

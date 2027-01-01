@@ -68,6 +68,7 @@ struct CoreSettings {
 	std::string GameProfile = "gemrb";
 	std::string GameType = "auto";
 	std::string Encoding = "default";
+	std::string Language = "en"; // of the text of bgturn: unhardcoded/shared/text/<language>.tra
 
 	int GamepadSupport = 1;
 	int GamepadPointerSpeed = 10;

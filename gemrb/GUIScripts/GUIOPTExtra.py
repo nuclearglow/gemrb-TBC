@@ -13,6 +13,8 @@ import GUIOPTControls
 import KeyActions
 from GUIDefines import *
 
+T = GemRB.Translate
+
 ScreenW = GemRB.GetSystemVariable (SV_WIDTH)
 ScreenH = GemRB.GetSystemVariable (SV_HEIGHT)
 
@@ -385,12 +387,12 @@ def AddSlot9 (Window, controlIDs):
 def OpenGUIEnhancementsWindow ():
 	title = [
 		"",
-		"New color for empty containers",
-		"Autoidentify on item transfer",
-		"Open bag contents directly",
-		"Stop scrolling on focus loss",
-		"Outline learnable scrolls",
-		"Remember already identified items",
+		T (4000),
+		T (4001),
+		T (4002),
+		T (4003),
+		T (4004),
+		T (4005),
 		"",
 		"",
 		"",
@@ -399,13 +401,13 @@ def OpenGUIEnhancementsWindow ():
 	]
 
 	desc = [
-		"Here you can toggle various little improvements over the originals.",
-		"Chests, stashes and other containers will be drawn in grey when highlighted instead of the default color. This makes it easy to distinguish those you have already fully looted.",
-		"When moving items between pcs or containers, plus when opening an item description, try autoidentifying the item first to save a few clicks. It's still based on lore.",
-		"Skip displaying the bag/quiver/ammo belt description window and open their item list immediately instead.",
-		"When the mouse leaves the GemRB window, stop any area scrolling that was triggered near the border.",
-		"Lightly outline inventory slots with spell scrolls that can still be learned from.",
-		"Within the same session, remember any items that were identified. This means that if another of its kind is found, it will be autoidentified. And if you already have several copies, only identifying one is needed.",
+		T (4006),
+		T (4007),
+		T (4008),
+		T (4009),
+		T (4010),
+		T (4011),
+		T (4012),
 		"",
 		"",
 		"",
@@ -429,7 +431,7 @@ def OpenGUIEnhancementsWindow ():
 	Window.SetFlags (WF_BORDERLESS, OP_OR)
 
 	Title = Window.GetControl (-1 + 0x10000000)
-	titleText = "GemRB GUI enhancements"
+	titleText = T (4013)
 	if GameCheck.IsPST () or GameCheck.IsBG1():
 		titleText = titleText.upper()
 	Title.SetText (titleText)
@@ -451,33 +453,33 @@ def OpenGUIEnhancementsWindow ():
 	# The slot 11 is above the first row. The slot 12 is new: it goes to the right of the slot 11.
 	optional = []
 	if GemRB.GetVar ("High Resolution GUI Set"):
-		guiText = "Show sharp pictures and texts on a large screen. Clear the box to show the classic GUI. A change works after a restart of the game."
-		optional.append (("High Resolution GUI", guiText, 'High Resolution GUI', None))
+		guiText = T (4014)
+		optional.append ((T (4027), guiText, 'High Resolution GUI', None))
 	if GemRB.GetVar ("Improved Icons Set"):
-		iconText = "Show the improved icons for spells, scrolls and items. Clear the box to show the original icons. The change shows at once."
+		iconText = T (4015)
 		def SelectIconSet ():
 			GemRB.GetView ("OPTHELP").SetText (iconText)
 			GemRB.SelectIconSet (GemRB.GetVar ("Improved Icons"))
-		optional.append (("Improved icons", iconText, 'Improved Icons', SelectIconSet))
+		optional.append ((T (4028), iconText, 'Improved Icons', SelectIconSet))
 	if GemRB.GetVar ("Enhanced Graphics Set"):
-		graphicsText = "Show the enhanced area pictures: painted night scenes with lit windows, lamps and candles. Clear the box to show the original area pictures. The change shows at once."
+		graphicsText = T (4016)
 		def SelectAreaGraphics ():
 			GemRB.GetView ("OPTHELP").SetText (graphicsText)
 			GemRB.SelectAreaGraphics (GemRB.GetVar ("Enhanced Graphics"))
-		optional.append (("Enhanced graphics", graphicsText, 'Enhanced Graphics', SelectAreaGraphics))
+		optional.append ((T (4029), graphicsText, 'Enhanced Graphics', SelectAreaGraphics))
 	# the box of the portraits has three states: it has its own handler and no variable of a checkbox
 	portraitSlot = None
-	portraitNames = ("Off", "Natural", "Vivid")
+	portraitNames = (T (4020), T (4021), T (4022))
 	portraitTexts = (
-		"Painted portraits (made with AI) are off: monsters show their animation. Click for the look Natural.",
-		"Natural: painted portraits (made with AI) for creatures without a portrait, with soft light. Click for the look Vivid.",
-		"Vivid: painted portraits (made with AI) with stronger colors and a darker background. Click to turn the portraits off.")
+		T (4023),
+		T (4024),
+		T (4025))
 	def PortraitChoice ():
 		value = GemRB.GetVar ("Monster Portraits") or 0
 		return value if value < len (portraitNames) else 1
 	def ShowPortraitChoice ():
 		choice = PortraitChoice ()
-		name = "AI Portraits: " + portraitNames[choice]
+		name = T (4026, portraitNames[choice])
 		button = Window.GetControl (controlIDs[portraitSlot])
 		button.SetState (IE_GUI_BUTTON_SELECTED if choice else IE_GUI_BUTTON_UNPRESSED)
 		label = Window.GetControl (labels[portraitSlot] + 0x10000000)
@@ -490,28 +492,28 @@ def OpenGUIEnhancementsWindow ():
 		GemRB.GetView ("OPTHELP").SetText (portraitTexts[PortraitChoice ()])
 		GemRB.RefreshLanePictures ()
 	if GemRB.GetVar ("Monster Portraits Set"):
-		optional.append (("AI Portraits: " + portraitNames[PortraitChoice ()], portraitTexts[PortraitChoice ()], None, CyclePortraits))
+		optional.append ((T (4026, portraitNames[PortraitChoice ()]), portraitTexts[PortraitChoice ()], None, CyclePortraits))
 	if GameCheck.IsPST ():
 		optional = []
-	fancyText = "Fill the area of a spell with slow waves of color while you select the target. Clear the box to show a soft fill with a bright border. The change shows at once."
+	fancyText = T (4017)
 	if GameCheck.IsBG1 () and optional:
 		AddSlot9 (Window, controlIDs)
 	free = [slot for slot in ("7", "8", "9", "10", "11") if controlIDs.get (slot) and Window.GetControl (controlIDs[slot])]
 	if "11" in free:
 		free += ["12", "13"]
 	# these entries always show, also in a window with few slots
-	optional.insert (max (len (free) - 2, 0), ("Fancy Spell Area Effect", fancyText, 'Fancy Spell Area Effect', None))
+	optional.insert (max (len (free) - 2, 0), (T (4030), fancyText, 'Fancy Spell Area Effect', None))
 	if len (free) > 1:
-		zoomText = "Zoom the area with the mouse wheel, or with the keys %s and %s. The key %s and a click with the mouse wheel show 100%%. Clear the box to show always 100%%. The change shows at once." % KeyActions.TextOf (("ZOOM_IN", "Page Up"), ("ZOOM_OUT", "Page Down"), ("ZOOM_RESET", "Home"))
-		optional.insert (len (free) - 1, ("Smooth Zooming", zoomText, 'Smooth Zooming', None))
+		zoomText = T (4034, *KeyActions.TextOf (("ZOOM_IN", "Page Up"), ("ZOOM_OUT", "Page Down"), ("ZOOM_RESET", "Home")))
+		optional.insert (len (free) - 1, (T (4031), zoomText, 'Smooth Zooming', None))
 	# in BG1 the bolt has no line and does not bounce
 	if not GameCheck.IsBG1 ():
-		boltText = "Show the full way of a lightning bolt while you select the target, with each bounce from a wall. Clear the box to show the bolt only to the first wall. The bolt always bounces. The change shows at once."
-		optional.append (("Show Lightning Bolt full path", boltText, 'Show Lightning Bolt full path', None))
+		boltText = T (4018)
+		optional.append ((T (4032), boltText, 'Show Lightning Bolt full path', None))
 	# the last entry: a window with few slots does not show it
-	cameraText = "In a turn-based fight, the camera glides to the creature whose turn it is. Clear the box to keep the camera where you put it. The change shows at once."
+	cameraText = T (4019)
 	if not GameCheck.IsPST ():
-		optional.append (("Camera Follows Turn", cameraText, 'Camera Follows Turn', None))
+		optional.append ((T (4033), cameraText, 'Camera Follows Turn', None))
 	slots = tuple (free[:len(optional)])
 	if "12" in slots:
 		AddSlot12 (Window, controlIDs)
@@ -575,7 +577,7 @@ def AddLootButton (Window, helpID):
 	button = Window.CreateButton (LOOT_BUTTON, *place)
 	button.SetSprites (bam, cycle, *frames)
 	button.SetFont ("STONESML")
-	button.SetText ("LOOT")
+	button.SetText (T (4035).upper ())
 	button.OnPress (OpenLootOptionsWindow)
 
 PREVIEW_BOX = 51
@@ -586,18 +588,18 @@ def OpenLootOptionsWindow ():
 	GemRB.GetView ("SUB_WIN", 1).Close ()
 	names = ("Always Enhanced Loot", "Loot Circle Radius", "Loot Circle Transparency", "Animated Loot Circle", "Loot Valuables Ratio", "Loot Distribution Preview")
 	old = [GemRB.GetVar (name) for name in names]
-	alwaysText = "Enhanced Loot: the golden circle shows when the mouse is on a body or on an item on the ground, and there is more loot in the circle. A click opens the window for all loot in the circle. The loot key shows the circle also without this option. Not in a turn-based fight.\nDefault Value: off."
-	radiusText = "Loot Circle Radius: the size of the golden circle, from 5 to 20 feet. The game loots all bodies and items in this circle.\nDefault Value: 10 feet."
-	clearText = "Loot Circle Transparency: how clearly the ground shows through the golden circle, from 50 to 100 percent. A small value makes the circle more solid. With 100 percent, the game shows only the border of the circle.\nDefault Value: 80 percent."
-	ratioText = "Take Valuables from: the button Take Valuables takes an item with this value or more in gold for each pound, from 1 to 50. It always takes gold, ammunition (arrows, bolts and bullets), quest items and items that are not identified.\nDefault Value: 5 gold per lb."
-	previewText = "Loot Distribution Preview: with the mouse on Take All or Take Valuables, faint pictures show which backpack slots get the items. The golden slots, the warning, the new gold and the new weights always show.\nDefault Value: on."
-	animatedText = "Animated Loot Circle: the border of the golden circle is a dashed line that turns slowly, also while the game is paused. Clear the box to show a thin full line.\nDefault Value: on."
+	alwaysText = T (4036)
+	radiusText = T (4037)
+	clearText = T (4038)
+	ratioText = T (4039)
+	previewText = T (4040)
+	animatedText = T (4041)
 
 	Window = GemRB.LoadWindow (7, "GUIOPT")
 	Window.AddAlias ("SUB_WIN", 1)
 	Window.SetFlags (WF_BORDERLESS, OP_OR)
 	Window.SetBackground ("GOPSNDSB")
-	Window.GetControl (0x0fffffff).SetText ("LOOT" if GameCheck.IsBG1 () else "Loot")
+	Window.GetControl (0x0fffffff).SetText (T (4035).upper () if GameCheck.IsBG1 () else T (4035))
 	# control, name button, name label
 	used = ((26, 28, 26), (1, 16, 10), (2, 17, 11), (ANIMATED_BOX, 20, 22), (3, 18, 12), (PREVIEW_BOX, 19, 13))
 	for control in (4, 22, 13):
@@ -626,7 +628,7 @@ def OpenLootOptionsWindow ():
 		for name in (button, label + 0x10000000):
 			Window.GetControl (name).SetFrame ({ 'x' : left, 'y' : y, 'w' : width, 'h' : 30 })
 
-	help = GUIOPTControls.OptHelpText (14, "Hold the loot key %s: a golden circle shows the loot around the mouse. A click opens the window for all of it." % KeyActions.TextOf (("LOOT", "V")))
+	help = GUIOPTControls.OptHelpText (14, T (4042, *KeyActions.TextOf (("LOOT", "V"))))
 
 	def Close (cancel):
 		if cancel:
@@ -640,13 +642,14 @@ def OpenLootOptionsWindow ():
 	GUIOPTControls.OptDone (lambda: Close (False), 24)
 	GUIOPTControls.OptCancel (lambda: Close (True), 25)
 	GUIOPTControls.OptCheckbox (alwaysText, 26, 28, None, names[0])
-	Window.GetControl (26 + 0x10000000).SetText ("Enhanced Loot")
+	Window.GetControl (26 + 0x10000000).SetText (T (4043))
 	GUIOPTControls.OptCheckbox (animatedText, ANIMATED_BOX, 20, None, names[3])
-	Window.GetControl (22 + 0x10000000).SetText ("Animated Loot Circle")
+	Window.GetControl (22 + 0x10000000).SetText (T (4044))
 	GUIOPTControls.OptCheckbox (previewText, PREVIEW_BOX, 19, None, names[5])
-	Window.GetControl (13 + 0x10000000).SetText ("Loot Distribution Preview")
+	Window.GetControl (13 + 0x10000000).SetText (T (4045))
 
 	def AddSlider (row, low, high, distance, title, unit, text, size = 1, default = None):
+		"""unit: the number of the text for the value"""
 		control, button, label = used[row]
 		name = names[row]
 		position = "Loot Slider %d" % row # a name with more than 32 letters does not work
@@ -658,7 +661,7 @@ def OpenLootOptionsWindow ():
 			value = Window.CreateLabel (60 + row, 390, top + row * step, 100, 30, "NORMAL", "", IE_FONT_ALIGN_LEFT | IE_FONT_ALIGN_MIDDLE | IE_FONT_SINGLE_LINE)
 			value.SetColor ({ 'r' : 255, 'g' : 204, 'b' : 104 })
 		def Show ():
-			number = "%d %s" % (GemRB.GetVar (name), unit)
+			number = T (unit, GemRB.GetVar (name))
 			if value:
 				caption.SetText (title)
 				value.SetText (number)
@@ -679,9 +682,9 @@ def OpenLootOptionsWindow ():
 		GUIOPTControls.OptBuddyLabel (button, None, text, help.Value)
 		Show ()
 
-	AddSlider (1, 5, 20, 7, "Loot Circle Radius", "feet", radiusText)
+	AddSlider (1, 5, 20, 7, T (4046), 4047, radiusText)
 	# the long name has no space in BG1
-	AddSlider (2, 50, 100, 10, "Circle Transparency" if GameCheck.IsBG1 () else "Loot Circle Transparency", "percent", clearText, 5, 80)
-	AddSlider (4, 1, 50, 2, "Take Valuables from", "gold per lb", ratioText)
+	AddSlider (2, 50, 100, 10, T (4048) if GameCheck.IsBG1 () else T (4049), 4050, clearText, 5, 80)
+	AddSlider (4, 1, 50, 2, T (4051), 4052, ratioText)
 
 	Window.ShowModal (MODAL_SHADOW_GRAY)

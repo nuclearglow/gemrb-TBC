@@ -51,6 +51,7 @@
 #include "GameScript/GameScript.h"
 #include "Scriptable/Container.h"
 #include "Streams/FileStream.h"
+#include "Strings/Translation.h"
 #include "System/FileFilters.h"
 #include "Video/Perf.h"
 #include "Video/Video.h"
@@ -439,6 +440,9 @@ Interface::Interface(CoreSettings&& cfg)
 
 	if (!config.UseAsLibrary) {
 		fogRenderer = std::make_unique<FogRenderer>(config.SpriteFoW);
+
+		// before the first script: a script can read a text when it loads
+		LoadTexts(PathJoin(config.GemRBUnhardcodedPath, "unhardcoded", "shared", "text"), config.Language);
 
 		Log(MESSAGE, "Core", "Initializing GUI Script Engine...");
 		SetNextScript("Start"); // Start is the first script executed

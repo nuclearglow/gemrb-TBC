@@ -16,6 +16,7 @@
 
 #include "Logging/Logging.h"
 #include "Scriptable/Actor.h"
+#include "Strings/Translation.h"
 
 namespace GemRB {
 
@@ -67,7 +68,7 @@ static void ApplyPotion(EffectQueue& effects, Actor* drinker, Scriptable* caster
 
 	auto points = static_cast<ieDwordSigned>(drinker->GetBase(IE_HITPOINTS)) - oldHP;
 	if (!heals || points < 0 || !core->HasFeedback(FT_STATES)) return;
-	String msg = fmt::format(u"{} heals {} Hit Point{}.", drinker->GetShortName(), points, points == 1 ? u"" : u"s");
+	String msg = Translate(1071, drinker->GetShortName(), points);
 	displaymsg->DisplayString(msg, GUIColors::WHITE, nullptr);
 }
 

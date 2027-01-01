@@ -72,7 +72,7 @@ def OnLoad():
 	SinglePlayerButton.SetText (15413)
 	ExitButton.SetText (15417)
 	import GUIOPTSettings
-	OptionsButton.SetText ("Settings" if GUIOPTSettings.Active () else 13905)
+	OptionsButton.SetText (GemRB.Translate (200) if GUIOPTSettings.Active () else 13905)
 	SinglePlayerButton.OnPress (SinglePlayerPress)
 	ExitButton.OnPress (ExitPress)
 	OptionsButton.OnPress (OptionsPress)
@@ -113,9 +113,9 @@ def OpenTrilogyMenu ():
 	for control, text, action in (
 		(0, 13728, ForCampaign (False, NewSingle)),
 		(3, 33093, ForCampaign (False, PlayPress)),
-		(2, "NEW ToB GAME", ForCampaign (True, NewSingle)),
+		(2, GemRB.Translate (7004), ForCampaign (True, NewSingle)),
 		(1, 13729, ForCampaign (False, LoadSingle)),
-		(5, "Settings" if GUIOPTSettings.Active () else 13905, OptionsPress),
+		(5, GemRB.Translate (200) if GUIOPTSettings.Active () else 13905, OptionsPress),
 		(4, 15417, ExitPress)):
 		Button = StartWindow.GetControl (control)
 		Button.SetState (IE_GUI_BUTTON_ENABLED)

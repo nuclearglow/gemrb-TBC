@@ -55,6 +55,7 @@
 #include "Scriptable/Door.h"
 #include "Scriptable/InfoPoint.h"
 #include "Streams/FileStream.h"
+#include "Strings/Translation.h"
 #include "System/FileFilters.h"
 #include "Tactics/SpellFacts.h"
 #include "Video/Video.h"
@@ -3406,6 +3407,35 @@ static PyObject* GemRB_HasKey(PyObject* /*self*/, PyObject* args)
 	unsigned short code = 0;
 	PARSE_ARGS(args, "H", &code);
 	return PyBool_FromLong(VideoDriver->HasKey(code));
+}
+
+PyDoc_STRVAR(GemRB_Translate__doc,
+	     "===== Translate =====\n\
+\n\
+**Prototype:** GemRB.Translate (ID[, value, ...])\n\
+\n\
+**Description:** Returns a text of bgturn in the language of the player. The texts are in unhardcoded/shared/text/.\n\
+\n\
+**Parameters:**\n\
+  * ID - the number of the text in the language file\n\
+  * value - the names and numbers for the places {0}, {1}, ... of the text\n\
+\n\
+**Return value:** string");
+
+static PyObject* GemRB_Translate(PyObject* /*self*/, PyObject* args)
+{
+	const Py_ssize_t count = PyTuple_Size(args);
+	if (count < 1 || !PyLong_Check(PyTuple_GetItem(args, 0))) {
+		return RuntimeError("Translate needs the number of a text!");
+	}
+	std::vector<TextArg> values;
+	for (Py_ssize_t i = 1; i < count; ++i) {
+		PyObject* value = PyObject_Str(PyTuple_GetItem(args, i));
+		if (!value) return nullptr;
+		values.emplace_back(PyString_AsStringObj(value));
+		Py_DecRef(value);
+	}
+	return PyString_FromStringObj(TranslateArgs(static_cast<int>(PyLong_AsLong(PyTuple_GetItem(args, 0))), values));
 }
 
 PyDoc_STRVAR(GemRB_GameSetPartySize__doc,
@@ -8147,17 +8177,17 @@ static void OverrideSound(const ResRef& itemRef, ResRef& soundRef, ieDword col)
 }
 
 // Turn-based fight: tell why the actor cannot pay the main action of the turn for this now.
-// freeAction: the actor must pay the free action.
-static String TBCNoActionMessage(const Actor* actor, const char16_t* what, bool freeAction = false)
+// otherTurn, noAction: the numbers of the messages. freeAction: the actor must pay the free action.
+static String TBCNoActionMessage(const Actor* actor, int otherTurn, int noAction, bool freeAction = false)
 {
 	const TurnBasedCombatManager& tbc = core->tbcManager;
 	if (actor != tbc.currentTurnBasedActor) {
-		return fmt::format(u"{} can {} only in its own turn.", actor->GetShortName(), what);
+		return Translate(otherTurn, actor->GetShortName());
 	}
 	if (tbc.FreeAttackRuns() || (tbc.currentTurnBasedList != 0 && !freeAction)) {
-		return fmt::format(u"{} can only attack in this turn.", actor->GetShortName());
+		return Translate(1001, actor->GetShortName());
 	}
-	return fmt::format(u"{} has no {} left to {}.", actor->GetShortName(), freeAction ? u"quick action" : u"action", what);
+	return Translate(noAction, actor->GetShortName());
 }
 
 // Turn-based fight: to take an item from a container, or to put it there, costs the main action of the turn.
@@ -8171,7 +8201,7 @@ static bool TBCCanLoot(Actor* actor, const Container& container, bool put)
 	if (pile ? tbc.CanUseGround(actor, put) : tbc.CanLoot(actor, container.GetGlobalID())) {
 		return true;
 	}
-	String msg = TBCNoActionMessage(actor, put ? u"put down an item" : u"loot", pile && put);
+	String msg = put ? TBCNoActionMessage(actor, 1042, pile ? 1044 : 1043, pile) : TBCNoActionMessage(actor, 1040, 1041);
 	// The container window hides the message log
 	actor->overHead.SetText(msg, true, false, Color(255, 100, 100, 255));
 	displaymsg->DisplayString(std::move(msg), GUIColors::WHITE, nullptr);
@@ -8188,10 +8218,10 @@ static bool TBCInFight(Actor* actor)
 static String TBCGiveProblem(const Actor* giver, const Actor* receiver)
 {
 	if (!core->tbcManager.CanGive(giver, receiver)) {
-		return TBCNoActionMessage(giver, u"give an item");
+		return TBCNoActionMessage(giver, 1047, 1048);
 	}
 	if (giver->GetCurrentArea() != receiver->GetCurrentArea() || PersonalDistance(giver, receiver) > MAX_OPERATING_DISTANCE) {
-		return fmt::format(u"{} is too far from {} to give an item.", giver->GetShortName(), receiver->GetShortName());
+		return Translate(1049, giver->GetShortName(), receiver->GetShortName());
 	}
 	return u"";
 }
@@ -11423,12 +11453,12 @@ static bool TBCFitsOnlyQuickItemSlot(const Actor* actor, const Item* item)
 // Turn-based fight: an item to the ground, or from the ground into a quick item slot, costs the free action.
 // An item from the ground into the backpack costs the main action (docs/RULES.md, B225).
 // Show a message and give false if the actor cannot pay for it now.
-static bool TBCCanUseGround(const Actor* actor, bool freeAction, const char16_t* what)
+static bool TBCCanUseGround(const Actor* actor, bool freeAction, int otherTurn, int noAction)
 {
 	if (core->tbcManager.CanUseGround(actor, freeAction)) {
 		return true;
 	}
-	displaymsg->DisplayString(TBCNoActionMessage(actor, what, freeAction), GUIColors::WHITE, nullptr);
+	displaymsg->DisplayString(TBCNoActionMessage(actor, otherTurn, noAction, freeAction), GUIColors::WHITE, nullptr);
 	return false;
 }
 
@@ -11440,9 +11470,9 @@ static bool TBCCanChangeEquipment(Actor* actor, bool armour)
 	}
 	String msg;
 	if (armour) {
-		msg = fmt::format(u"{} cannot put on or remove body armour in a fight.", actor->GetShortName());
+		msg = Translate(1053, actor->GetShortName());
 	} else if (!core->tbcManager.CanChangeEquipment(actor)) {
-		msg = TBCNoActionMessage(actor, u"change equipment");
+		msg = TBCNoActionMessage(actor, 1051, 1052);
 	} else {
 		return true;
 	}
@@ -11472,7 +11502,7 @@ static Actor* TBCGiver(Actor* actor)
 // Show a message and give false if this is not possible now.
 static bool TBCCanGive(const Actor* giver, const Actor* receiver)
 {
-	String msg = IsDeadOrDying(receiver) ? fmt::format(u"{} is dead and cannot get an item.", receiver->GetShortName()) : TBCGiveProblem(giver, receiver);
+	String msg = IsDeadOrDying(receiver) ? Translate(1050, receiver->GetShortName()) : TBCGiveProblem(giver, receiver);
 	if (msg.empty()) {
 		return true;
 	}
@@ -11614,7 +11644,7 @@ static PyObject* GemRB_DragItem(PyObject* /*self*/, PyObject* args)
 		// The place where the item goes sets the cost. Gold goes directly to the party.
 		const CREItem* lootItem = cc->inventory.GetSlotItem(Slot);
 		bool gold = lootItem && core->CanMoveItem(lootItem) > 0;
-		if ((gold || !core->tbcManager.CanUseGround(actor, true)) && !TBCCanUseGround(actor, false, u"loot")) {
+		if ((gold || !core->tbcManager.CanUseGround(actor, true)) && !TBCCanUseGround(actor, false, 1040, 1041)) {
 			Py_RETURN_NONE;
 		}
 		si = cc->RemoveItem(Slot, Count);
@@ -11951,7 +11981,7 @@ static PyObject* GemRB_DropDraggedItem(PyObject* /*self*/, PyObject* args)
 		bool pay = tbcLooter != actor->GetGlobalID() && !equipmentPays;
 		if (pay && Force) {
 			pay = core->tbcManager.CanUseGround(actor, true);
-		} else if (pay && !TBCCanUseGround(actor, true, u"put down an item")) {
+		} else if (pay && !TBCCanUseGround(actor, true, 1042, 1044)) {
 			return PyLong_FromLong(ASI_FAILED);
 		}
 		CREItem* si = core->GetDraggedItem()->item;
@@ -12016,7 +12046,7 @@ static PyObject* GemRB_DropDraggedItem(PyObject* /*self*/, PyObject* args)
 			return PyLong_FromLong(ASI_FAILED);
 		}
 	}
-	if (looter && !TBCCanUseGround(looter, quickPickup, quickPickup ? u"pick up an item" : u"loot")) {
+	if (looter && !(quickPickup ? TBCCanUseGround(looter, true, 1045, 1046) : TBCCanUseGround(looter, false, 1040, 1041))) {
 		gamedata->FreeItem(item, slotitem->ItemResRef, false);
 		return PyLong_FromLong(ASI_FAILED);
 	}
@@ -13341,7 +13371,7 @@ static PyObject* GemRB_ClearActions(PyObject* /*self*/, PyObject* args)
 		if (actor->GetStance() == IE_ANI_CAST) {
 			actor->SetStance(IE_ANI_READY);
 		}
-		String msg = fmt::format(u"{} stops casting. The spell is lost.", actor->GetShortName());
+		String msg = Translate(1025, actor->GetShortName());
 		displaymsg->DisplayString(std::move(msg), GUIColors::WHITE, nullptr);
 	}
 	Py_RETURN_NONE;
@@ -13544,7 +13574,7 @@ static PyObject* GemRB_SetEquippedQuickSlot(PyObject* /*self*/, PyObject* args)
 	// turn-based fight: SetEquippedQuickSlot pays for the different weapon
 	if (TBCInFight(actor) && !actor->IsQuickSlotEquipped(slot) && !core->tbcManager.CanChangeWeapon(actor)) {
 		bool ownTurn = actor == core->tbcManager.currentTurnBasedActor && !core->tbcManager.FreeAttackRuns();
-		String msg = ownTurn ? fmt::format(u"{} has no action left to change the weapon.", actor->GetShortName()) : fmt::format(u"{} can change the weapon only in its own turn.", actor->GetShortName());
+		String msg = ownTurn ? Translate(1022, actor->GetShortName()) : Translate(1023, actor->GetShortName());
 		displaymsg->DisplayString(std::move(msg), GUIColors::WHITE, nullptr);
 		Py_RETURN_NONE;
 	}
@@ -13757,15 +13787,15 @@ static bool TBCSpendModalAction(Actor* actor, bool freeAction)
 	}
 	String msg;
 	if (actor != tbc.currentTurnBasedActor) {
-		msg = fmt::format(u"{} can do this only in its own turn.", actor->GetShortName());
+		msg = Translate(1004, actor->GetShortName());
 	} else if (tbc.FreeAttackRuns()) {
-		msg = fmt::format(u"{} can only attack in this turn.", actor->GetShortName());
+		msg = Translate(1001, actor->GetShortName());
 	} else if (freeAction) {
-		msg = fmt::format(u"{} has no quick action left in this turn.", actor->GetShortName());
+		msg = Translate(1003, actor->GetShortName());
 	} else if (tbc.currentTurnBasedList != 0) {
-		msg = fmt::format(u"{} can only attack in this turn.", actor->GetShortName());
+		msg = Translate(1001, actor->GetShortName());
 	} else {
-		msg = fmt::format(u"{} has no action left in this turn.", actor->GetShortName());
+		msg = Translate(1002, actor->GetShortName());
 	}
 	displaymsg->DisplayString(std::move(msg), GUIColors::WHITE, nullptr);
 	return false;
@@ -13784,7 +13814,7 @@ static PyObject* GemRB_SetModalState(PyObject* /*self*/, PyObject* args)
 	bool togglingOff = actor->IsSelected() && modal != Modal::None && actor->Modal.State == modal;
 	bool enteringModal = modal != Modal::None && actor->Modal.State != modal;
 	bool leavingModal = (modal == Modal::None || togglingOff) && actor->Modal.State != Modal::None;
-	if (enteringModal && GameControl::RefuseFeebleminded(actor, u"use this ability")) {
+	if (enteringModal && GameControl::RefuseFeebleminded(actor, 1031)) {
 		Py_RETURN_NONE;
 	}
 	if ((enteringModal || leavingModal) && core->IsTurnBased() && actor->InInitiativeList()) {
@@ -13956,8 +13986,8 @@ static PyObject* GemRB_SpellCast(PyObject* /*self*/, PyObject* args)
 
 	GET_GAMECONTROL();
 
-	const char16_t* use = spelldata.type == IE_SPELL_TYPE_INNATE ? u"use a special ability" : u"cast a spell";
-	if (GameControl::RefuseFeebleminded(actor, use) || GameControl::RefuseSpellOutOfTurn(actor) || GameControl::RefuseInFreeAttack(actor)) {
+	const int text = spelldata.type == IE_SPELL_TYPE_INNATE ? 1032 : 1033;
+	if (GameControl::RefuseFeebleminded(actor, text) || GameControl::RefuseSpellOutOfTurn(actor) || GameControl::RefuseInFreeAttack(actor)) {
 		gc->ResetTargetMode();
 		Py_RETURN_NONE;
 	}
@@ -14087,7 +14117,7 @@ static PyObject* GemRB_UseItem(PyObject* /*self*/, PyObject* args)
 	// In a turn-based fight a character acts only in its own turn. The use action of a
 	// character that does not have the turn waits, and the start of its turn clears it.
 	if (core->IsTurnBased() && actor->InInitiativeList() && actor != core->tbcManager.currentTurnBasedActor) {
-		String msg = fmt::format(u"{} can use an item only in its own turn.", actor->GetShortName());
+		String msg = Translate(1010, actor->GetShortName());
 		displaymsg->DisplayString(std::move(msg), GUIColors::WHITE, nullptr);
 		Py_RETURN_NONE;
 	}
@@ -14131,7 +14161,7 @@ static PyObject* GemRB_UseItem(PyObject* /*self*/, PyObject* args)
 	const bool tooFeeble = item && actor->IsTooFeebleFor(item, static_cast<int>(itemdata.headerindex));
 	if (item) gamedata->FreeItem(item, itemdata.itemName, false);
 	if (tooFeeble) {
-		GameControl::RefuseFeebleminded(actor, u"use this item");
+		GameControl::RefuseFeebleminded(actor, 1034);
 		gc->ResetTargetMode();
 		Py_RETURN_NONE;
 	}
@@ -14439,7 +14469,7 @@ static PyObject* GemRB_HasSpecialItem(PyObject* /*self*/, PyObject* args)
 	GET_GAME();
 	GET_ACTOR_GLOBAL();
 
-	if (useup && (GameControl::RefuseFeebleminded(actor, u"use this item") || ((itemtype & 1) && GameControl::RefuseIdentifyInFight(actor, true)))) {
+	if (useup && (GameControl::RefuseFeebleminded(actor, 1034) || ((itemtype & 1) && GameControl::RefuseIdentifyInFight(actor, true)))) {
 		return PyLong_FromLong(0);
 	}
 
@@ -14496,7 +14526,7 @@ static PyObject* GemRB_HasSpecialSpell(PyObject* /*self*/, PyObject* args)
 	GET_GAME();
 	GET_ACTOR_GLOBAL();
 
-	if (useup && (GameControl::RefuseFeebleminded(actor, u"cast a spell") || ((specialtype & 1) && GameControl::RefuseIdentifyInFight(actor)))) {
+	if (useup && (GameControl::RefuseFeebleminded(actor, 1033) || ((specialtype & 1) && GameControl::RefuseIdentifyInFight(actor)))) {
 		return PyLong_FromLong(0);
 	}
 
@@ -15874,6 +15904,7 @@ static PyMethodDef GemRBMethods[] = {
 	METHOD(SoftEndPL, METH_NOARGS),
 	METHOD(SpellCast, METH_VARARGS),
 	METHOD(StealFailed, METH_NOARGS),
+	METHOD(Translate, METH_VARARGS),
 	METHOD(UnmemorizeSpell, METH_VARARGS),
 	METHOD(UpdateTooltipDelay, METH_VARARGS),
 	METHOD(UpdateVolume, METH_VARARGS),

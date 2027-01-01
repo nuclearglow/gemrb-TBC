@@ -20,6 +20,7 @@
 #include "TurnBasedCombatManager.h"
 
 #include "Scriptable/Actor.h"
+#include "Strings/Translation.h"
 
 #include <map>
 
@@ -28,18 +29,19 @@ namespace GemRB::Tactics {
 namespace {
 
 	struct Condition {
-		const char16_t* now = nullptr; // line when it starts
-		const char16_t* turn = nullptr; // line for a lost turn
-		const char16_t* over = nullptr; // line when it ends
+		// numbers of texts
+		int now; // line when it starts
+		int turn; // line for a lost turn, or 0
+		int over; // line when it ends
 	};
 
 	// The most important condition first: only one is told.
-	const Condition SLEEPS { u"falls asleep.", u"is asleep and loses the turn.", u"wakes up." };
-	const Condition STUNNED { u"is stunned.", u"is stunned and loses the turn.", u"is no longer stunned." };
-	const Condition HELD { u"is held.", u"is held and loses the turn.", u"can move again." };
-	const Condition PANIC { u"panics.", nullptr, u"is calm again." };
-	const Condition CONFUSED { u"is confused.", nullptr, u"is no longer confused." };
-	const Condition BERSERK { u"goes berserk.", nullptr, u"is calm again." };
+	const Condition SLEEPS { 1100, 1101, 1102 };
+	const Condition STUNNED { 1103, 1104, 1105 };
+	const Condition HELD { 1106, 1107, 1108 };
+	const Condition PANIC { 1109, 0, 1110 };
+	const Condition CONFUSED { 1111, 0, 1112 };
+	const Condition BERSERK { 1113, 0, 1110 };
 
 	struct Seen {
 		const Condition* condition = nullptr;
@@ -124,9 +126,9 @@ void Observe(Actor* actor)
 	const Condition* condition = Current(actor);
 	if (condition == last.condition) return;
 	if (condition) {
-		Say(actor, condition->now);
+		Say(actor, Translate(condition->now));
 	} else if (!Dead(actor)) {
-		Say(actor, last.condition->over);
+		Say(actor, Translate(last.condition->over));
 	}
 	last.condition = condition;
 }
@@ -137,20 +139,20 @@ void TurnStart(Actor* actor)
 	if (!Narrates() || state & STATE_DEAD) return;
 	const Condition* condition = Current(actor);
 	if (condition && condition->turn) {
-		Say(actor, condition->turn);
+		Say(actor, Translate(condition->turn));
 	} else if (actor->LosesTurnToCharm()) {
-		Say(actor, u"is charmed and loses the turn.");
+		Say(actor, Translate(1114));
 	}
 }
 
 void SavingThrow(Actor* actor, const String& name, int roll, int needed)
 {
-	const char16_t* result = roll >= needed ? u"saved" : u"failed";
+	const bool saved = roll >= needed;
 	const SaveLog level = SaveLogLevel();
 	if (level == SaveLog::Numbers) {
-		Say(actor, fmt::format(u"{} {}, needs {}: {}", name, roll, needed, result));
+		Say(actor, Translate(saved ? 1084 : 1085, name, roll, needed));
 	} else if (level == SaveLog::Result) {
-		Say(actor, fmt::format(u"{}: {}", name, result));
+		Say(actor, Translate(saved ? 1086 : 1087, name));
 	}
 }
 

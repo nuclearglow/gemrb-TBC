@@ -92,9 +92,9 @@ def InitOptionsWindow (Window):
 	# bgturn: one button for all settings. It takes the place of the video button.
 	if GUIOPTSettings.Active ():
 		# the menu has the name "Settings", not "Options"
-		Window.GetControl (0x10000003).SetText ("Game Settings")
+		Window.GetControl (0x10000003).SetText (GemRB.Translate (7003))
 		Button = Window.GetControl (7)
-		Button.SetText ("Settings")
+		Button.SetText (GemRB.Translate (200))
 		Button.OnPress (GUIOPTSettings.OpenSettingsWindow)
 		for control in (8, 9):
 			Window.GetControl (control).SetVisible (False)

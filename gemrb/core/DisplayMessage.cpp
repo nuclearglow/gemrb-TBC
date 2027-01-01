@@ -15,6 +15,7 @@
 #include "GUI/TextArea.h"
 #include "Logging/Logging.h"
 #include "Scriptable/Actor.h"
+#include "Strings/Translation.h"
 #include "Tactics/Narrator.h"
 
 namespace GemRB {
@@ -25,7 +26,7 @@ static const auto DisplayFormatName = u"[color={:08X}]{} - [/color][p][color={:0
 static const auto DisplayFormatAction = u"[color={:08X}]{} - [/color][p][color={:08X}]{} {}[/color][/p]";
 static const auto DisplayFormat = u"[p][color={:08X}]{}[/color][/p]";
 static const auto DisplayFormatValue = u"[p][color={:08X}]{}: {}[/color][/p]";
-static const auto DisplayFormatOpportunity = u"[color={:08X}]{} - [/color][color={:08X}]Opportunity Attack[/color][p][color={:08X}] - {} {}[/color][/p]";
+static const auto DisplayFormatOpportunity = u"[color={:08X}]{} - [/color][color={:08X}]{}[/color][p][color={:08X}] - {} {}[/color][/p]";
 static const auto DisplayFormatNameString = u"[color={:08X}]{} - [/color][p][color={:08X}]{}: {}[/color][/p]";
 static const auto DisplayFormatSimple = u"[p]{}[/p]";
 
@@ -361,7 +362,7 @@ void DisplayMessage::DisplayOpportunityAttack(const Scriptable* attacker, const 
 	GetSpeakerColor(name2, target);
 
 	String text = core->GetString(SRefs.Get(HCStrings::ActionAttack, attacker), STRING_FLAGS::SOUND | STRING_FLAGS::SPEECH);
-	DisplayMarkupString(fmt::format(DisplayFormatOpportunity, attacker_color.Packed(), name1, ColorYellow.Packed(), used_color.Packed(), text, name2));
+	DisplayMarkupString(fmt::format(DisplayFormatOpportunity, attacker_color.Packed(), name1, ColorYellow.Packed(), Translate(1070), used_color.Packed(), text, name2));
 }
 
 void DisplayMessage::DisplayStringName(ieStrRef str, const Color& color, const Scriptable* speaker, STRING_FLAGS flags) const

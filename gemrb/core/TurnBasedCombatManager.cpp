@@ -31,6 +31,7 @@
 #include "Logging/Logging.h"
 #include "Scriptable/Actor.h"
 #include "Scriptable/Container.h"
+#include "Strings/Translation.h"
 #include "Tactics/Awareness.h"
 #include "Tactics/Narrator.h"
 #include "Tactics/Planner.h"
@@ -989,7 +990,7 @@ void TurnBasedCombatManager::FirstRoundStart()
 	InitTurnBasedSlot();
 
 	if (LogsRounds()) {
-		String rollLog = fmt::format(u">>> ROUND: {} <<<", roundTurnBased);
+		String rollLog = Translate(1060, roundTurnBased);
 		displaymsg->DisplayString(std::move(rollLog), GUIColors::GOLD, 0);
 	}
 	// Tell the player who acts first, also when it is an enemy. The turn of an actor that cannot act
@@ -1005,7 +1006,7 @@ void TurnBasedCombatManager::FirstRoundStart()
 	}
 	// The turn of an invisible enemy is hidden (docs/RULES.md, B119)
 	if (LogsRounds() && !IsHidden(first)) {
-		String firstLog = fmt::format(u"{} has the first turn.", first->GetShortName());
+		String firstLog = Translate(1061, first->GetShortName());
 		displaymsg->DisplayString(std::move(firstLog), GUIColors::GOLD, 0);
 	}
 
@@ -1249,7 +1250,7 @@ void TurnBasedCombatManager::NextTurn()
 
 				TBXLog("ENV-PHASE");
 				if (LogsRounds()) {
-					String rollLog = fmt::format(u">>> ENVIRONMENT PHASE <<<");
+					String rollLog = Translate(1062);
 					displaymsg->DisplayString(std::move(rollLog), GUIColors::GOLD, 0);
 				}
 				return;
@@ -1366,7 +1367,7 @@ void TurnBasedCombatManager::NextTimeStopTurn()
 	InitTurnBasedSlot();
 
 	int turn = TIME_STOP_TURNS - timeStop.turnsLeft;
-	String turnLog = fmt::format(u">>> TIME STOP: {}/{} <<<", turn, int(TIME_STOP_TURNS));
+	String turnLog = Translate(1063, turn, int(TIME_STOP_TURNS));
 	displaymsg->DisplayString(std::move(turnLog), GUIColors::GOLD, 0);
 
 	game->SelectActor(nullptr, false, SELECT_REPLACE);
@@ -1409,7 +1410,7 @@ void TurnBasedCombatManager::EndTimeStop()
 	uint32_t timeLeft = held.environment ? std::max<uint32_t>(held.timeLeft, 1) : held.timeLeft;
 	timeTurnBasedNeed = timeLeft ? timeTurnBased + timeLeft : 0;
 
-	displaymsg->DisplayString(String(u">>> TIME STOP ENDS <<<"), GUIColors::GOLD, 0);
+	displaymsg->DisplayString(Translate(1064), GUIColors::GOLD, 0);
 	game->SelectActor(nullptr, false, SELECT_REPLACE);
 	if (held.environment) {
 		return;
@@ -2826,7 +2827,7 @@ void TurnBasedCombatManager::FollowTurnBasedOption()
 	if (wanted == (turnBasedEnable && !stopPending)) return;
 	if (wanted && stopPending) {
 		stopPending = false;
-		LogTurnBased(u"Turn based mode stays on.");
+		LogTurnBased(Translate(1067));
 		return;
 	}
 	ToggleTurnBased();
@@ -2837,12 +2838,12 @@ void TurnBasedCombatManager::ToggleTurnBased()
 	// Enter a second time while turn-based mode waits to stop: the request is cancelled.
 	if (stopPending && turnBasedEnable && ActionPlays()) {
 		stopPending = false;
-		LogTurnBased(u"Turn based mode stays on.");
+		LogTurnBased(Translate(1067));
 		return;
 	}
 	if (!stopPending && turnBasedEnable && ActionPlays()) {
 		stopPending = true;
-		LogTurnBased(u"Turn based mode stops after this action.");
+		LogTurnBased(Translate(1068));
 		return;
 	}
 	stopPending = false;
@@ -2867,7 +2868,7 @@ void TurnBasedCombatManager::ToggleTurnBased()
 		enemySeenTime = core->GetGame()->GetGameTimeReal();
 	}
 
-	LogTurnBased(turnBasedEnable ? u"Turn based mode enabled." : u"Turn based mode disabled.");
+	LogTurnBased(turnBasedEnable ? Translate(1065) : Translate(1066));
 }
 
 // =============================================================================

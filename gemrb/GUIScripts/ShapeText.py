@@ -5,33 +5,36 @@
 # The game data has the text of a different spell or no text for these abilities.
 
 import GameCheck
+import GemRB
 
-NO_SPELLS = "The druid cannot cast spells in this shape. To change back, use the special ability Shapeshifts Natural Form."
-NATURAL = "The character changes back to the natural form. All effects of the shape end."
+T = GemRB.Translate
 
-NO_MAGE_SPELLS = "The character cannot cast spells in this shape. To change back, use the special ability Shapeshifts Natural Form."
-MAGIC_WEAPON = "Only weapons with an enchantment of +%d or higher can hurt the character."
+NO_SPELLS = T (5016)
+NATURAL = T (5017)
 
-def Describe (who, shape, strength, dexterity, constitution, lines, end):
-	stats = ["Strength: " + strength, "Dexterity: %d" % dexterity, "Constitution: %d" % constitution]
-	return "\n".join (["%s changes into %s." % (who, shape), ""] + stats + list (lines) + ["", end])
+NO_MAGE_SPELLS = T (5018)
+MAGIC_WEAPON = 5019
 
-def Shape (animal, strength, dexterity, constitution, *lines):
-	return Describe ("The druid", "a " + animal, strength, dexterity, constitution, lines, NO_SPELLS)
+def Describe (change, strength, dexterity, constitution, lines, end):
+	stats = [T (5000, strength), T (5001, dexterity), T (5002, constitution)]
+	return "\n".join ([change, ""] + stats + list (lines) + ["", end])
 
-def MageShape (creature, strength, dexterity, constitution, *lines):
-	return Describe ("The character", creature, strength, dexterity, constitution, lines, NO_MAGE_SPELLS)
+def Shape (change, strength, dexterity, constitution, *lines):
+	return Describe (change, strength, dexterity, constitution, lines, NO_SPELLS)
+
+def MageShape (change, strength, dexterity, constitution, *lines):
+	return Describe (change, strength, dexterity, constitution, lines, NO_MAGE_SPELLS)
 
 Texts = {
-	"SPCL611": Shape ("brown bear", "18/00", 12, 18, "Attacks per round: 3", "Damage: 1D6"),
-	"SPCL612": Shape ("wolf", "18", 17, 17, "Attacks per round: 2", "Damage: 1D8", "Cold resistance: 100%", "Electrical resistance: 50%"),
-	"SPCL613": Shape ("black bear", "18/00", 12, 18, "Attacks per round: 3", "Damage: 1D4"),
-	"SPCL632": Shape ("giant spider", "16", 16, 9, "Damage: 1D4 and poison", "The spider is hasted. Webs do not stop it."),
-	"SPCL633": Shape ("baby wyvern", "16", 17, 16, "Attacks per round: 2", "Damage: 1D8 and poison"),
-	"SPCL634": Shape ("fire salamander", "18/75", 19, 15, "Attacks per round: 1", "Damage: 1D8", "Fire resistance: 50%"),
-	"SPCL643": Shape ("werewolf", "19", 16, 15, "Attacks per round: 2", "Damage: 1D6", "Magic resistance: 20%"),
-	"SPCL644": Shape ("greater werewolf", "21", 20, 25, "Attacks per round: 3", "Damage: 1D6", "Magic resistance: 40%",
-		"Resistance to fire, cold, electricity and acid: 50%"),
+	"SPCL611": Shape (T (5020), "18/00", 12, 18, T (5003, 3), T (5004, "1D6")),
+	"SPCL612": Shape (T (5021), "18", 17, 17, T (5003, 2), T (5004, "1D8"), T (5005, 100), T (5006, 50)),
+	"SPCL613": Shape (T (5022), "18/00", 12, 18, T (5003, 3), T (5004, "1D4")),
+	"SPCL632": Shape (T (5023), "16", 16, 9, T (5024), T (5025)),
+	"SPCL633": Shape (T (5026), "16", 17, 16, T (5003, 2), T (5027)),
+	"SPCL634": Shape (T (5028), "18/75", 19, 15, T (5003, 1), T (5004, "1D8"), T (5007, 50)),
+	"SPCL643": Shape (T (5029), "19", 16, 15, T (5003, 2), T (5004, "1D6"), T (5008, 20)),
+	"SPCL644": Shape (T (5030), "21", 20, 25, T (5003, 3), T (5004, "1D6"), T (5008, 40),
+		T (5009, 50)),
 	"SPIN122": NATURAL,
 	"SPIN123": NATURAL,
 	"SPIN124": NATURAL,
@@ -39,35 +42,32 @@ Texts = {
 	# Polymorph Self, and the cloak CLCK27. The weapons of these shapes give Haste.
 	"SPWI490": NATURAL,
 	"SPWI491": NATURAL,
-	"SPWI493": MageShape ("a flind", "17", 17, 12, "Attacks per round without Haste: 2", "Damage: 1D10+1 and 1 fire damage", "The flind is hasted. It holds a halberd with an enchantment of +3."),
-	"SPWI494": MageShape ("an ogre", "18/00", 9, 18, "Attacks per round without Haste: 1", "Damage: 4D6", "The ogre is hasted."),
-	"SPWI495": MageShape ("a giant spider", "16", 16, 9, "Attacks per round without Haste: 4", "Damage: 1D4 and poison", "The spider is hasted. Webs do not stop it."),
-	"SPWI496": MageShape ("a mustard jelly", "14", 9, 9, "Attacks per round without Haste: 1", "Damage: 1D6. A hit slows a target that fails a saving throw.",
-		"Magic resistance: 100%", "Cold resistance: 50%", "Electrical resistance: 100%", "Slashing resistance: 30%", "Crushing resistance: 60%",
-		"Piercing resistance: 100%", "Missile resistance: 85%", "The jelly is hasted."),
-	"SPWI497": MageShape ("a brown bear", "18/00", 12, 18, "Attacks per round without Haste: 3", "Damage: 1D6", "The bear is hasted."),
-	"SPWI498": MageShape ("a black bear", "18/00", 12, 18, "Attacks per round without Haste: 3", "Damage: 1D6", "The bear is hasted."),
-	"SPWI499": MageShape ("a wolf", "15", 18, 13, "Attacks per round without Haste: 3", "Damage: 1D8", "Cold resistance: 100%", "Electrical resistance: 50%", "The wolf is hasted."),
+	"SPWI493": MageShape (T (5031), "17", 17, 12, T (5010, 2), T (5032), T (5033)),
+	"SPWI494": MageShape (T (5034), "18/00", 9, 18, T (5010, 1), T (5004, "4D6"), T (5035)),
+	"SPWI495": MageShape (T (5036), "16", 16, 9, T (5010, 4), T (5024), T (5025)),
+	"SPWI496": MageShape (T (5037), "14", 9, 9, T (5010, 1), T (5038),
+		T (5008, 100), T (5005, 50), T (5006, 100), T (5011, 30), T (5012, 60),
+		T (5013, 100), T (5014, 85), T (5039)),
+	"SPWI497": MageShape (T (5040), "18/00", 12, 18, T (5010, 3), T (5004, "1D6"), T (5041)),
+	"SPWI498": MageShape (T (5042), "18/00", 12, 18, T (5010, 3), T (5004, "1D6"), T (5041)),
+	"SPWI499": MageShape (T (5043), "15", 18, 13, T (5010, 3), T (5004, "1D8"), T (5005, 100), T (5006, 50), T (5044)),
 	# Shapechange
 	"SPIN151": NATURAL,
-	"SPIN152": MageShape ("a mind flayer", "10", 10, 9, "Attacks per round: 4", "Damage: 1D2. Each hit decreases the Intelligence of the target by 5 for 5 rounds.",
-		"The character also gets the special ability Psionic Blast."),
-	"SPIN153": MageShape ("an iron golem", "24", 9, 9, "Attacks per round: 1", "Damage: 4D10", "Magic resistance: 100%", "Fire resistance: 125%", "Cold resistance: 100%",
-		"Electrical resistance: 100%", "Acid resistance: 100%", "Slashing resistance: 20%", "Crushing resistance: 20%", "Piercing resistance: 20%", "Missile resistance: 20%"),
-	"SPIN154": MageShape ("a giant troll", "18", 20, 9, "Attacks per round: 3", "Damage: 2D6", "The troll regenerates hit points. Hold, sleep and stun effects do not work on it."),
-	"SPIN155": MageShape ("a greater wolfwere", "19", 19, 16, "Attacks per round: 3", "Damage: 1D12", "Fire resistance: 50%", "Cold resistance: 50%",
-		"Electrical resistance: 50%", "Acid resistance: 50%", "The wolfwere regenerates hit points quickly.", MAGIC_WEAPON % 2),
-	"SPIN156": MageShape ("a fire elemental", "9", 9, 9, "Attacks per round: 1", "Damage: 3D8 and 1D6 fire damage", "Fire resistance: 100%", MAGIC_WEAPON % 3),
-	"SPIN157": MageShape ("an earth elemental", "19", 9, 9, "Attacks per round: 1", "Damage: 4D8", MAGIC_WEAPON % 3),
-	"SPIN974": "The mind flayer stuns the target and the enemies near it for 10 rounds. A successful saving throw against spells prevents this.",
+	"SPIN152": MageShape (T (5045), "10", 10, 9, T (5003, 4), T (5046),
+		T (5047)),
+	"SPIN153": MageShape (T (5048), "24", 9, 9, T (5003, 1), T (5004, "4D10"), T (5008, 100), T (5007, 125), T (5005, 100),
+		T (5006, 100), T (5015, 100), T (5011, 20), T (5012, 20), T (5013, 20), T (5014, 20)),
+	"SPIN154": MageShape (T (5049), "18", 20, 9, T (5003, 3), T (5004, "2D6"), T (5050)),
+	"SPIN155": MageShape (T (5051), "19", 19, 16, T (5003, 3), T (5004, "1D12"), T (5007, 50), T (5005, 50),
+		T (5006, 50), T (5015, 50), T (5052), T (MAGIC_WEAPON, 2)),
+	"SPIN156": MageShape (T (5053), "9", 9, 9, T (5003, 1), T (5054), T (5007, 100), T (MAGIC_WEAPON, 3)),
+	"SPIN157": MageShape (T (5055), "19", 9, 9, T (5003, 1), T (5004, "4D8"), T (MAGIC_WEAPON, 3)),
+	"SPIN974": T (5056),
 	# Slayer Change: a dialog asks the player, then the experience of the character selects the form.
-	"SPIN822": Describe ("The character", "the Slayer", "25", 25, 18, ["Attacks per round: 4", "Damage: 1D8 and 2 cold damage", "Magic resistance: 40%", "Hit points: 100 more",
-		"Charm, confusion, fear, sleep, stun, level drain and imprisonment do not work on the Slayer."],
-		"A character with 2000000 experience points or more becomes a stronger Slayer.\n\n"
-		"The change decreases the reputation of the party. The character cannot cast spells in this shape.\n\n"
-		"The character can go berserk. The chance increases with each round.\n\n"
-		"After 4 rounds or more, the shape starts to hurt the character. After 8 rounds or more, it kills the character. To change back before that, use the special ability End Slayer Change."),
-	"SPIN718": "The character changes back from the Slayer to the natural form. All effects of the Slayer end.",
+	"SPIN822": Describe (T (5057), "25", 25, 18, [T (5003, 4), T (5058), T (5008, 40), T (5059),
+		T (5060)],
+		T (5061)),
+	"SPIN718": T (5062),
 }
 
 def GetDescription (spell):

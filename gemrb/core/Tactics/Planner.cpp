@@ -30,6 +30,7 @@
 #include "GameScript/GSUtils.h"
 #include "GameScript/GameScript.h"
 #include "Scriptable/Actor.h"
+#include "Strings/Translation.h"
 
 #include <algorithm>
 #include <cmath>
@@ -181,12 +182,12 @@ namespace {
 			step.point = nearest->Pos;
 		}
 		if (EndsInOwnCloud(context, step)) {
-			SayAction(actor, u"waits.");
+			SayAction(actor, Translate(1120));
 			if (TBXEnabled()) TBXLog("PLAN wait " + TBXActor(actor));
 			return;
 		}
 		plan.steps = { step };
-		SayAction(actor, u"looks for the enemy.");
+		SayAction(actor, Translate(1121));
 		if (TBXEnabled()) TBXLog("PLAN search " + TBXActor(actor));
 	}
 
@@ -244,7 +245,7 @@ namespace {
 			plan.steps = { retreat };
 			const auto far = std::find_if(options.begin(), options.end(), [&](const Option& option) { return option.steps.back().kind != StepKind::Attack && !option.slow && !InOwnArea(option, retreat.point); });
 			if (far != options.end()) plan.steps.push_back(far->steps.back());
-			SayAction(actor, u"retreats.");
+			SayAction(actor, Translate(1122));
 			if (TBXEnabled()) TBXLog("PLAN retreat " + TBXActor(actor));
 			if (drinks) plan.steps.insert(plan.steps.begin(), quick);
 			return;
@@ -254,10 +255,10 @@ namespace {
 		const Option& option = options[pick];
 		Start(plan, option);
 		if (!drinks && core->tbcManager.rules.quickItems == TurnRules::QuickItems::All) AddSecondUse(context, options, option, plan);
-		if (option.potion) SayAction(actor, u"drinks a potion.");
+		if (option.potion) SayAction(actor, Translate(1123));
 		if (drinks) {
 			plan.steps.insert(plan.steps.begin(), quick);
-			SayAction(actor, u"drinks a potion.");
+			SayAction(actor, Translate(1123));
 			if (TBXEnabled()) TBXLog(fmt::format("PLAN {} potion slot={}", TBXActor(actor), quick.slot));
 		}
 		if (TBXEnabled()) {
@@ -450,7 +451,7 @@ void Update(Actor* actor)
 	// A spell that is not complete keeps its action. A creature that cannot act loses the turn: a
 	// plan would tell the player about actions that do not occur.
 	if (!IsAware(actor)) {
-		SayAction(actor, u"has not noticed the fight.");
+		SayAction(actor, Translate(1124));
 	} else if (!SpellWaitsForRound(actor) && !actor->Immobile()) {
 		MakePlan(actor, plan);
 	}
@@ -525,9 +526,9 @@ void Watch(Actor* actor)
 		}
 		if (step.kind == StepKind::Attack && tbc.HasMainAction()) {
 			if (actor->attackcount <= 0) {
-				SayAction(actor, u"has no attack in this round.");
+				SayAction(actor, Translate(1125));
 			} else {
-				SayAction(actor, actor->Pos == plan.startPos ? u"cannot reach anyone." : u"moves, but cannot reach anyone.");
+				SayAction(actor, actor->Pos == plan.startPos ? Translate(1126) : Translate(1127));
 			}
 		}
 	}

@@ -41,6 +41,7 @@
 #include "GameScript/GSUtils.h" //needed for DisplayStringCore
 #include "GameScript/GameScript.h"
 #include "Scriptable/InfoPoint.h"
+#include "Strings/Translation.h"
 #include "System/FileFilters.h"
 #include "Tactics/Awareness.h"
 #include "Tactics/Knowledge.h"
@@ -8210,7 +8211,7 @@ static String D20RollLog(const String& name, int roll, int tohit, int defense, c
 {
 	const int bonus = ReverseToHit ? 20 - tohit : tohit;
 	const int ac = ReverseToHit ? 20 - defense : defense;
-	return fmt::format(u"{} {} {} {} vs AC {} : {}", name, roll, bonus >= 0 ? u"+" : u"-", std::abs(bonus), ac, result);
+	return Translate(1081, name, roll, bonus >= 0 ? u"+" : u"-", std::abs(bonus), ac, result);
 }
 
 void Actor::PerformAttack(ieDword gameTime)
@@ -8487,7 +8488,7 @@ void Actor::PerformAttack(ieDword gameTime)
 		String rollLog;
 		if (success && autoHit) {
 			// the numbers did not decide this hit
-			rollLog = fmt::format(u"{} {} : {} (target cannot move)", leftRight, roll, hitMiss);
+			rollLog = Translate(1080, leftRight, roll, hitMiss);
 		} else if (core->GetAttackRollLog() == AttackRollLog::D20) {
 			rollLog = D20RollLog(leftRight, roll, tohit, defense, hitMiss);
 		} else {
@@ -8765,16 +8766,16 @@ void Actor::CalculateAttackResult()
 		String rollLog;
 		if (success && autoHit) {
 			// the numbers did not decide this hit
-			rollLog = fmt::format(u"{} {} : {} (target cannot move)", leftRight, roll, hitMiss);
+			rollLog = Translate(1080, leftRight, roll, hitMiss);
 		} else if (core->GetAttackRollLog() == AttackRollLog::D20) {
 			rollLog = D20RollLog(leftRight, roll, tohit, defence, hitMiss);
 		} else if (third) {
 			int TH = ToHit.GetTotal();
 			int AC = target->AC.GetTotal();
-			rollLog = fmt::format(u"{} {} vs {} (AC {} - ToHit {}) : {}", leftRight, roll, AC - TH, AC, TH, hitMiss);
+			rollLog = Translate(1082, leftRight, roll, AC - TH, AC, TH, hitMiss);
 		} else {
 			// The same THAC0 and AC as the hit test
-			rollLog = fmt::format(u"{} {} vs {} (THAC0 {} - AC {}) : {}", leftRight, roll, tohit - defence, tohit, defence, hitMiss);
+			rollLog = Translate(1083, leftRight, roll, tohit - defence, tohit, defence, hitMiss);
 		}
 		//String rollLog = fmt::format(L"{} {} {} {} = {} : {}", leftRight, roll, (rollMod >= 0) ? L"+" : L"-", abs(rollMod), roll + rollMod, hitMiss);
 		displaymsg->DisplayStringName(std::move(rollLog), GUIColors::WHITE, this);
@@ -8899,7 +8900,7 @@ void Actor::AttackTurnBased()
 	if (attackcount <= 0 || (attacksperround == 0 && !freeAttack)) {
 		// The action stays for a different order (docs/RULES.md, B350)
 		if (GetStat(IE_STATE_ID) & STATE_SLOWED) {
-			ShowTurnBasedMessage(this, u"Slowed: no attack in this round");
+			ShowTurnBasedMessage(this, Translate(1150));
 			ReleaseCurrentAction();
 		}
 		return;
@@ -11106,9 +11107,9 @@ void Actor::LogWeaponChange(const CREItem* oldWeapon) const
 	String name = core->GetString(item->GetItemName(weapon->Flags & IE_INV_ITEM_IDENTIFIED));
 	gamedata->FreeItem(item, weapon->ItemResRef, false);
 	if (name.empty()) {
-		name = u"Fists";
+		name = Translate(1073);
 	}
-	displaymsg->DisplayString(fmt::format(u"{} switches to {}", GetShortName(), name), GUIColors::WHITE, nullptr);
+	displaymsg->DisplayString(Translate(1072, GetShortName(), name), GUIColors::WHITE, nullptr);
 }
 
 // do we need Use magic device to succeed on a class usability check?

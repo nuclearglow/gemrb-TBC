@@ -48,7 +48,7 @@ def GetHint (Table, Row):
 	if HintStr not in KEY_HINTS or not KeyActions.Active:
 		return GemRB.GetString (HintStr)
 	Letter, Action = KEY_HINTS[HintStr]
-	Key = next ((KeyActions.KeyName (key) for key in KeyActions.Keys[Action] if key), None)
+	Key = next ((KeyActions.KeyText (key) for key in KeyActions.Keys[Action] if key), None)
 	Found = 0
 	if Key:
 		Hint, Found = re.subn (HintKey (Letter), lambda match: Key, GemRB.GetString (HintStr))

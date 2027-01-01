@@ -1,0 +1,977 @@
+/*
+The text that bgturn adds to the game, in English.
+
+Translation: copy this file to <language>.tra (UTF-8) in this folder and translate the text between the marks ~ ~.
+The configuration "Language=<language>" selects the file.
+- Do not change the numbers. A text that is missing or empty shows in English.
+- {0}, {1}, ... are names and numbers. Put them at the correct place of your sentence.
+- {0|enemy|enemies} is the word for the number {0}. Write one word for each form of your language (@1).
+- A line break in a text is a line break in the game.
+*/
+
+// The name of this language
+@0 = ~English~
+
+// The plural forms of this language
+// 0: one form (Chinese, Japanese, Korean)
+// 1: 1, all others (English, German, Italian, Spanish)
+// 2: 0 and 1, all others (French, Portuguese of Brazil)
+// 3: 1 21 31, 2-4 22-24, all others (Russian, Ukrainian)
+// 4: 1, 2-4 22-24, all others (Polish)
+// 5: 1, 2-4, all others (Czech, Slovak)
+@1 = ~1~
+
+// The message log: why an order is not possible. {0} is the character.
+@1000 = ~{0} can act only in its own turn.~
+@1001 = ~{0} can only attack in this turn.~
+@1002 = ~{0} has no action left in this turn.~
+@1003 = ~{0} has no quick action left in this turn.~
+@1004 = ~{0} can do this only in its own turn.~
+@1005 = ~{0} is casting a spell.~
+@1006 = ~{0} can cast a spell only in its own turn.~
+@1007 = ~{0} has no action left to cast a spell.~
+@1008 = ~{0} has no action left to use this item.~
+@1009 = ~{0} has no action left to use a special ability.~
+@1010 = ~{0} can use an item only in its own turn.~
+@1011 = ~{0} cannot identify an item during a fight.~
+@1012 = ~{0} cannot cast Identify during a fight.~
+@1013 = ~{0} is silenced and cannot cast this spell.~
+@1014 = ~{0} is not in this area.~
+@1015 = ~{0} is alive. This spell needs a dead character.~
+@1016 = ~{0} is shooting.~
+@1017 = ~{0} has no action left to attack.~
+@1018 = ~{0} can talk only in its own turn.~
+@1019 = ~{0} has no action left to talk.~
+@1020 = ~{0} has no action left to use a thief skill.~
+@1021 = ~{0} cannot steal from this creature.~
+@1022 = ~{0} has no action left to change the weapon.~
+@1023 = ~{0} can change the weapon only in its own turn.~
+@1024 = ~{0} is hit and cannot use the item.~
+@1025 = ~{0} stops casting. The spell is lost.~
+@1030 = ~{0} is feebleminded and cannot use a thief skill.~
+@1031 = ~{0} is feebleminded and cannot use this ability.~
+@1032 = ~{0} is feebleminded and cannot use a special ability.~
+@1033 = ~{0} is feebleminded and cannot cast a spell.~
+@1034 = ~{0} is feebleminded and cannot use this item.~
+@1040 = ~{0} can loot only in its own turn.~
+@1041 = ~{0} has no action left to loot.~
+@1042 = ~{0} can put down an item only in its own turn.~
+@1043 = ~{0} has no action left to put down an item.~
+@1044 = ~{0} has no quick action left to put down an item.~
+@1045 = ~{0} can pick up an item only in its own turn.~
+@1046 = ~{0} has no quick action left to pick up an item.~
+@1047 = ~{0} can give an item only in its own turn.~
+@1048 = ~{0} has no action left to give an item.~
+@1049 = ~{0} is too far from {1} to give an item.~
+@1050 = ~{0} is dead and cannot get an item.~
+@1051 = ~{0} can change equipment only in its own turn.~
+@1052 = ~{0} has no action left to change equipment.~
+@1053 = ~{0} cannot put on or remove body armour in a fight.~
+@1054 = ~No character is in a condition to loot.~
+
+// The message log: what happens in a fight
+@1060 = ~>>> ROUND: {0} <<<~
+@1061 = ~{0} has the first turn.~
+@1062 = ~>>> ENVIRONMENT PHASE <<<~
+@1063 = ~>>> TIME STOP: {0}/{1} <<<~
+@1064 = ~>>> TIME STOP ENDS <<<~
+@1065 = ~Turn based mode enabled.~
+@1066 = ~Turn based mode disabled.~
+@1067 = ~Turn based mode stays on.~
+@1068 = ~Turn based mode stops after this action.~
+@1070 = ~Opportunity Attack~
+@1071 = ~{0} heals {1} Hit Point{1||s}.~
+@1072 = ~{0} switches to {1}~
+@1073 = ~Fists~
+@1074 = ~{0} has identified the spell {1}~
+
+// The attack roll in the message log. {0}: "Attack Roll" in the language of the game, {1}: the roll, the last number: "Hit" or "Miss" in the
+// language of the game
+@1080 = ~{0} {1} : {2} (target cannot move)~
+@1081 = ~{0} {1} {2} {3} vs AC {4} : {5}~
+@1082 = ~{0} {1} vs {2} (AC {3} - ToHit {4}) : {5}~
+@1083 = ~{0} {1} vs {2} (THAC0 {3} - AC {4}) : {5}~
+
+// A saving throw in the message log. {0}: the kind, {1}: the roll, {2}: the necessary number
+@1084 = ~{0} {1}, needs {2}: saved~
+@1085 = ~{0} {1}, needs {2}: failed~
+@1086 = ~{0}: saved~
+@1087 = ~{0}: failed~
+
+// The message log shows the name of the creature and " - " before these texts
+@1100 = ~falls asleep.~
+@1101 = ~is asleep and loses the turn.~
+@1102 = ~wakes up.~
+@1103 = ~is stunned.~
+@1104 = ~is stunned and loses the turn.~
+@1105 = ~is no longer stunned.~
+@1106 = ~is held.~
+@1107 = ~is held and loses the turn.~
+@1108 = ~can move again.~
+@1109 = ~panics.~
+@1110 = ~is calm again.~
+@1111 = ~is confused.~
+@1112 = ~is no longer confused.~
+@1113 = ~goes berserk.~
+@1114 = ~is charmed and loses the turn.~
+@1120 = ~waits.~
+@1121 = ~looks for the enemy.~
+@1122 = ~retreats.~
+@1123 = ~drinks a potion.~
+@1124 = ~has not noticed the fight.~
+@1125 = ~has no attack in this round.~
+@1126 = ~cannot reach anyone.~
+@1127 = ~moves, but cannot reach anyone.~
+@1128 = ~shouts for help.~
+@1129 = ~notices an invisible creature.~
+@1130 = ~notices an invisible creature: Save vs Spell {0}, needs {1}.~
+@1131 = ~sees that this weapon does nothing to {0}.~
+
+// Short texts above the head of a character
+@1140 = ~Can't act here!~
+@1141 = ~No clear shot~
+@1142 = ~Can't move~
+@1143 = ~Can't move: {0}~
+@1144 = ~Can't reach!~
+@1145 = ~Way blocked~
+@1146 = ~Too far to cast in this round~
+@1147 = ~Too far to cast in this round: only walks~
+@1148 = ~Too far to attack in this round: only walks~
+@1149 = ~Already walked: this spell needs the full round~
+@1150 = ~Slowed: no attack in this round~
+@1151 = ~Can force a lock only in the own turn~
+@1152 = ~Can only attack in this turn~
+@1153 = ~No action left to force the lock~
+
+// Next to the mouse: the preview of a spell area
+@1160 = ~{0} {0|enemy|enemies}~
+@1161 = ~{0} {0|friend|friends}~
+@1162 = ~{0} {0|round|rounds}~
+@1163 = ~walked: needs the full round~
+@1164 = ~too far: only walks~
+@1165 = ~too far in this round~
+@1166 = ~end of round~
+
+// Next to the loot circle
+@1170 = ~Loot~
+@1171 = ~{0} {0|Enemy|Enemies}~
+@1172 = ~{0} {0|Friend|Friends}~
+@1173 = ~{0} {0|Neutral|Neutrals}~
+@1174 = ~{0} {0|Item|Items} on the ground~
+
+// The turn order lane: above the number of the round, in a small ring
+@1175 = ~ROUND~
+
+// Names of windows and words on buttons
+@200 = ~Settings~
+@201 = ~Assign Keys~
+@202 = ~Done~
+@203 = ~Cancel~
+@204 = ~Close~
+@205 = ~Save~
+@206 = ~Defaults~
+@207 = ~Save & Close~
+@208 = ~Confirm~
+
+// The window Settings: the name of a setting, its help text and its values. {0}, {1}: keys
+@2000 = ~Attack rolls~
+@2001 = ~Combat information~
+@2002 = ~Enemy actions~
+@2003 = ~Easy~
+@2004 = ~Normal~
+@2005 = ~Core rules~
+@2006 = ~Hard~
+@2007 = ~Insane~
+@2008 = ~THAC0~
+@2009 = ~Off~
+@2010 = ~Always~
+@2011 = ~Seldom~
+@2012 = ~Never~
+@2013 = ~Difficulty~
+@2014 = ~Strength of enemies and damage to the party.~
+@2015 = ~Rest until healed~
+@2016 = ~A rest continues until the party is healed.~
+@2017 = ~Tooltip delay~
+@2018 = ~Time before a tooltip shows. At the right end, no tooltip shows.~
+@2019 = ~Keys on tooltips~
+@2020 = ~A tooltip also shows the key of the button.~
+@2021 = ~Mouse scroll speed~
+@2022 = ~Speed of the map at the edge of the screen.~
+@2023 = ~Key scroll speed~
+@2024 = ~Speed of the map with the scroll keys.~
+@2025 = ~Stop scroll on focus loss~
+@2026 = ~The map stops when the mouse leaves the game window.~
+@2027 = ~Smooth zooming~
+@2028 = ~The mouse wheel and the keys {0} and {1} change the size of the map.~
+@2029 = ~Circle markers~
+@2030 = ~How many creatures have a coloured circle at their feet.~
+@2031 = ~Group infravision~
+@2032 = ~One character with infravision is enough for the red night view.~
+@2033 = ~Dither always~
+@2034 = ~A creature behind a wall always shows through the wall.~
+@2035 = ~Weather~
+@2036 = ~Rain, snow and lightning show on the map.~
+@2037 = ~Identify on transfer~
+@2038 = ~The game tries to identify an item when you move it.~
+@2039 = ~Remember identified~
+@2040 = ~An item of a known kind is identified at once.~
+@2041 = ~Open bags directly~
+@2042 = ~A bag opens its item list at once.~
+@2043 = ~Grey empty containers~
+@2044 = ~An empty chest has a grey outline.~
+@2045 = ~Mark new scrolls~
+@2046 = ~A scroll that you can learn has an outline.~
+@2047 = ~Always run~
+@2048 = ~Characters run and do not walk.~
+@2049 = ~Loot~
+@2050 = ~Enhanced Loot~
+@2051 = ~The golden loot circle shows with the mouse on a body or an item. The key {0} shows it also without this.~
+@2052 = ~Loot circle radius~
+@2053 = ~Size of the loot circle, 5 to 20 feet.~
+@2054 = ~Circle transparency~
+@2055 = ~How clearly the ground shows through the circle.~
+@2056 = ~Animated loot circle~
+@2057 = ~The border of the circle turns slowly.~
+@2058 = ~Valuables from~
+@2059 = ~Take Valuables takes items with this value for each pound, or more.~
+@2060 = ~Loot preview~
+@2061 = ~Faint pictures show which backpack slots get the items.~
+@2062 = ~Trading~
+@2063 = ~Enhanced trading~
+@2064 = ~The trade window shows the goods of the merchant and the backpacks of the full party.~
+@2065 = ~Trade Highlight Opacity~
+@2066 = ~How strong the highlight of an item for purchase or sale shows.~
+@2067 = ~Opportunity attacks~
+@2068 = ~A free attack of an enemy in reach. Walking: only if you walk away. All: also if you cast, shoot or use a wand or a scroll. For both sides.~
+@2069 = ~Walking~
+@2070 = ~All~
+@2071 = ~Turn order~
+@2072 = ~One roll: the order stays for the full fight. Each round: all creatures roll again at the start of a round.~
+@2073 = ~One roll~
+@2074 = ~Each round~
+@2075 = ~Quick items~
+@2076 = ~Items that cost only the quick action. Potions: a scroll or a wand costs the action, as a spell. None: all items cost the action.~
+@2077 = ~None~
+@2078 = ~Potions~
+@2079 = ~All~
+@2080 = ~A hit stops a spell~
+@2081 = ~A creature that is hit while it casts loses the spell. By a roll: more damage and a higher spell level make this more likely.~
+@2082 = ~Always~
+@2083 = ~By a roll~
+@2084 = ~Backpack and loot~
+@2085 = ~Costs action: in a fight, equipment, loot and gifts to a friend use the action. Free: they cost nothing in your own turn.~
+@2086 = ~Costs action~
+@2087 = ~Free~
+@2088 = ~Rule set~
+@2089 = ~Sets the five rules below. Standard: the rules of bgturn. Custom: you changed a rule yourself.~
+@2090 = ~Standard~
+@2091 = ~Strict AD&D~
+@2092 = ~Relaxed~
+@2093 = ~Custom~
+@2094 = ~Turn-based fights~
+@2095 = ~Fights use turns. Off: fights run in real time. The key {0} also changes this.~
+@2096 = ~Rules~
+@2097 = ~Enemies~
+@2098 = ~Enemy skill~
+@2099 = ~How well enemies fight. They get no extra strength and no extra knowledge. A stupid monster stays stupid.~
+@2100 = ~Simple~
+@2101 = ~Normal~
+@2102 = ~Ruthless~
+@2103 = ~Movement speed~
+@2104 = ~How fast enemies walk in their turns. They do not walk farther.~
+@2105 = ~View~
+@2106 = ~Camera follows turn~
+@2107 = ~The camera moves to the creature that has the turn. Enemies: only for the turns of enemies.~
+@2108 = ~Enemies~
+@2109 = ~All~
+@2110 = ~Camera speed~
+@2111 = ~How fast the camera moves to the next creature.~
+@2112 = ~Slow~
+@2113 = ~Normal~
+@2114 = ~Fast~
+@2115 = ~At once~
+@2116 = ~Show spell areas~
+@2117 = ~The area of a spell or a weapon shows while you select the target. Clouds have a border.~
+@2118 = ~Fancy spell areas~
+@2119 = ~Slow waves of colour fill the area of a spell.~
+@2120 = ~Full lightning path~
+@2121 = ~The full way of a lightning bolt shows, with each bounce.~
+@2122 = ~Threat range~
+@2123 = ~A red circle shows how far a creature can make opportunity attacks. On hover: only with the mouse on the creature or on its portrait.~
+@2124 = ~On~
+@2125 = ~On hover~
+@2126 = ~Threat range opacity~
+@2127 = ~How strong the red colour of the circle and of its border is.~
+@2128 = ~Messages~
+@2129 = ~The attack rolls in a turn-based fight in the log. THAC0: the classic numbers. D20: the roll and the bonus against the armor class, as in D&D 3rd and 5th edition.~
+@2130 = ~The log shows critical hits, saving throws and other combat data in a turn-based fight.~
+@2131 = ~The log tells what an enemy does in a turn-based fight, for example an attack, a spell or a retreat. This does not change the lines of damage and conditions.~
+@2132 = ~Saving throws~
+@2133 = ~The saving throws of a turn-based fight in the log. Result: only saved or failed. Numbers: also the roll and the necessary number.~
+@2134 = ~Result~
+@2135 = ~Numbers~
+@2136 = ~Round messages~
+@2137 = ~The log shows the start of each round, who has the first turn, and the environment phase.~
+@2138 = ~Center on character~
+@2139 = ~The view moves to the character that caused the pause.~
+@2140 = ~Character hit~
+@2141 = ~Pause when a character is hit.~
+@2142 = ~Character injured~
+@2143 = ~Pause when a character is badly injured.~
+@2144 = ~Character dies~
+@2145 = ~Pause when a character dies.~
+@2146 = ~Character attacked~
+@2147 = ~Pause when a character is attacked.~
+@2148 = ~Weapon unusable~
+@2149 = ~Pause when a weapon cannot be used.~
+@2150 = ~Target gone~
+@2151 = ~Pause when the target of a character is destroyed.~
+@2152 = ~End of round~
+@2153 = ~Pause when a round ends.~
+@2154 = ~Enemy sighted~
+@2155 = ~Pause when the party sees an enemy.~
+@2156 = ~Spell cast~
+@2157 = ~Pause when a spell is cast.~
+@2158 = ~Trap found~
+@2159 = ~Pause when a trap is found.~
+@2160 = ~Log text size~
+@2161 = ~Size of the text in the log and in dialogues. Smaller text shows more lines.~
+@2162 = ~Subtitles~
+@2163 = ~Spoken lines of characters also show as text.~
+@2164 = ~State changes~
+@2165 = ~The log shows conditions, for example asleep or poisoned.~
+@2166 = ~Selection text~
+@2167 = ~The text of a selected character shows.~
+@2168 = ~Other messages~
+@2169 = ~Experience points, gold and other messages.~
+@2170 = ~Hit points over heads~
+@2171 = ~The hit points of party members show above them.~
+@2172 = ~Real time with pause~
+@2173 = ~The attack rolls in real time in the log. THAC0: the classic numbers. D20: the roll and the bonus against the armor class, as in D&D 3rd and 5th edition.~
+@2174 = ~The log shows critical hits, saving throws and other combat data in real time.~
+@2175 = ~The log tells what an enemy does in real time, for example an attack or a spell. This does not change the lines of damage and conditions.~
+@2176 = ~Full screen~
+@2177 = ~The game uses the full screen.~
+@2178 = ~Brightness~
+@2179 = ~Makes the picture lighter or darker.~
+@2180 = ~Contrast~
+@2181 = ~Changes the contrast of the picture.~
+@2182 = ~High Resolution GUI~
+@2183 = ~Sharp pictures and texts for a large screen. Off: the classic GUI. A change works after a restart of the game.~
+@2184 = ~Enhanced graphics~
+@2185 = ~Painted night scenes with lit windows, lamps and candles.~
+@2186 = ~Improved icons~
+@2187 = ~Improved icons for spells, scrolls and items.~
+@2188 = ~AI portraits~
+@2189 = ~Painted portraits (made with AI) for creatures without a portrait.~
+@2190 = ~Natural~
+@2191 = ~Vivid~
+@2192 = ~Transparent shadows~
+@2193 = ~Creatures have soft, transparent shadows.~
+@2194 = ~Gore~
+@2195 = ~Creatures can burst into pieces.~
+@2196 = ~Screen shake~
+@2197 = ~The screen shakes on a critical hit.~
+@2198 = ~Ambient volume~
+@2199 = ~Wind, water, birds and other sounds of a place.~
+@2200 = ~Effects volume~
+@2201 = ~Weapons, spells, doors.~
+@2202 = ~Voice volume~
+@2203 = ~Spoken lines.~
+@2204 = ~Music volume~
+@2205 = ~Music.~
+@2206 = ~Movie volume~
+@2207 = ~Sound of the movies.~
+@2208 = ~Environmental audio~
+@2209 = ~Sound effects of the room, for example an echo in a cave.~
+@2210 = ~Battle cries~
+@2211 = ~Characters shout when they attack.~
+@2212 = ~Footsteps~
+@2213 = ~Characters make sounds when they walk.~
+@2214 = ~Command sounds~
+@2215 = ~How often a character answers an order.~
+@2216 = ~Selection sounds~
+@2217 = ~How often a character speaks when you select it.~
+@2218 = ~General~
+@2219 = ~View & Map~
+@2220 = ~Party & Items~
+@2221 = ~Loot & Trading~
+@2222 = ~Turn Based Combat~
+@2223 = ~Real time with pause~
+@2224 = ~Dialogue & Messages~
+@2225 = ~Graphics~
+@2226 = ~Sound~
+@2227 = ~{0} feet~
+@2228 = ~{0} %~
+@2229 = ~{0} gp/lb~
+@2230 = ~{0}x~
+
+// The window Assign Keys: the name of an action and its help text
+@3000 = ~Inventory~
+@3001 = ~the inventory opens or closes.~
+@3002 = ~Record~
+@3003 = ~the record of the character opens or closes.~
+@3004 = ~Journal~
+@3005 = ~the journal opens or closes.~
+@3006 = ~Area map~
+@3007 = ~the map of the area opens or closes.~
+@3008 = ~Mage book~
+@3009 = ~the mage book opens or closes.~
+@3010 = ~Priest scroll~
+@3011 = ~the priest scroll opens or closes.~
+@3012 = ~Settings~
+@3013 = ~the settings menu opens or closes.~
+@3014 = ~Return to game~
+@3015 = ~the open window closes.~
+@3016 = ~Quick save~
+@3017 = ~the game saves at once.~
+@3018 = ~Quick load~
+@3019 = ~the game loads the last quick save at once.~
+@3020 = ~Screenshot~
+@3021 = ~the game saves a picture of the screen.~
+@3022 = ~Full screen on, off~
+@3023 = ~the game changes between full screen and a window.~
+@3024 = ~Select character {0}~
+@3025 = ~you select the character with portrait {0}.~
+@3026 = ~Select characters {0}, {1}~
+@3027 = ~you select only these two characters.~
+@3028 = ~Select the first half~
+@3029 = ~you select the first half of the party.~
+@3030 = ~Select the second half~
+@3031 = ~you select the second half of the party.~
+@3032 = ~Select all~
+@3033 = ~you select all characters.~
+@3034 = ~Scroll up~
+@3035 = ~the map moves while you hold the key.~
+@3036 = ~Scroll down~
+@3037 = ~the map moves while you hold the key.~
+@3038 = ~Scroll left~
+@3039 = ~the map moves while you hold the key.~
+@3040 = ~Scroll right~
+@3041 = ~the map moves while you hold the key.~
+@3042 = ~Zoom in~
+@3043 = ~the map becomes larger. Hold the key to continue.~
+@3044 = ~Zoom out~
+@3045 = ~the map becomes smaller. Hold the key to continue.~
+@3046 = ~Zoom 100 %~
+@3047 = ~the map gets its normal size.~
+@3048 = ~Show hit points~
+@3049 = ~you see the hit points of the party, and a tooltip shows at once.~
+@3050 = ~Show containers, doors~
+@3051 = ~you see them while you hold the key.~
+@3052 = ~Loot many bodies~
+@3053 = ~while you hold the key, a golden circle shows the loot. A click opens it.~
+@3054 = ~Message window larger~
+@3055 = ~the message window grows by one step.~
+@3056 = ~Message window smaller~
+@3057 = ~the message window shrinks by one step.~
+@3058 = ~Hide the interface~
+@3059 = ~all panels hide. The same key shows them again.~
+@3060 = ~Hide the left panel~
+@3061 = ~the panel hides. The same key shows it again.~
+@3062 = ~Hide the right panel~
+@3063 = ~the panel hides. The same key shows it again.~
+@3064 = ~Show the location~
+@3065 = ~the message window shows the position of the pointer.~
+@3066 = ~Action bar button {0}~
+@3067 = ~the same as a click on button {0} of the action bar.~
+@3068 = ~Attack~
+@3069 = ~then you click on the target.~
+@3070 = ~Stop~
+@3071 = ~the selected characters stop their action.~
+@3072 = ~Talk~
+@3073 = ~then you click on a person.~
+@3074 = ~Guard~
+@3075 = ~then you click on the person to guard.~
+@3076 = ~Cast a spell~
+@3077 = ~the action bar shows the spells.~
+@3078 = ~Use an item~
+@3079 = ~the action bar shows the items that have a use.~
+@3080 = ~Special abilities~
+@3081 = ~the action bar shows the special abilities.~
+@3082 = ~Stealth~
+@3083 = ~the character tries to hide.~
+@3084 = ~Find traps~
+@3085 = ~the character looks for traps.~
+@3086 = ~Thieving~
+@3087 = ~then you click on a lock, a trap or a person.~
+@3088 = ~Turn undead~
+@3089 = ~the character turns undead.~
+@3090 = ~Battle song~
+@3091 = ~the bard sings.~
+@3092 = ~Melee weapon~
+@3093 = ~the character takes the first melee weapon of the quick weapons.~
+@3094 = ~Ranged weapon~
+@3095 = ~the character takes the first ranged weapon of the quick weapons.~
+@3096 = ~Quick weapon {0}~
+@3097 = ~the character takes this weapon.~
+@3098 = ~Quick spell {0}~
+@3099 = ~the character casts this spell.~
+@3100 = ~Quick item {0}~
+@3101 = ~the character uses this item.~
+@3102 = ~Formation {0}~
+@3103 = ~the group walks in this formation.~
+@3104 = ~Pause, continue~
+@3105 = ~the game stops or continues.~
+@3106 = ~Party AI on, off~
+@3107 = ~with the AI, the characters also act without an order.~
+@3108 = ~Rest~
+@3109 = ~the party rests.~
+@3110 = ~Turn based mode on, off~
+@3111 = ~fights run in turns or in real time.~
+@3112 = ~End the turn~
+@3113 = ~the turn of the active character ends.~
+@3114 = ~Stop the action~
+@3115 = ~the active character stops, for example on a long way.~
+@3116 = ~Delay the turn~
+@3117 = ~Skip the enemy turns~
+@3118 = ~Details of the turn order~
+@3119 = ~Reply {0}~
+@3120 = ~you give reply {0} of the list.~
+@3121 = ~Continue~
+@3122 = ~the dialogue continues or ends.~
+@3123 = ~Scroll the text up~
+@3124 = ~hold the key to continue.~
+@3125 = ~Scroll the text down~
+@3126 = ~hold the key to continue.~
+@3127 = ~Previous page~
+@3128 = ~one page back in the journal, the books or a long list.~
+@3129 = ~Next page~
+@3130 = ~one page on in the journal, the books or a long list.~
+@3131 = ~Confirm (OK, Done)~
+@3132 = ~the same as a click on OK or Done.~
+@3133 = ~Cancel, close~
+@3134 = ~the front window closes.~
+@3135 = ~console~
+@3136 = ~all abilities 18 for a new character~
+
+// The test functions of the keys
+@3137 = ~heal the character below the pointer~
+@3138 = ~kill the creature below the pointer~
+@3139 = ~kill all enemies of the area~
+@3140 = ~move the selected characters to the pointer~
+@3141 = ~show the full area~
+@3142 = ~move the time by one hour~
+@3143 = ~find the trap below the pointer~
+@3144 = ~start the test spell~
+@3145 = ~put all items of the ground together~
+@3146 = ~the creature below the pointer joins the party~
+@3147 = ~the creature below the pointer leaves the party~
+@3148 = ~reverse the sequence of the party~
+@3149 = ~start the banter of the party~
+@3150 = ~move the camera to the character~
+@3151 = ~next animation of the creature~
+@3152 = ~previous animation of the creature~
+@3153 = ~next stance of the creature~
+@3154 = ~show the next spell effect~
+@3155 = ~next armor of the creature~
+@3156 = ~show the traps~
+@3157 = ~show the wall groups~
+@3158 = ~show the search map, the next map~
+@3159 = ~fog on, off~
+@3160 = ~write the data of the game to the log~
+@3161 = ~write the data of the object to the log~
+@3162 = ~write the data of the animation to the log~
+@3163 = ~write the list of the creatures to the log~
+@3164 = ~write the local variables to the log~
+@3165 = ~write the death variables to the log~
+@3166 = ~write the global variables to the log~
+@3167 = ~write the area and the position to the log~
+
+// The groups of the actions
+@3168 = ~General~
+@3169 = ~Party~
+@3170 = ~View & Map~
+@3171 = ~Actions & Slots~
+@3172 = ~Real time with pause~
+@3173 = ~Turn Based Combat~
+@3174 = ~Dialogue & Windows~
+
+// Where a key works
+@3175 = ~It works on the map and in windows.~
+@3176 = ~It works in windows.~
+@3177 = ~It works on the map, in real time and in turn based combat.~
+@3178 = ~It works on the map and on the area map.~
+@3179 = ~It works on the map, on the area map and in a dialogue.~
+@3180 = ~It works on the map and in a dialogue.~
+@3181 = ~It works only in real time.~
+@3182 = ~It works only in turn based combat.~
+@3183 = ~It works only in a dialogue.~
+@3184 = ~It works in windows and in a long list on the action bar.~
+@3185 = ~It works in windows.~
+@3186 = ~It always works.~
+
+// The names of the keys
+@3187 = ~Enter~
+@3188 = ~Space~
+@3189 = ~Tab~
+@3190 = ~Backspace~
+@3191 = ~Escape~
+@3192 = ~Insert~
+@3193 = ~Delete~
+@3194 = ~Home~
+@3195 = ~End~
+@3196 = ~Page Up~
+@3197 = ~Page Down~
+@3198 = ~Left~
+@3199 = ~Right~
+@3200 = ~Up~
+@3201 = ~Down~
+@3202 = ~Scroll Lock~
+@3203 = ~Pause~
+@3204 = ~Plus~
+@3205 = ~Minus~
+@3206 = ~Equals~
+@3207 = ~Comma~
+@3208 = ~Period~
+@3209 = ~Semicolon~
+@3210 = ~Left Bracket~
+@3211 = ~Right Bracket~
+@3212 = ~Backslash~
+@3213 = ~Num Period~
+@3214 = ~Num Slash~
+@3215 = ~Num Star~
+@3216 = ~Num Minus~
+@3217 = ~Num Plus~
+@3218 = ~Alt~
+@3219 = ~Ctrl~
+@3220 = ~Shift~
+@3221 = ~Num {0}~
+
+// Why a key is not possible for an action
+@3222 = ~This key is for the computer. The game cannot use it.~
+@3223 = ~The game does not know this key.~
+@3224 = ~Escape is fixed: it closes a window or stops an action.~
+@3225 = ~Enter is fixed in windows: it presses OK.~
+@3226 = ~{0} works alone only for an action that lasts while you hold the key.~
+
+// Why a change of two actions is not possible. These texts follow "not possible, "
+@3227 = ~{0} needs a key~
+@3228 = ~this field had no key~
+@3229 = ~two actions have it~
+@3230 = ~{0} has a different use there~
+@3231 = ~(no key)~
+
+// The window Assign Keys: its titles and buttons
+@3500 = ~reset the keys~
+@3501 = ~assign keys~
+@3502 = ~Action~
+@3503 = ~Your key~
+@3504 = ~Default~
+@3505 = ~Key 1~
+@3506 = ~Key 2~
+@3507 = ~Find a key~
+@3508 = ~Reset...~
+@3509 = ~Stop~
+@3510 = ~Swap~
+@3511 = ~Use here~
+@3512 = ~All keys~
+@3513 = ~This section~
+@3514 = ~Keep mine~
+@3515 = ~Do not save~
+@3516 = ~Back~
+@3517 = ~Keep {0}~
+@3518 = ~Keep it~
+@3519 = ~press a key~
+
+// The window Assign Keys: a short name for a key with a long name
+@3520 = ~PgUp~
+@3521 = ~PgDn~
+@3522 = ~ScrLk~
+@3523 = ~Bksp~
+@3524 = ~Num {0}~
+@3525 = ~C+S+A+~
+@3526 = ~Sh+~
+
+// The window Assign Keys: the text for an action. {0}, {1}: names of actions or keys, in color
+@3527 = ~Click or Enter: change the key. Right click or Delete: remove the key.~
+@3528 = ~no key~
+@3529 = ~{0} and {1}~
+@3530 = ~{0} Default: {1}.~
+@3531 = ~{0} You cannot change this key.~
+@3532 = ~Key 1 is always {0}. You can change key 2.~
+@3533 = ~{0} is also a key of {1}. Only one of them works.~
+@3534 = ~{0} is not on your keyboard. Click or Enter: change the key.~
+
+// The window Assign Keys: questions and answers
+@3535 = ~{0}, key {1}~
+@3536 = ~you cannot change this key.~
+@3537 = ~Ctrl, Shift or Alt works also alone.~
+@3538 = ~Ctrl, Shift or Alt with a key is possible.~
+@3539 = ~{0}, key {1}: ~
+@3540 = ~press the new key now.~
+@3541 = ~The old key is {0}. It stays if you press Escape or click on a different place.~
+@3542 = ~Escape or a click on a different place stops this.~
+@3543 = ~{0} is fixed: it opens the console.~
+@3544 = ~Press a different key. Escape stops this, and {0} stays.~
+@3545 = ~Press a different key. Escape stops this.~
+@3546 = ~{0} is already this key.~
+@3547 = ~{0} is already key {1} of this action.~
+@3548 = ~{0} has only {1} then.~
+@3549 = ~{0} has no key then.~
+@3550 = ~they lose it.~
+@3551 = ~{0} gets {1}.~
+@3552 = ~not possible, {0}.~
+@3553 = ~{0} is already a key of {1}.~
+@3554 = ~Swap: ~
+@3555 = ~Use here: ~
+@3556 = ~{0} has {1} now.~
+@3557 = ~the key {0}~
+@3558 = ~{0} has no key {1} now.~
+@3559 = ~Before: {0}.~
+@3560 = ~Some scripts of the game use this key. Your key goes first.~
+@3561 = ~{0} also starts a test function. Your key goes first.~
+@3562 = ~{0} also is a key of {1} ({2}).~
+@3563 = ~Done saves your changes.~
+@3564 = ~{0} has the key {1} now.~
+@3565 = ~you cannot remove this key.~
+@3566 = ~This field has no key.~
+@3567 = ~this action needs a key, because the game has no button for it.
+Set a different key first.~
+@3568 = ~Find a key: ~
+@3569 = ~press a key now. The window shows the actions of the key.
+Escape or a click on a different place stops this.~
+@3570 = ~{0} works as {1}~
+@3571 = ~{0} starts a test function: {1}.~
+@3572 = ~{0} has no action.~
+@3573 = ~Reset the keys?~
+@3574 = ~You lose the keys in the column "Your key".~
+@3575 = ~All keys: ~
+@3576 = ~{0} {0|key|keys}.~
+@3577 = ~This section ({0}): ~
+@3578 = ~It also changes {0}.~
+@3579 = ~Until you click on Done, you can go back with Cancel.~
+@3580 = ~All actions have their default keys now.~
+@3581 = ~{0}: the actions have their default keys now.~
+@3582 = ~Done saves this. Cancel brings your keys back.~
+@3583 = ~The game cannot write the file with your keys.~
+@3584 = ~Your changes are still in this window.~
+@3585 = ~You changed {0} {0|key|keys}. Save {0|it|them}?~
+@3586 = ~Back: the window stays open.~
+
+// The window Settings: other texts
+@2240 = ~Pause the game automatically. A turn-based fight does not pause.~
+@2241 = ~You cannot change this now.~
+@2242 = ~Set the defaults again?~
+@2243 = ~This section: {0}.
+All settings: each section. The keys do not change.
+
+Cancel in the settings window undoes this.~
+@2244 = ~This section~
+@2245 = ~All settings~
+@2246 = ~Keep mine~
+
+// The extra options of the classic games: names and help texts
+@4000 = ~New color for empty containers~
+@4001 = ~Autoidentify on item transfer~
+@4002 = ~Open bag contents directly~
+@4003 = ~Stop scrolling on focus loss~
+@4004 = ~Outline learnable scrolls~
+@4005 = ~Remember already identified items~
+@4006 = ~Here you can toggle various little improvements over the originals.~
+@4007 = ~Chests, stashes and other containers will be drawn in grey when highlighted instead of the default color. This makes it easy to distinguish those you have already fully looted.~
+@4008 = ~When moving items between pcs or containers, plus when opening an item description, try autoidentifying the item first to save a few clicks. It's still based on lore.~
+@4009 = ~Skip displaying the bag/quiver/ammo belt description window and open their item list immediately instead.~
+@4010 = ~When the mouse leaves the GemRB window, stop any area scrolling that was triggered near the border.~
+@4011 = ~Lightly outline inventory slots with spell scrolls that can still be learned from.~
+@4012 = ~Within the same session, remember any items that were identified. This means that if another of its kind is found, it will be autoidentified. And if you already have several copies, only identifying one is needed.~
+@4013 = ~GemRB GUI enhancements~
+@4014 = ~Show sharp pictures and texts on a large screen. Clear the box to show the classic GUI. A change works after a restart of the game.~
+@4015 = ~Show the improved icons for spells, scrolls and items. Clear the box to show the original icons. The change shows at once.~
+@4016 = ~Show the enhanced area pictures: painted night scenes with lit windows, lamps and candles. Clear the box to show the original area pictures. The change shows at once.~
+@4017 = ~Fill the area of a spell with slow waves of color while you select the target. Clear the box to show a soft fill with a bright border. The change shows at once.~
+@4018 = ~Show the full way of a lightning bolt while you select the target, with each bounce from a wall. Clear the box to show the bolt only to the first wall. The bolt always bounces. The change shows at once.~
+@4019 = ~In a turn-based fight, the camera glides to the creature whose turn it is. Clear the box to keep the camera where you put it. The change shows at once.~
+@4020 = ~Off~
+@4021 = ~Natural~
+@4022 = ~Vivid~
+@4023 = ~Painted portraits (made with AI) are off: monsters show their animation. Click for the look Natural.~
+@4024 = ~Natural: painted portraits (made with AI) for creatures without a portrait, with soft light. Click for the look Vivid.~
+@4025 = ~Vivid: painted portraits (made with AI) with stronger colors and a darker background. Click to turn the portraits off.~
+@4026 = ~AI Portraits: {0}~
+@4027 = ~High Resolution GUI~
+@4028 = ~Improved icons~
+@4029 = ~Enhanced graphics~
+@4030 = ~Fancy Spell Area Effect~
+@4031 = ~Smooth Zooming~
+@4032 = ~Show Lightning Bolt full path~
+@4033 = ~Camera Follows Turn~
+@4034 = ~Zoom the area with the mouse wheel, or with the keys {0} and {1}. The key {2} and a click with the mouse wheel show 100%. Clear the box to show always 100%. The change shows at once.~
+
+// The page Loot of the extra options
+@4035 = ~Loot~
+@4036 = ~Enhanced Loot: the golden circle shows when the mouse is on a body or on an item on the ground, and there is more loot in the circle. A click opens the window for all loot in the circle. The loot key shows the circle also without this option. Not in a turn-based fight.
+Default Value: off.~
+@4037 = ~Loot Circle Radius: the size of the golden circle, from 5 to 20 feet. The game loots all bodies and items in this circle.
+Default Value: 10 feet.~
+@4038 = ~Loot Circle Transparency: how clearly the ground shows through the golden circle, from 50 to 100 percent. A small value makes the circle more solid. With 100 percent, the game shows only the border of the circle.
+Default Value: 80 percent.~
+@4039 = ~Take Valuables from: the button Take Valuables takes an item with this value or more in gold for each pound, from 1 to 50. It always takes gold, ammunition (arrows, bolts and bullets), quest items and items that are not identified.
+Default Value: 5 gold per lb.~
+@4040 = ~Loot Distribution Preview: with the mouse on Take All or Take Valuables, faint pictures show which backpack slots get the items. The golden slots, the warning, the new gold and the new weights always show.
+Default Value: on.~
+@4041 = ~Animated Loot Circle: the border of the golden circle is a dashed line that turns slowly, also while the game is paused. Clear the box to show a thin full line.
+Default Value: on.~
+@4042 = ~Hold the loot key {0}: a golden circle shows the loot around the mouse. A click opens the window for all of it.~
+@4043 = ~Enhanced Loot~
+@4044 = ~Animated Loot Circle~
+@4045 = ~Loot Distribution Preview~
+@4046 = ~Loot Circle Radius~
+@4047 = ~{0} feet~
+@4048 = ~Circle Transparency~
+@4049 = ~Loot Circle Transparency~
+@4050 = ~{0} percent~
+@4051 = ~Take Valuables from~
+@4052 = ~{0} gold per lb~
+
+// The description of a shape: lines with a value
+@5000 = ~Strength: {0}~
+@5001 = ~Dexterity: {0}~
+@5002 = ~Constitution: {0}~
+@5003 = ~Attacks per round: {0}~
+@5004 = ~Damage: {0}~
+@5005 = ~Cold resistance: {0}%~
+@5006 = ~Electrical resistance: {0}%~
+@5007 = ~Fire resistance: {0}%~
+@5008 = ~Magic resistance: {0}%~
+@5009 = ~Resistance to fire, cold, electricity and acid: {0}%~
+@5010 = ~Attacks per round without Haste: {0}~
+@5011 = ~Slashing resistance: {0}%~
+@5012 = ~Crushing resistance: {0}%~
+@5013 = ~Piercing resistance: {0}%~
+@5014 = ~Missile resistance: {0}%~
+@5015 = ~Acid resistance: {0}%~
+
+// The description of a shape: sentences
+@5016 = ~The druid cannot cast spells in this shape. To change back, use the special ability Shapeshifts Natural Form.~
+@5017 = ~The character changes back to the natural form. All effects of the shape end.~
+@5018 = ~The character cannot cast spells in this shape. To change back, use the special ability Shapeshifts Natural Form.~
+@5019 = ~Only weapons with an enchantment of +{0} or higher can hurt the character.~
+@5020 = ~The druid changes into a brown bear.~
+@5021 = ~The druid changes into a wolf.~
+@5022 = ~The druid changes into a black bear.~
+@5023 = ~The druid changes into a giant spider.~
+@5024 = ~Damage: 1D4 and poison~
+@5025 = ~The spider is hasted. Webs do not stop it.~
+@5026 = ~The druid changes into a baby wyvern.~
+@5027 = ~Damage: 1D8 and poison~
+@5028 = ~The druid changes into a fire salamander.~
+@5029 = ~The druid changes into a werewolf.~
+@5030 = ~The druid changes into a greater werewolf.~
+@5031 = ~The character changes into a flind.~
+@5032 = ~Damage: 1D10+1 and 1 fire damage~
+@5033 = ~The flind is hasted. It holds a halberd with an enchantment of +3.~
+@5034 = ~The character changes into an ogre.~
+@5035 = ~The ogre is hasted.~
+@5036 = ~The character changes into a giant spider.~
+@5037 = ~The character changes into a mustard jelly.~
+@5038 = ~Damage: 1D6. A hit slows a target that fails a saving throw.~
+@5039 = ~The jelly is hasted.~
+@5040 = ~The character changes into a brown bear.~
+@5041 = ~The bear is hasted.~
+@5042 = ~The character changes into a black bear.~
+@5043 = ~The character changes into a wolf.~
+@5044 = ~The wolf is hasted.~
+@5045 = ~The character changes into a mind flayer.~
+@5046 = ~Damage: 1D2. Each hit decreases the Intelligence of the target by 5 for 5 rounds.~
+@5047 = ~The character also gets the special ability Psionic Blast.~
+@5048 = ~The character changes into an iron golem.~
+@5049 = ~The character changes into a giant troll.~
+@5050 = ~The troll regenerates hit points. Hold, sleep and stun effects do not work on it.~
+@5051 = ~The character changes into a greater wolfwere.~
+@5052 = ~The wolfwere regenerates hit points quickly.~
+@5053 = ~The character changes into a fire elemental.~
+@5054 = ~Damage: 3D8 and 1D6 fire damage~
+@5055 = ~The character changes into an earth elemental.~
+@5056 = ~The mind flayer stuns the target and the enemies near it for 10 rounds. A successful saving throw against spells prevents this.~
+@5057 = ~The character changes into the Slayer.~
+@5058 = ~Damage: 1D8 and 2 cold damage~
+@5059 = ~Hit points: 100 more~
+@5060 = ~Charm, confusion, fear, sleep, stun, level drain and imprisonment do not work on the Slayer.~
+@5061 = ~A character with 2000000 experience points or more becomes a stronger Slayer.
+
+The change decreases the reputation of the party. The character cannot cast spells in this shape.
+
+The character can go berserk. The chance increases with each round.
+
+After 4 rounds or more, the shape starts to hurt the character. After 8 rounds or more, it kills the character. To change back before that, use the special ability End Slayer Change.~
+@5062 = ~The character changes back from the Slayer to the natural form. All effects of the Slayer end.~
+
+// The loot window. {0}, {1}: numbers or the name of a character
+@6000 = ~Loot~
+@6001 = ~Take All~
+@6002 = ~Take Valuables~
+@6003 = ~{0} is too far away~
+@6004 = ~{0} is in no condition to loot~
+@6005 = ~There is no loot.~
+@6006 = ~There are no valuables here.~
+@6007 = ~too heavy~
+@6008 = ~{0} too heavy~
+@6009 = ~no free slot~
+@6010 = ~{0} without a free slot~
+@6011 = ~only a part fits~
+@6012 = ~{0} only in part~
+@6013 = ~{0} {0|item stays|items stay} here: {1}.~
+@6014 = ~{0} {1|has|have} {2} {2|Item|Items}~
+@6015 = ~Items~
+@6016 = ~Takes all items ({0}).~
+@6017 = ~Takes {0} of {1} {1|item|items}.~
+@6018 = ~{0} {0|is|are} too heavy for {1}: {0|another one takes it|others take them}.~
+@6019 = ~Limit: {0} gold per lb.~
+@6020 = ~Always gold, ammunition, quest items and unidentified items.~
+@6021 = ~{0} {0|slot|slots}~
+@6022 = ~Above: {0}~
+@6023 = ~Below: {0}~
+@6024 = ~{0} gold for the party~
+@6025 = ~{0} gold, {1} lb~
+@6026 = ~Not identified, {0} lb~
+@6027 = ~This item cannot leave the backpack of {0}.~
+@6028 = ~This stack is full.~
+@6029 = ~This item is too heavy for {0}.~
+@6030 = ~These items cannot change places.~
+@6031 = ~{0} is the last one that got an item.~
+
+// The trade window: the kinds of goods
+@6500 = ~All~
+@6501 = ~Melee~
+@6502 = ~Ranged~
+@6503 = ~Armor~
+@6504 = ~Clothing~
+@6505 = ~Jewelry~
+@6506 = ~Potions~
+@6507 = ~Scrolls~
+@6508 = ~Wands~
+@6509 = ~Other~
+
+// The trade window. {0}, {1}: numbers or the name of a character
+@6510 = ~Buy and Sell~
+@6511 = ~Trade~
+@6512 = ~Identify~
+@6513 = ~Add Unidentified~
+@6514 = ~Buy~
+@6515 = ~Sell~
+@6516 = ~{0} gold x{1} = {2} gold~
+@6517 = ~{0} gold~
+@6518 = ~You lack {0} gold~
+@6519 = ~The store does not sell this item.~
+@6520 = ~{0} is dead and cannot sell an item.~
+@6521 = ~The store does not buy this item.~
+@6522 = ~This item cannot leave the backpack.~
+@6523 = ~{0} is dead and cannot get an item.~
+@6524 = ~{0} has no free slot.~
+@6525 = ~This item needs no identification.~
+@6526 = ~No free slot: the rest stays on You buy.~
+@6527 = ~To identify: {0}~
+@6528 = ~Click an unidentified item of the party.~
+@6529 = ~How many?~
+@6530 = ~{0} of {1}~
+@6531 = ~Identified: {0}. Click an item to read about it.~
+@6532 = ~Close the store?~
+@6533 = ~You marked items. If you close the store, you lose the marks.~
+
+// Other windows
+@7000 = ~Casting: the character casts a spell. A hit or a failed saving throw stops the spell, and the spell is lost. No Armor Class bonus from Dexterity.~
+@7001 = ~{0} cannot copy a spell into the mage book during a fight.~
+@7002 = ~{0} lbs~
+@7003 = ~Game Settings~
+@7004 = ~NEW ToB GAME~

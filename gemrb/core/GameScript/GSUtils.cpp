@@ -31,6 +31,7 @@
 #include "Scriptable/Container.h"
 #include "Scriptable/Highlightable.h"
 #include "Scriptable/InfoPoint.h"
+#include "Strings/Translation.h"
 
 #include <algorithm>
 #include <cstdio>
@@ -1609,7 +1610,7 @@ void AttackCore(Scriptable* Sender, Scriptable* target, int flags)
 		Actor* actorAtPos = area->GetActor(attacker->Pos, GA_NO_DEAD | GA_NO_UNSCHEDULED | GA_NO_SELF, attacker);
 		if (actorAtPos && actorAtPos->BlocksSearchMap() && EARelation(attacker, actorAtPos) != EAR_HOSTILE) {
 			if (attacker->IsPC()) {
-				attacker->overHead.SetText(u"Can't act here!", true, false, Color(255, 100, 100, 255));
+				attacker->overHead.SetText(Translate(1140), true, false, Color(255, 100, 100, 255));
 			}
 			Sender->ReleaseCurrentAction();
 			return;
@@ -1724,7 +1725,7 @@ void AttackCore(Scriptable* Sender, Scriptable* target, int flags)
 		}
 		// TBC: a character does not walk for a shot (docs/RULES.md, B183)
 		if (tar && attacker->IsPC() && !actsAlone && attacker->ShootsInFight() && attacker->GetCurrentArea() == tar->GetCurrentArea()) {
-			ShowTurnBasedMessage(attacker, u"No clear shot");
+			ShowTurnBasedMessage(attacker, Translate(1141));
 			Sender->ReleaseCurrentAction();
 			return;
 		}
@@ -1894,7 +1895,7 @@ String GetNoWalkReason(const Actor* actor)
 	if (actor->GetEncumbranceFactor(false) > 2) return core->GetString(HCStrings::CantMove);
 	if (actor->CalculateSpeed(false)) return {};
 	const String name = GetWalkStopper(actor);
-	return name.empty() ? String(u"Can't move") : fmt::format(u"Can't move: {}", name);
+	return name.empty() ? Translate(1142) : Translate(1143, name);
 }
 
 bool RefuseWalk(Actor* actor)
@@ -1961,7 +1962,7 @@ bool WalkInsteadOfCast(Actor* actor, const Point& p, int distance, bool takesRou
 	if (actor->GetStance() == IE_ANI_CAST) {
 		actor->SetStance(IE_ANI_READY);
 	}
-	ShowTurnBasedMessage(actor, canWalk ? u"Too far to cast in this round: only walks" : u"Too far to cast in this round", false);
+	ShowTurnBasedMessage(actor, canWalk ? Translate(1147) : Translate(1146), false);
 	actor->ReleaseCurrentAction();
 	if (canWalk) {
 		actor->AddAction(fmt::format("MoveToPoint([{}.{}])", end.x, end.y));
@@ -1988,7 +1989,7 @@ MNT MoveNearerTo(Scriptable* Sender, const Point& p, int distance, MNT flags, co
 		// The player knows that this order only walks: no second message at the end of the walk
 		const bool onlyWalks = order && order->flags & ACF_ONLY_WALKS;
 		if (slot && slot->movesleft <= 0) {
-			if (!onlyWalks) ShowTurnBasedMessage(actor, u"Can't reach!");
+			if (!onlyWalks) ShowTurnBasedMessage(actor, Translate(1144));
 			Sender->ReleaseCurrentAction();
 			return (static_cast<int>(flags) & 1) ? flags : MNT::None;
 		}
@@ -1996,7 +1997,7 @@ MNT MoveNearerTo(Scriptable* Sender, const Point& p, int distance, MNT flags, co
 		if (actor->GetCurrentArea() && !actor->InMove()) {
 			Path testPath = TurnBasedCombatManager::FindRoute(actor, p, distance, range);
 			if (testPath.Empty()) {
-				ShowTurnBasedMessage(actor, u"Way blocked");
+				ShowTurnBasedMessage(actor, Translate(1145));
 				Sender->ReleaseCurrentAction();
 				return (static_cast<int>(flags) & 1) ? flags : MNT::None;
 			}
@@ -2006,7 +2007,7 @@ MNT MoveNearerTo(Scriptable* Sender, const Point& p, int distance, MNT flags, co
 				const TurnBasedRoute route = core->tbcManager.MeasureRoute(actor, testPath);
 				const bool walks = bool(flags & MNT::WalkPart) && route.stop != actor->Pos;
 				if (!route.complete && !walks) {
-					if (!onlyWalks) ShowTurnBasedMessage(actor, u"Can't reach!");
+					if (!onlyWalks) ShowTurnBasedMessage(actor, Translate(1144));
 					if (actor->GetStance() == IE_ANI_CAST) {
 						actor->SetStance(IE_ANI_READY);
 					}
@@ -2015,7 +2016,7 @@ MNT MoveNearerTo(Scriptable* Sender, const Point& p, int distance, MNT flags, co
 				}
 				// The order continues after an opportunity attack: one message for each order
 				if (!route.complete && !onlyWalks) {
-					ShowTurnBasedMessage(actor, u"Too far to attack in this round: only walks", false);
+					ShowTurnBasedMessage(actor, Translate(1148), false);
 					if (order && order->flags & ACF_PLAYER) order->flags |= ACF_ONLY_WALKS;
 				}
 			}
@@ -2657,7 +2658,7 @@ static bool RefuseRoundSpellAfterWalk(Scriptable* Sender, int flags)
 	Actor* act = Scriptable::As<Actor>(Sender);
 	// not UsesCastingRule: it knows the spell only after CastSpell
 	if ((flags & SC_NOINTERRUPT) || !HasWalkedInTurn(act) || !SpellTakesRound(Sender->SpellResRef, act)) return false;
-	ShowTurnBasedMessage(act, u"Already walked: this spell needs the full round", false);
+	ShowTurnBasedMessage(act, Translate(1149), false);
 	Sender->ReleaseCurrentAction();
 	if (act->GetStance() == IE_ANI_CAST) {
 		act->SetStance(IE_ANI_READY);
@@ -2870,7 +2871,7 @@ void SpellCore(Scriptable* Sender, Holder<Action> parameters, int flags)
 				if (core->IsTurnBased() && (core->tbcManager.currentTurnBasedActor != act || (tslot && tslot->movesleft <= 0))) {
 					// a party member out of reach in its turn
 					if (core->tbcManager.currentTurnBasedActor == act) {
-						ShowTurnBasedMessage(act, u"Can't reach!");
+						ShowTurnBasedMessage(act, Translate(1144));
 					}
 					Sender->ReleaseCurrentAction();
 					act->SetStance(IE_ANI_READY);
@@ -2888,7 +2889,7 @@ void SpellCore(Scriptable* Sender, Holder<Action> parameters, int flags)
 					if (core->IsTurnBased() && (core->tbcManager.currentTurnBasedActor != act || (tslot && tslot->movesleft <= 0))) {
 						// a party member out of reach in its turn
 						if (core->tbcManager.currentTurnBasedActor == act) {
-							ShowTurnBasedMessage(act, u"Can't reach!");
+							ShowTurnBasedMessage(act, Translate(1144));
 						}
 						Sender->ReleaseCurrentAction();
 						act->SetStance(IE_ANI_READY);
@@ -3067,7 +3068,7 @@ void SpellPointCore(Scriptable* Sender, Holder<Action> parameters, int flags)
 				if (core->IsTurnBased() && (core->tbcManager.currentTurnBasedActor != act || (tslot && tslot->movesleft <= 0))) {
 					// a party member out of reach in its turn
 					if (core->tbcManager.currentTurnBasedActor == act) {
-						ShowTurnBasedMessage(act, u"Can't reach!");
+						ShowTurnBasedMessage(act, Translate(1144));
 					}
 					Sender->ReleaseCurrentAction();
 					act->SetStance(IE_ANI_READY);
@@ -3086,7 +3087,7 @@ void SpellPointCore(Scriptable* Sender, Holder<Action> parameters, int flags)
 					if (core->IsTurnBased() && (core->tbcManager.currentTurnBasedActor != act || (tslot && tslot->movesleft <= 0))) {
 						// a party member out of reach in its turn
 						if (core->tbcManager.currentTurnBasedActor == act) {
-							ShowTurnBasedMessage(act, u"Can't reach!");
+							ShowTurnBasedMessage(act, Translate(1144));
 						}
 						Sender->ReleaseCurrentAction();
 						act->SetStance(IE_ANI_READY);

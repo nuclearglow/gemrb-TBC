@@ -23,11 +23,13 @@
 import GemRB
 import KeyActions
 from GUIDefines import *
-from KeyActions import ACTIONS, CODES, FIXED, FIXED1, HOLD, LATER, MODIFIERS, MODIFIER_KEYS, NEEDED, SECTIONS, SECTION_OF, KeyName
+from KeyActions import ACTIONS, CODES, FIXED, FIXED1, HOLD, LATER, MODIFIERS, MODIFIER_KEYS, NEEDED, SECTIONS, SECTION_OF, SECTION_TEXTS, KEY_TEXTS, KeyText
 
 # what the window waits for: nothing, a new key, the answer about a key of two actions, a key to find,
 # the answer about the reset, the answer about the changes
 NORMAL, WAIT, ASK, FIND, RESET, LEAVE = range (6)
+
+T = GemRB.Translate
 
 WINDOW_ID = 990
 ROWS = 9
@@ -61,27 +63,34 @@ SHADE = _Color (0, 0, 0, 130)
 BAND = _Color (120, 88, 40, 70)
 
 NO_KEY = "--"
-HINT = "Click or Enter: change the key. Right click or Delete: remove the key."
 # some scripts of the game use these keys in real time
 SCRIPT_KEYS = "defgs"
 
 def _Gold (text):
 	return "[color=ffd68c]%s[/color]" % text
 
+def _And (names):
+	"""One name, or two names with "and". No name: an empty text."""
+	names = list (names)
+	return T (3529, *names) if len (names) == 2 else "".join (names)
+
 def _Keys (keys):
-	return " and ".join (KeyName (key) for key in keys if key) or "no key"
+	return _And (KeyText (key) for key in keys if key) or T (3528)
+
+def _Section (action):
+	return SECTION_TEXTS[SECTION_OF[action.name]]
 
 # for a name that is too long for the field
 SHORT_NAMES = (
-	("Page Up", "PgUp"), ("Page Down", "PgDn"), ("Scroll Lock", "ScrLk"), ("Backspace", "Bksp"),
-	("Left Bracket", "["), ("Right Bracket", "]"), ("Backslash", chr (92)), ("Semicolon", ";"),
-	("Num Period", "Num ."), ("Num Slash", "Num /"), ("Num Star", "Num *"), ("Num Minus", "Num -"), ("Num Plus", "Num +"),
-	("Ctrl+Shift+Alt+", "C+S+A+"), ("Shift+", "Sh+")
+	(KEY_TEXTS["Page Up"], T (3520)), (KEY_TEXTS["Page Down"], T (3521)), (KEY_TEXTS["Scroll Lock"], T (3522)), (KEY_TEXTS["Backspace"], T (3523)),
+	(KEY_TEXTS["Left Bracket"], "["), (KEY_TEXTS["Right Bracket"], "]"), (KEY_TEXTS["Backslash"], chr (92)), (KEY_TEXTS["Semicolon"], ";"),
+	(KEY_TEXTS["Num Period"], T (3524, ".")), (KEY_TEXTS["Num Slash"], T (3524, "/")), (KEY_TEXTS["Num Star"], T (3524, "*")), (KEY_TEXTS["Num Minus"], T (3524, "-")), (KEY_TEXTS["Num Plus"], T (3524, "+")),
+	("".join (KEY_TEXTS[name] + "+" for name, bit in MODIFIERS), T (3525)), (KEY_TEXTS["Shift"] + "+", T (3526))
 )
 
 def _Short (key):
 	"""The name of a key for the field."""
-	text = KeyName (key) if key else NO_KEY
+	text = KeyText (key) if key else NO_KEY
 	for name, short in SHORT_NAMES:
 		if len (text) > 14:
 			text = text.replace (name, short)
@@ -91,7 +100,7 @@ def CreateTabs (window, plate, selected):
 	"""The tabs stand on the lower edge of the title band. plate: a function that makes a button.
 	Returns the buttons."""
 	tabs = []
-	for i, text in enumerate (("Settings", "Assign Keys")):
+	for i, text in enumerate ((T (200), T (201))):
 		tab = plate (230 + i, 167 + i * 156, 11, OPEN_TAB_PLATE if i == selected else TAB_PLATE, "STONEBIG", text)
 		tab.SetColor (LIGHT if i == selected else TEXT)
 		tabs.append (tab)
@@ -153,7 +162,7 @@ class KeyWindow:
 		for i, (section, actions) in enumerate (SECTIONS):
 			# the star stands on the left edge of the button: the label has its place in the center
 			self.sectionStars.append (self.Star (30 + i, 12, 103 + i * 24))
-			button = self.Plate (10 + i, 20, 101 + i * 24, SECTION_PLATE, "NORMAL", section)
+			button = self.Plate (10 + i, 20, 101 + i * 24, SECTION_PLATE, "NORMAL", SECTION_TEXTS[section])
 			button.OnPress (lambda button, i = i: self.GoTo (i))
 			self.sectionButtons.append (button)
 
@@ -193,9 +202,9 @@ class KeyWindow:
 			button = self.Plate (210 + i, 113 + i * 103, 413, KEY_PLATE, "STONESML")
 			button.OnPress (lambda button, i = i: self.OnTool (i))
 			self.tools.append (button)
-		self.done = self.Plate (220, 164, 441, DONE_PLATE, "STONEBIG", "Done")
+		self.done = self.Plate (220, 164, 441, DONE_PLATE, "STONEBIG", T (202))
 		self.done.OnPress (lambda: self.Done ())
-		self.cancel = self.Plate (221, 331, 441, CANCEL_PLATE, "STONEBIG", "Cancel")
+		self.cancel = self.Plate (221, 331, 441, CANCEL_PLATE, "STONEBIG", T (203))
 		self.cancel.OnPress (lambda: self.Cancel ())
 		self.tabs = []
 		if self.openSettings:
@@ -223,12 +232,12 @@ class KeyWindow:
 	def Update (self):
 		"""Shows the state of the window."""
 		reset = self.state == RESET
-		self.title.SetText ("reset the keys" if reset else "assign keys")
+		self.title.SetText (T (3500) if reset else T (3501))
 		# the question about the reset has the title in place of the tabs
 		self.title.SetVisible (reset or not self.tabs)
 		for tab in self.tabs:
 			tab.SetVisible (not reset)
-		for head, text in zip (self.heads, ("Action", "Your key", "Default") if reset else ("Action", "Key 1", "Key 2")):
+		for head, text in zip (self.heads, (T (3502), T (3503), T (3504)) if reset else (T (3502), T (3505), T (3506))):
 			head.SetText (text)
 			head.SetColor (GOLD)
 
@@ -291,7 +300,7 @@ class KeyWindow:
 	def ShowDifference (self, i, action, field):
 		star, name, fields = self.rows[i]
 		star.SetVisible (True)
-		name.SetText ("%s, key %d" % (action.label, field + 1))
+		name.SetText (T (3535, action.label, field + 1))
 		name.SetColor (TEXT)
 		name.SetBorder (0, BAND, 0, 1)
 		for button, keymap, color in zip (fields, (self.keys, KeyActions.Defaults), (RED, GOLD)):
@@ -310,29 +319,29 @@ class KeyWindow:
 
 	def Explain (self, action):
 		"""The text for the selected action."""
-		lines = [_Gold (action.label + ": ") + action.help, "%s Default: %s." % (KeyActions.PLACE_TEXTS[action.places], _Keys (KeyActions.Defaults[action.name])), HINT]
+		lines = [_Gold (action.label + ": ") + action.help, T (3530, KeyActions.PLACE_TEXTS[action.places], _Keys (KeyActions.Defaults[action.name])), T (3527)]
 		if action.flags & FIXED:
-			lines[1:] = ["%s You cannot change this key." % KeyActions.PLACE_TEXTS[action.places]]
+			lines[1:] = [T (3531, KeyActions.PLACE_TEXTS[action.places])]
 		elif action.flags & FIXED1:
-			lines[2] = "Key 1 is always %s. You can change key 2." % action.keys[0]
+			lines[2] = T (3532, KeyText (KeyActions.ParseKey (action.keys[0])))
 		for key in self.keys[action.name]:
 			others = KeyActions.Conflicts (self.keys, action.name, key) if key else []
 			if others:
-				lines[2] = _Gold ("%s is also a key of %s. Only one of them works." % (KeyName (key), others[0][0].label))
+				lines[2] = _Gold (T (3533, KeyText (key), others[0][0].label))
 			elif key and not KeyActions.IsOnKeyboard (key):
-				lines[2] = "%s is not on your keyboard. %s" % (KeyName (key), HINT.split (". ")[0] + ".")
+				lines[2] = T (3534, KeyText (key))
 		return "\n".join (lines)
 
 	def ShowButtons (self):
 		"""The buttons below the text: a list of (text, function). No function: the button is grey."""
 		old = self.OldKey ()
 		tools = {
-			NORMAL: [("Find a key", self.Find), None, None, ("Reset...", self.Reset if KeyActions.Differences (self.keys, KeyActions.Defaults) else None)],
+			NORMAL: [(T (3507), self.Find), None, None, (T (3508), self.Reset if KeyActions.Differences (self.keys, KeyActions.Defaults) else None)],
 			WAIT: [None, None, None, (old, self.Stop)],
-			FIND: [None, None, None, ("Stop", self.Stop)],
-			ASK: [("Swap", self.canSwap and self.Swap), ("Use here", self.canUse and self.UseHere), None, (old, self.Stop)],
-			RESET: [("All keys", self.ResetAll), ("This section", self.ResetSection if self.sectionChanges else None), None, ("Keep mine", self.Stop)],
-			LEAVE: [("Save", self.Done), ("Do not save", self.Close), None, ("Back", self.Stop)],
+			FIND: [None, None, None, (T (3509), self.Stop)],
+			ASK: [(T (3510), self.canSwap and self.Swap), (T (3511), self.canUse and self.UseHere), None, (old, self.Stop)],
+			RESET: [(T (3512), self.ResetAll), (T (3513), self.ResetSection if self.sectionChanges else None), None, (T (3514), self.Stop)],
+			LEAVE: [(T (205), self.Done), (T (3515), self.Close), None, (T (3516), self.Stop)],
 		}[self.state]
 		self.handlers = [tool and tool[1] or None for tool in tools]
 		for i, (button, tool) in enumerate (zip (self.tools, tools)):
@@ -351,8 +360,8 @@ class KeyWindow:
 	def OldKey (self):
 		"""The text of the button that changes nothing."""
 		key = self.keys[self.Action ().name][self.field] if self.state in (WAIT, ASK) else None
-		text = "Keep " + KeyName (key) if key else "Stop"
-		return text if len (text) < 13 else "Keep it"
+		text = T (3517, KeyText (key)) if key else T (3509)
+		return text if len (text) < 13 else T (3518)
 
 	# --- the mouse ---
 
@@ -478,7 +487,7 @@ class KeyWindow:
 				self.NewKey ((code, 0))
 				return
 			mod = mod | own if down else mod
-			self.waitText = "".join (name + "+" for name, bit in MODIFIERS if mod & bit) + "..." if mod else "press a key"
+			self.waitText = "".join (KEY_TEXTS[name] + "+" for name, bit in MODIFIERS if mod & bit) + "..." if mod else T (3519)
 			self.Update ()
 		elif down and not repeat:
 			self.modifier = None
@@ -524,15 +533,14 @@ class KeyWindow:
 		"""The field waits for a new key."""
 		action, field = self.Action (), self.field
 		if action.flags & FIXED or action.flags & FIXED1 and field == 0:
-			self.Answer (NORMAL, _Gold (action.label + ": ") + "you cannot change this key.")
+			self.Answer (NORMAL, _Gold (action.label + ": ") + T (3536))
 			return
 		self.modifier = None
-		self.waitText = "press a key"
+		self.waitText = T (3519)
 		old = self.keys[action.name][field]
-		alone = "Ctrl, Shift or Alt works also alone." if action.type == HOLD else "Ctrl, Shift or Alt with a key is possible."
-		self.Answer (WAIT, "%spress the new key now. %s\n%s" % (_Gold ("%s, key %d: " % (action.label, field + 1)), alone,
-			"The old key is %s. It stays if you press Escape or click on a different place." % _Gold (KeyName (old)) if old
-			else "Escape or a click on a different place stops this."))
+		alone = T (3537) if action.type == HOLD else T (3538)
+		self.Answer (WAIT, _Gold (T (3539, action.label, field + 1)) + T (3540) + " " + alone + "\n" +
+			(T (3541, _Gold (KeyText (old))) if old else T (3542)))
 
 	def NewKey (self, key):
 		if self.state == FIND:
@@ -543,14 +551,14 @@ class KeyWindow:
 		old = self.keys[name][field]
 		refused = KeyActions.RefuseKey (action, key)
 		if key in KeyActions.CheatKeys ("CHEAT_CONSOLE"):
-			refused = "%s is fixed: it opens the console." % KeyName (key)
+			refused = T (3543, KeyText (key))
 		if refused:
-			self.waitText = "press a key"
-			self.Answer (WAIT, _Gold (refused) + "\nPress a different key. Escape stops this%s." % (", and %s stays" % KeyName (old) if old else ""))
+			self.waitText = T (3519)
+			self.Answer (WAIT, _Gold (refused) + "\n" + (T (3544, KeyText (old)) if old else T (3545)))
 		elif key == old:
-			self.Answer (NORMAL, "%s is already this key." % _Gold (KeyName (key)))
+			self.Answer (NORMAL, T (3546, _Gold (KeyText (key))))
 		elif key == self.keys[name][1 - field]:
-			self.Answer (NORMAL, "%s is already key %d of this action." % (_Gold (KeyName (key)), 2 - field))
+			self.Answer (NORMAL, T (3547, _Gold (KeyText (key)), 2 - field))
 		elif KeyActions.Conflicts (self.keys, name, key):
 			self.newKey = key
 			self.AskConflict ()
@@ -567,30 +575,31 @@ class KeyWindow:
 
 		other, otherField = others[0]
 		if len (others) == 1:
-			names = "%s (%s)" % (_Gold (other.label), SECTION_OF[other.name])
+			names = "%s (%s)" % (_Gold (other.label), _Section (other))
 			rest = self.keys[other.name][1 - otherField]
-			use = "%s has %s then." % (other.label, "only " + KeyName (rest) if rest else "no key")
+			use = T (3548, other.label, KeyText (rest)) if rest else T (3549, other.label)
 		else:
-			names = " and ".join (_Gold (other.label) for other, otherField in others[:2])
-			use = "they lose it."
-		swap = "%s gets %s." % (other.label, KeyName (old)) if self.canSwap else "not possible, %s." % noSwap
+			names = _And (_Gold (other.label) for other, otherField in others[:2])
+			use = T (3550)
+		swap = T (3551, other.label, KeyText (old)) if self.canSwap else T (3552, noSwap)
 		if not self.canUse:
-			use = "not possible, %s." % noUse
-		self.Answer (ASK, "%s is already a key of %s.\n%s%s %s%s" % (_Gold (KeyName (key)), names, _Gold ("Swap: "), swap, _Gold ("Use here: "), use), TOOLS - 1)
+			use = T (3552, noUse)
+		self.Answer (ASK, T (3553, _Gold (KeyText (key)), names) + "\n" + _Gold (T (3554)) + swap + " " + _Gold (T (3555)) + use, TOOLS - 1)
 
 	def Report (self, old, more = ""):
 		"""The text after a change of the selected field."""
 		action = self.Action ()
 		key = self.keys[action.name][self.field]
-		lines = ["%s has %s now.%s" % (_Gold (action.label), _Gold ("the key " + KeyName (key)) if key else "no key %d" % (self.field + 1), " Before: %s." % KeyName (old) if old else ""), more]
+		now = T (3556, _Gold (action.label), _Gold (T (3557, KeyText (key)))) if key else T (3558, _Gold (action.label), self.field + 1)
+		lines = [now + (" " + T (3559, KeyText (old)) if old else ""), more]
 		others = [other for other, field in KeyActions.Users (self.keys, key) if other.name != action.name] if key else []
 		if key and not key[1] and "R" in action.places and chr (key[0]) in SCRIPT_KEYS:
-			lines.append ("Some scripts of the game use this key. Your key goes first.")
+			lines.append (T (3560))
 		elif key and any (key in KeyActions.CheatKeys (cheat.name) for cheat in KeyActions.CHEATS):
-			lines.append ("%s also starts a test function. Your key goes first." % KeyName (key))
+			lines.append (T (3561, KeyText (key)))
 		elif others:
-			lines.append ("%s also is a key of %s (%s)." % (KeyName (key), others[0].label, SECTION_OF[others[0].name]))
-		lines.append ("Done saves your changes.")
+			lines.append (T (3562, KeyText (key), others[0].label, _Section (others[0])))
+		lines.append (T (3563))
 		return "\n".join (line for line in lines if line)
 
 	def Swap (self):
@@ -598,24 +607,24 @@ class KeyWindow:
 		old = self.keys[action.name][field]
 		other = KeyActions.Conflicts (self.keys, action.name, self.newKey)[0][0]
 		self.keys = self.canSwap
-		self.Answer (NORMAL, self.Report (old, "%s has the key %s now." % (_Gold (other.label), KeyName (old))))
+		self.Answer (NORMAL, self.Report (old, T (3564, _Gold (other.label), KeyText (old))))
 
 	def UseHere (self):
 		action, field = self.Action (), self.field
 		old = self.keys[action.name][field]
 		others = [other for other, otherField in KeyActions.Conflicts (self.keys, action.name, self.newKey)]
 		self.keys = self.canUse
-		self.Answer (NORMAL, self.Report (old, " ".join ("%s has %s now." % (_Gold (other.label), _Keys (self.keys[other.name])) for other in others[:2])))
+		self.Answer (NORMAL, self.Report (old, " ".join (T (3556, _Gold (other.label), _Keys (self.keys[other.name])) for other in others[:2])))
 
 	def Remove (self):
 		action, field = self.Action (), self.field
 		old = self.keys[action.name][field]
 		if action.flags & FIXED or action.flags & FIXED1 and field == 0:
-			self.Answer (NORMAL, _Gold (action.label + ": ") + "you cannot remove this key.")
+			self.Answer (NORMAL, _Gold (action.label + ": ") + T (3565))
 		elif not old:
-			self.Answer (NORMAL, "This field has no key.")
+			self.Answer (NORMAL, T (3566))
 		elif action.flags & NEEDED and KeyActions.IsLastKey (self.keys, action.name, field):
-			self.Answer (NORMAL, "%sthis action needs a key, because the game has no button for it.\nSet a different key first." % _Gold (action.label + ": "))
+			self.Answer (NORMAL, _Gold (action.label + ": ") + T (3567))
 		else:
 			self.keys[action.name][field] = None
 			self.Answer (NORMAL, self.Report (old))
@@ -623,20 +632,20 @@ class KeyWindow:
 	def Find (self):
 		self.modifier = None
 		self.waitText = ""
-		self.Answer (FIND, "%spress a key now. The window shows the actions of the key.\nEscape or a click on a different place stops this." % _Gold ("Find a key: "))
+		self.Answer (FIND, _Gold (T (3568)) + T (3569))
 
 	def Found (self, key):
 		"""Shows the action of a key. The same key again shows the next action."""
 		uses = KeyActions.Users (self.keys, key)
-		text = KeyName (key)
+		text = KeyText (key)
 		if not uses and key[1] and not key[1] & GEM_MOD_CTRL:
 			# Shift and Alt do not change a key that has no action with them
 			key = (key[0], 0)
 			uses = KeyActions.Users (self.keys, key)
-			text = "%s works as %s" % (text, KeyName (key))
+			text = T (3570, text, KeyText (key))
 		cheat = next ((cheat for cheat in KeyActions.CHEATS if key in KeyActions.CheatKeys (cheat.name)), None)
 		if not uses:
-			self.Answer (NORMAL, "%s starts a test function: %s." % (_Gold (text), cheat.label) if cheat else "%s has no action." % _Gold (text))
+			self.Answer (NORMAL, T (3571, _Gold (text), cheat.label) if cheat else T (3572, _Gold (text)))
 			return
 		here = (self.Action (), self.field)
 		action, field = uses[(uses.index (here) + 1) % len (uses) if here in uses else 0]
@@ -644,7 +653,7 @@ class KeyWindow:
 		self.row = [row.name for row in SECTIONS[self.section][1] if not row.flags & LATER].index (action.name)
 		self.field = field
 		self.first = max (0, self.row - ROWS // 2)
-		self.Answer (NORMAL, "%s: %s." % (_Gold (text), ", ".join ("%s (%s)" % (use.label, SECTION_OF[use.name]) for use, useField in uses)))
+		self.Answer (NORMAL, "%s: %s." % (_Gold (text), ", ".join ("%s (%s)" % (use.label, _Section (use)) for use, useField in uses)))
 
 	def Reset (self):
 		"""The question before the reset, with the list of the keys of the player."""
@@ -656,26 +665,25 @@ class KeyWindow:
 		others = [action.label for action, field in changes if SECTION_OF[action.name] != section]
 		if self.state != RESET:
 			self.first = 0
-		self.Answer (RESET, "%s You lose the keys in the column \"Your key\". %s\n%s%s%s\nUntil you click on Done, you can go back with Cancel." % (
-			_Gold ("Reset the keys?"), _Gold ("All keys: ") + _Count (everything) + ".", _Gold ("This section (%s): " % section), _Count (len (changes)) + ".",
-			" It also changes %s." % others[0] if others else ""), TOOLS - 1)
+		self.Answer (RESET, _Gold (T (3573)) + " " + T (3574) + " " + _Gold (T (3575)) + T (3576, everything) + "\n" +
+			_Gold (T (3577, SECTION_TEXTS[section])) + T (3576, len (changes)) + (" " + T (3578, others[0]) if others else "") + "\n" + T (3579), TOOLS - 1)
 
 	def ResetAll (self):
-		self.EndReset (KeyActions.ResetKeymap (self.keys), "All actions have their default keys now.")
+		self.EndReset (KeyActions.ResetKeymap (self.keys), T (3580))
 
 	def ResetSection (self):
-		self.EndReset (self.sectionKeys, "%s: the actions have their default keys now." % SECTIONS[self.section][0])
+		self.EndReset (self.sectionKeys, T (3581, SECTION_TEXTS[SECTIONS[self.section][0]]))
 
 	def EndReset (self, keys, text):
 		self.keys = keys
 		self.first = self.row = self.field = 0
-		self.Answer (NORMAL, _Gold (text) + "\nDone saves this. Cancel brings your keys back.")
+		self.Answer (NORMAL, _Gold (text) + "\n" + T (3582))
 
 	def Save (self):
 		"""Saves the keys. They work at once. Returns False if that is not possible."""
 		error = KeyActions.Save (self.keys) if self.Changes () else None
 		if error:
-			self.Answer (NORMAL, _Gold ("The game cannot write the file with your keys.") + "\n%s\nYour changes are still in this window." % error)
+			self.Answer (NORMAL, _Gold (T (3583)) + "\n" + error + "\n" + T (3584))
 		return not error
 
 	def Done (self):
@@ -691,15 +699,12 @@ class KeyWindow:
 	def Cancel (self):
 		changes = len (self.Changes ())
 		if changes:
-			self.Answer (LEAVE, _Gold ("You changed %s. Save %s?" % (_Count (changes), "it" if changes == 1 else "them")) + "\nBack: the window stays open.", TOOLS - 1)
+			self.Answer (LEAVE, _Gold (T (3585, changes)) + "\n" + T (3586), TOOLS - 1)
 		else:
 			self.Close ()
 
 	def Close (self):
 		self.window.Close ()
-
-def _Count (number):
-	return "1 key" if number == 1 else "%d keys" % number
 
 Window = None
 

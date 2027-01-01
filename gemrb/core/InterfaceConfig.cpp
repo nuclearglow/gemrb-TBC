@@ -330,6 +330,7 @@ CoreSettings LoadFromDictionary(InterfaceConfig cfg)
 	CONFIG_STRING("SkipPlugin", config.SkipPlugin);
 	CONFIG_STRING("DelayPlugin", config.DelayPlugin);
 	CONFIG_STRING("Encoding", config.Encoding);
+	CONFIG_STRING("Language", config.Language);
 	CONFIG_STRING("ScaleQuality", config.ScaleQuality);
 	CONFIG_STRING("ZoomFilter", config.ZoomFilter);
 	CONFIG_STRING("ZoomInKey", config.ZoomInKey);

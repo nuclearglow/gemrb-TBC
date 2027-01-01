@@ -942,7 +942,7 @@ def ReadItemWindow (item, pc):
 	tbc = GemRB.GetTurnBasedState ()
 	if tbc["enabled"] and tbc["order"]:
 		GemRB.PlaySound ("EFF_M10") # failure!
-		OpenErrorWindow (GemRB.GetPlayerName (pc) + " cannot copy a spell into the mage book during a fight.")
+		OpenErrorWindow (GemRB.Translate (7001, GemRB.GetPlayerName (pc)))
 		return
 
 	ret = Spellbook.CannotLearnSlotSpell(item, pc)
@@ -1206,7 +1206,7 @@ def UpdateInventorySlot (pc, Button, Slot, Type, Equipped=False):
 def WeightText (weight):
 	"""A weight with its unit, for the fonts NUMBER, NUMBER2 and NUMBER3"""
 	# the colon of the classic font shows "lbs". The sharp font has a real colon
-	return str (weight) + (" lbs" if GemRB.GetVar ("Sharp Fonts Set") else ":")
+	return GemRB.Translate (7002, weight) if GemRB.GetVar ("Sharp Fonts Set") else str (weight) + ":"
 
 # PST uses a button, IWD2 two types, the rest are the same with two labels
 def SetEncumbranceLabels (Window, ControlID, Control2ID, pc):

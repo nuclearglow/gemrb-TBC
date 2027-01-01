@@ -411,7 +411,7 @@ def GetClassTitles (pc,LevelDiff):
 
 # own portrait icon of turn-based mode (PI_CASTING in Actor.cpp)
 PI_CASTING = 180
-CastingDescription = "Casting: the character casts a spell. A hit or a failed saving throw stops the spell, and the spell is lost. No Armor Class bonus from Dexterity."
+CastingDescription = GemRB.Translate (7000)
 
 def GetEffectIcons(pc,LevelDiff):
 

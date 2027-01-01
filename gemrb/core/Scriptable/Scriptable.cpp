@@ -20,6 +20,7 @@
 #include "GameScript/GSUtils.h"
 #include "GameScript/Matching.h" // MatchActor
 #include "Scriptable/Highlightable.h"
+#include "Strings/Translation.h"
 #include "Tactics/Narrator.h"
 #include "Tactics/Planner.h"
 #include "Tactics/ScriptFilter.h"
@@ -1060,7 +1061,7 @@ bool Scriptable::PartyIdentifiesSpell(const Spell* spl) const
 	}
 	if (!expert) return false;
 
-	displaymsg->DisplayString(fmt::format(u"{} has identified the spell {}", expert->GetName(), name), GUIColors::WHITE, nullptr);
+	displaymsg->DisplayString(Translate(1074, expert->GetName(), name), GUIColors::WHITE, nullptr);
 	return true;
 }
 

@@ -35,6 +35,7 @@
 #include "Scriptable/Container.h"
 #include "Scriptable/Door.h"
 #include "Scriptable/InfoPoint.h"
+#include "Strings/Translation.h"
 
 namespace GemRB {
 
@@ -1353,7 +1354,7 @@ void GameScript::MoveToPoint(Scriptable* Sender, Holder<Action> parameters)
 		bool noMovement = slot && slot->movesleft <= 0;
 		bool atDest = SearchmapPoint(actor->Pos) == SearchmapPoint(dest);
 		if (!noMovement && !atDest && TurnBasedCombatManager::FindRoute(actor, dest, parameters->int0Parameter).Empty()) {
-			ShowTurnBasedMessage(actor, u"Way blocked");
+			ShowTurnBasedMessage(actor, Translate(1145));
 			noMovement = true;
 		}
 		if (noMovement) {
@@ -6921,11 +6922,11 @@ void GameScript::BashDoor(Scriptable* Sender, Holder<Action> parameters)
 		}
 		String refusal;
 		if (actor != tbc.currentTurnBasedActor) {
-			refusal = u"Can force a lock only in the own turn";
+			refusal = Translate(1151);
 		} else if (tbc.FreeAttackRuns() || tbc.currentTurnBasedList != 0) {
-			refusal = u"Can only attack in this turn";
+			refusal = Translate(1152);
 		} else if (!tbc.HasMainAction()) {
-			refusal = u"No action left to force the lock";
+			refusal = Translate(1153);
 		}
 		if (!refusal.empty()) {
 			ShowTurnBasedMessage(actor, refusal);
@@ -7167,7 +7168,7 @@ static bool FreeAttackStopsItem(Actor* act, ieWord itemType, bool thrown, int sl
 	}
 	if (potion || act->CurrentActionState != ITEM_HIT) return false;
 
-	String msg = fmt::format(u"{} is hit and cannot use the item.", act->GetShortName());
+	String msg = Translate(1024, act->GetShortName());
 	displaymsg->DisplayString(std::move(msg), GUIColors::WHITE, nullptr);
 	act->ReleaseCurrentAction();
 	CREItem* item = act->inventory.GetSlotItem(slot);
@@ -7309,8 +7310,7 @@ void GameScript::UseItem(Scriptable* Sender, Holder<Action> parameters)
 		if (tbcFreeAction ? !core->tbcManager.HasFreeAction() : !core->tbcManager.HasMainAction()) {
 			// The action is used. Tell the player, and do not keep the action.
 			if (tbcFreeAction || itemType == 9) {
-				const char16_t* left = tbcFreeAction ? u"quick action left in this turn" : u"action left to use this item";
-				String msg = fmt::format(u"{} has no {}.", act->GetShortName(), left);
+				String msg = Translate(tbcFreeAction ? 1003 : 1008, act->GetShortName());
 				displaymsg->DisplayString(std::move(msg), GUIColors::WHITE, nullptr);
 				Sender->ReleaseCurrentAction();
 			}

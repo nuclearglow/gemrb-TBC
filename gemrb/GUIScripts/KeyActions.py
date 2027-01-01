@@ -28,6 +28,8 @@ import GemRB
 from collections import namedtuple
 from GUIDefines import *
 
+T = GemRB.Translate
+
 # When an action runs. The numbers are the same as in core/KeyActions.h.
 PRESS, REPEAT, RELEASE, HOLD = range (4)
 # Who runs it: the button with this action, the engine, or a function of the scripts.
@@ -48,162 +50,172 @@ Action = namedtuple ("Action", "name places type target label help keys flags", 
 
 SECTIONS = (
 	("General", (
-		Action ("INVENTORY", "RFSA", PRESS, "GUIINV.ToggleInventoryWindow", "Inventory", "the inventory opens or closes.", ["I"]),
-		Action ("RECORD", "RFSA", PRESS, "GUIREC.ToggleRecordsWindow", "Record", "the record of the character opens or closes.", ["C"]),
-		Action ("JOURNAL", "RFSA", PRESS, "GUIJRNL.ToggleJournalWindow", "Journal", "the journal opens or closes.", ["J"]),
-		Action ("AREA_MAP", "RFSA", PRESS, "GUIMA.ToggleMapWindow", "Area map", "the map of the area opens or closes.", ["M"]),
-		Action ("MAGE_BOOK", "RFSA", PRESS, "KeyActions.ToggleMageBook", "Mage book", "the mage book opens or closes.", ["K"]),
-		Action ("PRIEST_SCROLL", "RFSA", PRESS, "GUIPR.TogglePriestWindow", "Priest scroll", "the priest scroll opens or closes.", ["P"]),
-		Action ("OPTIONS", "RFSA", PRESS, "GUIOPT.ToggleOptionsWindow", "Settings", "the settings menu opens or closes.", ["O"]),
-		Action ("RETURN_TO_GAME", "SA", PRESS, "GUICommonWindows.CloseTopWindow", "Return to game", "the open window closes.", ["G"]),
-		Action ("QUICK_SAVE", "RF", PRESS, "GUISAVE.QuickSavePressed", "Quick save", "the game saves at once.", ["F5"]),
-		Action ("QUICK_LOAD", "RF", PRESS, "KeyActions.QuickLoad", "Quick load", "the game loads the last quick save at once.", ["F9"]),
-		Action ("SCREENSHOT", "E", PRESS, "engine", "Screenshot", "the game saves a picture of the screen.", ["Scroll Lock"]),
-		Action ("FULL_SCREEN", "E", PRESS, "engine", "Full screen on, off", "the game changes between full screen and a window.", ["Ctrl+F"]),
+		Action ("INVENTORY", "RFSA", PRESS, "GUIINV.ToggleInventoryWindow", T (3000), T (3001), ["I"]),
+		Action ("RECORD", "RFSA", PRESS, "GUIREC.ToggleRecordsWindow", T (3002), T (3003), ["C"]),
+		Action ("JOURNAL", "RFSA", PRESS, "GUIJRNL.ToggleJournalWindow", T (3004), T (3005), ["J"]),
+		Action ("AREA_MAP", "RFSA", PRESS, "GUIMA.ToggleMapWindow", T (3006), T (3007), ["M"]),
+		Action ("MAGE_BOOK", "RFSA", PRESS, "KeyActions.ToggleMageBook", T (3008), T (3009), ["K"]),
+		Action ("PRIEST_SCROLL", "RFSA", PRESS, "GUIPR.TogglePriestWindow", T (3010), T (3011), ["P"]),
+		Action ("OPTIONS", "RFSA", PRESS, "GUIOPT.ToggleOptionsWindow", T (3012), T (3013), ["O"]),
+		Action ("RETURN_TO_GAME", "SA", PRESS, "GUICommonWindows.CloseTopWindow", T (3014), T (3015), ["G"]),
+		Action ("QUICK_SAVE", "RF", PRESS, "GUISAVE.QuickSavePressed", T (3016), T (3017), ["F5"]),
+		Action ("QUICK_LOAD", "RF", PRESS, "KeyActions.QuickLoad", T (3018), T (3019), ["F9"]),
+		Action ("SCREENSHOT", "E", PRESS, "engine", T (3020), T (3021), ["Scroll Lock"]),
+		Action ("FULL_SCREEN", "E", PRESS, "engine", T (3022), T (3023), ["Ctrl+F"]),
 	)),
 	("Party", tuple (
-		Action ("MEMBER_%d" % i, "RFSA", PRESS, "button", "Select character %d" % i, "you select the character with portrait %d." % i, [str (i), "Num %d" % i])
+		Action ("MEMBER_%d" % i, "RFSA", PRESS, "button", T (3024, i), T (3025, i), [str (i), "Num %d" % i])
 		for i in range (1, 7)
 	) + tuple (
-		Action ("PAIR_%d" % i, "RF", PRESS, "engine", "Select characters %d, %d" % (2 * i - 1, 2 * i), "you select only these two characters.", [str (6 + i), "Num %d" % (6 + i)])
+		Action ("PAIR_%d" % i, "RF", PRESS, "engine", T (3026, 2 * i - 1, 2 * i), T (3027), [str (6 + i), "Num %d" % (6 + i)])
 		for i in range (1, 4)
 	) + (
-		Action ("FIRST_HALF", "RF", PRESS, "engine", "Select the first half", "you select the first half of the party.", ["0", "Num 0"]),
-		Action ("SECOND_HALF", "RF", PRESS, "engine", "Select the second half", "you select the second half of the party.", ["Minus"]),
-		Action ("SELECT_ALL", "RF", PRESS, "engine", "Select all", "you select all characters.", ["Ctrl+A", "Plus"]),
+		Action ("FIRST_HALF", "RF", PRESS, "engine", T (3028), T (3029), ["0", "Num 0"]),
+		Action ("SECOND_HALF", "RF", PRESS, "engine", T (3030), T (3031), ["Minus"]),
+		Action ("SELECT_ALL", "RF", PRESS, "engine", T (3032), T (3033), ["Ctrl+A", "Plus"]),
 	)),
 	("View & Map", (
-		Action ("SCROLL_UP", "RFA", HOLD, "engine", "Scroll up", "the map moves while you hold the key.", ["Up", "W"]),
-		Action ("SCROLL_DOWN", "RFA", HOLD, "engine", "Scroll down", "the map moves while you hold the key.", ["Down", "S"]),
-		Action ("SCROLL_LEFT", "RFA", HOLD, "engine", "Scroll left", "the map moves while you hold the key.", ["Left", "A"]),
-		Action ("SCROLL_RIGHT", "RFA", HOLD, "engine", "Scroll right", "the map moves while you hold the key.", ["Right", "D"]),
-		Action ("ZOOM_IN", "RFDA", REPEAT, "engine", "Zoom in", "the map becomes larger. Hold the key to continue.", ["Page Up", "Num Plus"]),
-		Action ("ZOOM_OUT", "RFDA", REPEAT, "engine", "Zoom out", "the map becomes smaller. Hold the key to continue.", ["Page Down", "Num Minus"]),
-		Action ("ZOOM_RESET", "RFDA", PRESS, "engine", "Zoom 100 %", "the map gets its normal size.", ["Home"]),
-		Action ("SHOW_HIT_POINTS", "E", HOLD, "engine", "Show hit points", "you see the hit points of the party, and a tooltip shows at once.", ["Tab"]),
-		Action ("SHOW_CONTAINERS", "RFD", HOLD, "engine", "Show containers, doors", "you see them while you hold the key.", ["Alt"]),
-		Action ("LOOT", "R", HOLD, "engine", "Loot many bodies", "while you hold the key, a golden circle shows the loot. A click opens it.", ["V"]),
-		Action ("MESSAGES_LARGER", "RF", PRESS, "messages", "Message window larger", "the message window grows by one step.", ["Shift+Page Up"]),
-		Action ("MESSAGES_SMALLER", "RF", PRESS, "messages", "Message window smaller", "the message window shrinks by one step.", ["Shift+Page Down"]),
-		Action ("HIDE_INTERFACE", "RF", PRESS, "CommonWindow.ToggleGUIHidden", "Hide the interface", "all panels hide. The same key shows them again.", ["H"]),
-		Action ("LEFT_PANEL", "RF", PRESS, "MessageWindow.ToggleOptionsPanel", "Hide the left panel", "the panel hides. The same key shows it again.", ["Y"]),
-		Action ("RIGHT_PANEL", "RF", PRESS, "MessageWindow.TogglePortraitPanel", "Hide the right panel", "the panel hides. The same key shows it again.", ["U"]),
-		Action ("LOCATION", "RF", PRESS, "GUICommon.LocationPressed", "Show the location", "the message window shows the position of the pointer.", ["X", "L"]),
+		Action ("SCROLL_UP", "RFA", HOLD, "engine", T (3034), T (3035), ["Up", "W"]),
+		Action ("SCROLL_DOWN", "RFA", HOLD, "engine", T (3036), T (3037), ["Down", "S"]),
+		Action ("SCROLL_LEFT", "RFA", HOLD, "engine", T (3038), T (3039), ["Left", "A"]),
+		Action ("SCROLL_RIGHT", "RFA", HOLD, "engine", T (3040), T (3041), ["Right", "D"]),
+		Action ("ZOOM_IN", "RFDA", REPEAT, "engine", T (3042), T (3043), ["Page Up", "Num Plus"]),
+		Action ("ZOOM_OUT", "RFDA", REPEAT, "engine", T (3044), T (3045), ["Page Down", "Num Minus"]),
+		Action ("ZOOM_RESET", "RFDA", PRESS, "engine", T (3046), T (3047), ["Home"]),
+		Action ("SHOW_HIT_POINTS", "E", HOLD, "engine", T (3048), T (3049), ["Tab"]),
+		Action ("SHOW_CONTAINERS", "RFD", HOLD, "engine", T (3050), T (3051), ["Alt"]),
+		Action ("LOOT", "R", HOLD, "engine", T (3052), T (3053), ["V"]),
+		Action ("MESSAGES_LARGER", "RF", PRESS, "messages", T (3054), T (3055), ["Shift+Page Up"]),
+		Action ("MESSAGES_SMALLER", "RF", PRESS, "messages", T (3056), T (3057), ["Shift+Page Down"]),
+		Action ("HIDE_INTERFACE", "RF", PRESS, "CommonWindow.ToggleGUIHidden", T (3058), T (3059), ["H"]),
+		Action ("LEFT_PANEL", "RF", PRESS, "MessageWindow.ToggleOptionsPanel", T (3060), T (3061), ["Y"]),
+		Action ("RIGHT_PANEL", "RF", PRESS, "MessageWindow.TogglePortraitPanel", T (3062), T (3063), ["U"]),
+		Action ("LOCATION", "RF", PRESS, "GUICommon.LocationPressed", T (3064), T (3065), ["X", "L"]),
 	)),
 	("Actions & Slots", tuple (
 		# the keys that the user of bgturn selected
-		Action ("BAR_%d" % i, "RF", PRESS, "button", "Action bar button %d" % i, "the same as a click on button %d of the action bar." % i, [("Shift+%d" if i in (1, 2, 3, 4, 6) else "Shift+F%d") % i])
+		Action ("BAR_%d" % i, "RF", PRESS, "button", T (3066, i), T (3067, i), [("Shift+%d" if i in (1, 2, 3, 4, 6) else "Shift+F%d") % i])
 		for i in range (1, 13)
 	) + (
-		Action ("ATTACK", "RF", PRESS, "slot", "Attack", "then you click on the target.", []),
-		Action ("STOP", "RF", PRESS, "slot", "Stop", "the selected characters stop their action.", []),
-		Action ("TALK", "RF", PRESS, "slot", "Talk", "then you click on a person.", []),
-		Action ("GUARD", "RF", PRESS, "slot", "Guard", "then you click on the person to guard.", []),
-		Action ("CAST_SPELL", "RF", PRESS, "slot", "Cast a spell", "the action bar shows the spells.", []),
-		Action ("USE_ITEM", "RF", PRESS, "slot", "Use an item", "the action bar shows the items that have a use.", []),
-		Action ("SPECIAL_ABILITY", "RF", PRESS, "slot", "Special abilities", "the action bar shows the special abilities.", []),
-		Action ("STEALTH", "RF", PRESS, "slot", "Stealth", "the character tries to hide.", []),
-		Action ("FIND_TRAPS", "RF", PRESS, "slot", "Find traps", "the character looks for traps.", []),
-		Action ("THIEVING", "RF", PRESS, "slot", "Thieving", "then you click on a lock, a trap or a person.", []),
-		Action ("TURN_UNDEAD", "RF", PRESS, "slot", "Turn undead", "the character turns undead.", []),
-		Action ("BATTLE_SONG", "RF", PRESS, "slot", "Battle song", "the bard sings.", []),
-		Action ("MELEE_WEAPON", "RF", PRESS, "slot", "Melee weapon", "the character takes the first melee weapon of the quick weapons.", []),
-		Action ("RANGED_WEAPON", "RF", PRESS, "slot", "Ranged weapon", "the character takes the first ranged weapon of the quick weapons.", []),
+		Action ("ATTACK", "RF", PRESS, "slot", T (3068), T (3069), []),
+		Action ("STOP", "RF", PRESS, "slot", T (3070), T (3071), []),
+		Action ("TALK", "RF", PRESS, "slot", T (3072), T (3073), []),
+		Action ("GUARD", "RF", PRESS, "slot", T (3074), T (3075), []),
+		Action ("CAST_SPELL", "RF", PRESS, "slot", T (3076), T (3077), []),
+		Action ("USE_ITEM", "RF", PRESS, "slot", T (3078), T (3079), []),
+		Action ("SPECIAL_ABILITY", "RF", PRESS, "slot", T (3080), T (3081), []),
+		Action ("STEALTH", "RF", PRESS, "slot", T (3082), T (3083), []),
+		Action ("FIND_TRAPS", "RF", PRESS, "slot", T (3084), T (3085), []),
+		Action ("THIEVING", "RF", PRESS, "slot", T (3086), T (3087), []),
+		Action ("TURN_UNDEAD", "RF", PRESS, "slot", T (3088), T (3089), []),
+		Action ("BATTLE_SONG", "RF", PRESS, "slot", T (3090), T (3091), []),
+		Action ("MELEE_WEAPON", "RF", PRESS, "slot", T (3092), T (3093), []),
+		Action ("RANGED_WEAPON", "RF", PRESS, "slot", T (3094), T (3095), []),
 	) + tuple (
-		Action ("QUICK_WEAPON_%d" % i, "RF", PRESS, "slot", "Quick weapon %d" % i, "the character takes this weapon.", [])
+		Action ("QUICK_WEAPON_%d" % i, "RF", PRESS, "slot", T (3096, i), T (3097), [])
 		for i in range (1, 5)
 	) + tuple (
-		Action ("QUICK_SPELL_%d" % i, "RF", PRESS, "slot", "Quick spell %d" % i, "the character casts this spell.", [])
+		Action ("QUICK_SPELL_%d" % i, "RF", PRESS, "slot", T (3098, i), T (3099), [])
 		for i in range (1, 4)
 	) + tuple (
-		Action ("QUICK_ITEM_%d" % i, "RF", PRESS, "slot", "Quick item %d" % i, "the character uses this item.", [])
+		Action ("QUICK_ITEM_%d" % i, "RF", PRESS, "slot", T (3100, i), T (3101), [])
 		for i in range (1, 4)
 	) + tuple (
-		Action ("FORMATION_%d" % i, "RF", PRESS, "slot", "Formation %d" % i, "the group walks in this formation.", [])
+		Action ("FORMATION_%d" % i, "RF", PRESS, "slot", T (3102, i), T (3103), [])
 		for i in range (1, 6)
 	)),
 	("Real time with pause", (
-		Action ("PAUSE", "R", PRESS, "engine", "Pause, continue", "the game stops or continues.", ["Space"]),
-		Action ("PARTY_AI", "R", PRESS, "MenuWindow.AIPress", "Party AI on, off", "with the AI, the characters also act without an order.", []),
-		Action ("REST", "RF", PRESS, "MenuWindow.RestPress", "Rest", "the party rests.", ["R"]),
+		Action ("PAUSE", "R", PRESS, "engine", T (3104), T (3105), ["Space"]),
+		Action ("PARTY_AI", "R", PRESS, "MenuWindow.AIPress", T (3106), T (3107), []),
+		Action ("REST", "RF", PRESS, "MenuWindow.RestPress", T (3108), T (3109), ["R"]),
 	)),
 	("Turn Based Combat", (
-		Action ("TB_MODE", "RF", RELEASE, "engine", "Turn based mode on, off", "fights run in turns or in real time.", ["Enter"], NEEDED),
-		Action ("END_TURN", "F", RELEASE, "engine", "End the turn", "the turn of the active character ends.", ["Space"], NEEDED),
-		Action ("STOP_ACTION", "F", RELEASE, "engine", "Stop the action", "the active character stops, for example on a long way.", ["Escape"], FIXED1),
-		Action ("DELAY_TURN", "F", RELEASE, "engine", "Delay the turn", "", [], LATER),
-		Action ("SKIP_ENEMIES", "F", RELEASE, "engine", "Skip the enemy turns", "", [], LATER),
-		Action ("TURN_DETAILS", "F", PRESS, "engine", "Details of the turn order", "", ["T"], LATER),
+		Action ("TB_MODE", "RF", RELEASE, "engine", T (3110), T (3111), ["Enter"], NEEDED),
+		Action ("END_TURN", "F", RELEASE, "engine", T (3112), T (3113), ["Space"], NEEDED),
+		Action ("STOP_ACTION", "F", RELEASE, "engine", T (3114), T (3115), ["Escape"], FIXED1),
+		Action ("DELAY_TURN", "F", RELEASE, "engine", T (3116), "", [], LATER),
+		Action ("SKIP_ENEMIES", "F", RELEASE, "engine", T (3117), "", [], LATER),
+		Action ("TURN_DETAILS", "F", PRESS, "engine", T (3118), "", ["T"], LATER),
 	)),
 	("Dialogue & Windows", tuple (
-		Action ("REPLY_%d" % i, "D", PRESS, "engine", "Reply %d" % i, "you give reply %d of the list." % i, [str (i), "Num %d" % i])
+		Action ("REPLY_%d" % i, "D", PRESS, "engine", T (3119, i), T (3120, i), [str (i), "Num %d" % i])
 		for i in range (1, 10)
 	) + (
-		Action ("CONTINUE", "D", PRESS, "button", "Continue", "the dialogue continues or ends.", ["Enter"]),
-		Action ("TEXT_UP", "D", REPEAT, "engine", "Scroll the text up", "hold the key to continue.", ["Up"]),
-		Action ("TEXT_DOWN", "D", REPEAT, "engine", "Scroll the text down", "hold the key to continue.", ["Down"]),
-		Action ("PAGE_BACK", "SL", PRESS, "button", "Previous page", "one page back in the journal, the books or a long list.", ["Left"]),
-		Action ("PAGE_NEXT", "SL", PRESS, "button", "Next page", "one page on in the journal, the books or a long list.", ["Right"]),
-		Action ("CONFIRM", "S", PRESS, "button", "Confirm (OK, Done)", "the same as a click on OK or Done.", ["Enter"], FIXED),
-		Action ("CANCEL", "E", PRESS, "button", "Cancel, close", "the front window closes.", ["Escape"], FIXED),
+		Action ("CONTINUE", "D", PRESS, "button", T (3121), T (3122), ["Enter"]),
+		Action ("TEXT_UP", "D", REPEAT, "engine", T (3123), T (3124), ["Up"]),
+		Action ("TEXT_DOWN", "D", REPEAT, "engine", T (3125), T (3126), ["Down"]),
+		Action ("PAGE_BACK", "SL", PRESS, "button", T (3127), T (3128), ["Left"]),
+		Action ("PAGE_NEXT", "SL", PRESS, "button", T (3129), T (3130), ["Right"]),
+		Action ("CONFIRM", "S", PRESS, "button", T (3131), T (3132), ["Enter"], FIXED),
+		Action ("CANCEL", "E", PRESS, "button", T (3133), T (3134), ["Escape"], FIXED),
 	)),
 )
 
 # The test functions. They have keys only if the game starts with a file for them (configuration: CheatKeysFile).
 CHEATS = tuple (Action ("CHEAT_" + name, "RFDC", RELEASE, "engine", label, "", [key]) for name, label, key in (
-	("HEAL", "heal the character below the pointer", "Ctrl+R"),
-	("KILL", "kill the creature below the pointer", "Ctrl+Y"),
-	("KILL_ENEMIES", "kill all enemies of the area", "Ctrl+Shift+Y"),
-	("TELEPORT", "move the selected characters to the pointer", "Ctrl+J"),
-	("EXPLORE", "show the full area", "Ctrl+V"),
-	("ADD_HOUR", "move the time by one hour", "Ctrl+T"),
-	("FIND_TRAP", "find the trap below the pointer", "Ctrl+D"),
-	("CAST_TEST_SPELL", "start the test spell", "Ctrl+C"),
-	("COLLECT_ITEMS", "put all items of the ground together", "Ctrl+W"),
-	("JOIN_PARTY", "the creature below the pointer joins the party", "Ctrl+Q"),
-	("LEAVE_PARTY", "the creature below the pointer leaves the party", "Ctrl+K"),
-	("REVERSE_PARTY", "reverse the sequence of the party", "Ctrl+E"),
-	("BANTER", "start the banter of the party", "Ctrl+I"),
-	("CENTER", "move the camera to the character", "Ctrl+P"),
-	("NEXT_ANIMATION", "next animation of the creature", "Ctrl+Shift+A"),
-	("PREVIOUS_ANIMATION", "previous animation of the creature", "Ctrl+Z"),
-	("NEXT_STANCE", "next stance of the creature", "Ctrl+S"),
-	("PLAY_EFFECT", "show the next spell effect", "Ctrl+L"),
-	("ARMOR_LOOK", "next armor of the creature", "Ctrl+1"),
-	("SHOW_TRAPS", "show the traps", "Ctrl+4"),
-	("SHOW_WALLS", "show the wall groups", "Ctrl+5"),
-	("SHOW_MAPS", "show the search map, the next map", "Ctrl+6"),
-	("SHOW_FOG", "fog on, off", "Ctrl+7"),
-	("LOG_GAME", "write the data of the game to the log", "Ctrl+G"),
-	("LOG_OBJECT", "write the data of the object to the log", "Ctrl+M"),
-	("LOG_ANIMATION", "write the data of the animation to the log", "Ctrl+Shift+M"),
-	("LOG_CREATURES", "write the list of the creatures to the log", "Ctrl+N"),
-	("LOG_LOCALS", "write the local variables to the log", "Ctrl+U"),
-	("LOG_DEATHS", "write the death variables to the log", "Ctrl+Shift+U"),
-	("LOG_VARIABLES", "write the global variables to the log", "Ctrl+Shift+V"),
-	("LOG_PLACE", "write the area and the position to the log", "Ctrl+X"),
+	("HEAL", T (3137), "Ctrl+R"),
+	("KILL", T (3138), "Ctrl+Y"),
+	("KILL_ENEMIES", T (3139), "Ctrl+Shift+Y"),
+	("TELEPORT", T (3140), "Ctrl+J"),
+	("EXPLORE", T (3141), "Ctrl+V"),
+	("ADD_HOUR", T (3142), "Ctrl+T"),
+	("FIND_TRAP", T (3143), "Ctrl+D"),
+	("CAST_TEST_SPELL", T (3144), "Ctrl+C"),
+	("COLLECT_ITEMS", T (3145), "Ctrl+W"),
+	("JOIN_PARTY", T (3146), "Ctrl+Q"),
+	("LEAVE_PARTY", T (3147), "Ctrl+K"),
+	("REVERSE_PARTY", T (3148), "Ctrl+E"),
+	("BANTER", T (3149), "Ctrl+I"),
+	("CENTER", T (3150), "Ctrl+P"),
+	("NEXT_ANIMATION", T (3151), "Ctrl+Shift+A"),
+	("PREVIOUS_ANIMATION", T (3152), "Ctrl+Z"),
+	("NEXT_STANCE", T (3153), "Ctrl+S"),
+	("PLAY_EFFECT", T (3154), "Ctrl+L"),
+	("ARMOR_LOOK", T (3155), "Ctrl+1"),
+	("SHOW_TRAPS", T (3156), "Ctrl+4"),
+	("SHOW_WALLS", T (3157), "Ctrl+5"),
+	("SHOW_MAPS", T (3158), "Ctrl+6"),
+	("SHOW_FOG", T (3159), "Ctrl+7"),
+	("LOG_GAME", T (3160), "Ctrl+G"),
+	("LOG_OBJECT", T (3161), "Ctrl+M"),
+	("LOG_ANIMATION", T (3162), "Ctrl+Shift+M"),
+	("LOG_CREATURES", T (3163), "Ctrl+N"),
+	("LOG_LOCALS", T (3164), "Ctrl+U"),
+	("LOG_DEATHS", T (3165), "Ctrl+Shift+U"),
+	("LOG_VARIABLES", T (3166), "Ctrl+Shift+V"),
+	("LOG_PLACE", T (3167), "Ctrl+X"),
 )) + (
-	Action ("CHEAT_CONSOLE", "E", PRESS, "Console.ToggleConsole", "console", "", ["Ctrl+Space"]),
-	Action ("CHEAT_BEST_ABILITIES", "E", PRESS, "button", "all abilities 18 for a new character", "", ["Ctrl+8"]),
+	Action ("CHEAT_CONSOLE", "E", PRESS, "Console.ToggleConsole", T (3135), "", ["Ctrl+Space"]),
+	Action ("CHEAT_BEST_ABILITIES", "E", PRESS, "button", T (3136), "", ["Ctrl+8"]),
 )
 
 ACTIONS = { action.name: action for section, actions in SECTIONS for action in actions }
+# the key files have the English names of the sections
+SECTION_TEXTS = {
+	"General": T (3168),
+	"Party": T (3169),
+	"View & Map": T (3170),
+	"Actions & Slots": T (3171),
+	"Real time with pause": T (3172),
+	"Turn Based Combat": T (3173),
+	"Dialogue & Windows": T (3174),
+}
 SECTION_OF = { action.name: section for section, actions in SECTIONS for action in actions }
 
 # the places of the keys in the help line of the window
 PLACE_TEXTS = {
-	"RFSA": "It works on the map and in windows.",
-	"SA": "It works in windows.",
-	"RF": "It works on the map, in real time and in turn based combat.",
-	"RFA": "It works on the map and on the area map.",
-	"RFDA": "It works on the map, on the area map and in a dialogue.",
-	"RFD": "It works on the map and in a dialogue.",
-	"R": "It works only in real time.",
-	"F": "It works only in turn based combat.",
-	"D": "It works only in a dialogue.",
-	"SL": "It works in windows and in a long list on the action bar.",
-	"S": "It works in windows.",
-	"E": "It always works.",
+	"RFSA": T (3175),
+	"SA": T (3176),
+	"RF": T (3177),
+	"RFA": T (3178),
+	"RFDA": T (3179),
+	"RFD": T (3180),
+	"R": T (3181),
+	"F": T (3182),
+	"D": T (3183),
+	"SL": T (3184),
+	"S": T (3185),
+	"E": T (3186),
 }
 
 # The travel map shows. Only these actions work there, and the actions for each place (E).
@@ -232,6 +244,44 @@ CODES = {
 CODES.update (("F%d" % i, 0x8f + i) for i in range (1, 13))
 CODES.update (("Num %d" % i, _Scancode (88 + i)) for i in range (1, 10))
 NAMES = { code: name for name, code in CODES.items () }
+# the names in the language of the player. The key files have the English names.
+KEY_TEXTS = {
+	"Enter": T (3187),
+	"Space": T (3188),
+	"Tab": T (3189),
+	"Backspace": T (3190),
+	"Escape": T (3191),
+	"Insert": T (3192),
+	"Delete": T (3193),
+	"Home": T (3194),
+	"End": T (3195),
+	"Page Up": T (3196),
+	"Page Down": T (3197),
+	"Left": T (3198),
+	"Right": T (3199),
+	"Up": T (3200),
+	"Down": T (3201),
+	"Scroll Lock": T (3202),
+	"Pause": T (3203),
+	"Plus": T (3204),
+	"Minus": T (3205),
+	"Equals": T (3206),
+	"Comma": T (3207),
+	"Period": T (3208),
+	"Semicolon": T (3209),
+	"Left Bracket": T (3210),
+	"Right Bracket": T (3211),
+	"Backslash": T (3212),
+	"Num Period": T (3213),
+	"Num Slash": T (3214),
+	"Num Star": T (3215),
+	"Num Minus": T (3216),
+	"Num Plus": T (3217),
+	"Alt": T (3218),
+	"Ctrl": T (3219),
+	"Shift": T (3220),
+}
+KEY_TEXTS.update (("Num %d" % i, T (3221, i)) for i in range (10))
 _LOWER = { name.lower (): code for name, code in CODES.items () }
 
 ENTER = CODES["Enter"]
@@ -271,15 +321,20 @@ def ParseKey (text):
 		return None
 	return (code, mod)
 
-def KeyName (key):
-	"""The name of a key for the files, the window and the tooltips."""
+def KeyName (key, texts = {}):
+	"""The name of a key for the files. texts: other names, see KeyText."""
 	code, mod = key
 	name = NAMES.get (code)
+	name = texts.get (name, name)
 	if not name:
 		name = chr (code)
 		if len (name.upper ()) == 1: # not for the German sharp s
 			name = name.upper ()
-	return "".join (modifier + "+" for modifier, bit in MODIFIERS if mod & bit) + name
+	return "".join (texts.get (modifier, modifier) + "+" for modifier, bit in MODIFIERS if mod & bit) + name
+
+def KeyText (key):
+	"""The name of a key for the window and the tooltips."""
+	return KeyName (key, KEY_TEXTS)
 
 def IsOnKeyboard (key):
 	"""Tells if the keyboard of the player has this key."""
@@ -289,15 +344,15 @@ def RefuseKey (action, key):
 	"""Why this action cannot have this key. Returns None if it can."""
 	code, mod = key
 	if code in COMPUTER_KEYS:
-		return "This key is for the computer. The game cannot use it."
+		return T (3222)
 	if not IsKnownKey (code):
-		return "The game does not know this key."
+		return T (3223)
 	if code == ESCAPE:
-		return "Escape is fixed: it closes a window or stops an action."
+		return T (3224)
 	if code == ENTER and ("S" in action.places or "E" in action.places):
-		return "Enter is fixed in windows: it presses OK."
+		return T (3225)
 	if code in MODIFIER_KEYS and action.type != HOLD:
-		return "%s works alone only for an action that lasts while you hold the key." % KeyName (key)
+		return T (3226, KeyText (key))
 	return None
 
 ###############################################
@@ -334,7 +389,7 @@ def UseHere (keymap, name, field, key):
 	new[name][field] = key
 	for other, otherField in Conflicts (keymap, name, key):
 		if other.flags & NEEDED and IsLastKey (keymap, other.name, otherField):
-			return None, "%s needs a key" % other.label
+			return None, T (3227, other.label)
 		new[other.name][otherField] = None
 	return new, None
 
@@ -344,15 +399,15 @@ def Swap (keymap, name, field, key):
 	old = keymap[name][field]
 	users = Conflicts (keymap, name, key)
 	if not old:
-		return None, "this field had no key"
+		return None, T (3228)
 	if len (users) != 1:
-		return None, "two actions have it"
+		return None, T (3229)
 	other, otherField = users[0]
 	new = Copy (keymap)
 	new[name][field] = key
 	new[other.name][otherField] = old
 	if RefuseKey (other, old) or new[other.name][0] == new[other.name][1] or Conflicts (new, other.name, old):
-		return None, "%s has a different use there" % KeyName (old)
+		return None, T (3230, KeyText (old))
 	return new, None
 
 def Differences (keymap, other):
@@ -654,7 +709,7 @@ def _Apply ():
 			# the keys of the player go first
 			keys = [key for key in keys if not any (SamePlace (action, user) for user, field in Users (Keys, key))]
 		runner = { "button": BUTTON, "engine": ENGINE }.get (action.target, SCRIPT)
-		text = " / ".join (KeyName (key) for key in keys if IsOnKeyboard (key))
+		text = " / ".join (KeyText (key) for key in keys if IsOnKeyboard (key))
 		# the engine starts the action for Escape itself
 		keys = [key for key in keys if key[0] != ESCAPE]
 		places = action.places + ("T" if action.name in TRAVEL else "")
@@ -705,8 +760,8 @@ def QuickLoad ():
 def TextOf (*actions):
 	"""The keys of the actions for a text. actions: (name, the key in a game without key files)."""
 	if not Active:
-		return tuple (key for name, key in actions)
-	return tuple (" / ".join (KeyName (key) for key in Keys[name] if key) or "(no key)" for name, key in actions)
+		return tuple (KeyText (ParseKey (key)) for name, key in actions)
+	return tuple (" / ".join (KeyText (key) for key in Keys[name] if key) or T (3231) for name, key in actions)
 
 def CheatKeys (name):
 	"""The keys of a test function. Without the start option for test functions, there are none."""

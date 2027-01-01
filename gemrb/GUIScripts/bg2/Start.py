@@ -72,7 +72,7 @@ def RunStartEE():
 
 	OptButton = StartWindow.GetControl (4)
 	import GUIOPTSettings
-	OptButton.SetText ("Settings" if GUIOPTSettings.Active () else 13905)
+	OptButton.SetText (GemRB.Translate (200) if GUIOPTSettings.Active () else 13905)
 	OptButton.OnPress (OpenOptions)
 
 	ExitButton = StartWindow.GetControl (5)

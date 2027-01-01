@@ -19,6 +19,7 @@
 #include "GUI/TextSystem/Font.h"
 #include "GameScript/GSUtils.h"
 #include "Scriptable/Actor.h"
+#include "Strings/Translation.h"
 #include "Video/Video.h"
 
 #include <algorithm>
@@ -866,19 +867,19 @@ void AreaPreview::DrawText(const Point& mouse) const
 			(mark.friendly ? friends : enemies)++;
 			danger = danger || mark.danger;
 		}
-		if (enemies) lines.emplace_back(fmt::format(u"{} {}", enemies, enemies == 1 ? u"enemy" : u"enemies"), colorEnemy);
-		if (friends) lines.emplace_back(fmt::format(u"{} {}", friends, friends == 1 ? u"friend" : u"friends"), danger ? Color(255, 110, 96, 255) : colorHelp);
+		if (enemies) lines.emplace_back(Translate(1160, enemies), colorEnemy);
+		if (friends) lines.emplace_back(Translate(1161, friends), danger ? Color(255, 110, 96, 255) : colorHelp);
 		int rounds = 1;
 		for (const Area& area : areas) {
 			if (area.kind == Kind::Circle) rounds = std::max(rounds, area.rounds);
 		}
-		if (rounds > 1) lines.emplace_back(fmt::format(u"{} rounds", rounds), Color(200, 200, 200, 255));
+		if (rounds > 1) lines.emplace_back(Translate(1162, rounds), Color(200, 200, 200, 255));
 	}
 	if (place.later) {
-		const String reason = place.walked ? u"walked: needs the full round" : (place.walks ? u"too far: only walks" : u"too far in this round");
+		const String reason = place.walked ? Translate(1163) : (place.walks ? Translate(1164) : Translate(1165));
 		lines.emplace_back(reason, Color(190, 190, 190, 255));
 	} else if (slow && core->IsTurnBased() && !place.blocked) {
-		lines.emplace_back(u"end of round", Color(190, 190, 190, 255));
+		lines.emplace_back(Translate(1166), Color(190, 190, 190, 255));
 	}
 	if (lines.empty()) return;
 	const bool clock = place.later || (slow && core->IsTurnBased() && !place.blocked);
