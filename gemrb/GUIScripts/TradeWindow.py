@@ -466,7 +466,7 @@ class TradeWindow:
 		self.MakeList ()
 
 		# the shelves: the wheel on them shows more rows
-		self.shelfCols = (lw - 190) // SLOT
+		self.shelfCols = (lw - 212) // SLOT # the number of hidden items must not be on the scroll bar
 		GemRB.SetVar ("TradeShelves", 0)
 		self.shelfArea = self.AddButton (Window, (lx + 9, top + ph - 100, lw - 18, 94))
 		self.shelfArea.SetAction (lambda: self.PutBack (), IE_ACT_DRAG_DROP_DST)
@@ -690,6 +690,15 @@ class TradeWindow:
 		self.message.SetText (GemRB.FitText ("You lack %d gold" % -after if poor else self.note, "NORMAL", self.message.GetFrame ()["w"], 2))
 		return poor
 
+	def SetListHeight (self, height):
+		"""The goods stay where they are: the engine moves them by the change of the height"""
+		before = self.ListPosition ()
+		self.List.SetSize (self.lw - 18, height)
+		Scrollable.Scroll (self.List, 0, before - self.ListPosition (), True)
+
+	def ListPosition (self):
+		return self.listBack.GetWindowPos ()[1] - self.List.GetWindowPos ()[1]
+
 	def UpdateShelves (self, buyValue, sellValue):
 		cols = self.shelfCols
 		buy = [(index, number) for index, number in self.buy.items ()]
@@ -708,7 +717,7 @@ class TradeWindow:
 		heights = [8 + SLOT * buyLines, 8 + SLOT * sellLines]
 		y = bottom - heights[0] - heights[1]
 		total = bottom - y
-		self.List.SetSize (self.lw - 18, max (ROW, y - self.listTop - 2))
+		self.SetListHeight (max (ROW, y - self.listTop - 2))
 		self.shelfArea.SetFrame ({ 'x' : self.lx + 9, 'y' : y, 'w' : self.lw - 18, 'h' : total })
 		self.shelfBar.SetFrame ({ 'x' : self.lx + self.lw - 23, 'y' : y + 2, 'w' : 15, 'h' : total - 4 })
 		self.shelfBar.SetVisible (extra > 0)
