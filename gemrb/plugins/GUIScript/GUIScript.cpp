@@ -12149,6 +12149,38 @@ static PyObject* GemRB_IsDraggingItem(PyObject* /*self*/, PyObject* /*args*/)
 	return PyBool_FromLong(core->GetDraggedItem() != nullptr);
 }
 
+PyDoc_STRVAR(GemRB_IsTooFarToPass__doc,
+	     "===== IsTooFarToPass =====\n\
+\n\
+**Prototype:** GemRB.IsTooFarToPass (giver, receiver)\n\
+\n\
+**Description:** bgturn: Tells if two characters are too far away from each other to pass an item with no fight. \n\
+DropDraggedItem uses the same distance.\n\
+\n\
+**Parameters:**\n\
+  * giver    - the PC's position in the party\n\
+  * receiver - the position of the other PC\n\
+\n\
+**Return value:** boolean\n\
+\n\
+**See also:** [DropDraggedItem](DropDraggedItem.md)\n\
+");
+
+static PyObject* GemRB_IsTooFarToPass(PyObject* /*self*/, PyObject* args)
+{
+	int giverID;
+	int receiverID;
+	PARSE_ARGS(args, "ii", &giverID, &receiverID);
+	GET_GAME();
+
+	const Actor* giver = game->FindPC(giverID);
+	const Actor* receiver = game->FindPC(receiverID);
+	if (!giver || !receiver) {
+		return RuntimeError("Actor not found!\n");
+	}
+	return PyBool_FromLong(IsTooFarToPass(giver, receiver));
+}
+
 PyDoc_STRVAR(GemRB_GetSystemVariable__doc,
 	     "===== GetSystemVariable =====\n\
 \n\
@@ -15736,6 +15768,7 @@ static PyMethodDef GemRBMethods[] = {
 	METHOD(IsDraggingItem, METH_NOARGS),
 	METHOD(IsDualWielding, METH_VARARGS),
 	METHOD(IsHarmfulSpell, METH_VARARGS),
+	METHOD(IsTooFarToPass, METH_VARARGS),
 	METHOD(IsValidStoreItem, METH_VARARGS),
 	METHOD(LearnSpell, METH_VARARGS),
 	METHOD(LeaveContainer, METH_VARARGS),

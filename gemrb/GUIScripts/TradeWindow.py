@@ -355,6 +355,15 @@ class PartyRow:
 			cell.button.SetAction (lambda _, i = i: trade.PickUp (self, i), IE_ACT_DRAG_DROP_CRT)
 			cell.button.SetAction (lambda _, i = i: trade.PutDown (self, i), IE_ACT_DRAG_DROP_DST)
 			self.cells.append (cell)
+		# as in LootWindow.py: the row of a character who is too far away is blocked
+		self.far = False
+		self.why = trade.AddButton (view, (151, y + 27, 328, 30))
+		self.why.SetFlags (IE_GUI_VIEW_IGNORE_EVENTS, OP_OR)
+		self.why.SetFont ("NORMAL")
+		self.why.SetColor (Loot.HELP)
+		self.why.SetBackground (Loot.NotePicture (328, 30, 215))
+		self.why.SetText (Loot.FAR % self.name)
+		self.why.SetVisible (False)
 		portrait = GemRB.GetPlayerPortrait (pc, 1)["Sprite"] or GemRB.GetSprite ("NOPORTSM")
 		place = (2, 2) + Loot.FACE
 		part, dark = [[(portrait, None, place, None, light)] if portrait else [] for light in (1.0, 0.4)]
@@ -363,13 +372,17 @@ class PartyRow:
 	def Alive (self):
 		return not GemRB.GetPlayerStat (self.pc, IE_STATE_ID) & STATE_DEAD
 
+	def Able (self):
+		"""The character can take part in the trade"""
+		return self.Alive () and not self.far
+
 	def Item (self, i):
 		number = self.cells[i].number
 		return GemRB.GetSlotItem (self.pc, number) if number is not None else None
 
 	def Read (self, trade):
 		"""Shows the character and reads the backpack"""
-		able = self.Alive ()
+		able = self.Able ()
 		selected = trade.pc == self.pc
 		state = 1 if selected else 0 if able else 2
 		self.back.SetBackground (trade.backs[state])
@@ -395,6 +408,10 @@ class PartyRow:
 		"""Shows the backpack with the items for sale"""
 		for cell in self.cells:
 			cell.Show (cell.item, self.pc, *trade.Look (self, cell))
+		if self.far:
+			# the edges of the slots can be newer
+			trade.InFront (trade.Party, self.why)
+		self.why.SetVisible (self.far)
 
 class TradeWindow:
 	ACTION = 0
@@ -405,7 +422,7 @@ class TradeWindow:
 		item = cell.item
 		number = self.sell.get ((person.pc, cell.number), 0) if item else 0
 		badge = "-%d" % number if number and number < item["Usages0"] and cell.stack else ""
-		return bool (number), badge, False, cell.blocked
+		return bool (number), badge, person.far, cell.blocked and not person.far
 
 	def __init__ (self):
 		self.front = {}
@@ -428,6 +445,11 @@ class TradeWindow:
 		saved = Saved.pop (self.ACTION, None)
 		if saved:
 			self.tab, self.buy, self.sell, self.signs, self.pc = saved
+			GemRB.GameSelectPCSingle (self.pc)
+		# the character who talks to the merchant. The distance of the others is from here.
+		self.trader = GemRB.GetVar ("BARTER_PC") or self.pc
+		if self.IsFar (self.pc):
+			self.pc = self.trader
 			GemRB.GameSelectPCSingle (self.pc)
 
 		W = GemRB.GetSystemVariable (SV_WIDTH)
@@ -663,11 +685,17 @@ class TradeWindow:
 		else:
 			self.sell.pop (key, None)
 
+	def IsFar (self, pc):
+		"""The distance is the same as for a gift in the inventory"""
+		return GemRB.IsTooFarToPass (self.trader, pc)
+
 	def Check (self):
-		"""Removes the marks of slots with a different content"""
+		"""Finds the characters who are too far away. Removes their marks and the marks of slots with a different content."""
+		for person in self.people:
+			person.far = person.Alive () and self.IsFar (person.pc)
 		for key in list (self.sell):
 			item = GemRB.GetSlotItem (*key)
-			if not item or (item["ItemResRef"], item["Usages0"]) != self.signs[key]:
+			if not item or self.people[key[0] - 1].far or (item["ItemResRef"], item["Usages0"]) != self.signs[key]:
 				del self.sell[key]
 
 	def Update (self):
@@ -839,7 +867,7 @@ class TradeWindow:
 		self.Refresh ()
 
 	def Select (self, pc):
-		if not self.people[pc - 1].Alive ():
+		if not self.people[pc - 1].Able ():
 			return
 		self.pc = pc
 		GemRB.GameSelectPCSingle (pc)
@@ -908,6 +936,8 @@ class TradeWindow:
 		if GemRB.IsDraggingItem ():
 			self.PutDown (person, i)
 			return
+		if person.far:
+			return
 		item = person.Item (i)
 		if item:
 			self.PressItem (person, person.cells[i].number, item)
@@ -931,7 +961,7 @@ class TradeWindow:
 
 	def DoubleSlot (self, person, i):
 		item = person.Item (i)
-		if not item or GemRB.IsDraggingItem () or not person.Alive ():
+		if not item or GemRB.IsDraggingItem () or not person.Able ():
 			self.PressSlot (person, i)
 			return
 		self.DoubleItem (person, person.cells[i].number, item)
@@ -980,7 +1010,7 @@ class TradeWindow:
 	def PickUp (self, person, i):
 		"""The player drags an item out of a backpack slot: it comes to the pointer"""
 		item = person.Item (i)
-		if not item or GemRB.IsDraggingItem () or not person.Alive ():
+		if not item or GemRB.IsDraggingItem () or not person.Able ():
 			return
 		key = (person.pc, person.cells[i].number)
 		GemRB.DragItem (key[0], key[1], item["ItemResRef"], 0)
@@ -992,8 +1022,12 @@ class TradeWindow:
 			self.note = "This item cannot leave the backpack."
 		self.Update ()
 
-	def RefuseDead (self, person):
-		"""A dead character gets no item: it goes back to its owner. Gives True for a dead character."""
+	def Refuse (self, person):
+		"""A dead character or one who is too far away gets no item: it goes back to its owner. Gives True then."""
+		if person.far:
+			self.note = Loot.FAR % person.name
+			self.PutBack ()
+			return True
 		# the dead state comes only after the death animation
 		if person.Alive () and GemRB.GetPlayerStat (person.pc, IE_HITPOINTS) > 0:
 			return False
@@ -1003,7 +1037,7 @@ class TradeWindow:
 
 	def PutDown (self, person, i):
 		"""A click on a backpack slot with an item on the pointer"""
-		if not GemRB.IsDraggingItem () or self.RefuseDead (person):
+		if not GemRB.IsDraggingItem () or self.Refuse (person):
 			return
 		number = person.cells[i].number
 		if number is None:
@@ -1047,7 +1081,7 @@ class TradeWindow:
 		if not GemRB.IsDraggingItem ():
 			return
 		person = self.people[pc - 1]
-		if self.RefuseDead (person):
+		if self.Refuse (person):
 			return
 		free = GemRB.GetSlots (pc, SLOT_INVENTORY, -1)
 		if not free:
@@ -1104,7 +1138,7 @@ class TradeWindow:
 				gold += value
 		self.sell = {}
 
-		buyers = [self.pc] + [person.pc for person in self.people if person.pc != self.pc and person.Alive ()]
+		buyers = [self.pc] + [person.pc for person in self.people if person.pc != self.pc and person.Able ()]
 		left = []
 		# from the end: goods that are sold out leave the list
 		for index, number, goods in sorted (purchases, key = lambda purchase: -purchase[0]):
@@ -1221,6 +1255,8 @@ class IdentifyWindow (TradeWindow):
 	def Look (self, person, cell):
 		key = (person.pc, cell.number)
 		unknown = key in self.unknown
+		if person.far:
+			return False, "", True, False
 		return unknown and (self.hover or key in self.sell), "", bool (cell.item) and not unknown, False
 
 	def Update (self):
@@ -1229,7 +1265,7 @@ class IdentifyWindow (TradeWindow):
 		for person in self.people:
 			person.Read (self)
 			self.unknown.update ((person.pc, cell.number) for cell in person.cells
-				if cell.item and GemRB.IsValidStoreItem (person.pc, cell.number, GUISTORE.ITEM_PC) & SHOP_ID)
+				if cell.item and not person.far and GemRB.IsValidStoreItem (person.pc, cell.number, GUISTORE.ITEM_PC) & SHOP_ID)
 		self.Refresh ()
 
 	def Cost (self):
