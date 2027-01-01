@@ -11805,8 +11805,9 @@ static ieDword ResolveTableValue(const ResRef& resref, ieDword stat, ieDword mco
 			assert(table);
 			row = table->FindTableValue(mcol, stat);
 			rowName = table->GetRowName(row);
-		} else if (resref == "racetext") {
-			AutoTable table = gamedata->LoadTable("racedata", true);
+		} else if (resref == "racedata") {
+			// iwd2 has the two in racetext, so it uses the direct lookup
+			AutoTable table = gamedata->LoadTable("racetext", true);
 			assert(table);
 			row = table->FindTableValue(mcol, stat);
 			rowName = table->GetRowName(row);

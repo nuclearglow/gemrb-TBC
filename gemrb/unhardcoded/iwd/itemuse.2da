@@ -2,7 +2,7 @@
 0
     STAT        FILE        MCOL    VCOL    WHICH
 0   ALIGNMENT   aligns      3       5       0
-1   RACE        racetext    0       0       0
+1   RACE        racedata    0       0       0
 2   CLASS       classes     0       2       0
 
 // This table lists the item usability flags.
