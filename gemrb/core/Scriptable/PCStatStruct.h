@@ -136,9 +136,9 @@ public:
 	String SoundFolder;
 	EnumArray<ModalFeat, ieDword> ExtraSettings {}; // iwd2 - expertise, hamstring, arterial strike, etc
 	std::array<ResRef, MAX_QSLOTS> QuickSpells; //iwd2 uses 9, others use only 3
-	std::array<ieWord, MAX_QUICKWEAPONSLOT> QuickWeaponSlots { 0xffff }; //iwd2 uses 8, others use only 4
-	std::array<ieWord, MAX_QUICKWEAPONSLOT> QuickWeaponHeaders { 0xffff };
 	// Set each entry: an entry with 0 is the first inventory slot (the amulet)
+	std::array<ieWord, MAX_QUICKWEAPONSLOT> QuickWeaponSlots { 0xffff, 0xffff, 0xffff, 0xffff, 0xffff, 0xffff, 0xffff, 0xffff }; //iwd2 uses 8, others use only 4
+	std::array<ieWord, MAX_QUICKWEAPONSLOT> QuickWeaponHeaders { 0xffff, 0xffff, 0xffff, 0xffff, 0xffff, 0xffff, 0xffff, 0xffff };
 	std::array<ieWord, MAX_QUICKITEMSLOT> QuickItemSlots { 0xffff, 0xffff, 0xffff, 0xffff, 0xffff }; //pst has 5, others use only 3
 	std::array<ieWord, MAX_QUICKITEMSLOT> QuickItemHeaders { 0xffff, 0xffff, 0xffff, 0xffff, 0xffff };
 	std::array<ieByte, GUIBT_COUNT> QSlots { 0xff, 0 }; //iwd2 specific

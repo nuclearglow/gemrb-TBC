@@ -297,6 +297,8 @@ public:
 	int FindRangedWeapon() const;
 	/** returns slot of launcher weapon for specified projectile type */
 	int FindTypedRangedWeapon(unsigned int type) const;
+	/** finds the slot that a quick weapon slot needs for this weapon slot: the ammunition of a launcher, or the fist if it is not usable */
+	int FindQuickWeaponSlot(int weaponSlot) const;
 	/** returns slot of launcher weapon for projectile in specified slot */
 	int FindSlotRangedWeapon(ieDword slot) const;
 	/** Returns a slot which might be empty, or capable of holding item (or part of it) */

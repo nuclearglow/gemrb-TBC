@@ -5665,6 +5665,7 @@ void Actor::SetMap(Map* map)
 		//case of quivers. (weird IE magic)
 		//The other word is the equipped header.
 		//find a quiver for the bow, etc
+		FillWeaponQuickSlots();
 		inventory.EquipItem(inventory.GetEquippedSlot());
 		SetEquippedQuickSlot(inventory.GetEquipped(), inventory.GetEquippedHeader());
 	}
@@ -6674,6 +6675,23 @@ void Actor::CheckWeaponQuickSlot(unsigned int which) const
 
 	if (empty)
 		SetupQuickSlot(ACT_WEAPON1 + which, ieWord(Inventory::GetFistSlot()), 0);
+}
+
+// A quick weapon slot can have the fist while its weapon slot has a weapon: after a creature
+// joins the party, and in old saves. The load uses the quick slots to equip the weapon.
+void Actor::FillWeaponQuickSlots() const
+{
+	if (!PCStats) return;
+
+	const int fist = Inventory::GetFistSlot();
+	for (int i = 0; i < 4; i++) {
+		const int weaponSlot = Inventory::GetWeaponSlot(i);
+		const int current = PCStats->QuickWeaponSlots[i];
+		if (current != fist && current != weaponSlot) continue;
+
+		const int slot = inventory.FindQuickWeaponSlot(weaponSlot);
+		if (slot != fist && slot != current) SetupQuickSlot(ACT_WEAPON1 + i, ieWord(slot), 0);
+	}
 }
 
 //if dual stuff needs to be handled on load too, improve this method with it

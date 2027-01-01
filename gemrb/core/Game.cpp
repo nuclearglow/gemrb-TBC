@@ -466,6 +466,7 @@ int Game::JoinParty(Actor* actor, int join)
 		actor->ApplyKit(false, baseclass);
 		//update the quickslots
 		actor->ReinitQuickSlots();
+		actor->FillWeaponQuickSlots();
 		//set the joining date
 		actor->PCStats->JoinDate = GameTime;
 		//if the protagonist has the same portrait replace it

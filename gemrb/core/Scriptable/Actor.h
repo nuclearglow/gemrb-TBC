@@ -870,6 +870,8 @@ public:
 	void GetSpellSlotInfo(SpellExtHeader* spell, int which);
 	/* updates quickslots */
 	void ReinitQuickSlots() const;
+	/* gives each quick weapon slot with a fist the weapon of its weapon slot */
+	void FillWeaponQuickSlots() const;
 	/* actor is in trap */
 	void SetInTrap(ieDword tmp);
 	/* sets some of the internal flags */

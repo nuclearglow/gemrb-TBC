@@ -1215,6 +1215,31 @@ int Inventory::FindTypedRangedWeapon(unsigned int type) const
 	return SLOT_FIST;
 }
 
+int Inventory::FindQuickWeaponSlot(int weaponSlot) const
+{
+	CREItem* weapon;
+	const Item* itm = GetItemPointer(weaponSlot, weapon);
+	if (!itm) return SLOT_FIST;
+
+	int slot = weaponSlot;
+	const ITMExtHeader* header = itm->GetExtHeader(0);
+	if (!header) {
+		slot = SLOT_FIST;
+	} else if (header->AttackType == ITEM_AT_BOW || (header->AttackType == ITEM_AT_PROJECTILE && !header->Charges)) {
+		// the same rules as in EquipItem, but the ammunition in use comes first
+		const int ammo = FindRangedProjectile(header->ProjectileQualifier);
+		if (FindRangedWeapon() == weaponSlot) {
+			slot = GetEquippedSlot();
+		} else if (ammo != IW_NO_EQUIPPED) {
+			slot = ammo + SLOT_MELEE;
+		} else if (header->AttackType == ITEM_AT_BOW) {
+			slot = SLOT_FIST;
+		}
+	}
+	gamedata->FreeItem(itm, weapon->ItemResRef, false);
+	return slot;
+}
+
 void Inventory::SetHeadSlot(int arg)
 {
 	SLOT_HEAD = arg;
