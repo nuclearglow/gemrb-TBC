@@ -445,7 +445,8 @@ def ProfsSave (pc, proftype = LUPROFS_TYPE_LEVELUP):
 			SaveProf = (OldProf << 3) | SaveProf
 
 		GemRB.SetPlayerStat (pc, ProfID, SaveProf)
-		if (GameCheck.IsBG2 () or GameCheck.IsAnyEE ()) and proftype != LUPROFS_TYPE_DUALCLASS and SaveProf:
+		# a creature file does not store all the proficiencies, so the effect must keep them
+		if (GameCheck.IsBG2 () or GameCheck.IsAnyEE ()) and SaveProf:
 			GemRB.ApplyEffect (pc, "Proficiency", SaveProf, ProfID)
 	return
 
