@@ -1154,11 +1154,12 @@ def UpdateInventorySlot (pc, Button, Slot, Type, Equipped=False):
 
 	# gemrb extension based on ImprovedGUI - mark scrolls that the pc hasn't learned yet
 	scroll = False
-	knowsScroll = False
+	markScroll = False
 	if Slot["Flags"] & IE_INV_ITEM_IDENTIFIED and GemRB.GetVar ("GUIEnhancements") & GE_MARK_SCROLLS:
 		scroll = item["Function"] & ITM_F_READ
-	if scroll and not Spellbook.HasSorcererBook (pc):
-		knowsScroll = Spellbook.CannotLearnSlotSpell (Slot, pc) == LSR_KNOWN
+	if scroll:
+		# LSR_STAT: a sorcerer cannot learn from a scroll
+		markScroll = Spellbook.CannotLearnSlotSpell (Slot, pc) not in (LSR_KNOWN, LSR_STAT)
 
 	# MaxStackAmount holds the *maximum* item count in the stack while Usages0 holds the actual
 	if item["MaxStackAmount"] > 1:
@@ -1182,7 +1183,7 @@ def UpdateInventorySlot (pc, Button, Slot, Type, Equipped=False):
 			Button.SetBorder (2, colorUMD, 1, 1)
 			# unset green border
 			Button.EnableBorder (1, 0)
-		elif scroll and not knowsScroll:
+		elif markScroll:
 			# set green border
 			Button.SetBorder (1, colorGreen, 1)
 		else:
