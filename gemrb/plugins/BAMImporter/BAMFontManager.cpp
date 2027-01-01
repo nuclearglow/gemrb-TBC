@@ -79,6 +79,49 @@ static Holder<Sprite2D> MakeCastingIcon(const Holder<Palette>& pal)
 	return spr;
 }
 
+// A font of the game in a different size. Each pixel of a letter is a square, as in the game.
+class ScaledFont : public Font {
+	const float scale;
+
+public:
+	ScaledFont(Holder<Palette> pal, ieWord lineHeight, ieWord baseline, bool background, const FontLook& look)
+		: Font(std::move(pal), lineHeight, baseline, background), scale(look.scale / 100.0F)
+	{
+		plainColor = look.color;
+	}
+
+	void CreateGlyph(ieWord chr, const Holder<Sprite2D>& spr)
+	{
+		const int width = spr->Frame.w;
+		const int height = spr->Frame.h;
+		CreateGlyphForCharSprite(chr, spr, width * scale);
+
+		const int density = VideoDriver->GuiDensity();
+		const auto* src = static_cast<const uint8_t*>(spr->LockSprite());
+		auto* pixels = static_cast<uint8_t*>(malloc(size_t(width) * height * density * density * 4));
+		uint8_t* dest = pixels;
+		for (int y = 0; y < height * density; ++y) {
+			for (int x = 0; x < width * density; ++x) {
+				const uint8_t index = src[y / density * width + x / density];
+				// a font with a background has the cover of the pixel in the index, the other fonts have a color
+				const Color c = background ? ColorWhite : palette->GetColorAt(index);
+				*dest++ = c.r;
+				*dest++ = c.g;
+				*dest++ = c.b;
+				*dest++ = background ? index : (index ? 0xff : 0);
+			}
+		}
+		spr->UnlockSprite();
+		static const PixelFormat fmt(4, 0x000000ff, 0x0000ff00, 0x00ff0000, 0xff000000);
+		Glyph::EnlargedGlyph enlarged;
+		enlarged.picture = VideoDriver->CreateSprite(Region(0, 0, width * density, height * density), pixels, fmt);
+		enlarged.y = Baseline - spr->Frame.y * scale;
+		enlarged.w = width * scale;
+		enlarged.h = height * scale;
+		SetEnlarged(chr, enlarged);
+	}
+};
+
 BAMFontManager::~BAMFontManager(void)
 {
 	delete bamImp;
@@ -101,7 +144,7 @@ bool BAMFontManager::Import(DataStream* stream)
 	return bamImp->Open(stream);
 }
 
-Holder<Font> BAMFontManager::GetFont(unsigned short /*ptSize*/, FontStyle /*style*/, bool background, const FontLook& /*look*/)
+Holder<Font> BAMFontManager::GetFont(unsigned short /*ptSize*/, FontStyle /*style*/, bool background, const FontLook& look)
 {
 	auto af = bamImp->GetAnimationFactory(resRef, false); // released by BAMFont
 	// FIXME: this test only exists to let the minimal test pass
@@ -143,7 +186,16 @@ Holder<Font> BAMFontManager::GetFont(unsigned short /*ptSize*/, FontStyle /*styl
 	}
 
 	auto pal = af->GetFrameWithoutCycle(0)->GetPalette();
-	auto fnt = MakeHolder<Font>(pal, lineHeight, baseLine, background);
+	Holder<Font> fnt;
+	Holder<ScaledFont> scaled;
+	if (look.scale) {
+		const int line = look.lineHeight ? look.lineHeight : lineHeight * look.scale / 100;
+		const int base = std::min(line, (baseLine * look.scale + 50) / 100);
+		scaled = MakeHolder<ScaledFont>(pal, line, base, background, look);
+		fnt = scaled;
+	} else {
+		fnt = MakeHolder<Font>(pal, lineHeight, baseLine, background);
+	}
 
 	std::map<Sprite2D*, ieWord> tmp;
 	for (ieWord cycle = 0; cycle < af->GetCycleCount(); cycle++) {
@@ -170,7 +222,11 @@ Holder<Font> BAMFontManager::GetFont(unsigned short /*ptSize*/, FontStyle /*styl
 				// this is very useful for chopping out huge chunks of unused character ranges
 				fnt->CreateAliasForChar(i->second, chr);
 			} else {
-				fnt->CreateGlyphForCharSprite(chr, spr);
+				if (scaled) {
+					scaled->CreateGlyph(chr, spr);
+				} else {
+					fnt->CreateGlyphForCharSprite(chr, spr);
+				}
 				tmp[key] = chr;
 			}
 		}

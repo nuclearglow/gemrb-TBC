@@ -180,6 +180,31 @@ Font::Font(Holder<Palette> pal, ieWord lineheight, ieWord baseline, bool bg)
 	: palette(std::move(pal)), background(bg), LineHeight(lineheight), Baseline(baseline)
 {}
 
+void Font::Follow(Holder<Font> font)
+{
+	LineHeight = font->LineHeight;
+	Baseline = font->Baseline;
+	source = std::move(font);
+}
+
+void Font::SetSpare(Holder<Font> font)
+{
+	constexpr ieWord FIRST = '!';
+	constexpr ieWord WIDE_SPACE = 0xa0;
+	spare = std::move(font);
+	missing.reset();
+	for (ieWord chr = FIRST; chr < missing.size(); ++chr) {
+		if (chr == WIDE_SPACE) continue;
+		const Glyph* g = FindGlyph(chr);
+		bool ink = false;
+		for (int y = 0; g && g->pixels && !ink && y < g->size.h; ++y) {
+			const ieByte* row = g->pixels + ptrdiff_t(y) * g->pitch * g->bytesPerPx;
+			ink = std::any_of(row, row + ptrdiff_t(g->size.w) * g->bytesPerPx, [](ieByte pixel) { return pixel != 0; });
+		}
+		missing[chr] = !ink;
+	}
+}
+
 void Font::CreateGlyphIndex(ieWord chr, ieWord pageIdx, const Glyph* g)
 {
 	if (chr >= AtlasIndex.size()) {
@@ -249,9 +274,16 @@ const Glyph* Font::FindGlyph(ieWord chr) const
 	return chr < AtlasIndex.size() ? AtlasIndex[chr].glyph : nullptr;
 }
 
+float Font::GetKerningOffset(ieWord leftChr, ieWord rightChr) const
+{
+	return source ? source->GetKerningOffset(leftChr, rightChr) : 0;
+}
+
 const Glyph& Font::GetGlyph(ieWord chr) const
 {
+	if (source) return source->GetGlyph(chr);
 	const Glyph* g = FindGlyph(chr);
+	if (spare && (chr < missing.size() ? missing[chr] : !g)) return spare->GetGlyph(chr);
 
 	// potentially fall back to first usable glyph
 	for (size_t i = 0; !g; i++) {
@@ -541,6 +573,7 @@ size_t Font::Print(const Region& rgn, const String& string, ieByte alignment, co
 
 size_t Font::Print(Region rgn, const String& string, ieByte alignment, const PrintColors* colors, Point* point) const
 {
+	if (source) return source->Print(rgn, string, alignment, colors, point);
 	if (rgn.size.IsInvalid()) return 0;
 
 	Point p = point ? *point : Point();
@@ -583,6 +616,7 @@ size_t Font::Print(Region rgn, const String& string, ieByte alignment, const Pri
 
 size_t Font::StringSizeWidth(const String& string, size_t width, size_t* numChars) const
 {
+	if (source) return source->StringSizeWidth(string, width, numChars);
 	float size = 0;
 	size_t i = 0;
 	size_t length = string.length();
@@ -613,6 +647,7 @@ size_t Font::StringSizeWidth(const String& string, size_t width, size_t* numChar
 
 Size Font::StringSize(const String& string, StringSizeMetrics* metrics) const
 {
+	if (source) return source->StringSize(string, metrics);
 	if (!string.length()) return Size();
 #define WILL_WRAP(val) \
 	(stop && stop->w && lineW + (val) > stop->w)

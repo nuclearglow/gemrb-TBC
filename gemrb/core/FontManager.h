@@ -14,11 +14,12 @@
 
 namespace GemRB {
 
-/** More properties of a TTF font. A BAM font does not use them. */
+/** More properties of a TTF font. A BAM font uses them only if it has a scale. */
 struct FontLook {
 	ieWord lineHeight = 0; // 0: the line height of the font file
 	Color color = ColorWhite; // of a text that has no color
 	bool edge = false; // a black edge, for a text on a map
+	int scale = 0; // BAM font, GUI with more pixels: the size in percent. 0: the size of the pictures
 };
 
 class GEM_EXPORT FontManager : public Resource {

@@ -1371,13 +1371,37 @@ void Interface::LoadSprites()
 	}
 }
 
+// A row of fonts.2da, fontshd.2da or a table of fontset
+static Holder<Font> LoadFont(const AutoTable& tab, const std::string& rowName)
+{
+	const auto& font_name = tab->QueryField(rowName, "FONT_NAME");
+	ieWord font_size = tab->QueryFieldUnsigned<ieWord>(rowName, "PX_SIZE"); // not available in BAM fonts.
+	FontStyle font_style = (FontStyle) tab->QueryFieldSigned<int>(rowName, "STYLE"); // not available in BAM fonts.
+	bool background = tab->QueryFieldSigned<int>(rowName, "BACKGRND") != 0;
+	bool preferBAM = tab->QueryFieldSigned<int>(rowName, "FLAGS") & 1;
+
+	FontLook look;
+	look.lineHeight = tab->QueryFieldUnsigned<ieWord>(rowName, "LINE_HEIGHT");
+	const auto rgb = tab->QueryFieldUnsigned<ieDword>(rowName, "COLOR"); // 0xRRGGBB
+	look.edge = tab->QueryFieldSigned<int>(rowName, "EDGE") != 0;
+	look.scale = tab->QueryFieldSigned<int>(rowName, "SCALE");
+	if (rgb) look.color = Color((rgb >> 16) & 0xff, (rgb >> 8) & 0xff, rgb & 0xff, 0xff);
+
+	auto fntMgr = gamedata->GetResourceHolder<FontManager>(font_name, true, preferBAM ? IE_BAM_CLASS_ID : IE_TTF_CLASS_ID);
+	return fntMgr ? fntMgr->GetFont(font_size, font_style, background, look) : nullptr;
+}
+
 void Interface::LoadFonts()
 {
 	Log(MESSAGE, "Core", "Loading Fonts...");
 	// with more pixels, a font from a TTF file is easier to read than the pictures of the game
 	const bool hd = VideoDriver->GuiDensity() > 1 && gamedata->Exists("fontshd", IE_2DA_CLASS_ID, true);
-	if (hd) vars.Set("Sharp Fonts Set", 1); // bgturn: the settings window shows the font size of the log
-	AutoTable tab = gamedata->LoadTable(ResRef(hd ? "fontshd" : "fonts"));
+	if (hd) {
+		vars.Set("Sharp Fonts Set", 1); // bgturn: the settings window shows the font size of the log
+		SelectFonts();
+		return;
+	}
+	AutoTable tab = gamedata->LoadTable("fonts");
 	if (!tab) {
 		ThrowException("Cannot find fonts.2da.");
 	}
@@ -1390,29 +1414,11 @@ void Interface::LoadFonts()
 	TableMgr::index_t count = tab->GetRowCount();
 	for (TableMgr::index_t row = 0; row < count; ++row) {
 		const auto& rowName = tab->GetRowName(row);
-
 		ResRef resref = tab->QueryField(rowName, "RESREF");
 		const auto& font_name = tab->QueryField(rowName, "FONT_NAME");
-		ieWord font_size = tab->QueryFieldUnsigned<ieWord>(rowName, "PX_SIZE"); // not available in BAM fonts.
-		FontStyle font_style = (FontStyle) tab->QueryFieldSigned<int>(rowName, "STYLE"); // not available in BAM fonts.
-		bool background = tab->QueryFieldSigned<int>(rowName, "BACKGRND") != 0;
-		bool preferBAM = tab->QueryFieldSigned<int>(rowName, "FLAGS") & 1;
 
-		FontLook look;
-		look.lineHeight = tab->QueryFieldUnsigned<ieWord>(rowName, "LINE_HEIGHT");
-		const auto rgb = tab->QueryFieldUnsigned<ieDword>(rowName, "COLOR"); // 0xRRGGBB
-		look.edge = tab->QueryFieldSigned<int>(rowName, "EDGE") != 0;
-		if (rgb) look.color = Color((rgb >> 16) & 0xff, (rgb >> 8) & 0xff, rgb & 0xff, 0xff);
-
-		Holder<Font> fnt;
-		ResourceHolder<FontManager> fntMgr;
-		fntMgr = gamedata->GetResourceHolder<FontManager>(font_name, true, preferBAM ? IE_BAM_CLASS_ID : IE_TTF_CLASS_ID);
-		if (fntMgr) fnt = fntMgr->GetFont(font_size, font_style, background, look);
-
-		if (!fnt && hd) {
-			// not each game has all fonts
-			Log(WARNING, "Core", "No font {} for ResRef {} (fontshd.2da)", font_name, resref);
-		} else if (!fnt) {
+		Holder<Font> fnt = LoadFont(tab, rowName);
+		if (!fnt) {
 			error("Core", "Unable to load font resource: {} for ResRef {} (check fonts.2da)", font_name, resref);
 		} else {
 			fonts[resref] = std::move(fnt);
@@ -1422,6 +1428,64 @@ void Interface::LoadFonts()
 	}
 
 	Log(MESSAGE, "Core", "Fonts Loaded...");
+}
+
+// Calculates the lines of each text again, because the font has other letters
+static void LayoutTexts(const View* view)
+{
+	for (View* child : view->Subviews()) {
+		LayoutTexts(child);
+		if (auto* area = dynamic_cast<TextArea*>(child)) {
+			area->FontChanged();
+		} else if (auto* text = dynamic_cast<TextContainer*>(child)) {
+			text->SetFont(text->TextFont());
+		}
+		child->MarkDirty();
+	}
+}
+
+void Interface::SelectFonts()
+{
+	if (!vars.Get("Sharp Fonts Set", 0)) return;
+
+	// The options "Title Font" and "Text Font". fontshd.2da has each font. A table of an option has only the fonts that
+	// are different. A font that a game does not have stays as in fontshd.2da.
+	static const ResRef sets[] = { "fontsbgt", {}, "fontsold" };
+	constexpr int SETS = 3;
+	constexpr int ORIGINAL = 2;
+	const AutoTable all = gamedata->LoadTable("fontshd");
+	for (TableMgr::index_t row = 0; row < all->GetRowCount(); ++row) {
+		const auto& rowName = all->GetRowName(row);
+		const ResRef resref = all->QueryField(rowName, "RESREF");
+		const std::string& option = all->QueryField(rowName, "OPTION");
+
+		Holder<Font> fnt;
+		const int choice = option == "TITLE" ? vars.Get("Title Font", 0) : option == "TEXT" ? vars.Get("Text Font", 0) :
+												      1;
+		const ResRef& set = choice >= 0 && choice < SETS ? sets[choice] : sets[0];
+		if (!set.IsEmpty() && gamedata->Exists(set, IE_2DA_CLASS_ID, true)) {
+			const AutoTable changes = gamedata->LoadTable(set);
+			if (changes->GetRowIndex(resref) != TableMgr::npos) fnt = LoadFont(changes, std::string(resref.c_str()));
+			if (fnt && choice == ORIGINAL) fnt->SetSpare(LoadFont(all, rowName));
+		}
+		if (!fnt) fnt = LoadFont(all, rowName);
+		if (!fnt) {
+			// not each game has all fonts
+			Log(WARNING, "Core", "No font for ResRef {} (fontshd.2da)", resref);
+			continue;
+		}
+
+		auto& font = fonts[resref];
+		if (!font) font = MakeHolder<Font>(nullptr, 0, 0, false);
+		font->Follow(std::move(fnt));
+	}
+	Log(MESSAGE, "Core", "Fonts selected: title {}, text {}", vars.Get("Title Font", 0), vars.Get("Text Font", 0));
+
+	if (!winmgr) return;
+	for (Window* window : winmgr->Windows()) {
+		LayoutTexts(window);
+		window->MarkDirty();
+	}
 }
 
 bool Interface::IsAvailable(SClass_ID filetype) const

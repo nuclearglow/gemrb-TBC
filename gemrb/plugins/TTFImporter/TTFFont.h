@@ -20,7 +20,7 @@ private:
 	bool edge = false;
 
 	const Glyph& AliasBlank(ieWord chr) const;
-	const Glyph& CreateEnlargedGlyph(ieWord chr, FT_UInt index, const Holder<Sprite2D>& spr);
+	const Glyph& CreateEnlargedGlyph(FT_Face face, ieWord chr, FT_UInt index, const Holder<Sprite2D>& spr);
 
 public:
 	TTFFont(Holder<Palette> pal, FT_Face face, int pxSize, int lineheight, int baseline, const FontLook& look);

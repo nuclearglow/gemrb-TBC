@@ -15,6 +15,11 @@ struct EncodingStruct {
 	bool widechar = false;
 	bool multibyte = false;
 	bool zerospace = false;
+	// The letters of the texts, if the game has no encoding file. TLKImporter finds the code page.
+	enum class Letters { Western, // code page 1252
+			     Central, // 1250: Polish, Czech, Hungarian
+			     Cyrillic, // 1251
+			     Turkish } letters = Letters::Western; // 1254
 };
 
 // String creators

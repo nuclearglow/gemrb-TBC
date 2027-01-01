@@ -16,6 +16,10 @@
 #include "Logging/Logging.h"
 #include "Scriptable/Actor.h"
 
+#include <algorithm>
+#include <array>
+#include <cstdint>
+#include <numeric>
 #include <tuple>
 #include <utility>
 
@@ -90,12 +94,51 @@ bool TLKImporter::Open(DataStream* stream)
 		return false;
 	}
 
+	FindLetters();
 	if (GetString(ieStrRef(1)).back() == u'\n') {
 		hasEndingNewline = true;
 	}
 	LoadCorrections();
 
 	return true;
+}
+
+// The pictures of the game fonts have the letters of the language of the game: they need no encoding. A font from a
+// TTF file needs it. Each language has letters at codes that the texts of the other languages do not use.
+void TLKImporter::FindLetters()
+{
+	if (core->TLKEncoding.encoding != EncodingStruct().encoding) return;
+
+	std::string sample(std::min<strpos_t>(1 << 20, str->Size() - std::min<strpos_t>(Offset, str->Size())), '\0');
+	if (sample.empty() || str->Seek(Offset, GEM_STREAM_START) == GEM_ERROR) return;
+	str->Read(&sample[0], sample.size());
+
+	std::array<size_t, 256> count {};
+	for (const char c : sample) count[static_cast<uint8_t>(c)]++;
+	const auto sum = [&count](int first, int last) {
+		return std::accumulate(count.begin() + first, count.begin() + last + 1, size_t(0));
+	};
+	const size_t latin = sum('a', 'z') + sum('A', 'Z');
+	const size_t middle = sum(0x80, 0xbf);
+	const size_t high = sum(0xc0, 0xff);
+	// Polish has letters at 0xb3 and 0xb9, Czech at 0x9a and 0x9e. In a western text, these are small digits and letters
+	// of other languages. Hungarian has a letter at 0xf5. Portuguese has one there too, but more at 0xe3.
+	const size_t central = count[0xb9] + count[0xb3] + count[0x9a] + count[0x9e];
+	const bool hungarian = count[0xf5] * 300 > latin && count[0xf5] > 2 * count[0xe3];
+	// The letters without a dot and with a tail. In a western text, they are letters of Iceland.
+	const size_t turkish = count[0xfd] + count[0xfe] + count[0xf0];
+
+	auto& letters = core->TLKEncoding.letters;
+	if (high > latin && high > 10 * middle) {
+		letters = EncodingStruct::Letters::Cyrillic;
+		Log(MESSAGE, "TLKImporter", "The texts have Cyrillic letters.");
+	} else if ((central * 200 > latin || hungarian) && middle < latin / 4 && high < latin / 2) {
+		letters = EncodingStruct::Letters::Central;
+		Log(MESSAGE, "TLKImporter", "The texts have letters of Central Europe.");
+	} else if (count[0xfd] * 100 > latin && count[0xfe] * 200 > latin && turkish > 2 * middle && high < latin / 2) {
+		letters = EncodingStruct::Letters::Turkish;
+		Log(MESSAGE, "TLKImporter", "The texts have Turkish letters.");
+	}
 }
 
 // The table tlkfix.2da has a text number, the wrong word and the correct word in each row.

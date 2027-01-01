@@ -287,7 +287,7 @@ public:
 	const Color& Tint() const { return tint; }
 	// also gives the new font to the text that has the old one
 	void SetFont(Holder<Font> fnt);
-	Holder<const Font> TextFont() const { return font; }
+	Holder<Font> TextFont() const { return font; }
 	void SetAlignment(unsigned char align) { alignment = align; }
 
 	void CursorHome();

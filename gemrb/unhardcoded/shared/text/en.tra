@@ -762,6 +762,11 @@ Cancel in the settings window undoes this.~
 @2246 = ~Keep mine~
 @2247 = ~Long text size~
 @2248 = ~Size of long texts, for example descriptions, the record and the journal. Labels and buttons keep their size. This text shows the new size now. Each other window shows it when you open it again.~
+@2249 = ~Title font~
+@2250 = ~"BGTurn Ironbrand" was made for the Baldur's Gate Turn Based Edition by nuky. "Cinzel" is by Natanael Gama. License of these two: SIL Open Font License. "Original": the classic fonts that shipped with the game of BioWare.~
+@2251 = ~Text font~
+@2252 = ~"BGTurn Vellum" was made for the Baldur's Gate Turn Based Edition by nuky. "Alegreya" is by Juan Pablo del Peral, Huerta Tipografica. License of these two: SIL Open Font License. "Original": the classic fonts that shipped with the game of BioWare.~
+@2253 = ~Original~
 
 // The extra options of the classic games: names and help texts
 @4000 = ~New color for empty containers~

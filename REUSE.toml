@@ -38,6 +38,12 @@ path = "gemrb/unhardcoded/shared/hdtitle.ttf"
 SPDX-FileCopyrightText = "2020 The Cinzel Project Authors (https://github.com/NDISCOVER/Cinzel)"
 SPDX-License-Identifier = "OFL-1.1"
 
+# the fonts of bgturn. The sources are in art/fonts of the repository of bgturn.
+[[annotations]]
+path = ["gemrb/unhardcoded/shared/ironbrnd.ttf", "gemrb/unhardcoded/shared/vellum.ttf"]
+SPDX-FileCopyrightText = ["2027 nuky", "2011 Brian J. Bonislawsky DBA Astigmatic (AOETI)"]
+SPDX-License-Identifier = "OFL-1.1"
+
 # fmt
 [[annotations]]
 path = "gemrb/includes/fmt/**"

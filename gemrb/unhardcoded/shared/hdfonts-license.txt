@@ -4,6 +4,12 @@ Copyright 2011 The Alegreya Project Authors (https://github.com/huertatipografic
 hdtitle.ttf is Cinzel.
 Copyright 2020 The Cinzel Project Authors (https://github.com/NDISCOVER/Cinzel)
 
+ironbrnd.ttf is BGTurn Ironbrand and vellum.ttf is BGTurn Vellum, fonts of the Baldur's Gate Turn Based Edition.
+Copyright (c) 2027 by nuky, with Reserved Font Names "BGTurn Ironbrand" and "BGTurn Vellum"
+They have changed letters and signs of Fondamento:
+Copyright (c) 2011 by Brian J. Bonislawsky DBA Astigmatic (AOETI) (astigma@astigmatic.com), with Reserved Font Names
+"Fondamento" and "Fondamento Italic"
+
 This Font Software is licensed under the SIL Open Font License, Version 1.1.
 
 -----------------------------------------------------------

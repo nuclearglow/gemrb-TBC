@@ -6,17 +6,48 @@
 
 #include "Interface.h"
 #include "Sprite2D.h"
+#include "TTFFontManager.h"
 
 #include "Logging/Logging.h"
-#include "Strings/Iconv.h"
 #include "Video/Video.h"
 
 #include <algorithm>
-#include <cerrno>
 #include <cstdint>
 #include <utility>
 
 namespace GemRB {
+
+// The text has Unicode letters, but a game without an encoding file has the letters of a code page.
+// Western games have dashes, quotes and three dots at 0x80 to 0x9f.
+static ieWord UnicodeLetter(ieWord chr)
+{
+	constexpr ieWord FIRST = 0x80;
+	constexpr ieWord HALF = 0xbd; // the number of attacks has this sign. No language uses the letter of this code often
+	constexpr ieWord UPPER_FF = 0x178; // the capital letter of 0xff, if a control shows its text in capital letters
+	using Letters = EncodingStruct::Letters;
+	const Letters page = core->TLKEncoding.letters;
+	if (page == Letters::Cyrillic && chr == UPPER_FF) return 0x42f;
+	if (chr < FIRST || chr > 0xff || chr == HALF) return chr;
+
+	static const String letters = [page] {
+		// the codes that a code page does not use
+		static const struct {
+			const char* name;
+			StringView unused;
+		} pages[] = { { "CP1252", "\x81\x8d\x8f\x90\x9d" }, { "CP1250", "\x81\x83\x88\x90\x98" }, { "CP1251", "\x98" }, { "CP1254", "\x81\x8d\x8e\x8f\x90\x9d\x9e" } };
+		const auto& own = pages[static_cast<int>(page)];
+		const std::string unused(own.unused.c_str(), own.unused.length());
+		EncodingStruct encoding;
+		encoding.encoding = own.name;
+		String all;
+		for (int i = FIRST; i <= 0xff; ++i) {
+			const char letter = static_cast<char>(i);
+			all += unused.find(letter) == std::string::npos ? StringFromEncodedView(StringView(&letter, 1), encoding) : String(1, char16_t(i));
+		}
+		return all;
+	}();
+	return size_t(chr - FIRST) < letters.length() ? letters[chr - FIRST] : chr;
+}
 
 // alias to the basic space character instead, so we get sane data
 // avoids crashes on UTF-8 version of the japanese translation, where
@@ -28,7 +59,7 @@ const Glyph& TTFFont::AliasBlank(ieWord chr) const
 }
 
 // The small glyph gives the size for the layout. The display shows the glyph with the pixels of the GUI.
-const Glyph& TTFFont::CreateEnlargedGlyph(ieWord chr, FT_UInt index, const Holder<Sprite2D>& spr)
+const Glyph& TTFFont::CreateEnlargedGlyph(FT_Face face, ieWord chr, FT_UInt index, const Holder<Sprite2D>& spr)
 {
 	const float density = VideoDriver->GuiDensity();
 	float advance = FT_CEIL(face->glyph->advance.x);
@@ -82,24 +113,6 @@ const Glyph& TTFFont::CreateEnlargedGlyph(ieWord chr, FT_UInt index, const Holde
 
 const Glyph& TTFFont::GetGlyph(ieWord chr) const
 {
-	if (!core->TLKEncoding.multibyte) {
-		char* oldchar = (char*) &chr;
-		ieWord unicodeChr = 0;
-		char* newchar = (char*) &unicodeChr;
-		size_t in = (core->TLKEncoding.widechar) ? 2 : 1;
-		size_t out = 2;
-
-		// TODO: make this work on BE systems
-		// TODO: maybe we want to work with non-unicode fonts?
-		iconv_t cd = iconv_open("UTF-16LE", core->TLKEncoding.encoding.c_str());
-		size_t ret = portableIconv(cd, &oldchar, &in, &newchar, &out);
-
-		if (ret != GEM_OK) {
-			Log(ERROR, "FONT", "iconv error: {}", errno);
-		}
-		iconv_close(cd);
-		chr = unicodeChr;
-	}
 	// first check if the glyph already exists
 	const Glyph* g = FindGlyph(chr);
 	if (g) {
@@ -128,13 +141,19 @@ const Glyph& TTFFont::GetGlyph(ieWord chr) const
 	glyph_italics *= height;
 	*/
 	FT_Error error = 0;
-	FT_UInt index = FT_Get_Char_Index(face, chr);
+	const ieWord letter = UnicodeLetter(chr);
+	FT_Face face = this->face;
+	FT_UInt index = FT_Get_Char_Index(face, letter);
+	for (size_t i = 0; !index && i < FallbackFaces().size(); ++i) {
+		face = FallbackFaces()[i];
+		index = FT_Get_Char_Index(face, letter);
+	}
 	if (!index) {
 		return AliasBlank(chr);
 	}
 
 	const int density = VideoDriver->GuiDensity();
-	if (density > 1) FT_Set_Pixel_Sizes(face, 0, pxSize);
+	if (density > 1 || face != this->face) FT_Set_Pixel_Sizes(face, 0, pxSize);
 	error = FT_Load_Glyph(face, index, FT_LOAD_DEFAULT | FT_LOAD_TARGET_MONO);
 	if (error) {
 		LogFTError(error);
@@ -213,7 +232,7 @@ const Glyph& TTFFont::GetGlyph(ieWord chr) const
 	// the rendered bitmap is only the ink; the pen has to move by the advance and
 	// the ink has to sit at the left side bearing, or the glyphs run into each other
 	// FIXME: casting away const
-	if (density > 1) return const_cast<TTFFont*>(this)->CreateEnlargedGlyph(chr, index, spr);
+	if (density > 1) return const_cast<TTFFont*>(this)->CreateEnlargedGlyph(face, chr, index, spr);
 	const Glyph& ret = const_cast<TTFFont*>(this)->CreateGlyphForCharSprite(chr, spr, FT_CEIL(glyph->advance.x), glyph->bitmap_left);
 	return ret;
 }
@@ -223,17 +242,17 @@ float TTFFont::GetKerningOffset(ieWord leftChr, ieWord rightChr) const
 	if (!FT_HAS_KERNING(face)) return 0;
 	const int density = VideoDriver->GuiDensity();
 	if (density > 1) FT_Set_Pixel_Sizes(face, 0, pxSize * density);
-	FT_UInt leftIndex = FT_Get_Char_Index(face, leftChr);
-	FT_UInt rightIndex = FT_Get_Char_Index(face, rightChr);
+	FT_UInt leftIndex = FT_Get_Char_Index(face, UnicodeLetter(leftChr));
+	FT_UInt rightIndex = FT_Get_Char_Index(face, UnicodeLetter(rightChr));
+	if (!leftIndex || !rightIndex) return 0; // a letter of a fallback font
 	FT_Vector kerning = { 0, 0 };
-	// FT_KERNING_DEFAULT is "grid fitted". we will end up with a scaled multiple of 64
-	FT_Error error = FT_Get_Kerning(face, leftIndex, rightIndex, FT_KERNING_DEFAULT, &kerning);
+	FT_Error error = FT_Get_Kerning(face, leftIndex, rightIndex, FT_KERNING_UNFITTED, &kerning);
 	if (error) {
 		LogFTError(error);
 		return 0;
 	}
 	// kerning is in 26.6 format. basically divide by 64 to get the number of pixels.
-	return static_cast<float>(-kerning.x / 64) / density;
+	return -kerning.x / 64.0F / density;
 }
 
 TTFFont::TTFFont(Holder<Palette> pal, FT_Face face, int pxSize, int lineheight, int baseline, const FontLook& look)

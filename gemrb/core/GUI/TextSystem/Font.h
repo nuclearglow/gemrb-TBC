@@ -22,6 +22,7 @@
 
 #include "Strings/String.h"
 
+#include <bitset>
 #include <deque>
 #include <map>
 
@@ -160,9 +161,15 @@ protected:
 	// Lazy font importers must distinguish an uncached glyph from a fallback
 	const Glyph* FindGlyph(ieWord chr) const;
 
+	// this font shows the letters of a different font, see Follow
+	Holder<Font> source;
+	// this font shows the letters that are not in this font, see SetSpare
+	Holder<Font> spare;
+	std::bitset<256> missing;
+
 public:
-	const int LineHeight = 0;
-	const int Baseline = 0;
+	int LineHeight = 0;
+	int Baseline = 0;
 
 private:
 	float WordWidth(const String& word) const;
@@ -182,6 +189,11 @@ public:
 	Font& operator=(const Font&) = delete;
 	virtual ~Font() = default;
 
+	/** From now on, this font shows the letters of a different font. Each control that has this font shows them too. */
+	void Follow(Holder<Font> font);
+	/** A font of the game has an empty picture for some letters. A different font shows them. */
+	void SetSpare(Holder<Font> font);
+
 	// advance < 0 means "use the sprite width", which is all a BAM font has to go on;
 	// TTF fonts pass the real horizontal advance and left side bearing from the face
 	const Glyph& CreateGlyphForCharSprite(ieWord chr, const Holder<Sprite2D>&, float advance = -1, int bearingX = 0);
@@ -194,7 +206,7 @@ public:
 	//allow reading but not setting glyphs
 	virtual const Glyph& GetGlyph(ieWord chr) const;
 
-	virtual float GetKerningOffset(ieWord /*leftChr*/, ieWord /*rightChr*/) const { return 0; };
+	virtual float GetKerningOffset(ieWord leftChr, ieWord rightChr) const;
 
 	// return the number of glyphs printed
 	// the "point" parameter can be passed with a start point for rendering

@@ -134,7 +134,7 @@ class SettingsWindow:
 			box = self.CheckBox (120 + i, CONTROL_X, y, lambda button, i = i: self.OnBox (i))
 			slider = window.CreateSlider (140 + i, CONTROL_X, y - 2, 130, 25, *SLIDER_ART, 10, 11)
 			slider.OnChange (lambda slider, i = i: self.OnSlide (i))
-			choice = self.Plate (window, 160 + i, CONTROL_X, y - 1, KEY_PLATE, "NORMAL", "")
+			choice = self.Plate (window, 160 + i, CONTROL_X, y, SECTION_PLATE, "NORMAL", "")
 			choice.OnPress (lambda button, i = i: self.OnChoice (i, 1))
 			value = window.CreateLabel (180 + i, CONTROL_X + 134, y, VALUE_WIDTH, 22, "FLOATTXT", "", IE_FONT_ALIGN_LEFT | IE_FONT_ALIGN_MIDDLE | IE_FONT_SINGLE_LINE)
 			value.SetColor (GOLD)

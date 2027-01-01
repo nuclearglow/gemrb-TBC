@@ -8,7 +8,12 @@
 #include "FontManager.h"
 #include "Freetype.h"
 
+#include <vector>
+
 namespace GemRB {
+
+/** Fonts for the letters that a font does not have. */
+const std::vector<FT_Face>& FallbackFaces();
 
 class TTFFontManager : public FontManager {
 private:
@@ -23,6 +28,7 @@ public:
 
 	bool Import(DataStream* stream) override;
 	void Close();
+	FT_Face Face() const { return face; }
 
 	Holder<Font> GetFont(unsigned short pxSize, FontStyle style, bool background, const FontLook& look) override;
 };

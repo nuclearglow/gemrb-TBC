@@ -148,6 +148,8 @@ public:
 
 	void SetColor(const Color&, COLOR_TYPE);
 	void SetFont(Holder<Font> newFont, int which);
+	/** The font has other letters now: calculate the lines again. */
+	void FontChanged() { SetFont(ftext, 0); }
 
 	/** Sets the Actual Text */
 	void SetText(String text) override;

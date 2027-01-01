@@ -15625,6 +15625,21 @@ static PyObject* GemRB_SelectIconSet(PyObject* /*self*/, PyObject* args)
 	Py_RETURN_NONE;
 }
 
+PyDoc_STRVAR(GemRB_SelectFonts__doc,
+	     "===== SelectFonts =====\n\
+\n\
+**Prototype:** GemRB.SelectFonts ()\n\
+\n\
+**Description:** bgturn: Show the fonts of the options Title Font and Text Font. The change shows at once. The classic GUI does not change.\n\
+\n\
+**Return value:** N/A");
+
+static PyObject* GemRB_SelectFonts(PyObject* /*self*/, PyObject* /*args*/)
+{
+	core->SelectFonts();
+	Py_RETURN_NONE;
+}
+
 PyDoc_STRVAR(GemRB_SelectAreaGraphics__doc,
 	     "===== SelectAreaGraphics =====\n\
 \n\
@@ -15927,6 +15942,7 @@ static PyMethodDef GemRBMethods[] = {
 	METHOD(SetEquippedAmmunition, METH_VARARGS),
 	METHOD(SetEquippedQuickSlot, METH_VARARGS),
 	METHOD(SetFeat, METH_VARARGS),
+	METHOD(SelectFonts, METH_NOARGS),
 	METHOD(SelectIconSet, METH_VARARGS),
 	METHOD(SelectAreaGraphics, METH_VARARGS),
 	METHOD(SetFeature, METH_VARARGS),

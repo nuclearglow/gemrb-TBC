@@ -422,6 +422,8 @@ public:
 	Holder<Font> GetTextFont() const;
 	/** The sharp font for long texts in the size of the setting. No font with the classic GUI */
 	Holder<Font> GetLongTextFont() const;
+	/** Load the fonts of the sharp GUI that the options select. Each control and each text shows them at once. */
+	void SelectFonts();
 	/** Returns the button font */
 	Holder<Font> GetButtonFont() const;
 	/** Get GUI Script Manager */

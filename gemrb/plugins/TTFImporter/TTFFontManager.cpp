@@ -4,6 +4,7 @@
 
 #include "TTFFontManager.h"
 
+#include "GameData.h"
 #include "Palette.h"
 #include "TTFFont.h"
 
@@ -12,6 +13,7 @@ namespace GemRB {
 struct CoreSettings;
 
 FT_Library library = NULL;
+static std::vector<FT_Face> fallbacks;
 
 static void loadFT(const CoreSettings&)
 {
@@ -23,10 +25,28 @@ static void loadFT(const CoreSettings&)
 
 static void destroyFT()
 {
+	for (FT_Face face : fallbacks) FT_Done_Face(face);
+	fallbacks.clear();
 	if (library) {
 		FT_Done_FreeType(library);
 		library = NULL;
 	}
+}
+
+const std::vector<FT_Face>& FallbackFaces()
+{
+	static bool loaded = false;
+	if (loaded) return fallbacks;
+	loaded = true;
+	// this font has Latin, Cyrillic and Greek letters
+	for (const char* name : { "hdtext" }) {
+		auto manager = gamedata->GetResourceHolder<FontManager>(StringView(name), true, IE_TTF_CLASS_ID);
+		const auto* ttf = dynamic_cast<const TTFFontManager*>(manager.get());
+		if (!ttf || !ttf->Face()) continue;
+		FT_Reference_Face(ttf->Face());
+		fallbacks.push_back(ttf->Face());
+	}
+	return fallbacks;
 }
 
 TTFFontManager::~TTFFontManager(void)

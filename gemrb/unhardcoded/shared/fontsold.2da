@@ -1,0 +1,30 @@
+2DA V1.0
+0
+          FONT_NAME  BACKGRND  FLAGS  SCALE  COLOR
+REALMS    REALMS     0         1      0      0
+LANE      REALMS     0         1      55     0
+STONEBIG  STONEBIG   0         1      0      0
+STONESML  STONESML   0         1      0      0
+STONSML   STONSML    0         1      0      0
+NORMAL    NORMAL     1         1      0      0
+FLOATTXT  FLOATTXT   1         1      0      0
+TOOLFONT  TOOLFONT   1         1      0      0
+TOOLTIP   TOOLFONT   1         1      0      0
+TIPTEXT   TOOLFONT   1         1      0      0
+NUMBER    NUMBER     0         1      0      0
+NUMBER2   NUMBER2    0         1      0      0
+NUMBER3   NUMBER3    0         1      0      0
+MSGLOG10  NORMAL     1         1      77     0xe8dec8
+MSGLOG11  NORMAL     1         1      85     0xe8dec8
+MSGLOG12  NORMAL     1         1      92     0xe8dec8
+MSGLOG13  NORMAL     1         1      100    0xe8dec8
+MSGLOG14  NORMAL     1         1      108    0xe8dec8
+MSGLOG15  NORMAL     1         1      115    0xe8dec8
+MSGLOG16  NORMAL     1         1      123    0xe8dec8
+LONGTX10  NORMAL     1         1      77     0xe8dec8
+LONGTX11  NORMAL     1         1      85     0xe8dec8
+LONGTX12  NORMAL     1         1      92     0xe8dec8
+LONGTX13  NORMAL     1         1      100    0xe8dec8
+LONGTX14  NORMAL     1         1      108    0xe8dec8
+LONGTX15  NORMAL     1         1      115    0xe8dec8
+LONGTX16  NORMAL     1         1      123    0xe8dec8

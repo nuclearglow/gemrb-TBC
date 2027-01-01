@@ -149,6 +149,9 @@ def _LongText ():
 		text.SetFont ("LONGTEXT", 0)
 		text.SetFont ("LONGTEXT", 1)
 
+def _Fonts ():
+	GemRB.SelectFonts ()
+
 def _Has (variable):
 	return lambda: bool (GemRB.GetVar (variable))
 
@@ -282,6 +285,10 @@ def Sections ():
 			apply = lambda: GemRB.SetFullScreen (GemRB.GetVar ("Full Screen"))),
 		Slider (T (2178), "Brightness Correction", T (2179), 0, 0, 40, 4, apply = _Gamma),
 		Slider (T (2180), "Gamma Correction", T (2181), 0, 0, 5, 1, apply = _Gamma),
+		Choice (T (2249), "Title Font", T (2250), 0,
+			((0, "BGTurn Ironbrand"), (1, "Cinzel"), (2, T (2253))), available = _Has ("Sharp Fonts Set"), apply = _Fonts),
+		Choice (T (2251), "Text Font", T (2252), 0,
+			((0, "BGTurn Vellum"), (1, "Alegreya"), (2, T (2253))), available = _Has ("Sharp Fonts Set"), apply = _Fonts),
 		Box (T (2182), "High Resolution GUI", T (2183), 1,
 			available = _Has ("High Resolution GUI Set")),
 		Slider (T (2247), "Long Text Size", T (2248), 13, 10, 16, 1,

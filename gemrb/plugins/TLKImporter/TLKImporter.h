@@ -57,6 +57,8 @@ public:
 private:
 	/** bgturn: reads the spelling corrections for the modded game */
 	void LoadCorrections();
+	/** bgturn: finds the code page of a game that has no encoding file */
+	void FindLetters();
 	void CorrectSpelling(ieStrRef strref, String& string) const;
 	/** resolves day and monthname tokens */
 	void GetMonthName(int dayandmonth);
