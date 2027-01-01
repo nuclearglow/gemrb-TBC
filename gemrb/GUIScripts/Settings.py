@@ -179,7 +179,7 @@ def Sections ():
 	view = [
 		Slider ("Mouse scroll speed", "Mouse Scroll Speed", "Speed of the map at the edge of the screen.", 15, 0, 50, 5,
 			apply = lambda: GemRB.SetMouseScrollSpeed (GemRB.GetVar ("Mouse Scroll Speed"))),
-		Slider ("Key scroll speed", "Keyboard Scroll Speed", "Speed of the map with the scroll keys.", 50, 0, 50, 5),
+		Slider ("Key scroll speed", "Keyboard Scroll Speed", "Speed of the map with the scroll keys.", 64, 0, 64, 4),
 		Bit ("Stop scroll on focus loss", gui, GE_UNFOCUS_STOPS_SCROLLING, "The map stops when the mouse leaves the game window.", 1),
 		Box ("Smooth zooming", "Smooth Zooming", "The mouse wheel and the keys %s and %s change the size of the map." % zoom, 1),
 		Slider ("Circle markers", "GUI Feedback Level", "How many creatures have a coloured circle at their feet.", 5, 1, 6, 1),
