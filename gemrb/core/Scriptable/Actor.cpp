@@ -12020,7 +12020,9 @@ bool Actor::HasSpellState(ieDword spellstate) const
 int Actor::GetMaxEncumbrance() const
 {
 	int max = core->GetStrengthBonus(3, GetStat(IE_STR), GetStat(IE_STREXTRA));
-	AutoTable encMod = gamedata->LoadTable("encmod", true);
+	// bgturn: most games do not have this table. Search for it only once, because the windows of the party use this often.
+	static const bool hasEncMod = gamedata->Exists("encmod", IE_2DA_CLASS_ID, true);
+	AutoTable encMod = hasEncMod ? gamedata->LoadTable("encmod", true) : nullptr;
 	if (encMod) {
 		ieDword kit = GetStat(IE_KIT);
 		int mod = encMod->QueryFieldSigned<int>(GetKitName(kit), "ENCUMBRANCE_MOD_PERCENT");
