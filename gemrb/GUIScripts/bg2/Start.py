@@ -9,7 +9,8 @@ import GameCheck
 
 skipVideos = False
 
-def RunStart2(isTOB):
+def SetCampaign(isTOB):
+	"""Selects the campaign of the next game: its scripts, its intro movie and its music."""
 	global skipVideos
 
 	skipIntro = GemRB.GetVar ("SeenIntroVideos")
@@ -39,6 +40,8 @@ def RunStart2(isTOB):
 	if GameCheck.IsBG2Demo():
 		GemRB.SetFeature (GF_ALL_STRINGS_TAGGED, True)
 
+def RunStart2(isTOB):
+	SetCampaign (isTOB)
 	GemRB.SetNextScript("Start2")
 
 def RunStartEE():
@@ -143,7 +146,8 @@ def OnLoad():
 		return
 
 	# if not detected ToB, we go right to the main SoA menu
-	if not GameCheck.HasTOB():
+	# bgturn: the main screen of BGT has the buttons of all campaigns
+	if not GameCheck.HasTOB() or GameCheck.HasBGTMenu ():
 		RunStart2(False)
 		return
 
@@ -153,7 +157,7 @@ def OnLoad():
 		return
 
 	# SoA / ToB choice
-	StartWindow = GemRB.LoadWindow(7, "BGTSTART" if GameCheck.HasBGTMenu () else "START")
+	StartWindow = GemRB.LoadWindow(7, "START")
 	# bgturn: no version here. The menu after the choice shows it
 	TextArea = StartWindow.GetControl(0)
 	TextArea.SetText(73245)

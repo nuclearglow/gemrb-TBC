@@ -307,8 +307,9 @@ static bool IsSaveGameSlot(const path_t& Path, const path_t& slotname)
 
 	ftmp = PathJoinExt(dtmp, core->WorldMapName[0], "wmp");
 	if (!FileExists(ftmp)) {
-		// the start menu of BGT shows the saves of all campaigns
-		if (!core->GetGame() && core->GetDictionary().Get("All Campaigns", 0) == 1 && FileExists(PathJoinExt(dtmp, "WORLDM25", "wmp"))) {
+		// The main screen of BGT shows the saves of all campaigns. A canceled new game leaves a game with no party.
+		const Game* game = core->GetGame();
+		if ((!game || game->GetPartySize(false) == 0) && core->GetDictionary().Get("All Campaigns", 0) == 1 && FileExists(PathJoinExt(dtmp, "WORLDM25", "wmp"))) {
 			return true;
 		}
 		// the character import of Throne of Bhaal also shows the saves of Shadows of Amn (B443)
