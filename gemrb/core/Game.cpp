@@ -1501,6 +1501,12 @@ void Game::AdvanceTime(ieDword add, bool fatigue)
 {
 	static EffectRef fx_set_regenerating_state_ref = { "State:Regenerating", -1 };
 
+	// The end of a fight sets the game time back to the clock of the fight. Thus the fight that the party left
+	// must end before the hours of the journey pass (B648).
+	if (add >= core->Time.hour_size) {
+		core->tbcManager.EndFightOfOtherArea();
+	}
+
 	ieDword hours = GameTime / core->Time.hour_size;
 	GameTime += add;
 	// if rest until healed is in action, skip most of this function

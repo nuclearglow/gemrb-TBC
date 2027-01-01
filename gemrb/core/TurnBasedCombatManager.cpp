@@ -1704,6 +1704,20 @@ bool TurnBasedCombatManager::PartyLeft(const std::vector<ResRef>& areas) const
 	});
 }
 
+void TurnBasedCombatManager::EndFightOfOtherArea()
+{
+	// After a cutscene, EndCutscene examines the areas
+	if (!roundTurnBased || cutscenePlays) {
+		return;
+	}
+	std::vector<ResRef> areas = PartyAreas();
+	if (!areas.empty() && !fightAreas.empty() && PartyLeft(fightAreas)) {
+		resetTurnBased();
+	} else {
+		fightAreas = std::move(areas);
+	}
+}
+
 void TurnBasedCombatManager::StartCutscene(const Scriptable* runner)
 {
 	if (cutscenePlays || !roundTurnBased) {
@@ -1769,16 +1783,7 @@ void TurnBasedCombatManager::UpdateTurnBased()
 		return;
 	}
 
-	// The fight is over when the party is in a different area, for example after a journey. An enemy that is
-	// in view there starts a new fight (B642).
-	if (roundTurnBased) {
-		std::vector<ResRef> areas = PartyAreas();
-		if (!areas.empty() && !fightAreas.empty() && PartyLeft(fightAreas)) {
-			resetTurnBased();
-		} else {
-			fightAreas = std::move(areas);
-		}
-	}
+	EndFightOfOtherArea();
 
 	// A dialog that does not freeze the scripts must not move the fight on. The clock and the idle
 	// limit of the turn start again after the dialog.

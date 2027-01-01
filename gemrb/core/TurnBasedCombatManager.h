@@ -294,6 +294,9 @@ public:
 	std::vector<ResRef> PartyAreas() const;
 	// True if no living party member is in one of these areas
 	bool PartyLeft(const std::vector<ResRef>& areas) const;
+	// The fight is over when the party is in a different area, for example after a journey. An enemy that is
+	// in view there starts a new fight (B642).
+	void EndFightOfOtherArea();
 
 	// -------------------------------------------------------------------------
 	// Turn order (docs/RULES.md, F218)
