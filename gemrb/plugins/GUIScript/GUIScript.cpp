@@ -13758,6 +13758,18 @@ static PyObject* GemRB_SetEquippedAmmunition(PyObject* /*self*/, PyObject* args)
 		return AttributeError("Invalid slot");
 	}
 	int slot = core->QuerySlot(Slot);
+
+	// a cursed weapon stays in the hand, as in SetEquippedQuickSlot. Its own ammunition can change.
+	int weaponSlot;
+	const CREItem* weapon = actor->inventory.GetUsedWeapon(false, weaponSlot);
+	int launcherSlot = actor->inventory.FindSlotRangedWeapon(slot);
+	bool otherWeapon = launcherSlot != Inventory::GetFistSlot() && launcherSlot != weaponSlot;
+	if (otherWeapon && weapon && (weapon->Flags & IE_INV_ITEM_CURSED)) {
+		displaymsg->DisplayConstantString(HCStrings::Cursed, GUIColors::WHITE);
+		core->SetEventFlag(EF_SELECTION); // closes the ammunition list
+		Py_RETURN_NONE;
+	}
+
 	if (core->QuerySlotEffects(slot) != SLOT_EFFECT_MISSILE || !actor->inventory.GetSlotItem(slot)) {
 		Py_RETURN_NONE;
 	}
