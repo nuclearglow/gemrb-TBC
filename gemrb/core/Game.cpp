@@ -1467,7 +1467,9 @@ void Game::SetReputation(ieDword r, ieDword min)
 		displaymsg->DisplayConstantStringValue(HCStrings::GotRep, GUIColors::GOLD, (r - Reputation) / 10);
 	}
 	Reputation = r;
-	for (const auto& pc : PCs) {
+	// an unhappy member can leave the party here: use a copy
+	const auto members = PCs;
+	for (const auto& pc : members) {
 		pc->SetBase(IE_REPUTATION, Reputation);
 	}
 }
