@@ -149,15 +149,25 @@ def GetMemorizedSpells(actor, BookType, level):
 
 	return memoSpells
 
-def GetMemorizeText (count):
-	"""Returns the text that tells the player to memorize this number of spells."""
+def GetSpellCountText (strref, count):
+	"""Returns a text of the game about a number of spells. The text has the token <number>."""
 
 	GemRB.SetToken ("number", str (count))
-	text = GemRB.GetString (17253)
+	text = GemRB.GetString (strref)
 	if count == 1:
 		# the game text has only the plural
 		text = text.replace ("1 spells", "1 spell")
 	return text
+
+def GetMemorizeText (count):
+	"""Returns the text that tells the player to memorize this number of spells."""
+
+	return GetSpellCountText (17253, count)
+
+def GetLearnText (count):
+	"""Returns the text that tells the player to learn this number of spells."""
+
+	return GetSpellCountText (17250, count)
 
 # direct access to the spellinfo struct
 def HasSpellinfoSpell(pc, resRef):
