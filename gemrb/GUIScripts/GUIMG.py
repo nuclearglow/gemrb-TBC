@@ -12,6 +12,7 @@ import GameCheck
 import GUICommon
 import CommonTables
 import GUICommonWindows
+import ShapeText
 import Spellbook
 from GUICommon import BindControlCallbackParams
 from GUIDefines import *
@@ -305,7 +306,7 @@ def OpenMageSpellInfoWindow (spell, kind):
 	Button.SetSpellIcon (spell['SpellResRef'], 1)
 
 	Text = Window.GetControl (3)
-	Text.SetText (spell['SpellDesc'])
+	Text.SetText (ShapeText.GetDescription (spell))
 	Window.SetEventProxy (Text)
 
 	Window.ShowModal (MODAL_SHADOW_GRAY)
