@@ -74,6 +74,24 @@ static path_t GetCharacterFolder(const ResRef& character)
 	return PathJoin(core->config.GamePath, core->config.GameCharactersPath);
 }
 
+// A creature file stores only some of the proficiencies as stats. The effects have all of them,
+// but they do not run before the game starts. Character creation needs the values now.
+static void SetProficiencies(Actor* actor)
+{
+	static EffectRef fx_proficiency_ref = { "Proficiency", -1 };
+	const int opcode = EffectQueue::ResolveEffect(fx_proficiency_ref);
+	const EffectQueue& queue = actor->fxqueue;
+	auto f = queue.GetFirstEffect();
+	while (const Effect* fx = queue.GetNextEffect(f)) {
+		if (signed(fx->Opcode) != opcode) continue;
+		if (fx->TimingMode != FX_DURATION_INSTANT_PERMANENT && fx->TimingMode != FX_DURATION_INSTANT_PERMANENT_AFTER_BONUSES) continue;
+		if (fx->Parameter2 < IE_PROFICIENCYBASTARDSWORD || fx->Parameter2 > IE_EXTRAPROFICIENCY20) continue;
+		if (actor->GetBase(fx->Parameter2) < fx->Parameter1) {
+			actor->SetBaseNoPCF(fx->Parameter2, fx->Parameter1);
+		}
+	}
+}
+
 static int AddCreature(Actor* actor, unsigned int PartySlot, CREVersion versionOverride)
 {
 	if (!actor) {
@@ -118,6 +136,7 @@ int GameData::ImportCharacter(std::unique_ptr<Actor> actor, unsigned int PartySl
 	actor->Modal.State = Modal::None;
 	actor->SetModalSpell(Modal::None, {});
 	actor->SetPersistent(PartySlot);
+	SetProficiencies(actor.get());
 	return AddCreature(actor.release(), PartySlot, versionOverride);
 }
 
@@ -133,6 +152,7 @@ int GameData::LoadCreature(const ResRef& creature, unsigned int PartySlot, bool 
 			return -1;
 		}
 		actor = actormgr->GetActor(PartySlot);
+		if (actor) SetProficiencies(actor);
 	} else {
 		actor = GetCreature(creature, PartySlot);
 	}
