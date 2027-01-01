@@ -39,6 +39,11 @@ public:
 	void SetWisdomBonus(int bonus, int mod = 1);
 	void SetGenericBonus(int bonus, int mod = 1);
 
+	// the armor class of a shape replaces the natural one until the next ResetAll, a save does not keep it
+	void SetShape(int AC);
+	// the value that the boni change
+	int GetBase() const { return shaped ? shape : natural; };
+
 	void HandleFxBonus(int mod, bool permanent);
 	std::string dump() const;
 
@@ -46,6 +51,8 @@ private:
 	Actor* Owner = nullptr;
 	int total; // modified stat
 	int natural = 0; // base stat
+	int shape = 0; // see SetShape
+	bool shaped = false;
 
 	int deflectionBonus;
 	int armorBonus;

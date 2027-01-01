@@ -975,6 +975,22 @@ inline int HandlePercentageDamage(Effect* fx, const Actor* target)
 	}
 	return damage;
 }
+
+// does the effect come from worn body armor or from a shield? A weapon in the off hand is not a shield.
+static bool IsWornArmor(const Actor* target, const Effect* fx)
+{
+	if (fx->TimingMode != FX_DURATION_INSTANT_WHILE_EQUIPPED) return false;
+	if (fx->InventorySlot == Inventory::GetArmorSlot()) return true;
+	if (fx->InventorySlot != target->inventory.GetShieldSlot()) return false;
+
+	const CREItem* slot = target->inventory.GetSlotItem(fx->InventorySlot);
+	const Item* item = slot ? gamedata->GetItem(slot->ItemResRef, true) : nullptr;
+	if (!item) return false;
+	const bool weapon = core->CheckItemType(item, SLOT_WEAPON) != 0;
+	gamedata->FreeItem(item, slot->ItemResRef, false);
+	return !weapon;
+}
+
 // Effect opcodes
 
 // 0x00 ACVsDamageTypeModifier
@@ -1005,6 +1021,11 @@ int fx_ac_vs_damage_type_modifier(Scriptable* /*Owner*/, Actor* target, Effect* 
 
 	// it is a bitmask
 	int type = fx->Parameter2;
+	// the armor class of a shape replaces the worn armor and shield
+	if (IsWornArmor(target, fx) && target->fxqueue.HasEffectWithParam(fx_polymorph_ref, 0)) {
+		return type == 16 ? FX_INSERT : FX_PERMANENT;
+	}
+
 	if (type == 0) { // generic bonus
 		target->AC.HandleFxBonus(fx->Parameter1, fx->TimingMode == FX_DURATION_INSTANT_PERMANENT);
 		return FX_PERMANENT;
@@ -1020,7 +1041,7 @@ int fx_ac_vs_damage_type_modifier(Scriptable* /*Owner*/, Actor* target, Effect* 
 			if (target->AC.GetTotal() > (signed) fx->Parameter1) {
 				// previously we were overriding the whole stat, but now we can be finegrained
 				// and reuse the deflection bonus, since iwd2 has its own version of this effect
-				target->AC.SetDeflectionBonus((signed) fx->Parameter1 - target->AC.GetNatural());
+				target->AC.SetDeflectionBonus((signed) fx->Parameter1 - target->AC.GetBase());
 			}
 		}
 		return FX_INSERT;
@@ -4488,7 +4509,22 @@ int fx_polymorph(Scriptable* /*Owner*/, Actor* target, Effect* fx)
 	} else {
 		const auto& polystats = PolymorphStats::Get().data;
 		for (size_t i = 0; i < polystats.size(); ++i) {
-			target->SetStat(polystats[i], target->polymorphCache->stats[i], 1);
+			ieDword value = target->polymorphCache->stats[i];
+			switch (polystats[i]) {
+				case IE_ARMORCLASS:
+					target->AC.SetShape(static_cast<int>(value));
+					continue;
+				case IE_ACCRUSHINGMOD:
+				case IE_ACMISSILEMOD:
+				case IE_ACPIERCINGMOD:
+				case IE_ACSLASHINGMOD:
+					// keep the boni of the effects before this one, for example from a magic item
+					value += target->Modified[polystats[i]] - target->BaseStats[polystats[i]];
+					break;
+				default:
+					break;
+			}
+			target->SetStat(polystats[i], value, 1);
 		}
 	}
 	// only the colours of the body, held items keep theirs

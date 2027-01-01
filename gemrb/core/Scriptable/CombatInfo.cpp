@@ -11,6 +11,8 @@
 #include "Logging/Logging.h"
 #include "Scriptable/Actor.h"
 
+#include <algorithm>
+
 namespace GemRB {
 
 static bool third = false;
@@ -86,7 +88,7 @@ int ArmorClass::GetTotal() const
 
 void ArmorClass::RefreshTotal()
 {
-	total = natural + deflectionBonus + armorBonus + shieldBonus + dexterityBonus + wisdomBonus + genericBonus;
+	total = GetBase() + deflectionBonus + armorBonus + shieldBonus + dexterityBonus + wisdomBonus + genericBonus;
 	// add a maximum_values[IE_ARMORCLASS] check here if needed
 	if (Owner) { // not true for a short while during init, but we make amends immediately
 		Owner->Modified[IE_ARMORCLASS] = total;
@@ -96,6 +98,7 @@ void ArmorClass::RefreshTotal()
 // resets all the boni (natural is skipped, since it holds the base value)
 void ArmorClass::ResetAll()
 {
+	shaped = false;
 	deflectionBonus = 0;
 	armorBonus = 0;
 	shieldBonus = 0;
@@ -111,6 +114,18 @@ void ArmorClass::SetNatural(int AC, int /*mod*/)
 	if (Owner) { // not true for a short while during init, but we make amends immediately
 		Owner->BaseStats[IE_ARMORCLASS] = AC;
 	}
+	RefreshTotal();
+}
+
+void ArmorClass::SetShape(int AC)
+{
+	// In AD&D the deflection bonus is the distance to a fixed armor class, for example from Barkskin.
+	// The better of the two values applies. The order of the effects does not matter.
+	if (!third && deflectionBonus) {
+		deflectionBonus = std::min(0, GetBase() + deflectionBonus - AC);
+	}
+	shape = AC;
+	shaped = true;
 	RefreshTotal();
 }
 
@@ -174,7 +189,7 @@ std::string ArmorClass::dump() const
 	std::string buffer;
 	AppendFormat(buffer, "Debugdump of ArmorClass of {}:\n", fmt::WideToChar { Owner->GetName() });
 	AppendFormat(buffer, "TOTAL: {}\n", total);
-	AppendFormat(buffer, "Natural: {}\tGeneric: {}\tDeflection: {}\n", natural, genericBonus, deflectionBonus);
+	AppendFormat(buffer, "Natural: {}\tGeneric: {}\tDeflection: {}\n", GetBase(), genericBonus, deflectionBonus);
 	AppendFormat(buffer, "Armor: {}\tShield: {}\n", armorBonus, shieldBonus);
 	AppendFormat(buffer, "Dexterity: {}\tWisdom: {}\n\n", dexterityBonus, wisdomBonus);
 	Log(DEBUG, "ArmorClass", "{}", buffer);
