@@ -64,6 +64,7 @@ private:
 	ZoomView zoomView; // the camera
 	Region viewport; // the part of the map to draw. At 100% it is the part on the screen.
 	bool updateVPTimer = true;
+	int dialogHeight = 0; // the message window in the last frame of a dialogue
 	bool cameraMoved = false; // the last actor is possibly not below the mouse now
 	float_t formationBaseAngle = 0.0;
 
@@ -247,7 +248,9 @@ private:
 	void SelectPair(int pair);
 	/** TBC: stop the action of the character with the turn, for example a long walk */
 	static void StopTurnBasedAction();
+	/** The height of the map below the message window. */
 	int MessageWindowHeight() const;
+	void UpdateDialogCamera();
 	/** Move the camera, in pixels of the screen. */
 	bool MoveViewportBy(const Point& distance);
 	bool MoveViewportTo(double x, double y, bool center);

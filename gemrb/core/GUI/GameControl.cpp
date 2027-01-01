@@ -465,6 +465,7 @@ void GameControl::WillDraw(const Region& /*drawFrame*/, const Region& /*clip*/)
 		Perf::Zone zone("zoom");
 		UpdateTurnCamera();
 		UpdateZoom();
+		UpdateDialogCamera();
 	}
 	// after the zoom: the move of the turn gives the center of the view
 	core->timer.DoGlide();
@@ -2509,6 +2510,7 @@ void GameControl::MoveViewportUnlockedTo(Point p, bool center)
 		p -= Viewport().size.Center();
 	}
 
+	updateVPTimer = true;
 	zoomView.SetOrigin(p.x, p.y);
 	CameraChanged();
 }
@@ -2524,7 +2526,26 @@ void GameControl::CameraChanged()
 int GameControl::MessageWindowHeight() const
 {
 	const TextArea* mta = core->GetMessageTextArea();
-	return mta ? mta->GetWindow()->Frame().h : 0;
+	if (!mta) return 0;
+	const Region& window = mta->GetWindow()->Frame();
+	if (!InDialog()) return window.h;
+	// the button to continue is below the message window. The circle of a person does not go behind the window.
+	constexpr int CIRCLE = 20;
+	return std::max(window.h, frame.h - window.y) + CIRCLE;
+}
+
+// The message window grows after the start of a dialogue, and the player can change its size:
+// keep the person who speaks above it.
+void GameControl::UpdateDialogCamera()
+{
+	const int height = InDialog() ? MessageWindowHeight() : 0;
+	if (height == dialogHeight) return;
+	dialogHeight = height;
+	const Scriptable* target = height ? dialoghandler->GetTarget() : nullptr;
+	if (!target) return;
+	Point p = target->Pos;
+	p.y += static_cast<int>(height / zoomView.Target()) / 2;
+	core->timer.SetMoveViewPort(p, DIALOG_MOVE_SPEED, true);
 }
 
 bool GameControl::MoveViewportTo(Point p, bool center, int speed)

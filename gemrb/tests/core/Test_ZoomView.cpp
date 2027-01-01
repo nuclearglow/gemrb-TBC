@@ -71,6 +71,22 @@ TEST(ZoomView_Test, ClampAtFullSizeIsTheOldClamp)
 	}
 }
 
+TEST(ZoomView_Test, LargeMessageWindowDoesNotCoverTheMap)
+{
+	ZoomView view(SCREEN);
+	for (double zoom : { 0.5, 1.0 }) {
+		view.SetZoom(zoom);
+		for (const Size& map : { Size(640, 300), Size(640, 480), MAP }) {
+			const int message = SCREEN.h / 2;
+			double x = 0;
+			double y = map.h;
+			view.Clamp(x, y, map, message, false);
+			// the lower end of the map is not below the top edge of the message window
+			EXPECT_LE((map.h - y) * zoom, SCREEN.h - message);
+		}
+	}
+}
+
 TEST(ZoomView_Test, AnchorStays)
 {
 	ZoomView view(SCREEN);

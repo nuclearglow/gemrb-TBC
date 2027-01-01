@@ -117,11 +117,13 @@ void GlobalTimer::DoStep(int count)
 	GameControl* gc = core->GetGameControl();
 
 	Point p = currentVP.origin;
-	// With a zoom, many goals are near the edge of the map. A move that stops at the first edge
-	// does not come near the goal: go to the nearest correct place.
-	const bool zoomed = gc->Zoom() != 1.0;
-	const Point end = zoomed && !goal.IsInvalid() ? gc->CorrectOrigin(goal) : goal;
-	if (p != end && !goal.IsInvalid()) {
+	// Many goals are near the edge of the map, and a map that is narrower than the screen is always at
+	// its edge. A move that stops at the first edge does not come near the goal: go to the nearest correct place.
+	const bool moves = !goal.IsInvalid();
+	const Point end = moves ? gc->CorrectOrigin(goal) : goal;
+	// after a dialogue the view can be past the edge: come back without a jump
+	const bool outside = moves && gc->CorrectOrigin(p) != p;
+	if (p != end && moves) {
 		int d = Distance(end, p);
 		int magnitude = count * speed;
 
@@ -134,10 +136,15 @@ void GlobalTimer::DoStep(int count)
 		}
 	}
 
-	const bool arrived = p == end && !goal.IsInvalid();
-	const bool correct = gc->MoveViewportTo(p, false);
+	const bool arrived = p == end && moves;
+	bool correct = true;
+	if (outside) {
+		gc->MoveViewportUnlockedTo(p, false);
+	} else {
+		correct = gc->MoveViewportTo(p, false);
+	}
 	if (arrived) gc->KeepZoomCenter({ double(goalCenter.x), double(goalCenter.y) });
-	if (zoomed && !shakeCounter) {
+	if (!shakeCounter) {
 		if (arrived) goal.Invalidate();
 	} else if (!correct) {
 		// we have moved as close to the goal as possible

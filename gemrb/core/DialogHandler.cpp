@@ -21,9 +21,6 @@
 
 namespace GemRB {
 
-// FIXME: arbitrary guess value
-#define DIALOG_MOVE_SPEED 75
-
 DialogHandler::DialogHandler(void)
 {
 	// translate section values (journal, quests, solved, user)

@@ -4,6 +4,7 @@
 
 #include "ZoomView.h"
 
+#include <algorithm>
 #include <cmath>
 
 namespace GemRB {
@@ -141,7 +142,8 @@ bool ZoomView::Clamp(double& x, double& y, const Size& map, int messageHeight, b
 
 	const double top = freeTop ? -message - marginY : 0;
 	if (height >= map.h + message + marginY) {
-		y = half(map.h - height) + marginY;
+		// a large message window does not cover the lower end of the map
+		y = std::max(half(map.h - height) + marginY, map.h - height + message);
 		correct = false;
 	} else if (y + height >= map.h + message + marginY) {
 		y = map.h - height + message + marginY;

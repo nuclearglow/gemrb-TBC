@@ -21,6 +21,9 @@ class Dialog;
 struct DialogState;
 struct DialogTransition;
 
+// FIXME: arbitrary guess value
+constexpr int DIALOG_MOVE_SPEED = 75;
+
 class GEM_EXPORT DialogHandler {
 public:
 	DialogHandler();
