@@ -106,6 +106,8 @@ namespace Tactics {
 	bool StaysInPlace(const Context& context, const Step& step);
 	// A foe out of reach is worse than each foe that the actor can hit or harm in this turn (docs/RULES.md, B552)
 	void AdjustForReach(const Context& context, std::vector<Option>& options);
+	// A mage or a sorcerer does not attack with a weapon while it can harm a foe with a spell in this turn (docs/RULES.md, B597)
+	void PreferSpells(const Context& context, std::vector<Option>& options);
 	// True if an enemy in reach gets a free attack when the actor casts, shoots or uses a wand
 	bool Provoked(const Context& context);
 	// A potion for the quick action of the turn

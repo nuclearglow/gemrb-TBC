@@ -231,6 +231,7 @@ namespace {
 		AdjustForMovement(context, options);
 		AdjustForGroup(context, options);
 		AdjustForReach(context, options);
+		PreferSpells(context, options);
 		if (options.empty()) {
 			PlanSearch(context, plan);
 			return;

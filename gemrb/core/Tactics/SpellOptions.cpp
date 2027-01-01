@@ -462,18 +462,29 @@ bool StaysInPlace(const Context& context, const Step& step)
 	return StopPlace(context, step) == context.actor->Pos;
 }
 
+namespace {
+
+	constexpr ieDword MAGE = 1; // class numbers (class.ids)
+	constexpr ieDword SORCERER = 19;
+
+	// True if the spell or the item harms a foe in this turn
+	bool HarmsNow(const Context& context, const Option& option)
+	{
+		const Step& main = option.steps.back();
+		if (!option.strikes || main.kind == StepKind::Attack) return false;
+		bool arrives = false;
+		const Point place = StopPlace(context, main, arrives);
+		// a spell of a full round does not follow a walk
+		return arrives && (!option.slow || place == context.actor->Pos);
+	}
+}
+
 void AdjustForReach(const Context& context, std::vector<Option>& options)
 {
 	int best = 0;
 	for (const Option& option : options) {
 		if (!option.strikes || option.score <= best) continue;
-		const Step& main = option.steps.back();
-		if (main.kind != StepKind::Attack) {
-			bool arrives = false;
-			const Point place = StopPlace(context, main, arrives);
-			// a spell of a full round does not follow a walk
-			if (!arrives || (option.slow && place != context.actor->Pos)) continue;
-		}
+		if (option.steps.back().kind != StepKind::Attack && !HarmsNow(context, option)) continue;
 		best = option.score;
 	}
 	if (!best) return;
@@ -481,6 +492,16 @@ void AdjustForReach(const Context& context, std::vector<Option>& options)
 		// half: too low for the choice between options that are near the best score
 		if (option.steps.back().kind == StepKind::Attack && !option.strikes) option.score = std::min(option.score, best / 2);
 	}
+}
+
+void PreferSpells(const Context& context, std::vector<Option>& options)
+{
+	const ieDword active = context.actor->GetActiveClass();
+	if (active != MAGE && active != SORCERER) return;
+	// a quick item leaves the action of the turn for the weapon
+	const bool harms = std::any_of(options.begin(), options.end(), [&context](const Option& option) { return !option.steps.back().quick && HarmsNow(context, option); });
+	if (!harms) return;
+	options.erase(std::remove_if(options.begin(), options.end(), [](const Option& option) { return option.steps.back().kind == StepKind::Attack; }), options.end());
 }
 
 bool FindQuickStep(const Context& context, Step& step)
