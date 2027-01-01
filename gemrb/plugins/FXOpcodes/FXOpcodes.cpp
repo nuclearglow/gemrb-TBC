@@ -1755,8 +1755,10 @@ int fx_set_invisible_state(Scriptable* Owner, Actor* target, Effect* fx)
 			} else {
 				STATE_SET(STATE_INVISIBLE);
 			}
-			if (fx->FirstApply || fx->TimingMode != FX_DURATION_INSTANT_PERMANENT) {
-				target->ToHit.HandleFxBonus(4, fx->TimingMode == FX_DURATION_INSTANT_PERMANENT);
+			if (fx->TimingMode != FX_DURATION_INSTANT_PERMANENT) {
+				target->ToHit.SetInvisibleBonus(4);
+			} else if (fx->FirstApply) {
+				target->ToHit.HandleFxBonus(4, true);
 			}
 			break;
 		case 1: // improved

@@ -74,6 +74,7 @@ public:
 	int GetProficiencyBonus() const { return proficiencyBonus; };
 	int GetGenericBonus() const { return genericBonus; };
 	int GetFxBonus() const { return fxBonus; };
+	int GetInvisibleBonus() const { return invisibleBonus; };
 
 	// returns the value of the cascade for the specified attack
 	// eg. one of +11/+6/+1 for 1,2,3
@@ -93,6 +94,8 @@ public:
 
 	void SetBABDecrement(int decrement);
 	void HandleFxBonus(int mod, bool permanent);
+	// the bonus of an unseen attacker, it does not add up
+	void SetInvisibleBonus(int mod);
 	std::string dump() const;
 
 private:
@@ -109,6 +112,7 @@ private:
 	int proficiencyBonus;
 	int genericBonus; // "other"
 	int fxBonus; // split off from the generic bonus for hacky reasons
+	int invisibleBonus; // one value for all invisibility effects
 
 	void SetBonus(int& current, int bonus, int mod);
 	void RefreshTotal();

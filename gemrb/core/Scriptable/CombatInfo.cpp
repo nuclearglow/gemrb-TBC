@@ -206,7 +206,7 @@ int ToHitStats::GetTotal() const
 
 void ToHitStats::RefreshTotal()
 {
-	total = base + proficiencyBonus + armorBonus + shieldBonus + abilityBonus + weaponBonus + genericBonus + fxBonus;
+	total = base + proficiencyBonus + armorBonus + shieldBonus + abilityBonus + weaponBonus + genericBonus + fxBonus + invisibleBonus;
 	if (Owner) { // not true for a short while during init, but we make amends immediately
 		Owner->Modified[IE_TOHIT] = total;
 	}
@@ -222,6 +222,7 @@ void ToHitStats::ResetAll()
 	proficiencyBonus = 0;
 	genericBonus = 0;
 	fxBonus = 0;
+	invisibleBonus = 0;
 	RefreshTotal();
 }
 
@@ -293,6 +294,13 @@ void ToHitStats::HandleFxBonus(int mod, bool permanent)
 	}
 }
 
+// More than one effect can hide an actor: each effect sets the same value
+void ToHitStats::SetInvisibleBonus(int mod)
+{
+	invisibleBonus = Actor::IsReverseToHit() ? -mod : mod;
+	RefreshTotal();
+}
+
 void ToHitStats::SetBABDecrement(int decrement)
 {
 	babDecrement = decrement;
@@ -314,7 +322,7 @@ std::string ToHitStats::dump() const
 	std::string buffer;
 	AppendFormat(buffer, "Debugdump of ToHit of {}:\n", fmt::WideToChar { Owner->GetName() });
 	AppendFormat(buffer, "TOTAL: {}\n", total);
-	AppendFormat(buffer, "Base: {:2d}\tGeneric: {}\tEffect: {}\n", base, genericBonus, fxBonus);
+	AppendFormat(buffer, "Base: {:2d}\tGeneric: {}\tEffect: {}\tInvisible: {}\n", base, genericBonus, fxBonus, invisibleBonus);
 	AppendFormat(buffer, "Armor: {}\tShield: {}\n", armorBonus, shieldBonus);
 	AppendFormat(buffer, "Weapon: {}\tProficiency: {}\tAbility: {}\n\n", weaponBonus, proficiencyBonus, abilityBonus);
 	Log(DEBUG, "ToHitStats", "{}", buffer);
