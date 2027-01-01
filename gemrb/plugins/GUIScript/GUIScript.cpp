@@ -4647,6 +4647,11 @@ static PyObject* GemRB_VerbalConstant(PyObject* /*self*/, PyObject* args)
 		return AttributeError("SoundSet Entry is too large");
 	}
 
+	// only party members and characters that can join have a sound set
+	if (!actor->PCStats) {
+		Py_RETURN_NONE;
+	}
+
 	//get soundset based string constant
 	std::string sound = fmt::format("{}{}{}{:02d}", fmt::WideToChar { actor->PCStats->SoundFolder }, PathDelimiter, actor->PCStats->SoundSet, str);
 	auto config =
@@ -6498,6 +6503,9 @@ static PyObject* GemRB_GetPlayerStates(PyObject* /*self*/, PyObject* args)
 	GET_GAME();
 	GET_ACTOR_GLOBAL();
 
+	if (!actor->PCStats) {
+		return PyByteArray_FromStringAndSize("", 0);
+	}
 	auto stats = actor->PCStats->GetStateString();
 	return PyByteArray_FromStringAndSize(stats.c_str(), stats.length());
 }
@@ -10832,7 +10840,8 @@ the slot will not be looked up again.\n\
     * IE_INV_ITEM_EQUIPPED = 0x40,  The item is currently equipped.\n\
     * IE_INV_ITEM_STACKED = 0x80,   The item is a stacked item.\n\
   * 'Header'  - Item's extended header assigned to the inventory slot (the\n\
-  ability to use). Only applicable to quickslots.\n\
+  ability to use). Only applicable to quickslots. -1 for a creature that \n\
+  is not a party member.\n\
   * 'Slot'  - The same as the slot parameter.\n\
   * 'LauncherSlot' - The slot of the launcher, if any, 0 otherwise.\n\
 \n\
@@ -10849,13 +10858,16 @@ static PyObject* GemRB_GetSlotItem(PyObject* /*self*/, PyObject* args)
 
 	int launcherSlot = 0;
 	if (globalID == 0) {
-		si = core->GetDraggedItem()->item;
+		const ItemDragOp* dragged = core->GetDraggedItem();
+		si = dragged ? dragged->item : nullptr;
 	} else {
 		GET_GAME();
 		GET_ACTOR_GLOBAL();
 
 		auto slot = translated ? idx : core->QuerySlot(idx);
-		header = actor->PCStats->GetHeaderForSlot(slot);
+		if (actor->PCStats) {
+			header = actor->PCStats->GetHeaderForSlot(slot);
+		}
 		si = actor->inventory.GetSlotItem(slot);
 		launcherSlot = actor->inventory.FindSlotRangedWeapon(slot);
 		if (launcherSlot == Inventory::GetFistSlot()) {
