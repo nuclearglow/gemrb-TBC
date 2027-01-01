@@ -277,7 +277,11 @@ def GetActorClassTitle (actor):
 	MCFlags = GemRB.GetPlayerStat (actor, IE_MC_FLAGS)
 
 	if Multi and Dual[0] == 0: # true multi class
+		# the title of some games has the token MAGESCHOOL: a gnome is an illusionist
+		OldSchool = GemRB.GetVar ("MAGESCHOOL") or 0
+		GemRB.SetVar ("MAGESCHOOL", GetMageSchool (KitIndex))
 		ClassTitle = CommonTables.ClassText.GetValue (ClassName, "MIXED", GTV_REF)
+		GemRB.SetVar ("MAGESCHOOL", OldSchool)
 		return ClassTitle
 
 	if Dual[0]: # dual class
@@ -671,6 +675,15 @@ def IsWarrior (actor):
 		# but there are also non-warrior to non-warrior dualclasses, so just use the new class check
 
 	return IsWarrior
+
+# return the row index of the kit in magesch.2da, 0 for a normal mage and for other kits
+def GetMageSchool (KitIndex):
+	if not KitIndex:
+		return 0
+	MageTable = GemRB.LoadTable ("magesch", False, True)
+	if not MageTable:
+		return 0
+	return MageTable.GetRowIndex (CommonTables.KitList.GetValue (KitIndex, 0, GTV_STR)) or 0
 
 # set MAGESCHOOL to mage school (kit) index
 def UpdateMageSchool(pc):
