@@ -3279,7 +3279,10 @@ int Actor::GetStyleExtraAPR(bool& isEligible) const
 		isEligible = isEligible || weaponMisc->QueryFieldSigned<int>(kitName, "GETS_PROF_APR") != 0;
 	}
 	if (isEligible) {
-		return gamedata->GetWeaponStyleAPRBonus(stars, GetHighestLevel() - 1);
+		// the other classes of a multi- or dual-class warrior do not count
+		ieDword level = GetWarriorLevel();
+		if (!level) level = GetHighestLevel(); // monks and kits with the bonus
+		return gamedata->GetWeaponStyleAPRBonus(stars, level - 1);
 	} else {
 		return gamedata->GetWeaponStyleAPRBonus(stars, 0);
 	}
@@ -12531,6 +12534,11 @@ bool Actor::IsDualSwap() const
 	ieDword tmpclass = BaseStats[IE_CLASS] - 1;
 	if (!HasPlayerClass()) return false;
 	return (ieDword) dualSwap[tmpclass] == (Modified[IE_MC_FLAGS] & MC_WAS_ANY);
+}
+
+ieDword Actor::GetWarriorLevel() const
+{
+	return std::max({ GetFighterLevel(), GetBarbarianLevel(), GetRangerLevel(), GetPaladinLevel() });
 }
 
 ieDword Actor::GetHighestLevel() const

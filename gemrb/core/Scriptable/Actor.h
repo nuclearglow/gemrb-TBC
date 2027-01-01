@@ -1156,6 +1156,8 @@ public:
 	ieDword GetRangerLevel() const { return GetClassLevel(ISRANGER); }
 	ieDword GetSorcererLevel() const { return GetClassLevel(ISSORCERER); }
 	ieDword GetShamanLevel() const { return GetClassLevel(ISSHAMAN); }
+	/* Returns the highest level of the active warrior classes, 0 if there is none */
+	ieDword GetWarriorLevel() const;
 	/* Returns highest of the actor levels */
 	ieDword GetHighestLevel() const;
 	bool IsWarrior() const { return (GetFighterLevel() || GetBarbarianLevel() || GetRangerLevel() || GetPaladinLevel()); }
