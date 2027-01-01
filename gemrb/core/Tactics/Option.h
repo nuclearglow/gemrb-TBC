@@ -50,6 +50,7 @@ struct Option {
 	Point center; // of an area spell
 	int keepOut = 0; // the area also hits the caster at this distance from the center, in feet
 	bool potion = false; // the actor drinks with the action of the turn (option "Quick items: None")
+	bool strikes = false; // it reaches a foe in this turn
 };
 
 }

@@ -141,11 +141,19 @@ namespace {
 
 	// The option that the actor takes, out of a list with the best one first. Options near the best
 	// score are all good: the actor takes one of them, so fights go different ways. A clever actor
-	// takes only options that are very near. A mistake takes the second or third option.
+	// takes only options that are very near. A mistake takes the second or third option. It does not take
+	// a foe out of reach while the actor can reach a different one (docs/RULES.md, B531).
 	size_t Choose(const std::vector<Option>& options, Mind mind, const Skill& skill)
 	{
 		if (options.size() < 2) return 0;
-		if (RAND(1, 100) <= skill.mistakes) return RAND<size_t>(1, std::min<size_t>(2, options.size() - 1));
+		if (RAND(1, 100) <= skill.mistakes) {
+			const bool reaches = std::any_of(options.begin(), options.end(), [](const Option& option) { return option.strikes; });
+			std::vector<size_t> picks;
+			for (size_t i = 0; i < options.size(); i++) {
+				if (!reaches || options[i].strikes || options[i].steps.back().kind != StepKind::Attack) picks.push_back(i);
+			}
+			return picks.size() < 2 ? picks[0] : picks[RAND<size_t>(1, std::min<size_t>(2, picks.size() - 1))];
+		}
 		if (mind == Mind::Animal) return 0;
 		const int share = mind == Mind::High ? skill.shareHigh : mind == Mind::Average ? skill.shareAverage :
 												 skill.shareLow;

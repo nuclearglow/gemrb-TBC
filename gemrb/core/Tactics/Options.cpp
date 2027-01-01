@@ -147,14 +147,15 @@ void AddAttackOptions(const Context& context, std::vector<Option>& options)
 			// a helpless target can wait while another one still fights
 			if (other->Immobile() && context.foes.size() > 1) score -= skill.helpless;
 		}
-		if (!ranged && std::find(reach.begin(), reach.end(), other) == reach.end()) {
+		const bool strikes = ranged ? CanStrike(actor, other, context.movement > 0) : std::find(reach.begin(), reach.end(), other) != reach.end();
+		if (!ranged && !strikes) {
 			score -= 40; // not this turn
 			if (!reach.empty()) score /= 3;
 		}
 		Step step;
 		step.kind = StepKind::Attack;
 		step.target = other->GetGlobalID();
-		options.push_back({ { step }, std::max(1, score), fmt::format("attack {}#{}", other->GetScriptName().c_str(), other->GetGlobalID()) });
+		options.push_back({ { step }, std::max(1, score), fmt::format("attack {}#{}", other->GetScriptName().c_str(), other->GetGlobalID()), false, false, Point(), 0, false, strikes });
 	}
 }
 

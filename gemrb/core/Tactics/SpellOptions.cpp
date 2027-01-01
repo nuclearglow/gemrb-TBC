@@ -221,6 +221,8 @@ namespace {
 		// a clever caster does not use a strong spell for a small gain
 		const int cost = context.mind >= Mind::Average ? facts.level * 3 : 0;
 		const int keepOut = KeepOut(facts, context);
+		const bool helps = facts.purpose == Purpose::Buff || facts.purpose == Purpose::Heal;
+		const bool harms = !helps && facts.purpose != Purpose::Summon;
 		Point center;
 		auto add = [&](StepKind kind, const Actor* target, const Point& point, int value) {
 			if (value <= cost) return;
@@ -229,7 +231,7 @@ namespace {
 			step.resref = resref;
 			if (kind == StepKind::Cast) step.target = target->GetGlobalID();
 			step.point = point;
-			options.push_back({ { step }, value - cost, fmt::format("cast {} on {}", resref, target ? target->GetScriptName().c_str() : "a place"), provokes, facts.slow, center, keepOut });
+			options.push_back({ { step }, value - cost, fmt::format("cast {} on {}", resref, target ? target->GetScriptName().c_str() : "a place"), provokes, facts.slow, center, keepOut, false, harms });
 		};
 
 		if (facts.purpose == Purpose::Summon) {
@@ -246,7 +248,6 @@ namespace {
 			add(StepKind::Cast, caster, Point(), value);
 			return;
 		}
-		const bool helps = facts.purpose == Purpose::Buff || facts.purpose == Purpose::Heal;
 		const std::vector<Actor*>& targets = helps ? context.allies : context.foes;
 		for (const Actor* target : targets) {
 			if (!Reaches(context, resref, target->Pos)) continue;
@@ -325,6 +326,7 @@ void AddItemOptions(const Context& context, std::vector<Option>& options)
 		const bool provokes = type == WAND || type == SCROLL;
 		const SpellFacts facts = ReadItemUse(header, false);
 		const bool helps = facts.purpose == Purpose::Buff || facts.purpose == Purpose::Heal;
+		const bool harms = !helps && facts.purpose != Purpose::Summon;
 		const int keepOut = KeepOut(facts, context);
 		Point center;
 		auto add = [&](StepKind kind, const Actor* target, const Point& point, int value) {
@@ -336,7 +338,7 @@ void AddItemOptions(const Context& context, std::vector<Option>& options)
 			step.quick = quick;
 			if (target) step.target = target->GetGlobalID();
 			step.point = point;
-			options.push_back({ { step }, value - 10, fmt::format("use {} on {}", resref, target ? target->GetScriptName().c_str() : "a place"), provokes, facts.slow, center, keepOut });
+			options.push_back({ { step }, value - 10, fmt::format("use {} on {}", resref, target ? target->GetScriptName().c_str() : "a place"), provokes, facts.slow, center, keepOut, false, harms });
 		};
 		if (facts.purpose == Purpose::Unknown) return;
 		if (facts.purpose == Purpose::Summon) {
