@@ -93,8 +93,38 @@ bool TLKImporter::Open(DataStream* stream)
 	if (GetString(ieStrRef(1)).back() == u'\n') {
 		hasEndingNewline = true;
 	}
+	LoadCorrections();
 
 	return true;
+}
+
+// The table tlkfix.2da has a text number, the wrong word and the correct word in each row.
+// The classic games keep the original texts.
+void TLKImporter::LoadCorrections()
+{
+	corrections.clear();
+	// only the modded game (BGT) has this area
+	if (!gamedata->Exists("ar7200", IE_ARE_CLASS_ID, true)) return;
+
+	AutoTable table = gamedata->LoadTable("tlkfix", true);
+	if (!table) return;
+
+	for (TableMgr::index_t row = 0; row < table->GetRowCount(); ++row) {
+		corrections[table->QueryFieldAsStrRef(row, 0)] = { StringFromUtf8(table->QueryField(row, 1)), StringFromUtf8(table->QueryField(row, 2)) };
+	}
+}
+
+// A text that does not have the wrong word does not change.
+void TLKImporter::CorrectSpelling(ieStrRef strref, String& string) const
+{
+	auto found = corrections.find(strref);
+	if (found == corrections.end()) return;
+
+	const String& wrong = found->second.first;
+	size_t pos = string.find(wrong);
+	if (!wrong.empty() && pos != String::npos) {
+		string.replace(pos, wrong.length(), found->second.second);
+	}
 }
 
 /* -1	 - GABBER
@@ -416,6 +446,7 @@ String TLKImporter::GetString(ieStrRef strref, STRING_FLAGS flags)
 			std::string mbstr(l, '\0');
 			str->Read(&mbstr[0], l);
 			string = StringFromTLK(mbstr);
+			CorrectSpelling(strref, string);
 		}
 	}
 

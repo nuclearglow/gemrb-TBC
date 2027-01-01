@@ -10,6 +10,9 @@
 #include "StringMgr.h"
 #include "TlkOverride.h"
 
+#include <map>
+#include <utility>
+
 namespace GemRB {
 
 struct gt_type {
@@ -28,6 +31,8 @@ private:
 	ieDword Offset = 0;
 	std::unique_ptr<CTlkOverride> OverrideTLK;
 	ResRefMap<gt_type> gtmap;
+	// bgturn: spelling corrections, as pairs of the wrong word and the correct word
+	std::map<ieStrRef, std::pair<String, String>> corrections;
 	int charname = 0;
 	bool hasEndingNewline = false;
 
@@ -50,6 +55,9 @@ public:
 	bool IsCustomString(ieStrRef strref) const override;
 
 private:
+	/** bgturn: reads the spelling corrections for the modded game */
+	void LoadCorrections();
+	void CorrectSpelling(ieStrRef strref, String& string) const;
 	/** resolves day and monthname tokens */
 	void GetMonthName(int dayandmonth);
 	String ResolveTags(const String& source);
