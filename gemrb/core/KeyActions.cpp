@@ -112,7 +112,18 @@ std::vector<size_t> KeyActions::Candidates(KeyboardKey code, unsigned short mod,
 	// Shift or Alt can be down for a different purpose, for example to show the containers. The key alone works then too,
 	// but not if the combination has an action here: Shift+F9 must not load the game when button 9 is empty.
 	const bool own = std::any_of(found.begin(), found.end(), [&](size_t index) { return actions[index].places & (place | Always); });
-	if (mod && !own && (!(mod & GEM_MOD_CTRL) || IsModifier(code))) add(0);
+	if (!mod || own || (mod & GEM_MOD_CTRL && !IsModifier(code))) return found;
+	add(0);
+
+	// The same applies to an engine action, for example the zoom, if the two actions have a common place:
+	// Shift+Page Up changes the message window on the map. In a dialogue, it must not zoom.
+	uint32_t ownPlaces = 0;
+	const auto combination = keys.equal_range(KeyId(code, mod));
+	for (auto it = combination.first; it != combination.second; ++it) {
+		ownPlaces |= actions[it->second].places;
+	}
+	const auto refused = [&](size_t index) { return actions[index].runner == Runner::Engine && actions[index].places & ownPlaces; };
+	found.erase(std::remove_if(found.begin(), found.end(), refused), found.end());
 	return found;
 }
 

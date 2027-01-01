@@ -259,6 +259,36 @@ TEST_F(KeyActionsTest, ACombinationWithAnActionDoesNotStartTheKeyAlone)
 	EXPECT_EQ(Calls(), (List { "SCROLL_LEFT", "end SCROLL_LEFT" }));
 }
 
+TEST_F(KeyActionsTest, ACombinationForTheMapDoesNotZoomAtADifferentPlace)
+{
+	keyActions.SetActions({
+		Row("ZOOM_IN", "RFDA", Type::Repeat, { { GEM_PGUP, 0 } }, Runner::Engine),
+		Row("ZOOM_OUT", "RFDA", Type::Repeat, { { GEM_PGDOWN, 0 } }, Runner::Engine),
+		Row("MESSAGES_LARGER", "RF", Type::Press, { { GEM_PGUP, GEM_MOD_SHIFT } }),
+		Row("REPLY_1", "D", Type::Press, { { '1', 0 } }, Runner::Engine),
+		Row("MEMBER_1", "RFSA", Type::Press, { { '1', 0 } }, Runner::Button),
+		Row("BAR_1", "RF", Type::Press, { { '1', GEM_MOD_SHIFT } }, Runner::Button),
+	});
+	auto press = [this](KeyboardKey key, int mod) {
+		Down(key, mod);
+		Up(key, mod);
+		return Calls();
+	};
+	EXPECT_EQ(press(GEM_PGUP, GEM_MOD_SHIFT), List { "MESSAGES_LARGER" });
+	for (const auto place : { KeyActions::Dialog, KeyActions::AreaMap }) {
+		host->place = place;
+		EXPECT_EQ(press(GEM_PGUP, GEM_MOD_SHIFT), List { "free, has action" });
+		EXPECT_EQ(press(GEM_PGUP, 0), List { "ZOOM_IN" });
+		// no action has these combinations
+		EXPECT_EQ(press(GEM_PGUP, GEM_MOD_ALT), List { "ZOOM_IN" });
+		EXPECT_EQ(press(GEM_PGDOWN, GEM_MOD_SHIFT), List { "ZOOM_OUT" });
+	}
+	// Shift does not stop the keys of the replies and of the characters
+	EXPECT_EQ(press('1', GEM_MOD_SHIFT), List { "MEMBER_1" });
+	host->place = KeyActions::Dialog;
+	EXPECT_EQ(press('1', GEM_MOD_SHIFT), List { "REPLY_1" });
+}
+
 TEST_F(KeyActionsTest, ShiftAndAltDoNotStopAKeyButCtrlDoes)
 {
 	Down('i', GEM_MOD_SHIFT);
