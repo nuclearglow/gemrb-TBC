@@ -61,6 +61,8 @@
 
 #include <algorithm>
 #include <cstdio>
+#include <map>
+#include <string>
 
 using namespace GemRB;
 
@@ -8708,6 +8710,8 @@ static PyObject* GemRB_ComposeSprite(PyObject* /*self*/, PyObject* args)
 	float strength = 1.0F;
 	PARSE_ARGS(args, "iiO!|f", &size.w, &size.h, &PyList_Type, &parts, &strength);
 	SpritePainter painter(size);
+	// Load a picture one time only: many parts can come from the same picture
+	std::map<std::string, Holder<Sprite2D>> named;
 	for (Py_ssize_t i = 0; i < PyList_Size(parts); ++i) {
 		PyObject* source;
 		PyObject* pyPart;
@@ -8721,7 +8725,14 @@ static PyObject* GemRB_ComposeSprite(PyObject* /*self*/, PyObject* args)
 			painter.Fill(place, color);
 			continue;
 		}
-		Holder<Sprite2D> sprite = SpriteFromPy(source);
+		Holder<Sprite2D> sprite;
+		if (PyUnicode_Check(source)) {
+			Holder<Sprite2D>& picture = named[ResRefFromPy(source).c_str()];
+			if (!picture) picture = SpriteFromPy(source);
+			sprite = picture;
+		} else {
+			sprite = SpriteFromPy(source);
+		}
 		if (!sprite) return RuntimeError("Failed to acquire the picture!");
 		Region part(Point(), sprite->Frame.size);
 		if (pyPart != Py_None) {
@@ -9185,7 +9196,7 @@ static int SellBetweenStores(STOItem* si, StoreActionFlags action, Store* store)
 PyDoc_STRVAR(GemRB_ChangeStoreItem__doc,
 	     "===== ChangeStoreItem =====\n\
 \n\
-**Prototype:** GemRB.ChangeStoreItem (PartyID, slot, action)\n\
+**Prototype:** GemRB.ChangeStoreItem (PartyID, slot, action[, count])\n\
 \n\
 **Description:** Performs a buy, sell, identify or steal action. It has the \n\
 same bit values as IsValidStoreItem. It can also toggle the selection of an item.\n\
@@ -9201,6 +9212,7 @@ the PC's inventory.\n\
     * 4 - identify\n\
     * 8 - steal\n\
     * Add 0x20000 for selection (in case of buy/sell only)\n\
+  * count   - bgturn: the number of items of a stack to sell, 0: all\n\
 \n\
 **Return value:**\n\
   * 0 - failure\n\
@@ -9261,7 +9273,8 @@ static PyObject* ChangeSelectedStoreItem(Store* store, int slot, Actor* actor, S
 	return PyLong_FromLong(res);
 }
 
-static PyObject* ChangeStoreItem(Store* store, int slot, Actor* actor, StoreActionFlags action)
+// bgturn: count is the number of items of a stack to sell, 0: all
+static PyObject* ChangeStoreItem(Store* store, int slot, Actor* actor, StoreActionFlags action, int count)
 {
 	int res = ASI_FAILED;
 
@@ -9364,7 +9377,7 @@ static PyObject* ChangeStoreItem(Store* store, int slot, Actor* actor, StoreActi
 						break;
 					}
 					//this is removeitem, because the item leaves our inventory
-					CREItem* si = actor->inventory.RemoveItem(core->QuerySlot(slot));
+					CREItem* si = actor->inventory.RemoveItem(core->QuerySlot(slot), count);
 					if (!si) {
 						return RuntimeError("Item not found!");
 					}
@@ -9393,7 +9406,8 @@ static PyObject* GemRB_ChangeStoreItem(PyObject* /*self*/, PyObject* args)
 	int globalID;
 	int slot;
 	int actint;
-	PARSE_ARGS(args, "iii", &globalID, &slot, &actint);
+	int count = 0;
+	PARSE_ARGS(args, "iii|i", &globalID, &slot, &actint, &count);
 	GET_GAME();
 	GET_ACTOR_GLOBAL();
 
@@ -9407,7 +9421,7 @@ static PyObject* GemRB_ChangeStoreItem(PyObject* /*self*/, PyObject* args)
 		return ChangeSelectedStoreItem(store, slot, actor, action ^ StoreActionFlags::Select);
 	}
 
-	return ChangeStoreItem(store, slot, actor, action);
+	return ChangeStoreItem(store, slot, actor, action, count);
 }
 
 PyDoc_STRVAR(GemRB_GetBagItemProblem__doc,

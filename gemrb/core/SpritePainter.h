@@ -55,9 +55,11 @@ public:
 
 private:
 	struct Source;
+	struct SourceCache;
 
 	SpritePainter(const Size& size, int factor);
 	void Mix(int x, int y, Color color);
+	SourceCache& Cached(const Holder<Sprite2D>& sprite);
 	void DrawScaled(const Source& from, const Region& part, const Region& place, float light);
 	void DrawFrame(const Source& from, const Region& part, const Region& place, const Edges& edges, float light);
 	void DrawStamp(const Source& from, const Region& part, const Point& p, int soft, float light);
@@ -68,6 +70,8 @@ private:
 	// the same picture with the pixels of the GUI
 	int factor = 1;
 	std::unique_ptr<SpritePainter> big;
+	// the pixels of each sprite: a picture can have many parts of the same sprite
+	std::vector<std::shared_ptr<SourceCache>> sources;
 };
 
 }

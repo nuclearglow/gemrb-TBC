@@ -4,6 +4,8 @@
 # LootWindow.py - bgturn: one window for all loot in a circle on the ground.
 # LootCircle.cpp opens it. Left: the bodies and the items. Right: the party.
 
+import functools
+
 import GemRB
 import GameCheck
 import InventoryCommon
@@ -39,6 +41,9 @@ FAR = "%s is too far away"
 ILL = "%s is in no condition to loot"
 
 Loot = None # the open window
+
+# Keeps the pictures: to make one takes much longer than to show it.
+Kept = functools.lru_cache (maxsize = None)
 
 # --- the look of the window ---
 
@@ -80,6 +85,7 @@ def PartyParts (x, y, w, h):
 	# the plain leather everywhere, and the lower edge with the cracks one time, as in the inventory
 	return [Frame ("INVENTOR", (300, 398, 192, 73), (x, y, w, h), (18, 110, 48)), Frame ("INVENTOR", (10, 396, 486, 77), (x, y + h - 77, 486, 77), (10,))] + shade
 
+@Kept
 def RowPicture (w, h, state):
 	"""The background of one character. A groove divides it from the next one. state: 0 usual, 1 selected, 2 can not loot"""
 	parts = []
@@ -90,6 +96,7 @@ def RowPicture (w, h, state):
 		parts = [Fill ((0, 0, w, h - 2), 0, 0, 0, 120)]
 	return GemRB.ComposeSprite (w, h, parts + [Fill ((0, h - 2, w, 1), 0, 0, 0, 150), Fill ((0, h - 1, w, 1), 190, 160, 110, 60)])
 
+@Kept
 def GlowPicture (w, h, stays = False, taken = True):
 	"""Golden and transparent, for a slot or for the gold. stays: the red edge of an item that does not fit"""
 	parts = []
@@ -106,12 +113,29 @@ def GoldBox (x, bottom):
 	"""The rectangle of the number in GoldParts"""
 	return (x + 66, bottom - 26, 72, 26) if GameCheck.IsBG1 () else (x + 68, bottom - 25, 70, 25)
 
-def GoldParts (x, bottom):
+# The outline of the coin pile of GMPWMSG8 at (502, 34): (x, y, width) of each row. Without it, the stone around
+# the coins shows as a box on the window.
+COINS = (
+	(45, 5, 1), (41, 6, 9), (40, 7, 11), (39, 8, 11), (39, 9, 11), (39, 10, 10), (28, 11, 7), (37, 11, 11),
+	(26, 12, 22), (53, 12, 1), (20, 13, 2), (25, 13, 23), (49, 13, 6), (17, 14, 41), (14, 15, 44), (11, 16, 47),
+	(9, 17, 48), (9, 18, 48), (10, 19, 48), (11, 20, 46), (12, 21, 30), (47, 21, 11), (17, 22, 4), (25, 22, 17),
+	(48, 22, 10), (27, 23, 14), (48, 23, 9), (31, 24, 9), (49, 24, 8), (51, 25, 6),
+)
+
+@Kept
+def GoldPicture ():
 	"""The gold as in the inventory window: the coins, and the number at the right. 138 x 28 pixels"""
 	if GameCheck.IsBG1 ():
-		return [Frame ("INVENTOR", (357, 78, 62, 28), (x, bottom - 28, 62, 28), (4,)), Frame ("INVENTOR", (425, 80, 72, 26), GoldBox (x, bottom), (3, 3, 3, 3))]
-	return [Frame ("GMPWMSG8", (502, 34, 66, 28), (x, bottom - 28, 66, 28), (4,)), Frame ("GMPWMSG8", (502, 63, 70, 25), GoldBox (x, bottom), (3, 3, 3, 3))]
+		parts = [Frame ("INVENTOR", (357, 78, 62, 28), (0, 0, 62, 28), (4,)), Frame ("INVENTOR", (425, 80, 72, 26), GoldBox (0, 28), (3, 3, 3, 3))]
+	else:
+		parts = [Frame ("GMPWMSG8", (502 + x, 34 + y, w, 1), (x, y, w, 1), None) for x, y, w in COINS]
+		parts.append (Frame ("GMPWMSG8", (502, 63, 70, 25), GoldBox (0, 28), (3, 3, 3, 3)))
+	return GemRB.ComposeSprite (138, 28, parts)
 
+def GoldParts (x, bottom):
+	return [Frame (GoldPicture (), None, (x, bottom - 28, 138, 28), ())]
+
+@Kept
 def GhostPicture (ref):
 	"""A faint item for a slot of a backpack. None: only the edge"""
 	size = SLOT - 2
@@ -127,6 +151,7 @@ def Panel (x, y, w, h):
 		return Frame ("GOPSNDSB", (10, 255, 332, 86), (x, y, w, h), (4, 4, 4, 4))
 	return Frame ("GUISTROB", (16, 104, 164, 123), (x, y, w, h), (9, 9, 9, 9))
 
+@Kept
 def ButtonPicture (w, h, light = 1.0):
 	if GameCheck.IsBG1 ():
 		source = GemRB.GetSprite ("GUIOPTC", -1, 0, 0)
@@ -145,6 +170,25 @@ def FacePicture (parts, edge):
 	"""A small portrait with its edge"""
 	w, h = FACE
 	return GemRB.ComposeSprite (w + 4, h + 4, [Fill ((0, 0, w + 4, h + 4), 20, 16, 10)] + parts + Border (1, 1, w + 2, h + 2, *edge))
+
+@Kept
+def PersonFaces (ref, pc):
+	"""The portrait of a character: usual, selected, not able to loot. ref: the name of the portrait"""
+	portrait = GemRB.GetPlayerPortrait (pc, 1)["Sprite"] or GemRB.GetSprite ("NOPORTSM")
+	place = (2, 2) + FACE
+	part, dark = [[(portrait, None, place, None, light)] if portrait else [] for light in (1.0, 0.4)]
+	return [FacePicture (part, (120, 100, 66)), FacePicture (part, (40, 255, 40)), FacePicture (dark, (70, 64, 54))]
+
+@Kept
+def NotePicture (w, h, alpha):
+	"""A dark plate for a text"""
+	return GemRB.ComposeSprite (w, h, [Fill ((0, 0, w, h), 12, 10, 8, alpha)] + Border (0, 0, w, h, 140, 120, 80))
+
+@functools.lru_cache (maxsize = 1)
+def BackPicture (w, h, panels, party, gold):
+	"""The window without its controls. panels, party: places, gold: the place of GoldParts"""
+	parts = WindowParts (w, h) + [Panel (*place) for place in panels[:2]] + PartyParts (*party) + [Panel (*place) for place in panels[2:]]
+	return GemRB.ComposeSprite (w, h, parts + GoldParts (*gold))
 
 def Layout (W, H, people):
 	"""The size of the window for this screen"""
@@ -343,7 +387,7 @@ class ItemSlot:
 		self.ghost = ghost = loot.AddView (loot.Party, IE_GUI_VIEW, { 'x' : x + 1, 'y' : y + 1, 'w' : SLOT - 2, 'h' : SLOT - 2 })
 		ghost.SetFlags (IE_GUI_VIEW_IGNORE_EVENTS, OP_OR)
 		# a stack that is there now gets more: only the edge and the new part
-		ghost.SetBackground (loot.GetGhost (None if self.item else ref))
+		ghost.SetBackground (GhostPicture (None if self.item else ref))
 		if self.item:
 			label = ghost.CreateLabel (loot.NewID (), 2, 1, SLOT - 6, 12, "NORMAL", "+%d" % added, IE_FONT_ALIGN_LEFT | IE_FONT_ALIGN_TOP | IE_FONT_SINGLE_LINE)
 			label.SetColor (PLUS)
@@ -377,12 +421,8 @@ class PartyRow:
 		self.why = loot.AddButton (view, (151, y + 27, 328, 30))
 		self.why.SetFont ("NORMAL")
 		self.why.SetColor (HELP)
-		picture = GemRB.ComposeSprite (328, 30, [Fill ((0, 0, 328, 30), 12, 10, 8, 215)] + Border (0, 0, 328, 30, 140, 120, 80))
-		self.why.SetBackground (picture)
-		portrait = GemRB.GetPlayerPortrait (pc, 1)["Sprite"] or GemRB.GetSprite ("NOPORTSM")
-		place = (2, 2) + FACE
-		part, dark = [[(portrait, None, place, None, light)] if portrait else [] for light in (1.0, 0.4)]
-		self.faces = [FacePicture (part, (120, 100, 66)), FacePicture (part, (40, 255, 40)), FacePicture (dark, (70, 64, 54))]
+		self.why.SetBackground (NotePicture (328, 30, 215))
+		self.faces = PersonFaces (GemRB.GetPlayerPortrait (pc, 1)["ResRef"], pc)
 		self.Update ()
 
 	def Update (self):
@@ -427,7 +467,6 @@ class LootWindow:
 		self.nextID = 0
 		self.front = {}
 		self.faces = {}
-		self.ghosts = {}
 		self.rows = []
 		self.end = None
 		self.tip = None
@@ -461,15 +500,14 @@ class LootWindow:
 		lw = 90 + SLOT * cols
 		rx = x + lw + 10
 		rw = 504 + size["bar"]
-		parts = WindowParts (w, h) + [Panel (x, 80, lw, panel), Panel (rx, 80, rw, panel)] + PartyParts (rx + 9, 89, rw - 18, panel - 18)
+		panels = [(x, 80, lw, panel), (rx, 80, rw, panel)]
 		bw = 168 if w >= 1000 else 132
 		bx = w - x - 3 * bw - 12 # the first button
 		gx = bx - 148 # the gold
 		if GameCheck.IsBG1 ():
 			# text is hard to read on the stone
-			parts += [Panel ((w - 680) // 2, 59, 680, 20), Panel (x, h - 62, gx - x - 4, 55)]
-		parts += GoldParts (gx, h - 17)
-		Window.SetBackground (GemRB.ComposeSprite (w, h, parts))
+			panels += [((w - 680) // 2, 59, 680, 20), (x, h - 62, gx - x - 4, 55)]
+		Window.SetBackground (BackPicture (w, h, tuple (panels), (rx + 9, 89, rw - 18, panel - 18), (gx, h - 17)))
 
 		center = IE_FONT_ALIGN_CENTER | IE_FONT_ALIGN_MIDDLE | IE_FONT_SINGLE_LINE
 		label = self.AddLabel (Window, (0, 14 if GameCheck.IsBG1 () else 7, w, 28), "REALMS", center)
@@ -507,7 +545,7 @@ class LootWindow:
 		self.hiddenText = []
 		for view in self.hidden:
 			view.SetFlags (IE_GUI_VIEW_IGNORE_EVENTS, OP_OR)
-			view.SetBackground (GemRB.ComposeSprite (486, 18, [Fill ((0, 0, 486, 18), 12, 10, 8, 225)] + Border (0, 0, 486, 18, 140, 120, 80)))
+			view.SetBackground (NotePicture (486, 18, 225))
 			view.SetVisible (False)
 			label = view.CreateLabel (self.NewID (), 4, 1, 478, 16, "NORMAL", "", center)
 			label.SetColor (YELLOW)
@@ -565,11 +603,6 @@ class LootWindow:
 		button.OnMouseEnter (lambda: Hover (True))
 		button.OnMouseLeave (lambda: Hover (False))
 		Show (False)
-
-	def GetGhost (self, ref):
-		if ref not in self.ghosts:
-			self.ghosts[ref] = GhostPicture (ref)
-		return self.ghosts[ref]
 
 	def GetFace (self, row):
 		key = row["Pile"] if row["Side"] else 0

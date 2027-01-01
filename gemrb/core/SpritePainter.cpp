@@ -55,6 +55,41 @@ struct SpritePainter::Source {
 	}
 };
 
+struct SpritePainter::SourceCache {
+	Holder<Sprite2D> sprite;
+	std::unique_ptr<Source> normal;
+	std::unique_ptr<Source> best;
+	std::unique_ptr<Source> exact;
+
+	const Source& Normal()
+	{
+		if (!normal) normal = std::make_unique<Source>(*sprite);
+		return *normal;
+	}
+
+	const Source& Best()
+	{
+		if (!best) best = std::make_unique<Source>(Source::Best(*sprite));
+		return *best;
+	}
+
+	const Source& Exact(int factor)
+	{
+		if (!exact) exact = std::make_unique<Source>(Source::Exact(*sprite, factor));
+		return *exact;
+	}
+};
+
+SpritePainter::SourceCache& SpritePainter::Cached(const Holder<Sprite2D>& sprite)
+{
+	for (const auto& source : sources) {
+		if (source->sprite == sprite) return *source;
+	}
+	sources.push_back(std::make_shared<SourceCache>());
+	sources.back()->sprite = sprite;
+	return *sources.back();
+}
+
 static Region operator*(const Region& r, int factor)
 {
 	return Region(r.x * factor, r.y * factor, r.w * factor, r.h * factor);
@@ -138,9 +173,10 @@ void SpritePainter::Blit(const Holder<Sprite2D>& sprite, const Point& p, const H
 
 void SpritePainter::Scale(const Holder<Sprite2D>& sprite, const Region& part, const Region& place, float light)
 {
-	DrawScaled(Source(*sprite), part, place, light);
+	SourceCache& source = Cached(sprite);
+	DrawScaled(source.Normal(), part, place, light);
 	if (big) {
-		const Source best = Source::Best(*sprite);
+		const Source& best = source.Best();
 		big->DrawScaled(best, part * best.factor, place * factor, light);
 	}
 }
@@ -193,10 +229,11 @@ static std::vector<int> Spread(int target, int source, int first, int last)
 
 void SpritePainter::Frame(const Holder<Sprite2D>& sprite, const Region& part, const Region& place, const Edges& edges, float light)
 {
-	DrawFrame(Source(*sprite), part, place, edges, light);
+	SourceCache& source = Cached(sprite);
+	DrawFrame(source.Normal(), part, place, edges, light);
 	if (big) {
 		const Edges wide = { edges.left * factor, edges.top * factor, edges.right * factor, edges.bottom * factor };
-		big->DrawFrame(Source::Exact(*sprite, factor), part * factor, place * factor, wide, light);
+		big->DrawFrame(source.Exact(factor), part * factor, place * factor, wide, light);
 	}
 }
 
@@ -220,8 +257,9 @@ static float Ramp(int way, int soft)
 
 void SpritePainter::Stamp(const Holder<Sprite2D>& sprite, const Region& part, const Point& p, int soft, float light)
 {
-	DrawStamp(Source(*sprite), part, p, soft, light);
-	if (big) big->DrawStamp(Source::Exact(*sprite, factor), part * factor, Point(p.x * factor, p.y * factor), soft * factor, light);
+	SourceCache& source = Cached(sprite);
+	DrawStamp(source.Normal(), part, p, soft, light);
+	if (big) big->DrawStamp(source.Exact(factor), part * factor, Point(p.x * factor, p.y * factor), soft * factor, light);
 }
 
 void SpritePainter::DrawStamp(const Source& from, const Region& part, const Point& p, int soft, float light)
@@ -239,10 +277,11 @@ void SpritePainter::DrawStamp(const Source& from, const Region& part, const Poin
 
 void SpritePainter::Texture(const Holder<Sprite2D>& sprite, const Region& part, const Region& place, const Size& piece, int soft, float light)
 {
-	DrawTexture(Source(*sprite), part, place, piece, soft, light);
+	SourceCache& source = Cached(sprite);
+	DrawTexture(source.Normal(), part, place, piece, soft, light);
 	if (big) {
 		const Size wide(piece.w * factor, piece.h * factor);
-		big->DrawTexture(Source::Exact(*sprite, factor), part * factor, place * factor, wide, soft * factor, light);
+		big->DrawTexture(source.Exact(factor), part * factor, place * factor, wide, soft * factor, light);
 	}
 }
 

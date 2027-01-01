@@ -21,6 +21,7 @@ from ie_feats import FEAT_MERCANTILE_BACKGROUND
 import CommonTables
 
 StoreWindow = None
+Ready = False # the store is open with all its parts
 
 RentConfirmWindow = None
 LeftButton = None
@@ -111,6 +112,9 @@ def SetupScrollBar(ScrollBar, VarName, Count, Proxy, ProxyEnd, Callback):
 def CloseStoreWindow ():
 	global StoreWindow, CureTable
 	
+	import TradeWindow
+	TradeWindow.Close ()
+
 	if StoreWindow:
 		StoreWindow.Close ()
 
@@ -185,6 +189,7 @@ def OpenStoreWindow ():
 	global SpellTable, RepModTable
 	global Inventory
 	global CureTable
+	global Ready
 
 	Inventory = GemRB.GetView ("WIN_INV") is not None
 
@@ -202,8 +207,24 @@ def OpenStoreWindow ():
 			SelectLivingPC ()
 		return func()
 	
-	store_funcs = (lambda: ChangeStoreView(OpenStoreShoppingWindow),
-					lambda: ChangeStoreView(OpenStoreIdentifyWindow),
+	def OpenShop ():
+		window = ChangeStoreView (OpenStoreShoppingWindow)
+		# bgturn: the trade window opens over it
+		if Ready:
+			import TradeWindow
+			TradeWindow.Open ()
+		return window
+
+	def OpenIdentify ():
+		window = ChangeStoreView(OpenStoreIdentifyWindow)
+		if Ready:
+			import TradeWindow
+			TradeWindow.Open (1)
+		return window
+
+	Ready = False
+	store_funcs = (OpenShop,
+					OpenIdentify,
 					lambda: ChangeStoreView(OpenStoreStealWindow),
 					lambda: ChangeStoreView(OpenStoreHealWindow),
 					lambda: ChangeStoreView(OpenStoreDonateWindow),
@@ -280,6 +301,10 @@ def OpenStoreWindow ():
 			Button.OnPress (None)
 			Button.SetState (IE_GUI_BUTTON_DISABLED)
 
+	Ready = True
+	if store_buttons[0] in (0, 1) and not Inventory:
+		import TradeWindow
+		TradeWindow.Open (store_buttons[0])
 	return
 
 def SetupBorders (btn, selected = False):

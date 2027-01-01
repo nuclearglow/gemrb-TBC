@@ -185,14 +185,17 @@ def Sections ():
 		Bit ("Mark new scrolls", gui, GE_MARK_SCROLLS, "A scroll that you can learn has an outline.", 1),
 		Box ("Always run", "Always Run", "Characters run and do not walk."),
 	]
-	lootSection = [
+	lootSection = _Group ("Loot", [
 		Box ("Always enhanced loot", "Always Enhanced Loot", "The golden loot circle shows with the mouse on a body or an item. The key %s shows it also without this." % loot),
 		_Loot ("Loot circle radius", "Loot Circle Radius", "Size of the loot circle, 5 to 20 feet.", 10, 5, 20, 1, "feet"),
 		_Loot ("Circle transparency", "Loot Circle Transparency", "How clearly the ground shows through the circle.", 80, 50, 100, 5, "%"),
 		Box ("Animated loot circle", "Animated Loot Circle", "The border of the circle turns slowly.", 1),
 		_Loot ("Valuables from", "Loot Valuables Ratio", "Take Valuables takes items with this value for each pound, or more.", 5, 1, 50, 1, "gp/lb"),
 		Box ("Loot preview", "Loot Distribution Preview", "Faint pictures show which backpack slots get the items.", 1),
-	]
+	]) + _Group ("Trading", [
+		Box ("Enhanced trading", "Enhanced Trading", "The trade window shows the goods of the merchant and the backpacks of the full party.", 1),
+		_Loot ("Trade Highlight Opacity", "Trade Highlight Opacity", "How strong the highlight of an item for purchase or sale shows.", 25, 10, 50, 5, "%"),
+	])
 	rules = [
 		Choice ("Opportunity attacks", "TB Opportunity Attacks", "A free attack of an enemy in reach. Walking: only if you walk away. All: also if you cast, shoot or use a wand or a scroll. For both sides.", 2,
 			((0, "Off"), (1, "Walking"), (2, "All"))),
@@ -280,7 +283,7 @@ def Sections ():
 		Choice ("Selection sounds", "Selection Sounds Frequency", "How often a character speaks when you select it.", 2, SOUND_FREQUENCY),
 	]
 
-	sections = (("General", general), ("View & Map", view), ("Party & Items", party), ("Loot", lootSection),
+	sections = (("General", general), ("View & Map", view), ("Party & Items", party), ("Loot & Trading", lootSection),
 		("Turn Based Combat", fight), ("Real time with pause", pause), ("Dialogue & Messages", talk),
 		("Graphics", graphics), ("Sound", sound))
 	return [(name, [setting for setting in settings if not setting.available or setting.available ()]) for name, settings in sections]
