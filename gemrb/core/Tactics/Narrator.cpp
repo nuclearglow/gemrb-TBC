@@ -47,10 +47,16 @@ namespace {
 	};
 	std::map<ScriptID, Seen> seen;
 
+	// The dead state starts only after the death animation. Until then, death itself changes the other states.
+	bool Dead(const Actor* actor)
+	{
+		return (actor->GetInternalFlag() & IF_REALLYDIED) || (actor->GetStat(IE_STATE_ID) & STATE_DEAD);
+	}
+
 	const Condition* Current(const Actor* actor)
 	{
+		if (Dead(actor)) return nullptr;
 		const ieDword state = actor->GetStat(IE_STATE_ID);
-		if (state & STATE_DEAD) return nullptr;
 		if (state & STATE_SLEEP) return &SLEEPS;
 		if (state & STATE_STUNNED) return &STUNNED;
 		if (actor->GetStat(IE_HELD) || (state & STATE_HELPLESS)) return &HELD;
@@ -119,7 +125,7 @@ void Observe(Actor* actor)
 	if (condition == last.condition) return;
 	if (condition) {
 		Say(actor, condition->now);
-	} else if (!(actor->GetStat(IE_STATE_ID) & STATE_DEAD)) {
+	} else if (!Dead(actor)) {
 		Say(actor, last.condition->over);
 	}
 	last.condition = condition;
