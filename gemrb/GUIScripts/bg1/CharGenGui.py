@@ -381,6 +381,7 @@ def RunGame(MyChar):
 	if playmode is not None:
 		CharGenCommon.close()
 		GemRB.SaveCharacter (MyChar, "gembak")
+		GemRB.SetVar ("NewGame", 1)
 		GemRB.EnterGame()
 	else:
 		#show the export window

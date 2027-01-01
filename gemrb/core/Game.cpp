@@ -1442,11 +1442,10 @@ void Game::SetReputation(ieDword r, ieDword min)
 
 bool Game::SetControlStatus(unsigned int value, BitOp mode)
 {
-	if (SetBits(ControlStatus, value, mode)) {
-		core->SetEventFlag(EF_CONTROL);
-		return true;
-	}
-	return false;
+	bool changed = SetBits(ControlStatus, value, mode);
+	if (!(ControlStatus & CS_HIDEGUI)) scriptHidesGUI = false;
+	if (changed) core->SetEventFlag(EF_CONTROL);
+	return changed;
 }
 
 void Game::AddGold(int add)

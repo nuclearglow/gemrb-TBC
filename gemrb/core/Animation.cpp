@@ -12,6 +12,8 @@
 
 #include "Logging/Logging.h"
 
+#include <algorithm>
+
 namespace GemRB {
 
 Animation::Animation(std::vector<frame_t> fr, float customFPS) noexcept
@@ -69,7 +71,7 @@ Animation::frame_t Animation::LastFrame(void)
 	return frames[GetCurrentFrameIndex()];
 }
 
-Animation::frame_t Animation::NextFrame(void)
+Animation::frame_t Animation::NextFrame(float speed)
 {
 	if (!(flags & Flags::Active)) {
 		Log(MESSAGE, "Sprite2D", "Frame fetched while animation is inactive2!");
@@ -82,7 +84,7 @@ Animation::frame_t Animation::NextFrame(void)
 		return ret;
 
 	tick_t time;
-	tick_t delta = 1000 / fps; // duration per frame in ms
+	tick_t delta = std::max<tick_t>(1, 1000 / (fps * speed)); // duration per frame in ms
 	if (gameAnimation && core->IsFreezed()) {
 		time = lastTime;
 		paused = true;
@@ -121,7 +123,8 @@ Animation::frame_t Animation::NextFrame(void)
 	if (time - starttime >= delta) {
 		tick_t inc = (time - starttime) / delta;
 		frameIdx += inc;
-		starttime = time;
+		// A fast animation has short frames: keep the rest of the time for the next frame
+		starttime = speed > 1.0f ? starttime + inc * delta : time;
 	}
 	if (frameIdx >= GetFrameCount()) {
 		if (!frames.empty()) {

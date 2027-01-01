@@ -730,15 +730,26 @@ bool GameControl::IsMouseOnTargetPortrait() const
 	return lastActorID && core->GetWindowManager()->GetHoverWindow() == GemRB::GetWindow(0, "PORTWIN");
 }
 
-// The creature at this point of the map. Party members also if they are invisible.
-static Actor* FindActorAt(const Map* area, const Point& p)
+// A click on this creature starts a conversation (see UpdateCursor)
+static bool IsPerson(const Actor* actor)
 {
-	Actor* actor = area->GetActor(p, GA_NO_DEAD | GA_NO_UNSCHEDULED);
+	const ieDword type = actor->GetStat(IE_EA);
+	return type > EA_CHARMED && type < EA_EVILCUTOFF && type != EA_GOODBUTRED &&
+		actor->GetStat(IE_DONOTJUMP) != DNJ_BIRD && !actor->GetStat(IE_NOCIRCLE);
+}
+
+// The creature at this point of the map. Party members also if they are invisible.
+Actor* GameControl::FindActorAt(const Map* area, const Point& p) const
+{
+	const int flags = GA_NO_DEAD | GA_NO_UNSCHEDULED;
+	Actor* actor = area->GetActor(p, flags);
+	if (actor) return actor;
 	// In turn-based mode, the body of a creature is also a target, not only the circle at its feet
-	if (!actor && core->IsTurnBased()) {
-		actor = area->GetActorBySprite(p, GA_NO_DEAD | GA_NO_UNSCHEDULED);
-	}
-	return actor;
+	if (core->IsTurnBased()) return area->GetActorBySprite(p, flags);
+	// Outside a fight, the body of a person is a target for a conversation. All other bodies are ground.
+	if (targetMode != TargetMode::None && targetMode != TargetMode::Talk) return nullptr;
+	actor = area->GetActorBySprite(p, flags | GA_NO_HIDDEN);
+	return actor && IsPerson(actor) ? actor : nullptr;
 }
 
 // TBC: only in the turn of a party member: not in the turn of an enemy, not in an opportunity attack
@@ -762,6 +773,8 @@ void GameControl::UpdateTurnBasedRoute()
 		lastCursor != IE_CURSOR_BLOCKED && !(lastCursor & IE_CURSOR_GRAY);
 	// panels and the turn order lane cover the map: a pointer on them is not on the ground behind them
 	show = show && (!IsMapCoveredAtMouse() || IsMouseOnTargetPortrait());
+	// a different window is in front: the pointer of the map keeps its last place (OnGlobalMouseMove)
+	show = show && !window->IsDisabled();
 	Point dest;
 	Point keyDest;
 	int distance = 0;
@@ -1884,10 +1897,11 @@ String GameControl::TooltipText() const
 		}
 		actor = area->GetActorByGlobalID(lastActorID);
 	} else {
-		if (!area->IsVisible(gameMousePos)) {
+		actor = FindActorAt(area, gameMousePos);
+		// the body can be in the fog when the feet are visible
+		if (!area->IsVisible(gameMousePos) && (!actor || !area->IsVisible(actor->Pos))) {
 			return View::TooltipText();
 		}
-		actor = area->GetActor(gameMousePos, GA_NO_DEAD | GA_NO_UNSCHEDULED);
 	}
 
 	String tip = ActorTooltipText(actor);
@@ -2080,12 +2094,7 @@ void GameControl::UpdateCursor()
 	Point gameMousePos = GameMousePos();
 	int nextCursor = area->GetCursor(gameMousePos);
 	//make the invisible area really invisible
-	if (core->IsTurnBased()) {
-		if (nextCursor == IE_CURSOR_INVALID && !lastActorID) {
-			lastCursor = IE_CURSOR_BLOCKED;
-			return;
-		}
-	} else if (nextCursor == IE_CURSOR_INVALID) {
+	if (nextCursor == IE_CURSOR_INVALID && !lastActorID) {
 		lastCursor = IE_CURSOR_BLOCKED;
 		return;
 	}
@@ -2131,16 +2140,9 @@ void GameControl::UpdateCursor()
 		}
 
 		// recheck in case the position was different, resulting in a new isVisible check
-		if (core->IsTurnBased()) {
-			if (nextCursor == IE_CURSOR_INVALID && !lastActorID) {
-				lastCursor = IE_CURSOR_BLOCKED;
-				return;
-			}
-		} else {
-			if (nextCursor == IE_CURSOR_INVALID) {
-				lastCursor = IE_CURSOR_BLOCKED;
-				return;
-			}
+		if (nextCursor == IE_CURSOR_INVALID && !lastActorID) {
+			lastCursor = IE_CURSOR_BLOCKED;
+			return;
 		}
 
 		// don't allow summons to try travelling (alone), since it causes tons of loading
@@ -2163,16 +2165,9 @@ void GameControl::UpdateCursor()
 	}
 	// recheck in case the position was different, resulting in a new isVisible check
 	// fixes bg2 long block door in ar0801 above vamp beds, crashing on mouseover (too big)
-	if (core->IsTurnBased()) {
-		if (nextCursor == IE_CURSOR_INVALID && !lastActorID) {
-			lastCursor = IE_CURSOR_BLOCKED;
-			return;
-		}
-	} else {
-		if (nextCursor == IE_CURSOR_INVALID) {
-			lastCursor = IE_CURSOR_BLOCKED;
-			return;
-		}
+	if (nextCursor == IE_CURSOR_INVALID && !lastActorID) {
+		lastCursor = IE_CURSOR_BLOCKED;
+		return;
 	}
 
 	const Actor* lastActor = area->GetActorByGlobalID(lastActorID);
@@ -2909,6 +2904,29 @@ static bool RefuseTargetInOtherArea(const Actor* source, const Actor* tgt)
 	return true;
 }
 
+// A spell for a dead character, for example Raise Dead, does nothing useful on a living one. Refuse the target and tell
+// the player why. Without this, the order uses the spell and the action (B471).
+static bool RefuseLivingTarget(Actor* source, const Actor* tgt, const ResRef& spellRes)
+{
+	if (!tgt->ValidTarget(GA_NO_DEAD)) {
+		return false;
+	}
+	const Spell* spl = gamedata->GetSpell(spellRes, true);
+	if (!spl) {
+		return false;
+	}
+	const int level = std::max<int>(1, source->GetCasterLevel(spl->SpellType));
+	const SPLExtHeader* header = spl->GetExtHeader(spl->GetHeaderIndexFromLevel(level));
+	const bool needsDead = header && header->Target == TARGET_DEAD;
+	gamedata->FreeSpell(spl, spellRes, false);
+	if (!needsDead) {
+		return false;
+	}
+	String msg = fmt::format(u"{} is alive. This spell needs a dead character.", tgt->GetShortName());
+	displaymsg->DisplayString(std::move(msg), GUIColors::WHITE, nullptr);
+	return true;
+}
+
 // In turn-based mode one use of an item gives one shot, also if the item has more targets (B96).
 // The other shots have no action, so the last shot, the one that uses the charge, never comes.
 static bool ItemGivesOneShot(Actor* source)
@@ -3024,6 +3042,10 @@ void GameControl::TryToCast(Actor* source, const Actor* tgt)
 		return;
 	}
 	if (RefuseTargetInOtherArea(source, tgt)) {
+		ResetTargetMode();
+		return;
+	}
+	if (spellOrItem >= 0 && RefuseLivingTarget(source, tgt, spellName)) {
 		ResetTargetMode();
 		return;
 	}
@@ -3409,8 +3431,11 @@ bool GameControl::OnMouseUp(const MouseEvent& me, unsigned short Mod)
 			MoveViewportTo(p, true);
 		}
 
+		// A selection box can start on a person. Outside a fight, it is a click only if it also ends there.
+		const bool isBox = isSelectionRect && !core->IsTurnBased() && FindActorAt(CurrentArea(), p) != GetLastActor();
+
 		// handle actions
-		if (targetMode == TargetMode::None && lastActorID) {
+		if (targetMode == TargetMode::None && lastActorID && !isBox) {
 			switch (lastCursor & ~IE_CURSOR_GRAY) {
 				case IE_CURSOR_TALK:
 					SetTargetMode(TargetMode::Talk);
@@ -3452,6 +3477,13 @@ bool GameControl::OnMouseUp(const MouseEvent& me, unsigned short Mod)
 			} else {
 				MakeSelection(Mod & GEM_MOD_SHIFT);
 			}
+			ClearMouseState();
+			return true;
+		}
+
+		// The point can be on the body, not in the circle: PerformSelectedAction does not find the person
+		if (targetMode == TargetMode::Talk && !core->IsTurnBased() && GetLastActor()) {
+			PerformActionOn(GetLastActor());
 			ClearMouseState();
 			return true;
 		}
@@ -4025,6 +4057,8 @@ void GameControl::PerformActionOn(Actor* actor)
 //sets target mode, and resets the cursor
 void GameControl::SetTargetMode(TargetMode mode)
 {
+	// the mode decides if the body of a person is a target (see FindActorAt)
+	if (mode != targetMode) cameraMoved = true;
 	targetMode = mode;
 	if (mode != TargetMode::Cast) areaPreview.Stop();
 	Window* win = GemRB::GetWindow(0, "PORTWIN");

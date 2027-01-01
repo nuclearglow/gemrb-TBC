@@ -228,6 +228,8 @@ private:
 	void ApplyZoom(const Map* area);
 	/** The camera moved. */
 	void CameraChanged();
+	/** The creature at this point of the map. The target mode decides if a body is a target. */
+	Actor* FindActorAt(const Map* area, const Point& p) const;
 	/** Find the creature at this point of the screen. */
 	void UpdateLastActor(const Point& screenPos);
 	/** The camera moved below a mouse that did not move: find the creature that is now below the mouse. */

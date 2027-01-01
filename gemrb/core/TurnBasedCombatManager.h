@@ -243,6 +243,8 @@ public:
 	bool UpdatePartySightings();
 	// An enemy that saw the party can search for it or attack it
 	bool PartySearched() const;
+	// No creature has the turn and the environment phase is over
+	bool RoundComplete() const;
 	// The party is out of view, but the fight continues. enemyPresent: the party sees an enemy.
 	bool SearchContinues(bool enemyPresent);
 	// Let the current enemy search for the party if its script gives no order
@@ -259,7 +261,8 @@ public:
 	ieDword charmedInTurn = 0;
 	void NoteCharm(const Actor* actor);
 
-	// Global IDs of the creatures that left the party (B167), are imprisoned (B222) or petrified (B364) and still have a slot
+	// Global IDs of the creatures that left the party (B167), are imprisoned (B222), petrified (B364)
+	// or in no area (B512) and still have a slot
 	std::set<ieDword> leavers;
 	// The hostile creatures of the turn order. One that becomes neutral leaves it.
 	std::set<ieDword> foes;
@@ -384,6 +387,10 @@ public:
 	{
 		return turnBasedEnable && !cutscenePlays && currentTurnBasedActor == nullptr && timeTurnBased < timeTurnBasedNeed;
 	}
+
+	// The option "Movement speed": 1 to 4 while an enemy walks in its turn, else 1.
+	// The game does more updates in the same time, thus the walk has the same steps and the same length.
+	float EnemyWalkSpeed() const;
 
 	// Get current slot info
 	int GetCurrentTurnBasedSlotNum() const { return currentTurnBasedSlot; }
@@ -546,7 +553,8 @@ public:
 	// The party can be in more than one area in a fight (docs/RULES.md, B97).
 	// A living party member is in the area
 	static bool HasParty(const Map* area);
-	// The area in view. In a fight also each other area with a living party member.
+	// The area in view. In a fight, also when turn-based mode goes off and on in it, each other area
+	// with a living party member.
 	bool IsFightArea(const Map* area) const;
 	// A living enemy of the turn order is in the area
 	bool HasFoe(const Map* area) const;

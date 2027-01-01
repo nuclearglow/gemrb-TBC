@@ -31,7 +31,10 @@ def UpdateReformWindow (Window, select):
 	# remove
 	Button = Window.GetControl (15)
 	Button.SetText (42514 if GameCheck.IsPST () else 17507)
-	if not GemRB.GetPlayerStat (select, IE_MC_FLAGS) & MC_EXPORTABLE:
+	if GemRB.GetPlayerStat (select, IE_MC_FLAGS) & MC_EXPORTABLE:
+		Button.SetState (IE_GUI_BUTTON_DISABLED)
+	else:
+		Button.SetState (IE_GUI_BUTTON_ENABLED)
 		Button.OnPress (lambda: RemovePlayer(select))
 
 	canRemove = False

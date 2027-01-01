@@ -151,11 +151,9 @@ class KeyWindow:
 		self.sectionStars = []
 		self.sectionButtons = []
 		for i, (section, actions) in enumerate (SECTIONS):
-			self.sectionStars.append (self.Star (30 + i, 21, 103 + i * 24))
+			# the star stands on the left edge of the button: the label has its place in the center
+			self.sectionStars.append (self.Star (30 + i, 12, 103 + i * 24))
 			button = self.Plate (10 + i, 20, 101 + i * 24, SECTION_PLATE, "NORMAL", section)
-			# the space for the star
-			button.SetFlags (IE_GUI_BUTTON_ALIGN_ANCHOR, OP_OR)
-			button.SetAnchor (12, 0)
 			button.OnPress (lambda button, i = i: self.GoTo (i))
 			self.sectionButtons.append (button)
 

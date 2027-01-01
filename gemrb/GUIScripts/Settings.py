@@ -186,7 +186,7 @@ def Sections ():
 		Box ("Always run", "Always Run", "Characters run and do not walk."),
 	]
 	lootSection = _Group ("Loot", [
-		Box ("Always enhanced loot", "Always Enhanced Loot", "The golden loot circle shows with the mouse on a body or an item. The key %s shows it also without this." % loot),
+		Box ("Enhanced Loot", "Always Enhanced Loot", "The golden loot circle shows with the mouse on a body or an item. The key %s shows it also without this." % loot),
 		_Loot ("Loot circle radius", "Loot Circle Radius", "Size of the loot circle, 5 to 20 feet.", 10, 5, 20, 1, "feet"),
 		_Loot ("Circle transparency", "Loot Circle Transparency", "How clearly the ground shows through the circle.", 80, 50, 100, 5, "%"),
 		Box ("Animated loot circle", "Animated Loot Circle", "The border of the circle turns slowly.", 1),
@@ -215,6 +215,8 @@ def Sections ():
 	fight = _Group ("Rules", [mode, ruleSet] + rules) + _Group ("Enemies", [
 		Choice ("Enemy skill", "TB Enemy Skill", "How well enemies fight. They get no extra strength and no extra knowledge. A stupid monster stays stupid.", 1,
 			((0, "Simple"), (1, "Normal"), (2, "Ruthless"))),
+		Slider ("Movement speed", "TB Enemy Movement Speed", "How fast enemies walk in their turns. They do not walk farther.", 100, 100, 400, 50,
+			show = lambda value: "%gx" % (value / 100.0)),
 	]) + _Group ("View", [
 		Choice ("Camera follows turn", "Camera Follows Turn", "The camera moves to the creature that has the turn. Enemies: only for the turns of enemies.", 1,
 			((0, "Off"), (2, "Enemies"), (1, "All"))),

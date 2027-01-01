@@ -402,14 +402,15 @@ String Button::TooltipText() const
 		return u"";
 	}
 
+	// an empty place of the action bar has no picture, and its key does nothing
+	const bool hasPicture = buttonImages[ButtonImage::Unpressed] || (Picture && (flags & IE_GUI_BUTTON_PICTURE));
 	ieDword showHotkeys = core->GetDictionary().Get("Hotkeys On Tooltips", 0);
 	if (showHotkeys && !keyActions.empty()) {
 		String keys = core->GetKeyActions()->KeyText(keyActions);
 		if (keys.empty()) return Control::TooltipText();
 		const String text = tooltip.length() ? tooltip : QueryText();
 		if (text.length()) return keys + u": " + text;
-		// an empty place of the action bar has no picture, and its key does nothing
-		return buttonImages[ButtonImage::Unpressed] || Picture ? keys : u"";
+		return hasPicture ? keys : u"";
 	}
 	if (showHotkeys && hotKey) {
 		String s;
@@ -442,6 +443,7 @@ String Button::TooltipText() const
 				break;
 		}
 		String tt = ((tooltip.length()) ? tooltip : QueryText());
+		if (tt.empty() && !hasPicture) return u"";
 		tt = (tt.length()) ? std::move(s) + u": " + tt : std::move(s);
 		return tt;
 	}

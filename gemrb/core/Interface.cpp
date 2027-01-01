@@ -1112,7 +1112,7 @@ void Interface::Main()
 	tick_t frame = 0;
 	tick_t time = GetMilliseconds();
 	tick_t timebase = time;
-	tick_t lastGameUpdate = 0;
+	double lastGameUpdate = 0; // in ms
 
 	double frames = 0.0;
 
@@ -1149,7 +1149,9 @@ void Interface::Main()
 		time = GetMilliseconds();
 
 		static const tick_t oneTick = 1000 / Time.ticksPerSec;
-		bool doGameStateUpdate = time - lastGameUpdate >= oneTick;
+		// An enemy walks faster in its turn: the same updates, with less time between them
+		const double interval = oneTick / tbcManager.EnemyWalkSpeed();
+		bool doGameStateUpdate = time - lastGameUpdate >= interval;
 		if (doGameStateUpdate) {
 			Perf::Zone zone("game");
 			GameLoop();
@@ -1168,7 +1170,16 @@ void Interface::Main()
 			// TODO: find other animations that need to be synchronized
 			// we can create a manager for them and everything can be updated at once
 			GlobalColorCycle.AdvanceTime(time);
-			lastGameUpdate = time;
+			if (interval < oneTick) {
+				// The interval can be shorter than a frame. Do not try to get back more than one tick.
+				lastGameUpdate = std::max<double>(lastGameUpdate + interval, time - oneTick);
+				while (game && time - lastGameUpdate >= interval && tbcManager.EnemyWalkSpeed() > 1.0f) {
+					GameLoop();
+					lastGameUpdate += interval;
+				}
+			} else {
+				lastGameUpdate = time;
+			}
 		}
 
 		{

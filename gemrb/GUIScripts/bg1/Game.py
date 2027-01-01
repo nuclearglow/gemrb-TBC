@@ -17,9 +17,16 @@ def EnterGame():
 
 	MessageWindow.OnLoad()
 
-	# reset gold, so a message is printed
-	if GemRB.GetGameTime () <= 2103:
-		GemRB.SetTimedEvent (lambda: GemRB.GameSetPartyGold (GemRB.GameGetPartyGold (), 1), 1)
+	# only a new game shows the message, a load does not
+	if GemRB.GetVar ("NewGame"):
+		GemRB.SetVar ("NewGame", 0)
+		GemRB.SetTimedEvent (ShowStartingGold, 1)
+
+# the party has the starting gold already: reset it, so that the second call adds it with a message
+def ShowStartingGold():
+	Gold = GemRB.GameGetPartyGold ()
+	GemRB.GameSetPartyGold (0)
+	GemRB.GameSetPartyGold (Gold, 1)
 
 #upgrade savegame to next version
 #this is not necessary if TotSC was already installed before starting the game

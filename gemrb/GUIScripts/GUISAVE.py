@@ -21,8 +21,6 @@ SaveButton = 0
 Games = ()
 CurrentPreview = None
 ScrollBar = 0
-# this lookup table is used only by bg2
-str_chapter = (48007, 48006, 16205, 16206, 16207, 16208, 16209, 71020, 71021, 71022)
 num_rows = 4
 ctrl_offset = (26, 30, 40, 0x10000008, 0x10000010, 25, 34, 3, 0x10000004, 40, 7, 8, 2)
 sav_version = 0
@@ -31,6 +29,11 @@ strs = { 'cancel' : 13727, 'save' : 15588, 'delete' : 13957, 'empty' : 15304, 'o
 def OpenSaveWindow ():
 	global SaveWindow, Games, ScrollBar, CurrentPreview
 	global num_rows, ctrl_offset, sav_version, strs
+
+	# CanSave shows the reason in the message log. The menu hides the log: close it.
+	if not GemRB.CanSave ():
+		GUICommonWindows.CloseTopWindow ()
+		return
 
 	# temporarily reenable the game window, so the screenshot does not get tinted darker
 	GameWin = GemRB.GetView("GAMEWIN")
@@ -92,17 +95,6 @@ def OpenSaveWindow ():
 	Window.Focus ()
 	return
 
-def GetSaveTime (Pos):
-	GameDate = Games[Pos].GetGameDate ()
-	if GameCheck.IsBG2OrEE ():
-		Chapter = Games[Pos].GetChapter ()
-		if 1 <= Chapter <= len(str_chapter):
-			GameDate = GemRB.GetString (str_chapter[Chapter-1]) + " " + GameDate
-	elif GameCheck.IsBG1 ():
-		ChapterTitle = GemRB.GetString (16202 + max (0, Games[Pos].GetChapter ()))
-		GameDate = ChapterTitle + ". " + GameDate
-	return GameDate
-
 def ScrollBarPress ():
 	Window = SaveWindow
 
@@ -120,7 +112,7 @@ def ScrollBarPress ():
 
 		if ActPos < len(Games):
 			Slotname = Games[ActPos].GetName ()
-			Slottime = GetSaveTime (ActPos)
+			Slottime = GUICommon.GetSaveTime (Games[ActPos])
 			Button2.SetState (IE_GUI_BUTTON_ENABLED)
 		elif ActPos == len(Games):
 			Slotname = strs['empty']
@@ -217,7 +209,7 @@ def OpenConfirmWindow (btn):
 		Slotname = Games[Pos].GetName()
 		save_strref = strs['overwrite']
 
-		GameDate = GetSaveTime (Pos)
+		GameDate = GUICommon.GetSaveTime (Games[Pos])
 
 		if AreaPreview:
 			AreaPreview.SetPicture (Games[Pos].GetPreview())
@@ -229,6 +221,8 @@ def OpenConfirmWindow (btn):
 			AreaPreview.SetPicture (CurrentPreview)
 
 	NameField = ConfirmWindow.GetControl (ctrl_offset[7])
+	# The lists show only the first line of a name
+	NameField.SetMaxWidth (SaveWindow.GetControl (ctrl_offset[3]).GetFrame ()["w"])
 	NameField.SetText (Slotname)
 	NameField.OnChange (EditChange)
 

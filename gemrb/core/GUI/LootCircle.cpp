@@ -104,7 +104,7 @@ void LootCircle::Update(const GameControl& gc, const Point& mouse, bool onMap, b
 	circle.ShowCircle(area, centre, feet, colorCircle, rows.empty(), look);
 }
 
-// The option "Always use Enhanced Loot": the mouse is on a body or on a pile
+// The option "Enhanced Loot": the mouse is on a body or on a pile
 void LootCircle::HoverLoot(const Point& mouse, Container* over)
 {
 	Container* pile = nullptr;

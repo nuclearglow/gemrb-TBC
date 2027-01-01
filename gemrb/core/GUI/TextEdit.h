@@ -37,10 +37,14 @@ private:
 
 	/** Max Edit Text Length */
 	size_t max;
+	/** Max width of the text in pixels, 0: no limit */
+	int maxWidth = 0;
 	EnumArray<TextEditBG, ResRef> bgMos; // the second two are rarely used alternative backgrounds
 
 private:
 	void TextChanged(const TextContainer& tc);
+	/** Tells if the text and the cursor fit into the max width */
+	bool Fits(const String& text) const;
 
 protected:
 	// TextContainer can respond to keys by itself, but we want to interpose so we can capture return/esc
@@ -78,6 +82,8 @@ public:
 	String QueryText() const override;
 	/** Sets the buffer length */
 	void SetBufferLength(size_t buflen);
+	/** Limits the text to a width in pixels and to the width of the control. Cuts the current text */
+	void SetMaxWidth(int width);
 	/** Sets the alignment */
 	void SetAlignment(unsigned char Alignment);
 	/** Sets one of the background images */

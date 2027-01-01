@@ -730,6 +730,21 @@ def SetSaveDir():
 	else:
 		GemRB.SetToken ("SaveDir", "save")
 
+# this lookup table is used only by bg2
+str_chapter = (48007, 48006, 16205, 16206, 16207, 16208, 16209, 71020, 71021, 71022)
+
+# the chapter and the game time of a save, for the save and load windows
+def GetSaveTime (Game):
+	GameDate = Game.GetGameDate ()
+	if GameCheck.IsBG2OrEE ():
+		Chapter = Game.GetChapter ()
+		if 1 <= Chapter <= len(str_chapter):
+			GameDate = GemRB.GetString (str_chapter[Chapter-1]) + " " + GameDate
+	elif GameCheck.IsBG1 ():
+		ChapterTitle = GemRB.GetString (16202 + max (0, Game.GetChapter ()))
+		GameDate = ChapterTitle + ". " + GameDate
+	return GameDate
+
 # gray out window or mark it as visible depending on the actor's state
 # Always greys it out for actors that are: dead, berserking
 # The third parameter is another check which must be 0 to maintain window visibility

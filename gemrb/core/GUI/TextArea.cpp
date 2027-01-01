@@ -574,6 +574,18 @@ void TextArea::AppendText(String text)
 	}
 	MarkDirty();
 }
+
+void TextArea::AppendTextAtTop(String text)
+{
+	const ContentContainer::ContentList& contents = textContainer->Contents();
+	const size_t count = contents.size();
+	AppendText(std::move(text));
+	if (contents.size() == count) return;
+
+	// the new text can show the scrollbar and move the line breaks of the old text, so get the position after the append
+	const Region& start = textContainer->BoundingBoxForContent(*std::next(contents.begin(), count));
+	ScrollToY(-start.y, 0);
+}
 /*
 int TextArea::InsertText(const char* text, int pos)
 {

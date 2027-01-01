@@ -57,7 +57,8 @@ public:
 
 	frame_t CurrentFrame() const;
 	frame_t LastFrame();
-	frame_t NextFrame();
+	/** speed: how many times faster than its frame rate the animation runs */
+	frame_t NextFrame(float speed = 1.0f);
 	frame_t GetSyncedNextFrame(const Animation& master);
 	/** Gets the i-th frame */
 	frame_t GetFrame(index_t i) const;

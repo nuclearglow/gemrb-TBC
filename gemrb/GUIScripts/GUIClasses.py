@@ -296,6 +296,7 @@ class GTextArea(GControl, Scrollable):
 	methods = {
 		'SetChapterText': _GemRB.TextArea_SetChapterText,
 		'Append': _GemRB.TextArea_Append,
+		'AppendAtTop': _GemRB.TextArea_AppendAtTop,
 		'GetContentHeight': _GemRB.TextArea_GetContentHeight,
 	}
 	__slots__ = ['DefaultText']
@@ -317,6 +318,7 @@ class GTextArea(GControl, Scrollable):
 class GTextEdit(GControl):
 	methods = {
 		'SetBufferLength': _GemRB.TextEdit_SetBufferLength,
+		'SetMaxWidth': _GemRB.TextEdit_SetMaxWidth,
 	}
 
 	def OnDone(self, handler):

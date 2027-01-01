@@ -1388,6 +1388,32 @@ static PyObject* GemRB_TextEdit_SetBufferLength(PyObject* self, PyObject* args)
 	Py_RETURN_NONE;
 }
 
+PyDoc_STRVAR(GemRB_TextEdit_SetMaxWidth__doc,
+	     "===== TextEdit_SetMaxWidth =====\n\
+\n\
+**Metaclass Prototype:** SetMaxWidth (Width)\n\
+\n\
+**Description:** bgturn: Limits the text of a TextEdit control to a width. \n\
+The text also stops at the width of the control. A text that is too long is cut.\n\
+\n\
+**Parameters:**\n\
+  * Width - the maximum width in pixels, 0 for no limit\n\
+\n\
+**Return value:** N/A");
+
+static PyObject* GemRB_TextEdit_SetMaxWidth(PyObject* self, PyObject* args)
+{
+	int width;
+	PARSE_ARGS(args, "Oi", &self, &width);
+
+	TextEdit* te = GetView<TextEdit>(self);
+	ABORT_IF_NULL(te);
+
+	te->SetMaxWidth(width);
+
+	Py_RETURN_NONE;
+}
+
 PyDoc_STRVAR(GemRB_Control_SetText__doc,
 	     "===== Control_SetText =====\n\
 \n\
@@ -1470,6 +1496,34 @@ static PyObject* GemRB_TextArea_Append(PyObject* self, PyObject* args)
 	} else if (PyObject_TypeCheck(pystr, &PyLong_Type)) {
 		ta->AppendText(core->GetString(StrRefFromPy(pystr), STRING_FLAGS(flags)));
 	}
+
+	Py_RETURN_NONE;
+}
+
+PyDoc_STRVAR(GemRB_TextArea_AppendAtTop__doc,
+	     "===== TextArea_AppendAtTop =====\n\
+\n\
+**Metaclass Prototype:** AppendAtTop (String)\n\
+\n\
+**Description:** Appends the text to the TextArea and scrolls to the start of the new text. \n\
+If the new text is shorter than the TextArea, all of it is visible.\n\
+\n\
+**Parameters:**\n\
+  * String - literal text, it could have embedded colour codes\n\
+\n\
+**Return value:** N/A\n\
+\n\
+**See also:** [TextArea_Append](TextArea_Append.md)");
+
+static PyObject* GemRB_TextArea_AppendAtTop(PyObject* self, PyObject* args)
+{
+	PyObject* pystr;
+	PARSE_ARGS(args, "OU", &self, &pystr);
+
+	TextArea* ta = GetView<TextArea>(self);
+	ABORT_IF_NULL(ta);
+
+	ta->AppendTextAtTop(PyString_AsStringObj(pystr));
 
 	Py_RETURN_NONE;
 }
@@ -3698,8 +3752,10 @@ A point (x, y) of the area is on the screen at ((x - viewport[0]) * zoom, (y - v
 target: the global ID of the last target that the lane set. view: the game view, in map coordinates.\n\
 playing: an attack, a spell or an opportunity attack plays.\n\
 opportunity: the global ID of the actor that moves while an opportunity attack runs, else 0.\n\
+turn: the global ID of the actor that has the turn, also while an opportunity attack interrupts it, else 0.\n\
 lane slots: free is True for the extra slot that marks a free attack (attack of opportunity).\n\
 Each entry of order has icons: the status icons that the lane shows, the same values as GetPlayerStates.\n\
+It also has the animation of the actor: stance, and frame (the number of the picture, -1: none).\n\
 lane round: the square of the round ring. lane bar: the stone bar from the centre of the ring. lane posts: one before each group of extra attacks.\n\
 A lane wider than 3/4 of the window has arrows (left and right button) and hidden (the hidden slots at each side).\n\
 ");
@@ -3754,9 +3810,10 @@ static PyObject* GemRB_GetTurnBasedState(PyObject* /*self*/, PyObject* /*args*/)
 	PyObject* order = PyList_New(0);
 	for (int list = 0; list < TurnBasedCombatManager::MAX_ATTACK_LISTS; list++) {
 		for (const InitiativeSlot& slot : tbc.initiatives[list]) {
-			const Actor* actor = slot.actor;
+			Actor* actor = slot.actor;
 			if (!actor) continue;
 
+			const auto parts = actor->GetCurrentStanceAnim();
 			bool isCurrent = actor == tbc.currentTurnBasedActor && list == tbc.currentTurnBasedList;
 			String text = actor->overHead.IsDisplaying() ? actor->overHead.GetText() : String();
 			PyObject* icons = PyList_New(0);
@@ -3767,7 +3824,7 @@ static PyObject* GemRB_GetTurnBasedState(PyObject* /*self*/, PyObject* /*args*/)
 			}
 			// picture: the size of the slot picture (a portrait), or None (the lane draws the animation)
 			PyObject* picture = slot.image ? Py_BuildValue("[i,i]", slot.image->Frame.w, slot.image->Frame.h) : (Py_IncRef(Py_None), Py_None);
-			PyObject* entry = Py_BuildValue("{s:i,s:N,s:I,s:i,s:O,s:d,s:O,s:O,s:i,s:i,s:N,s:N,s:N,s:N}",
+			PyObject* entry = Py_BuildValue("{s:i,s:N,s:I,s:i,s:O,s:d,s:O,s:O,s:i,s:i,s:N,s:N,s:N,s:N,s:i,s:i}",
 							"list", list,
 							"name", PyString_FromStringObj(actor->GetShortName()),
 							"id", actor->GetGlobalID(),
@@ -3781,7 +3838,9 @@ static PyObject* GemRB_GetTurnBasedState(PyObject* /*self*/, PyObject* /*args*/)
 							"text", PyString_FromStringObj(text),
 							"pos", Py_BuildValue("[i,i]", actor->Pos.x, actor->Pos.y),
 							"picture", picture,
-							"icons", icons);
+							"icons", icons,
+							"stance", static_cast<int>(actor->GetStance()),
+							"frame", parts.empty() ? -1 : static_cast<int>(parts[0].first->GetCurrentFrameIndex()));
 			PyList_Append(order, entry);
 			Py_DecRef(entry);
 		}
@@ -3810,9 +3869,10 @@ static PyObject* GemRB_GetTurnBasedState(PyObject* /*self*/, PyObject* /*args*/)
 	} else {
 		Py_IncRef(route);
 	}
+	const Actor* turnHolder = tbc.FreeAttackRuns() ? tbc.currentTurnBasedActorOld : tbc.currentTurnBasedActor;
 	Point origin = gc ? gc->Viewport().origin : Point();
 	PyObject* view = gc ? LaneRect(gc->Viewport()) : (Py_IncRef(Py_None), Py_None);
-	return Py_BuildValue("{s:O,s:O,s:O,s:O,s:i,s:i,s:N,s:N,s:N,s:N,s:[i,i],s:d,s:i,s:N,s:I}",
+	return Py_BuildValue("{s:O,s:O,s:O,s:O,s:i,s:i,s:N,s:N,s:N,s:N,s:[i,i],s:d,s:i,s:N,s:I,s:I}",
 			     "enabled", core->IsTurnBasedEnabled() ? Py_True : Py_False,
 			     "stopping", tbc.stopPending ? Py_True : Py_False,
 			     "playing", tbc.ActionPlays() ? Py_True : Py_False,
@@ -3827,7 +3887,8 @@ static PyObject* GemRB_GetTurnBasedState(PyObject* /*self*/, PyObject* /*args*/)
 			     "zoom", gc ? gc->Zoom() : 1.0,
 			     "target", tbc.lastTurnBasedTarget,
 			     "view", view,
-			     "opportunity", tbc.currentTurnBasedActorOld ? tbc.opportunity : 0);
+			     "opportunity", tbc.currentTurnBasedActorOld ? tbc.opportunity : 0,
+			     "turn", turnHolder ? turnHolder->GetGlobalID() : 0);
 }
 
 PyDoc_STRVAR(GemRB_SetTestAttackRolls__doc,
@@ -5526,6 +5587,10 @@ static void ExtractPaths(std::vector<String>& strings, DirectoryIterator& dirIt,
 			}
 		}
 		string.resize(pos);
+		// the backup of each new character (CharGenEnd.py, CharGenGui.py): the player did not export it
+		if (type == DIRECTORY_CHR_EXPORTS && stricmp(name.c_str(), "gembak.chr") == 0) {
+			continue;
+		}
 		strings.emplace_back(std::move(string));
 	} while (++dirIt);
 }
@@ -11367,6 +11432,13 @@ static Actor* TBCGiver(Actor* actor)
 	return giver;
 }
 
+static bool IsTooFarToPass(const Actor* giver, const Actor* receiver)
+{
+	unsigned int maxDistance = gamedata->GetMiscRule("MAX_DRAGGING_DISTANCE");
+	return giver->GetCurrentArea() != receiver->GetCurrentArea() ||
+		SquaredPersonalDistance(giver, receiver) > maxDistance * maxDistance;
+}
+
 // Turn-based fight: a character gives an item only to a character next to it, and it costs the main
 // action of the giver (docs/RULES.md, B212). A dead character gets no item, also with no fight (B381).
 // Show a message and give false if this is not possible now.
@@ -11801,6 +11873,19 @@ static PyObject* GemRB_DropDraggedItem(PyObject* /*self*/, PyObject* args)
 		actor = giver;
 	}
 
+	// too far away from the character that dragged the item?
+	giver = game->GetActorByGlobalID(dragOwner);
+	if (giver && giver != actor && (!Force || Slot < 0) && IsTooFarToPass(giver, actor)) {
+		if (!Force || Slot != -2) {
+			displaymsg->DisplayConstantString(HCStrings::TooFarAway, GUIColors::WHITE);
+		}
+		if (!Force) {
+			return PyLong_FromLong(ASI_FAILED);
+		}
+		// the window closes: the item goes back
+		actor = giver;
+	}
+
 	if (Slot >= 0) {
 		Slot = core->QuerySlot(Slot);
 	}
@@ -11881,16 +11966,6 @@ static PyObject* GemRB_DropDraggedItem(PyObject* /*self*/, PyObject* args)
 		default:
 			Slottype = core->QuerySlotType(Slot);
 			Effect = core->QuerySlotEffects(Slot);
-	}
-
-	// too far away?
-	unsigned int maxPassingDistance = gamedata->GetMiscRule("MAX_DRAGGING_DISTANCE");
-	const Actor* current = game->FindPC(game->GetSelectedPCSingle());
-	if (current && current != actor && !Force &&
-	    (actor->GetCurrentArea() != current->GetCurrentArea() ||
-	     SquaredPersonalDistance(actor, current) > maxPassingDistance * maxPassingDistance)) {
-		displaymsg->DisplayConstantString(HCStrings::TooFarAway, GUIColors::WHITE);
-		return PyLong_FromLong(ASI_FAILED);
 	}
 
 	CREItem* slotitem = core->GetDraggedItem()->item;
@@ -12960,6 +13035,8 @@ static PyObject* SetActionIcon(Button* btn, PyObject* dict, int Index, int Funct
 
 	if (Index < 0) {
 		btn->SetImage(ButtonImage::None, nullptr);
+		// an empty place must not keep the picture of a list, the tooltip looks for it
+		btn->SetPicture(nullptr);
 		btn->SetAction(nullptr, Control::Click, GEM_MB_ACTION, 0, 1);
 		btn->SetAction(nullptr, Control::Click, GEM_MB_MENU, 0, 1);
 		btn->SetTooltip(u"");
@@ -15791,11 +15868,13 @@ static PyMethodDef GemRBInternalMethods[] = {
 	METHOD(Table_GetValue, METH_VARARGS),
 	METHOD(TextArea_Append, METH_VARARGS),
 	METHOD(Slider_SetSteps, METH_VARARGS),
+	METHOD(TextArea_AppendAtTop, METH_VARARGS),
 	METHOD(TextArea_GetContentHeight, METH_VARARGS),
 	METHOD(TextArea_ListResources, METH_VARARGS),
 	METHOD(TextArea_SetChapterText, METH_VARARGS),
 	METHOD(TextArea_SetOptions, METH_VARARGS),
 	METHOD(TextEdit_SetBufferLength, METH_VARARGS),
+	METHOD(TextEdit_SetMaxWidth, METH_VARARGS),
 	METHOD(View_AddAlias, METH_VARARGS),
 	METHOD(View_AddSubview, METH_VARARGS),
 	METHOD(View_Focus, METH_VARARGS),

@@ -616,8 +616,8 @@ void WindowManager::DrawTooltip(Point pos) const
 		return;
 	}
 
-	if (hoverWin && hoverWin->IsDisabled()) {
-		// a disabled window takes no mouse events: its text is for an old mouse position
+	if (hoverWin && (hoverWin->IsDisabled() || !hoverWin->IsVisible())) {
+		// a disabled or hidden window takes no mouse events: its text is for an old mouse position
 		TooltipTime = 0;
 		tooltip.tt.SetText(u"");
 		return;

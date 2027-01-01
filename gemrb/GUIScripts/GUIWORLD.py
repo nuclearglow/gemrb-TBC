@@ -18,6 +18,7 @@ import GUICommonWindows
 from GUIDefines import *
 
 ContinueWindow = None
+HideOnEnd = False
 
 def OpenDialogButton(id):
 	window = GemRB.LoadWindow (id, GUICommon.GetWindowPack())
@@ -42,11 +43,13 @@ def OpenDialogButton(id):
 	return window
 
 def DialogStarted ():
-	global ContinueWindow
+	global ContinueWindow, HideOnEnd
 
 	# try to force-close anything which is open
 	GUICommonWindows.CloseTopWindow()
 	Container.CloseContainerWindow()
+
+	HideOnEnd = CommonWindow.IsGameGUIHidden()
 
 	# opening control size to maximum, enabling dialog window
 	CommonWindow.SetGameGUIHidden(False)
@@ -65,6 +68,9 @@ def DialogEnded ():
 	ContinueWindow.GetControl(0).SetKey ("", None, 0, True)
 	ContinueWindow.Close ()
 	ContinueWindow = None
+
+	if HideOnEnd:
+		CommonWindow.SetGameGUIHidden(True)
 
 def CloseContinueWindow ():
 	# don't close the actual window now to avoid flickering: we might still want it open

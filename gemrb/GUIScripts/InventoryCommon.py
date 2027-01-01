@@ -240,8 +240,10 @@ def DragItemAmount (slot_item, location = "inventory"):
 	if slot_item:
 		Text = ItemAmountWindow.GetControl (6)
 		Amount = Text.QueryInteger ()
-		item = GemRB.GetItem (slot_item["ItemResRef"])
-		GemRB.DragItem (pc, UsedSlot, item["ItemIcon"], Amount, location == "ground")
+		# DragItem takes the full stack for the amount 0
+		if Amount > 0:
+			item = GemRB.GetItem (slot_item["ItemResRef"])
+			GemRB.DragItem (pc, UsedSlot, item["ItemIcon"], Amount, location == "ground")
 	ItemAmountWindow.Close()
 	return
 

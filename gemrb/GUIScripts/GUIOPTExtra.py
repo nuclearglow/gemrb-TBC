@@ -586,7 +586,7 @@ def OpenLootOptionsWindow ():
 	GemRB.GetView ("SUB_WIN", 1).Close ()
 	names = ("Always Enhanced Loot", "Loot Circle Radius", "Loot Circle Transparency", "Animated Loot Circle", "Loot Valuables Ratio", "Loot Distribution Preview")
 	old = [GemRB.GetVar (name) for name in names]
-	alwaysText = "Always use Enhanced Loot: the golden circle shows when the mouse is on a body or on an item on the ground, and there is more loot in the circle. A click opens the window for all loot in the circle. The loot key shows the circle also without this option. Not in a turn-based fight.\nDefault Value: off."
+	alwaysText = "Enhanced Loot: the golden circle shows when the mouse is on a body or on an item on the ground, and there is more loot in the circle. A click opens the window for all loot in the circle. The loot key shows the circle also without this option. Not in a turn-based fight.\nDefault Value: off."
 	radiusText = "Loot Circle Radius: the size of the golden circle, from 5 to 20 feet. The game loots all bodies and items in this circle.\nDefault Value: 10 feet."
 	clearText = "Loot Circle Transparency: how clearly the ground shows through the golden circle, from 50 to 100 percent. A small value makes the circle more solid. With 100 percent, the game shows only the border of the circle.\nDefault Value: 80 percent."
 	ratioText = "Take Valuables from: the button Take Valuables takes an item with this value or more in gold for each pound, from 1 to 50. It always takes gold, ammunition (arrows, bolts and bullets), quest items and items that are not identified.\nDefault Value: 5 gold per lb."
@@ -640,7 +640,7 @@ def OpenLootOptionsWindow ():
 	GUIOPTControls.OptDone (lambda: Close (False), 24)
 	GUIOPTControls.OptCancel (lambda: Close (True), 25)
 	GUIOPTControls.OptCheckbox (alwaysText, 26, 28, None, names[0])
-	Window.GetControl (26 + 0x10000000).SetText ("Always use Enhanced Loot")
+	Window.GetControl (26 + 0x10000000).SetText ("Enhanced Loot")
 	GUIOPTControls.OptCheckbox (animatedText, ANIMATED_BOX, 20, None, names[3])
 	Window.GetControl (22 + 0x10000000).SetText ("Animated Loot Circle")
 	GUIOPTControls.OptCheckbox (previewText, PREVIEW_BOX, 19, None, names[5])

@@ -658,6 +658,11 @@ bool TurnBasedCombatManager::PartySearched() const
 	return false;
 }
 
+bool TurnBasedCombatManager::RoundComplete() const
+{
+	return roundTurnBased && !currentTurnBasedActor && timeTurnBased >= timeTurnBasedNeed;
+}
+
 bool TurnBasedCombatManager::SearchContinues(bool enemyPresent)
 {
 	bool found = UpdatePartySightings();
@@ -672,9 +677,7 @@ bool TurnBasedCombatManager::SearchContinues(bool enemyPresent)
 	if (!roundPartyLost) {
 		roundPartyLost = roundTurnBased;
 	}
-	// The round is complete when no actor has the turn and the clock is at the deadline
-	bool roundComplete = !currentTurnBasedActor && timeTurnBased >= timeTurnBasedNeed;
-	if (roundComplete && roundTurnBased >= roundPartyLost + SEARCH_ROUNDS) {
+	if (RoundComplete() && roundTurnBased >= roundPartyLost + SEARCH_ROUNDS) {
 		return false;
 	}
 	return PartySearched();
@@ -1450,7 +1453,9 @@ bool TurnBasedCombatManager::HasParty(const Map* area)
 bool TurnBasedCombatManager::IsFightArea(const Map* area) const
 {
 	const Game* game = core->GetGame();
-	return area && game && (area == game->GetCurrentArea() || (roundTurnBased && HasParty(area)));
+	// The rolls stay when turn-based mode goes off and on in a fight (B522)
+	bool fight = roundTurnBased || !initiativeRolls.empty();
+	return area && game && (area == game->GetCurrentArea() || (fight && HasParty(area)));
 }
 
 bool TurnBasedCombatManager::HasFoe(const Map* area) const
@@ -1977,14 +1982,14 @@ void TurnBasedCombatManager::UpdateTurnBased()
 			}
 		}
 
-		// Move the party members of the area in view into the initiative list. A look at an area without
-		// an enemy of the fight adds nobody (docs/RULES.md, B413).
-		const Map* viewArea = game->GetCurrentArea();
-		if (HasFoe(viewArea)) {
-			for (Actor* pc : game->GetPCs()) {
-				if (!pc->InInitiativeList() && pc->GetCurrentArea() == viewArea) {
-					pc->MoveToInitiativeList();
-				}
+		// Move the party members into the initiative list, also in an area that is not in view (B522).
+		// A party member in an area without an enemy of the fight does not join (docs/RULES.md, B413).
+		// If it was in the fight when turn-based mode went off, it keeps its place (F218).
+		for (Actor* pc : game->GetPCs()) {
+			if (pc->InInitiativeList()) continue;
+			bool keepsPlace = !roundTurnBased && initiativeRolls.count(pc->GetGlobalID());
+			if (keepsPlace || HasFoe(pc->GetCurrentArea())) {
+				pc->MoveToInitiativeList();
 			}
 		}
 
@@ -2246,15 +2251,21 @@ bool TurnBasedCombatManager::AllyJoins(const Actor* actor) const
 
 void TurnBasedCombatManager::AddAllies() const
 {
-	const Game* game = core->GetGame();
-	const Map* area = game->GetCurrentArea();
-	if (!area) {
-		return;
+	Game* game = core->GetGame();
+	std::vector<const Map*> areas { game->GetCurrentArea() };
+	for (const Actor* pc : game->GetPCs()) {
+		const Map* area = pc->GetCurrentArea();
+		if (IsFightArea(area) && std::find(areas.begin(), areas.end(), area) == areas.end()) {
+			areas.push_back(area);
+		}
 	}
-	for (Actor* actor : area->GetAllActors()) {
-		// The same creatures as in Map::UpdateScripts: only a creature that runs its scripts takes part
-		if (!IsDead(actor) && (actor->GetInternalFlag() & IF_ACTIVE) && actor->Schedule(game->GetGameTimeReal(), false) && AllyJoins(actor)) {
-			actor->MoveToInitiativeList();
+	for (const Map* area : areas) {
+		if (!area) continue;
+		for (Actor* actor : area->GetAllActors()) {
+			// The same creatures as in Map::UpdateScripts: only a creature that runs its scripts takes part
+			if (!IsDead(actor) && (actor->GetInternalFlag() & IF_ACTIVE) && actor->Schedule(game->GetGameTimeReal(), false) && AllyJoins(actor)) {
+				actor->MoveToInitiativeList();
+			}
 		}
 	}
 }
@@ -2286,6 +2297,13 @@ void TurnBasedCombatManager::UpdateSurrenders()
 // cannot end.
 void TurnBasedCombatManager::UpdateLeavers()
 {
+	// A familiar that goes into the pack stays in the game, but it is in no area. It is not dead (B512).
+	for (const InitiativeSlot& slot : initiatives[0]) {
+		if (slot.actor && !slot.actor->InParty && !slot.actor->GetCurrentArea()) {
+			leavers.insert(slot.actor->GetGlobalID());
+		}
+	}
+
 	for (auto it = leavers.begin(); it != leavers.end();) {
 		ieDword id = *it;
 		auto slot = std::find_if(initiatives[0].begin(), initiatives[0].end(), [id](const InitiativeSlot& other) {
@@ -2368,7 +2386,9 @@ bool TurnBasedCombatManager::IsIdleUnconscious(const Actor* actor) const
 		return false;
 	}
 	auto it = unconsciousAttacked.find(actor->GetGlobalID());
-	return it == unconsciousAttacked.end() || roundTurnBased > it->second + 1;
+	// At the end of the full round without an attack, no new round starts (B518)
+	int round = roundTurnBased + (RoundComplete() && !TimeStopRuns() ? 1 : 0);
+	return it == unconsciousAttacked.end() || round > it->second + 1;
 }
 
 void TurnBasedCombatManager::RemoveActor(Actor* actor)
@@ -2824,6 +2844,16 @@ void TurnBasedCombatManager::ToggleTurnBased()
 // =============================================================================
 // Routes
 // =============================================================================
+
+float TurnBasedCombatManager::EnemyWalkSpeed() const
+{
+	const Actor* actor = currentTurnBasedActor;
+	if (!actor || !core->IsTurnBased() || WaitsForFreeAttack()) return 1.0f;
+	if (actor->IsPC() || actor->GetStat(IE_EA) < EA_EVILCUTOFF || !actor->InMove()) return 1.0f;
+	// it waits for its way or for a different creature
+	if (actor->GetStance() != IE_ANI_WALK && actor->GetStance() != IE_ANI_RUN) return 1.0f;
+	return Clamp<int>(core->GetDictionary().Get("TB Enemy Movement Speed", 100), 100, 400) / 100.0f;
+}
 
 float TurnBasedCombatManager::StepCost(const Actor* actor, float_t dx, float_t dy)
 {

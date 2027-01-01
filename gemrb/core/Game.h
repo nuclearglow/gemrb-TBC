@@ -252,7 +252,7 @@ public:
 	/** if party size exceeds this amount, a callback will be called */
 	size_t partysize = 6;
 	std::atomic_uint32_t GameTime { 0 };
-	uint32_t animationTimeOffset = 0; // the ticks that RewindGameTime removed from GameTime
+	uint32_t animationTimeOffset = 0; // the difference between the animation clock and GameTime
 	ieDword RealTime = 0;
 	ieWord WhichFormation = 0; // 0-4 index into Formations, not an actual formation!
 	ieWord Formations[5] {};
@@ -262,6 +262,7 @@ public:
 	ieDword CurrentLink = 0; //named currentLink in original engine (set to -1)
 	ieDword Reputation = 0;
 	ieDword ControlStatus = 0; // used in bg2, iwd (where you can switch panes off)
+	bool scriptHidesGUI = false; // a script set CS_HIDEGUI, not the player
 	ieDword Expansion = 0; // mostly used by BG2. IWD games set it to 3 on newgame
 	ieDword zoomLevel = 100; // ee-style zoom, 0 or 100: default zoom level, >100: zoomed out, <100: zoomed in
 	ResRef AnotherArea;
@@ -509,6 +510,8 @@ public:
 	void RewindGameTime(uint32_t value);
 	/** The clock of the animations, particles and overhead texts. It never goes back at the end of a fight. */
 	uint32_t GetAnimationTime() const { return GameTime + animationTimeOffset; }
+	/** TBC: the last tick was an extra one for a fast walk. The animation clock keeps the speed of the real time. */
+	void SkipAnimationTick() { animationTimeOffset--; }
 
 private:
 	/** reads the challenge rating table */

@@ -836,6 +836,7 @@ void GameScript::SetCursorState(Scriptable* /*Sender*/, Holder<Action> parameter
 
 	Game* game = core->GetGame();
 	game->SetControlStatus(CS_HIDEGUI, active ? BitOp::OR : BitOp::NAND);
+	game->scriptHidesGUI = active;
 	if (active) {
 		core->GetWindowManager()->SetCursorFeedback(WindowManager::MOUSE_NONE);
 	} else {
@@ -2058,6 +2059,7 @@ void GameScript::HideGUI(Scriptable* /*Sender*/, Holder<Action> /*parameters*/)
 {
 	Game* game = core->GetGame();
 	game->SetControlStatus(CS_HIDEGUI, BitOp::OR);
+	game->scriptHidesGUI = true;
 }
 
 void GameScript::LockScroll(Scriptable* /*Sender*/, Holder<Action> /*parameters*/)
@@ -5633,6 +5635,11 @@ void GameScript::StartStore(Scriptable* Sender, Holder<Action> parameters)
 {
 	if (core->GetCurrentStore()) {
 		return;
+	}
+	// The store window opens for the first selected character. Select it now: SetCurrentStore needs it.
+	const Actor* shopper = core->GetFirstSelectedPC(false);
+	if (shopper) {
+		core->GetGame()->SelectPCSingle(shopper->InParty);
 	}
 	core->SetCurrentStore(parameters->resref0Parameter, Sender->GetGlobalID());
 	core->SetEventFlag(EF_OPENSTORE);

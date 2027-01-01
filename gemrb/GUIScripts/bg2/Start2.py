@@ -87,12 +87,20 @@ def OnLoad():
 def MenuFile ():
 	return "BGTSTART" if GameCheck.HasBGTMenu () else "START"
 
+def TrilogyPicture (top):
+	"""bgturn: the menu of Baldur's Gate from the line `top` to its lower edge, as parts for ComposeSprite. The frame is
+	from BGT, the painting in it is our own."""
+	hidden = max (top - 12, 0)
+	return [
+		("BGTMENU", (0, top, 640, 480 - top), (0, 0, 640, 480 - top), None, 1.0),
+		("TBTITLE", (0, hidden, 620, 344 - hidden), (10, 12 + hidden - top, 620, 344 - hidden), None, 1.0)]
+
 def OpenTrilogyMenu ():
 	"""bgturn: the menu of Baldur's Gate in BGT. One screen has all: no menu for one or more players."""
 	import GUIOPTSettings
 	StartWindow = GemRB.LoadWindow (0, MenuFile ())
 	StartWindow.AddAlias ("START2")
-	StartWindow.SetBackground ("BGTMENU")
+	StartWindow.SetBackground (GemRB.ComposeSprite (640, 480, TrilogyPicture (0)))
 	BgturnVersion.AddToMenu (StartWindow, 365)
 
 	# the controls 0, 3 and 2 are the first row, 1, 5 and 4 the second row
@@ -215,9 +223,10 @@ def PlaceTrilogyQuestion (QuitWindow):
 	thus the window shows the menu without its buttons and a field with the frame of a button."""
 	Pos = GemRB.GetView ("START2").GetPos ()
 	QuitWindow.SetPos (Pos[0], Pos[1] + 309)
-	menu = "BGTMENU" if GemRB.GetVar ("oldgame") == 1 else "BGTTOB"
-	QuitWindow.SetBackground (GemRB.ComposeSprite (640, 171, [
-		(menu, (0, 309, 640, 171), (0, 0, 640, 171), None, 1.0),
+	picture = [("BGTTOB", (0, 309, 640, 171), (0, 0, 640, 171), None, 1.0)]
+	if GemRB.GetVar ("oldgame") == 1:
+		picture = TrilogyPicture (309)
+	QuitWindow.SetBackground (GemRB.ComposeSprite (640, 171, picture + [
 		(GemRB.GetSprite ("BGTBTN", -1, 1, 0), None, (218, 67, 206, 66), (20, 10, 20, 10), 1.0)]))
 	QuitWindow.GetControl (0).SetFrame ({ "x": 240, "y": 85, "w": 162, "h": 40 })
 

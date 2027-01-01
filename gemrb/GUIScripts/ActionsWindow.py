@@ -134,8 +134,13 @@ def SetupFormation (btn):
 		Button.SetFlags (IE_GUI_BUTTON_NORMAL, OP_SET)
 		Button.SetSprites ("GUIBTBUT", 0, 0, 1, 2, 3)
 		Button.SetBAM ("FORM%x"%i, 0, 0, -1)
+		# the button still has the tooltip and the keys of the group action
+		Button.SetTooltip ("")
+		SetBarKeys (Button, i)
 		Button.SetVarAssoc ("Value", i)
 		Button.OnPress (lambda: SelectFormationPreset (btn.Value))
+		# a right click here must not open the list again: btn would be a button of the list
+		Button.OnRightPress (None)
 		Button.SetState (IE_GUI_BUTTON_UNPRESSED)
 	return
 
@@ -1329,8 +1334,12 @@ def EmptiedButtonRightPress ():
 	return
 
 def ActionStopPressed ():
+	# In a turn-based fight, Stop acts only on the character who has the turn (docs/RULES.md, B502)
+	tbc = GemRB.GetTurnBasedState ()
+	fighters = [slot["id"] for slot in tbc["order"]] if tbc["active"] else []
 	for i in GemRB.GetSelectedActors():
-		GemRB.ClearActions (i)
+		if i == tbc["turn"] or i not in fighters:
+			GemRB.ClearActions (i)
 	return
 
 def ActionTalkPressed ():

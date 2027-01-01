@@ -77,6 +77,12 @@ def InitJournalWindow (JournalWindow):
 	Button = JournalWindow.GetControl (10)
 	Button.SetText (4627)
 	Button.OnPress (ToggleOrderWindow)
+	# this button is taller than its neighbors: move its label to their line
+	frame = Button.GetFrame ()
+	neighbor = JournalWindow.GetControl (8).GetFrame ()
+	Button.SetFlags (IE_GUI_BUTTON_ALIGN_ANCHOR, OP_OR)
+	# the label is in the center of the area below the anchor, so it moves by half of the anchor
+	Button.SetAnchor (0, 2 * neighbor["y"] + neighbor["h"] - 2 * frame["y"] - frame["h"])
 	Chapter = GemRB.GetGameVar("chapter")
 	if Chapter > 65535:
 		Chapter = 0
@@ -193,6 +199,26 @@ def AddUserEntry (note = None):
 
 	Window.ShowModal (MODAL_SHADOW_GRAY)
 
+def GetTextStart (Text, before, options):
+	"""Returns the start of an entry in a text with a scrollbar. The text area is empty after this.
+
+	before: the texts of the entries before it"""
+
+	# the scrollbar changes the line breaks: this text is longer than the page and always shows it
+	filler = "\n" * 99
+	heights = []
+	for texts in ([filler], [filler] + before):
+		if options:
+			Text.SetOptions (texts)
+		else:
+			Text.Clear ()
+			for text in texts:
+				Text.Append (text)
+		heights.append (Text.GetContentHeight ())
+	Text.SetOptions ([])
+	Text.Clear ()
+	return heights[1] - heights[0]
+
 def UpdateLogWindow (JournalWindow):
 	global Order, Section
 
@@ -210,16 +236,18 @@ def UpdateLogWindow (JournalWindow):
 
 	Text = JournalWindow.GetControl (1)
 	JournalWindow.SetEventProxy (Text)
-	Text.SetFlags (IE_GUI_TEXTAREA_AUTOSCROLL)
 
 	Text.SetOptions ([])
 	Text.Clear ()
 	EntryList = []
+	Newest = None
 	for i in range (GemRB.GetJournalSize (Chapter, Section)):
 		je = GemRB.GetJournalEntry (Chapter, i, Section)
 		if je == None:
 			continue
 		EntryList.append(je)
+		if Newest is None or je["GameTime"] >= Newest["GameTime"]:
+			Newest = je
 	#sorting method
 	Label = JournalWindow.GetControl (0x1000000a)
 	if Order:
@@ -244,9 +272,12 @@ def UpdateLogWindow (JournalWindow):
 	# only the personal and player journal sections used a different title color
 	if Section == 4:
 		Color = "003d00"
-	Notes = []
+	Texts = []
+	NewestIndex = 0
 	for i in range(len(EntryList)):
 		je = EntryList[i]
+		if je is Newest:
+			NewestIndex = i
 		entryTime = GetGameTime (je['GameTime'])
 
 		# user notes use date as the title
@@ -254,8 +285,6 @@ def UpdateLogWindow (JournalWindow):
 			JournalTitle = "\n[color=003d00]" + entryTime + "[/color]\n"
 			# a bracket that the player typed does not start a tag
 			JournalText = GemRB.GetString (je['Text']).rstrip().replace ("[", "\\[") + "\n"
-			Notes.append (JournalTitle + JournalText)
-			continue
 		else:
 			# each journal entry consists of the title and description
 			# but the game displays the entry date between the two
@@ -267,17 +296,21 @@ def UpdateLogWindow (JournalWindow):
 			else:
 				JournalText = "\n" + je2[1].rstrip() + "\n"
 
-		Text.Append (JournalTitle + JournalText)
+		Texts.append (JournalTitle + JournalText)
 
-	if Notes:
+	Start = GetTextStart (Text, Texts[:NewestIndex], Section == 0)
+	if Section != 0:
+		for entry in Texts:
+			Text.Append (entry)
+	elif Texts:
 		# a click on a note opens it
 		Text.SetColor (ColorBlackish, TA_COLOR_OPTIONS)
 		Text.SetColor (ColorBlackish, TA_COLOR_SELECTED)
 		Text.SetColor ({'r' : 0x80, 'g' : 0, 'b' : 0, 'a' : 255}, TA_COLOR_HOVER)
-		Text.SetOptions (Notes, "JournalNote", -1)
+		Text.SetOptions (Texts, "JournalNote", -1)
 		Text.OnSelect (lambda: AddUserEntry (EntryList[GemRB.GetVar ("JournalNote")]))
-		# show the newest note
-		Text.ScrollTo (0, -0x7fff)
+	# show the start of the newest entry
+	Text.ScrollTo (0, -Start)
 	return
 
 ToggleJournalWindow = GUICommonWindows.CreateTopWinLoader(2, "GUIJRNL", GUICommonWindows.ToggleWindow, InitJournalWindow, None, True)
