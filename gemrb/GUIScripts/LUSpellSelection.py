@@ -539,8 +539,7 @@ def ShowKnownSpells ():
 	# show which spells are selected
 	ShowSelectedSpells ()
 
-	GemRB.SetToken("number", str(SpellsSelectPointsLeft[SpellLevel]))
-	SpellsTextArea.SetText(17253)
+	SpellsTextArea.SetText (Spellbook.GetMemorizeText (SpellsSelectPointsLeft[SpellLevel]))
 
 	if SpellsPickButton == None:
 		# no recommendations at all

@@ -100,8 +100,7 @@ def OpenBook ():
 	Title = SpellsWindow.GetControl (0x10000000)
 	if Title:
 		Title.SetText (17189 if spellType == IE_SPELL_TYPE_WIZARD else 17224)
-	GemRB.SetToken ("number", str(SpellsToSelect (spellType, level)))
-	SpellsWindow.GetControl (27).SetText (17253)
+	SpellsWindow.GetControl (27).SetText (Spellbook.GetMemorizeText (SpellsToSelect (spellType, level)))
 
 	extraCount = GemRB.GetKnownSpellsCount (MyChar, spellType, level) - BUTTON_COUNT
 	extraRows = max (0, GUICommon.ceildiv (extraCount, BUTTONS_IN_ROW))
