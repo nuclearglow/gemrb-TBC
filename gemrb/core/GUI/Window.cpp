@@ -370,7 +370,8 @@ void Window::DispatchMouseMotion(View* target, const MouseEvent& me)
 		// tracking will eat this event
 		if (me.buttonStates) {
 			trackingView->MouseDrag(me);
-			if (trackingView == target && drag == nullptr) {
+			// bgturn: a fast mouse can leave a slot in one step. The slot must still give its item.
+			if ((trackingView == target || trackingView->IsDragSource()) && drag == nullptr) {
 				drag = trackingView->DragOperation();
 			}
 		} else {

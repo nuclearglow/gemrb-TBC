@@ -288,6 +288,8 @@ bool Control::OnMouseUp(const MouseEvent& me, unsigned short mod)
 
 bool Control::OnMouseDown(const MouseEvent& me, unsigned short mod)
 {
+	// bgturn: the timer of the last drag is still there. It would stop the next drag from this control.
+	if (actionTimer && !actionTimer->IsRunning()) ClearActionTimer();
 	ControlActionKey key(Click, mod, me.button, me.repeats);
 	if (repeatDelay && SupportsAction(key)) {
 		StartActionTimer(actions[key]);

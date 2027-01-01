@@ -141,6 +141,7 @@ public:
 	bool IsFocused() const;
 
 	bool TracksMouseDown() const override { return bool(actionTimer); }
+	bool IsDragSource() const override { return actions.count(ActionKey(Action::DragDropCreate)); }
 
 	UniqueDragOp DragOperation() override;
 	bool AcceptsDragOperation(const DragOp&) const override;

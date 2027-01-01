@@ -227,6 +227,8 @@ public:
 	virtual void DidUnFocus() {}
 
 	virtual bool TracksMouseDown() const { return false; }
+	// bgturn: true if a drag from this view takes something, for example an item
+	virtual bool IsDragSource() const { return false; }
 
 	virtual UniqueDragOp DragOperation() { return nullptr; }
 	virtual bool AcceptsDragOperation(const DragOp&) const { return false; }
