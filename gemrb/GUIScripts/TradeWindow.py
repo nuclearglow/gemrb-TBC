@@ -969,6 +969,9 @@ class TradeWindow:
 		self.Keep ()
 		GemRB.GameSelectPCSingle (pc)
 		self.Close ()
+		if not GemRB.GetView ("WINSHOP"):
+			# only the window "buy and sell" shows a bag
+			GUISTORE.OpenShopBelow ()
 		# a new character closes the open bag: tell the store window before the bag opens
 		GUISTORE.GetPC ()
 		GemRB.LoadRighthandStore (item["ItemResRef"])

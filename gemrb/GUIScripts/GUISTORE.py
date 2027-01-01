@@ -314,6 +314,17 @@ def OpenStoreWindow ():
 		TradeWindow.Open (store_buttons[0])
 	return
 
+def OpenShopBelow ():
+	"""bgturn: the classic window "buy and sell", without the trade window over it"""
+	global Ready
+
+	# this also sets Action and shows the button as selected
+	index = Store['StoreButtons'].index (0)
+	Buttons[index].SetVarAssoc ("Action", index)
+	Ready = False
+	store_funcs[0] ()
+	Ready = True
+
 def SetupBorders (btn, selected = False):
 		UnusableColor = {'r' : 255, 'g' : 128, 'b' : 128, 'a' : 64}
 		DisabledColor = {'r': 61, 'g': 47, 'b': 24, 'a': 100}
