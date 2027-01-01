@@ -13571,6 +13571,14 @@ Optionally sets the used ability.\n\
 **See also:** [GetEquippedQuickSlot](GetEquippedQuickSlot.md), [SetupQuickItemSlot](SetupQuickItemSlot.md)\n\
 ");
 
+// Turn-based fight: tell why the actor cannot change the weapon now (docs/RULES.md, F110)
+static void TBCShowWeaponProblem(const Actor* actor)
+{
+	bool ownTurn = actor == core->tbcManager.currentTurnBasedActor && !core->tbcManager.FreeAttackRuns();
+	String msg = ownTurn ? Translate(1022, actor->GetShortName()) : Translate(1023, actor->GetShortName());
+	displaymsg->DisplayString(std::move(msg), GUIColors::WHITE, nullptr);
+}
+
 static PyObject* GemRB_SetEquippedQuickSlot(PyObject* /*self*/, PyObject* args)
 {
 	int slot;
@@ -13590,9 +13598,7 @@ static PyObject* GemRB_SetEquippedQuickSlot(PyObject* /*self*/, PyObject* args)
 
 	// turn-based fight: SetEquippedQuickSlot pays for the different weapon
 	if (TBCInFight(actor) && !actor->IsQuickSlotEquipped(slot) && !core->tbcManager.CanChangeWeapon(actor)) {
-		bool ownTurn = actor == core->tbcManager.currentTurnBasedActor && !core->tbcManager.FreeAttackRuns();
-		String msg = ownTurn ? Translate(1022, actor->GetShortName()) : Translate(1023, actor->GetShortName());
-		displaymsg->DisplayString(std::move(msg), GUIColors::WHITE, nullptr);
+		TBCShowWeaponProblem(actor);
 		Py_RETURN_NONE;
 	}
 
@@ -13709,7 +13715,8 @@ PyDoc_STRVAR(GemRB_SetEquippedAmmunition__doc,
 **Prototype:** GemRB.SetEquippedAmmunition (globalID, Slot)\n\
 \n\
 **Description:** Equips the ammunition in a quiver slot. The item does not\n\
-move, so this is not a change of the inventory.\n\
+move, so this is not a change of the inventory. If this needs a different\n\
+weapon, a turn-based fight has the same cost as SetEquippedQuickSlot.\n\
 \n\
 **Parameters:**\n\
   * globalID - party ID or global ID of the actor to use\n\
@@ -13736,9 +13743,9 @@ static PyObject* GemRB_SetEquippedAmmunition(PyObject* /*self*/, PyObject* args)
 	if (core->QuerySlotEffects(slot) != SLOT_EFFECT_MISSILE || !actor->inventory.GetSlotItem(slot)) {
 		Py_RETURN_NONE;
 	}
-	actor->inventory.EquipItem(slot);
-	actor->RefreshEffects();
-	actor->ReinitQuickSlots();
+	if (!actor->SetEquippedAmmunition(slot)) {
+		TBCShowWeaponProblem(actor);
+	}
 	core->SetEventFlag(EF_SELECTION);
 	Py_RETURN_NONE;
 }

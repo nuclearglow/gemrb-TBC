@@ -1087,6 +1087,9 @@ public:
 	int GetQuickSlot(int slot) const;
 	/* Sets equipped Quick slot, if header is -1, then use the current one */
 	HCStrings SetEquippedQuickSlot(int slot, int header);
+	/* uses the ammunition of this quiver slot. Returns false if this needs a different weapon and the actor cannot
+	change the weapon now */
+	bool SetEquippedAmmunition(int slot);
 	/* the weapon of this quick weapon slot is in the hand of the actor */
 	bool IsQuickSlotEquipped(int slot) const;
 	/* logs the new weapon of a party member, if it is not oldWeapon */

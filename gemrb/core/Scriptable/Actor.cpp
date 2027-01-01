@@ -11064,6 +11064,30 @@ HCStrings Actor::SetEquippedQuickSlot(int slot, int header)
 	return HCStrings::MagicWeapon;
 }
 
+bool Actor::SetEquippedAmmunition(int slot)
+{
+	int weaponSlot;
+	const CREItem* oldWeapon = inventory.GetUsedWeapon(false, weaponSlot);
+	int launcherSlot = inventory.FindSlotRangedWeapon(slot);
+	bool otherWeapon = launcherSlot != Inventory::GetFistSlot() && launcherSlot != weaponSlot;
+	if (otherWeapon && core->IsTurnBased() && InInitiativeList()) {
+		if (!core->tbcManager.CanChangeWeapon(this)) {
+			return false;
+		}
+		// The queued attack uses the old weapon. A spell in progress stays.
+		if (!CastingSpell) {
+			ClearPath();
+			ReleaseCurrentAction();
+		}
+	}
+	inventory.EquipItem(slot);
+	WeaponChanged(oldWeapon);
+	RefreshEffects();
+	ReinitQuickSlots();
+	LogWeaponChange(oldWeapon);
+	return true;
+}
+
 bool Actor::IsQuickSlotEquipped(int slot) const
 {
 	int itemSlot = slot + Inventory::GetWeaponSlot();
