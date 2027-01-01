@@ -2110,6 +2110,7 @@ void TurnBasedCombatManager::resetTurnBased()
 	joinedInRound.clear();
 	timeStop = TimeStopState();
 	initiativeRolls.clear();
+	criedInFight.clear();
 	ReleaseSearch();
 	Tactics::Reset();
 	if (GameControl* control = core->GetGameControl()) control->ReleaseTurnCamera();
@@ -2222,6 +2223,7 @@ void TurnBasedCombatManager::UpdateKeptRolls()
 	uint32_t roundTicks = core->Time.defaultTicksPerSec * core->Time.round_sec;
 	if (!enemyLives || now - enemySeenTime >= roundTicks) {
 		initiativeRolls.clear();
+		criedInFight.clear();
 	}
 }
 
@@ -2855,10 +2857,12 @@ void TurnBasedCombatManager::ToggleTurnBased()
 		KeepSpentActions();
 		// The fight can go on: keep the turn order (docs/RULES.md, F218)
 		auto rolls = std::move(initiativeRolls);
+		auto cried = std::move(criedInFight);
 		const TimeStopState stopped = std::move(timeStop);
 		int turns = stopped.turnsLeft + (stopped.started && currentTurnBasedActor ? 1 : 0);
 		resetTurnBased();
 		initiativeRolls = std::move(rolls);
+		criedInFight = std::move(cried);
 		if (stopped.casterID) {
 			// The turns that are left continue in real time (B244)
 			Game* game = core->GetGame();

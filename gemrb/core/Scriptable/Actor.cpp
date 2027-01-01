@@ -4077,7 +4077,12 @@ void Actor::PlayWarCry(int range) const
 	if (!CFGCache.warCries) return;
 	if (Modified[IE_STATE_ID] & STATE_SILENCED) return;
 
+	// An enemy says its battle line one time in a turn-based fight (docs/RULES.md, B598). A sound without a line repeats.
+	std::set<ieDword>& cried = core->tbcManager.criedInFight;
+	if (core->IsTurnBased() && cried.count(GetGlobalID())) return;
+
 	bool found = VerbalConstant(Verbal::BattleCry, range, DS_CIRCLE);
+	if (found && core->IsTurnBasedEnabled() && Modified[IE_EA] >= EA_EVILCUTOFF) cried.insert(GetGlobalID());
 	// for monsters also try their 2da/ini file sounds
 	if (!found && !InParty) {
 		ResRef sound;

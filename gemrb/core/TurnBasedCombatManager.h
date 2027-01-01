@@ -221,6 +221,8 @@ public:
 	bool IsIdleUnconscious(const Actor* actor) const;
 	// Enemies that were awake in a fight. One of them that sleeps was knocked out (docs/RULES.md, B25).
 	std::set<ieDword> awakeInFight;
+	// Global IDs of the enemies that said their battle line in this fight (docs/RULES.md, B598)
+	std::set<ieDword> criedInFight;
 
 	// -------------------------------------------------------------------------
 	// Search for the party (docs/RULES.md, B109)
