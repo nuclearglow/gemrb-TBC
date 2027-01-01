@@ -21,7 +21,7 @@ FIGHTER_MAGE_CLERIC     1                 0                 2
 CLERIC_RANGER           1                 0                 2
 BARBARIAN               1                 0                 2
 SORCERER                0                 0                 4
-MONK                    1                 3                 2
+MONK                    1                 3                 3
 
 # table listing bonuses:
 # - who gets full wspatck.2da APR bonuses
