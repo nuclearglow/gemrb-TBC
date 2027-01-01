@@ -126,6 +126,7 @@ The configuration "Language=<language>" selects the file.
 @1129 = ~notices an invisible creature.~
 @1130 = ~notices an invisible creature: Save vs Spell {0}, needs {1}.~
 @1131 = ~sees that this weapon does nothing to {0}.~
+@1132 = ~The hit destroys a mirror image.~
 
 // Short texts above the head of a character
 @1140 = ~Can't act here!~

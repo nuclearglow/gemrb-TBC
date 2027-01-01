@@ -4988,6 +4988,9 @@ int Actor::Damage(int damage, int damagetype, Scriptable* hitter, int modtype, i
 				fxqueue.DecreaseParam1OfEffect(fx_mirrorimage_ref, 1);
 				Modified[IE_MIRRORIMAGES]--;
 				damage = 0;
+				if (core->IsTurnBased() && !(specialFlags & DamageFlags::NoFeedback) && core->HasFeedback(FT_STATES) && !core->GetGameControl()->InDialog()) {
+					displaymsg->DisplayStringName(Translate(1132), GUIColors::WHITE, this);
+				}
 			}
 		}
 	}
@@ -5206,7 +5209,7 @@ int Actor::Damage(int damage, int damagetype, Scriptable* hitter, int modtype, i
 		}
 	}
 
-	if (core->IsTurnBased() && !core->HasFeature(GFFlags::ONSCREEN_TEXT)) {
+	if (core->IsTurnBased() && damage != 0 && !core->HasFeature(GFFlags::ONSCREEN_TEXT)) {
 		String text = fmt::format(u"-{}", damage);
 		overHead.SetText(std::move(text), true, true, Color(255, 255, 255, 255));
 	}
