@@ -1436,6 +1436,7 @@ WorldMap* Interface::GetWorldMap() const
 
 WorldMap* Interface::GetWorldMap(const ResRef& area) const
 {
+	if (!worldmap) return nullptr;
 	size_t index = worldmap->FindAndSetCurrentMap(area);
 	return worldmap->GetWorldMap(index);
 }

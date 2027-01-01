@@ -731,6 +731,8 @@ Map* Game::GetMap(const ResRef& areaName, bool change)
 void Game::UpdateWorldMapArea(const Map* oldArea)
 {
 	const WorldMap* worldmap = core->GetWorldMap();
+	// a game without a world map, as in the unit tests
+	if (!worldmap) return;
 	if (worldmap->GetArea(CurrentArea)) {
 		WorldMapArea = CurrentArea;
 		return;
