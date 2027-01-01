@@ -593,6 +593,10 @@ bool Window::DispatchEvent(const Event& event)
 			if (event.type == Event::MouseDown && event.mouse.button == GEM_MB_MENU) {
 				reset = true;
 			}
+			// each click stops the text input
+			if ((event.type == Event::MouseDown || event.type == Event::TouchDown) && focusView && !focusView->CanUnlockFocus()) {
+				focusView->DidFocus();
+			}
 			if (target == NULL) {
 				target = this;
 				if (reset) core->ResetActionBar();

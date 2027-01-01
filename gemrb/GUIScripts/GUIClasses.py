@@ -182,6 +182,11 @@ class GView:
 		frame = _ExtractFrame(args[0:4])
 		return self.CreateSubview(control, IE_GUI_SLIDER, frame, args[4:])
 
+	def CreateTextEdit(self, control, *args):
+		"""bgturn: x, y, w, h, font, number of characters, text x, text y"""
+		frame = _ExtractFrame(args[0:4])
+		return self.CreateSubview(control, IE_GUI_EDIT, frame, args[4:])
+
 	def CreateScrollBar(self, control, frame, bam=None):
 		view = CreateView (control, IE_GUI_SCROLLBAR, frame, CreateScrollbarARGs(bam))
 		return self.AddSubview (view)
@@ -326,6 +331,10 @@ class GTextEdit(GControl):
 
 	def OnCancel(self, handler):
 		self.SetAction(handler, IE_ACT_CUSTOM + 1)
+
+	def OnCursor(self, handler):
+		"""bgturn: a click or a cursor key, with IE_GUI_TEXTEDIT_CURSOR_AT_END"""
+		self.SetAction(handler, IE_ACT_CUSTOM + 2)
 
 class GScrollBar(GControl, Scrollable):
 	def SetVarAssoc(self, varname, val, rangeMin = 0, rangeMax = None):

@@ -60,12 +60,15 @@ public:
 		// !!! Keep these synchronized with GUIDefines.py !!!
 		static const Control::Action Change = Control::ValueChange; // text change event (keyboard, etc)
 		static const Control::Action Done = ACTION_CUSTOM(0);
+		static const Control::Action Cursor = ACTION_CUSTOM(2); // a click or a cursor key, with CursorAtEnd
 	};
 
 	enum TextEditFlags {
 		// !!! Keep these synchronized with GUIDefines.py !!!
 		Alpha = 1, // TextEdit accepts alpha input
-		Numeric = 2 // TextEdit accepts numeric input
+		Numeric = 2, // TextEdit accepts numeric input
+		KeepFocus = 4, // a click on a different control does not take the keyboard away
+		CursorAtEnd = 8 // a click or a cursor key does not move the cursor away from the end of the text
 	};
 
 	TextEdit(const Region& frame, unsigned short maxLength, Point p);
@@ -75,6 +78,8 @@ public:
 
 	// these all forward to the underlying TextContainer
 	void SetFont(Holder<Font> f);
+	/** Sets the color of the next text, see SetText */
+	void SetColor(const Color& color);
 
 	/** Sets the Text of the current control */
 	void SetText(String string) override;
@@ -91,6 +96,7 @@ public:
 	void SetBackground(const ResRef& bg, TextEditBG type);
 	void SetBackground(TextEditBG type);
 
+	bool CanUnlockFocus() const override { return (Flags() & KeepFocus) == 0; }
 	void DidFocus() override { textContainer.DidFocus(); }
 	void DidUnFocus() override { textContainer.DidUnFocus(); }
 };

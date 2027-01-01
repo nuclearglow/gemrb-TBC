@@ -1323,6 +1323,9 @@ static PyObject* GemRB_Control_SetColor(PyObject* self, PyObject* args)
 	} else if (ctrl->ControlType == IE_GUI_TEXTAREA) {
 		TextArea* textArea = GetView<TextArea>(self);
 		textArea->SetColor(color, colorType);
+	} else if (ctrl->ControlType == IE_GUI_EDIT) {
+		TextEdit* edit = GetView<TextEdit>(self);
+		edit->SetColor(color);
 	}
 
 	Py_RETURN_NONE;
@@ -2175,6 +2178,20 @@ static PyObject* GemRB_CreateView(PyObject* /*self*/, PyObject* args)
 
 				lbl->SetAlignment(alignment);
 				view = lbl;
+			}
+			break;
+		case IE_GUI_EDIT:
+			{
+				// bgturn: a text field for a window without a CHU file
+				PyObject* font;
+				unsigned short maxLength;
+				int x;
+				int y;
+				PARSE_ARGS(constructArgs, "OHii", &font, &maxLength, &x, &y);
+
+				TextEdit* edit = new TextEdit(rgn, maxLength, Point(x, y));
+				edit->SetFont(core->GetFont(ResRefFromPy(font)));
+				view = edit;
 			}
 			break;
 		case IE_GUI_SLIDER:

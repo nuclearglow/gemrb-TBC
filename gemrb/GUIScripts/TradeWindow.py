@@ -1207,7 +1207,19 @@ class TradeWindow:
 				button.SetState (IE_GUI_BUTTON_SELECTED if i == index else IE_GUI_BUTTON_ENABLED)
 		GUISTORE.store_funcs[action] ()
 
+	def IsMarked (self):
+		"""Tells if an item is marked, here or on the other screen"""
+		return bool (self.buy or self.sell or any (buy or sell for _, buy, sell, _, _ in Saved.values ()))
+
 	def Done (self):
+		"""Ends the visit. Marks are lost then: the player must confirm this"""
+		self.PutBack ()
+		if self.IsMarked ():
+			self.popup = CloseWindow (self)
+		else:
+			self.End ()
+
+	def End (self):
 		self.Close ()
 		GUISTORE.CloseStoreWindow ()
 
@@ -1381,8 +1393,57 @@ class IdentifyWindow (TradeWindow):
 
 SCREENS = { 0 : TradeWindow, 1 : IdentifyWindow }
 
+def MakePopup (number, alias, w, h):
+	"""An empty window above the trade window, with a dark panel and a strip for buttons"""
+	W = GemRB.GetSystemVariable (SV_WIDTH)
+	H = GemRB.GetSystemVariable (SV_HEIGHT)
+	window = GemRB.CreateView (number, IE_GUI_WINDOW, { 'x' : (W - w) // 2, 'y' : (H - h) // 2, 'w' : w, 'h' : h })
+	window.AddAlias (alias)
+	window.SetFlags (WF_BORDERLESS | WF_ALPHA_CHANNEL, OP_OR)
+	parts = [Frame ("GMPWMSG8", (300, 12, 190, 70), (0, 0, w, h), (40, 20, 40, 20))]
+	for i, alpha in enumerate ((255, 160, 80)):
+		parts += Border (i, i, w - 2 * i, h - 2 * i, 170, 140, 90, alpha)
+	parts.append (Loot.Panel (12, 12, w - 24, h - 68))
+	window.SetBackground (GemRB.ComposeSprite (w, h, parts))
+	return window
+
+class CloseWindow:
+	"""The question before the store closes and the marks are lost"""
+	def __init__ (self, trade):
+		self.trade = trade
+		self.front = {}
+		w, h = 340, 172
+		self.Window = Window = MakePopup (902, "WIN_TRADE_CLOSE", w, h)
+		title = self.AddLabel (Window, (0, 27, w, 22), "STONESML", CENTER)
+		title.SetColor (Loot.YELLOW)
+		title.SetText (T (6532))
+		text = self.AddLabel (Window, (28, 53, w - 56, 48), "NORMAL", IE_FONT_ALIGN_CENTER | IE_FONT_ALIGN_MIDDLE)
+		text.SetColor (Loot.LIGHT)
+		text.SetText (T (6533))
+		self.TextButton (Window, (w // 2 - 124, h - 48, 116, 36), T (204), lambda: self.Confirm ())[0].MakeDefault ()
+		self.TextButton (Window, (w // 2 + 8, h - 48, 116, 36), T (203), lambda: self.Close ())[0].MakeEscape ()
+		Window.ShowModal (MODAL_SHADOW_GRAY)
+
+	NewID = TradeWindow.NewID
+	InFront = Loot.LootWindow.InFront
+	AddButton = Loot.LootWindow.AddButton
+	AddLabel = Loot.LootWindow.AddLabel
+	TextButton = TradeWindow.TextButton
+
+	def Confirm (self):
+		self.Close ()
+		self.trade.End ()
+
+	def Close (self):
+		if self.Window:
+			window = self.Window
+			self.Window = None
+			self.trade.popup = None
+			window.Close ()
+
 class AmountWindow:
-	"""How many of a stack: a slider, a button for one step on each side and three arrows (none, half, all)"""
+	"""How many of a stack: a slider, a button for one step on each side, three arrows (none, half, all)
+	and a field for the number"""
 	def __init__ (self, trade, slot, name, number, most, change, base, buying, confirm):
 		self.trade = trade
 		self.most = most
@@ -1394,16 +1455,7 @@ class AmountWindow:
 		self.front = {}
 
 		w, h = 256, 267 # the same space on all sides of the content
-		W = GemRB.GetSystemVariable (SV_WIDTH)
-		H = GemRB.GetSystemVariable (SV_HEIGHT)
-		self.Window = Window = GemRB.CreateView (901, IE_GUI_WINDOW, { 'x' : (W - w) // 2, 'y' : (H - h) // 2, 'w' : w, 'h' : h })
-		Window.AddAlias ("WIN_AMOUNT")
-		Window.SetFlags (WF_BORDERLESS | WF_ALPHA_CHANNEL, OP_OR)
-		parts = [Frame ("GMPWMSG8", (300, 12, 190, 70), (0, 0, w, h), (40, 20, 40, 20))]
-		for i, alpha in enumerate ((255, 160, 80)):
-			parts += Border (i, i, w - 2 * i, h - 2 * i, 170, 140, 90, alpha)
-		parts.append (Loot.Panel (12, 12, w - 24, h - 68))
-		Window.SetBackground (GemRB.ComposeSprite (w, h, parts))
+		self.Window = Window = MakePopup (901, "WIN_AMOUNT", w, h)
 
 		title = self.AddLabel (Window, (0, 27, w, 22), "STONESML", CENTER)
 		title.SetColor (Loot.YELLOW)
@@ -1439,19 +1491,62 @@ class AmountWindow:
 			button = self.AddButton (Window, (bx, 121, 24, 16))
 			button.OnPress (lambda _, step = step: self.Step (step))
 			self.steps.append ((step, button))
-		self.count = self.AddLabel (Window, (16, 181, w - 32, 20), "STONESML", CENTER)
+		self.MakeField (w, 177)
 
 		self.ok, self.okState = self.TextButton (Window, (22, h - 48, 100, 36), T (208), lambda: self.Confirm ())
+		self.ok.MakeDefault ()
 		cancel = self.TextButton (Window, (w - 122, h - 48, 100, 36), T (203), lambda: self.Close ())[0]
 		cancel.MakeEscape ()
 		self.Update ()
 		Window.ShowModal (MODAL_SHADOW_GRAY)
+		self.field.Focus ()
 
 	NewID = TradeWindow.NewID
 	InFront = Loot.LootWindow.InFront
 	AddButton = Loot.LootWindow.AddButton
 	AddLabel = Loot.LootWindow.AddLabel
 	TextButton = TradeWindow.TextButton
+
+	def MakeField (self, w, y):
+		"""The number in a field and the text around it"""
+		before, after = T (6530, "\n", self.most).split ("\n")
+		widths = [GemRB.GetTextWidth (text, "STONESML") for text in (before, "0" * len (str (self.most)), after)]
+		widths[1] += 20
+		x = (w - sum (widths)) // 2
+		self.texts = []
+		for text, left, width in ((before, x, widths[0]), (after, x + widths[0] + widths[1], widths[2])):
+			label = self.AddLabel (self.Window, (left, y, width + 4, 22), "STONESML", LEFT)
+			label.SetText (text)
+			self.texts.append (label)
+		x += widths[0]
+		box = self.AddButton (self.Window, (x, y, widths[1], 22))
+		box.SetBackground (Loot.NotePicture (widths[1], 22, 200))
+		# twice the digits: the first digit that the player types comes behind the old number and replaces it
+		self.field = self.InFront (self.Window, self.Window.CreateTextEdit (self.NewID (), x, y, widths[1], 22, "STONESML", 2 * len (str (self.most)), 7, 3))
+		self.field.SetFlags (IE_GUI_TEXTEDIT_NUMERIC | IE_GUI_TEXTEDIT_KEEP_FOCUS | IE_GUI_TEXTEDIT_CURSOR_AT_END, OP_SET)
+		self.field.OnChange (lambda: self.Type ())
+		self.field.OnCursor (lambda: self.Restart ())
+		self.shown = None # the number and the color of the field
+
+	def Restart (self):
+		"""The next digit starts a new number"""
+		self.fresh = True
+
+	def Type (self):
+		"""The player changed the text of the field"""
+		text = self.field.QueryText ()
+		digits = "".join (c for c in text if c in "0123456789")
+		old = self.shown[0]
+		if digits == old: # a letter or a space has no effect
+			if text != digits:
+				self.field.SetText (digits)
+			return
+		if self.fresh and len (digits) > len (old):
+			digits = digits[len (old):]
+		self.fresh = False
+		self.value = min (self.most, int (digits or 0))
+		self.ShowPosition ()
+		self.Update (digits)
 
 	def Position (self):
 		return round (self.value * (self.positions - 1) / self.most)
@@ -1465,11 +1560,15 @@ class AmountWindow:
 
 	def Set (self, value):
 		self.value = value
-		GemRB.SetVar ("TradeCount", self.Position ())
-		self.slider.SetVarAssoc ("TradeCount", 1)
+		self.ShowPosition ()
 		self.Update ()
 
-	def Update (self):
+	def ShowPosition (self):
+		GemRB.SetVar ("TradeCount", self.Position ())
+		self.slider.SetVarAssoc ("TradeCount", 1)
+
+	def Update (self, typed = None):
+		"""typed: the digits that the player typed. None: the next digit starts a new number"""
 		# the gold does not show: a red number tells that the party cannot pay
 		poor = self.buying and self.base + self.change (self.value) < 0
 		for value, button in self.arrows:
@@ -1478,8 +1577,17 @@ class AmountWindow:
 			enabled = self.value > 0 if step < 0 else self.value < self.most
 			button.SetBackground (StepPicture (step > 0, enabled))
 			button.SetDisabled (not enabled)
-		self.count.SetText (T (6530, self.value, self.most))
-		self.count.SetColor (Loot.RED if poor else Loot.YELLOW)
+		if typed is None:
+			self.Restart ()
+		color = Loot.RED if poor else Loot.YELLOW
+		for label in self.texts:
+			label.SetColor (color)
+		# an empty field stays empty
+		text = "" if typed == "" else str (self.value)
+		if (text, poor) != self.shown or text != self.field.QueryText ():
+			self.shown = (text, poor)
+			self.field.SetColor (color)
+			self.field.SetText (text)
 		self.okState (False, not poor)
 
 	def Confirm (self):

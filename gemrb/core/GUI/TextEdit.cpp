@@ -49,12 +49,32 @@ void TextEdit::SetFont(Holder<Font> f)
 	textContainer.SetFont(std::move(f));
 }
 
+void TextEdit::SetColor(const Color& color)
+{
+	textContainer.SetColors(color, ColorBlack);
+}
+
 /** Key Press Event */
 bool TextEdit::OnKeyPress(const KeyboardEvent& key, unsigned short mod)
 {
 	if (key.keycode == GEM_RETURN) {
 		PerformAction(Action::Done);
 		return true;
+	}
+
+	if (Flags() & CursorAtEnd) {
+		switch (key.keycode) {
+			case GEM_HOME:
+			case GEM_END:
+			case GEM_LEFT:
+			case GEM_RIGHT:
+			case GEM_UP:
+			case GEM_DOWN:
+				PerformAction(Action::Cursor);
+				return true;
+			default:
+				break;
+		}
 	}
 
 	// textContainer.OnKeyPress only handles deletion and navigation
@@ -69,7 +89,12 @@ bool TextEdit::OnKeyPress(const KeyboardEvent& key, unsigned short mod)
 
 bool TextEdit::OnMouseDown(const MouseEvent& me, unsigned short mod)
 {
-	return textContainer.OnMouseDown(me, mod);
+	const bool handled = textContainer.OnMouseDown(me, mod);
+	if (Flags() & CursorAtEnd) {
+		textContainer.CursorEnd();
+		PerformAction(Action::Cursor);
+	}
+	return handled;
 }
 
 void TextEdit::OnTextInput(const TextEvent& te)
