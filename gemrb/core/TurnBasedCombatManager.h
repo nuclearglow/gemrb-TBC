@@ -116,6 +116,9 @@ public:
 	Actor* currentTurnBasedActorOld = nullptr; // Saved actor for opportunity attacks
 	// The Old fields hold a turn. It stays true when the saved actor dies or is removed (B59).
 	bool currentTurnBasedSaved = false;
+	// The actor with the turn was deleted. The turn ends at the next update, which waits for the end of a dialog.
+	// Until then currentTurnBasedSlot is the slot after the deleted one (B577).
+	bool turnActorGone = false;
 	// A free attack (attack of opportunity) runs: the Old fields hold the turn of the actor that moves
 	bool FreeAttackRuns() const { return currentTurnBasedSaved; }
 	// A free attack starts or runs. The target can be dead: then there is no opportunity (B288).
@@ -379,13 +382,13 @@ public:
 	// (e.g. the environment phase), so the frozen-time abstraction stays in effect.
 	bool IsTurnBased() const
 	{
-		return turnBasedEnable && !cutscenePlays && (currentTurnBasedActor != nullptr || timeTurnBased < timeTurnBasedNeed);
+		return turnBasedEnable && !cutscenePlays && (currentTurnBasedActor != nullptr || turnActorGone || timeTurnBased < timeTurnBasedNeed);
 	}
 
 	// The environment phase: no actor has the turn, and the clock runs to the end of the round.
 	bool InEnvironmentPhase() const
 	{
-		return turnBasedEnable && !cutscenePlays && currentTurnBasedActor == nullptr && timeTurnBased < timeTurnBasedNeed;
+		return turnBasedEnable && !cutscenePlays && currentTurnBasedActor == nullptr && !turnActorGone && timeTurnBased < timeTurnBasedNeed;
 	}
 
 	// The option "Movement speed": 1 to 4 while an enemy walks in its turn, else 1.
@@ -532,6 +535,8 @@ public:
 
 	// End current actor's turn
 	void EndTurn();
+	// Continue after the turn of the current actor. The actor can be deleted (turnActorGone).
+	void FinishTurn();
 	// Give the turn to the creature in the current slot, or to the next slot that can have a turn
 	void NextTurn();
 

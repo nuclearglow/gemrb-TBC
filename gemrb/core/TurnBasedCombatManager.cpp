@@ -660,7 +660,7 @@ bool TurnBasedCombatManager::PartySearched() const
 
 bool TurnBasedCombatManager::RoundComplete() const
 {
-	return roundTurnBased && !currentTurnBasedActor && timeTurnBased >= timeTurnBasedNeed;
+	return roundTurnBased && !currentTurnBasedActor && !turnActorGone && timeTurnBased >= timeTurnBasedNeed;
 }
 
 bool TurnBasedCombatManager::SearchContinues(bool enemyPresent)
@@ -1067,7 +1067,11 @@ void TurnBasedCombatManager::EndTurn()
 	    VolleyRuns(currentTurnBasedActor)) {
 		return;
 	}
+	FinishTurn();
+}
 
+void TurnBasedCombatManager::FinishTurn()
+{
 	RestoreOpportunist();
 
 	// currentTurnBasedActorOld is a raw Actor* held across frames while the opportunist
@@ -1079,10 +1083,10 @@ void TurnBasedCombatManager::EndTurn()
 				if (s.actor == currentTurnBasedActor) tbxSlot = &s;
 			}
 		}
-		TBXLog(fmt::format("{} {} {} queue={}", currentTurnBasedActorOld ? "OPP-END" : "TURN-END", TBXActor(currentTurnBasedActor), TBXSlot(tbxSlot), currentTurnBasedActor->GetNextAction() ? 1 : 0));
+		TBXLog(fmt::format("{} {} {} queue={}", currentTurnBasedActorOld ? "OPP-END" : "TURN-END", TBXActor(currentTurnBasedActor), TBXSlot(tbxSlot), currentTurnBasedActor && currentTurnBasedActor->GetNextAction() ? 1 : 0));
 	}
 	if (currentTurnBasedActorOld && !(currentTurnBasedActorOld->GetInternalFlag() & (IF_JUSTDIED | IF_REALLYDIED | IF_CLEANUP))) {
-		if (currentTurnBasedActor->IsPC()) {
+		if (currentTurnBasedActor && currentTurnBasedActor->IsPC()) {
 			core->GetGame()->SelectActor(currentTurnBasedActor, false, SELECT_REPLACE);
 		}
 
@@ -1111,7 +1115,7 @@ void TurnBasedCombatManager::EndTurn()
 	}
 
 	Actor* actor = currentTurnBasedActor;
-	if (!IsDead(actor)) {
+	if (actor && !IsDead(actor)) {
 		actor->EndCharmedTurn();
 	}
 
@@ -1137,7 +1141,7 @@ void TurnBasedCombatManager::EndTurn()
 		if (dead && static_cast<size_t>(currentTurnBasedSlot) < slots.size() && slots[currentTurnBasedSlot].actor == dead) {
 			currentTurnBasedSlot++;
 		}
-	} else if (actor->InInitiativeList()) {
+	} else if (actor && actor->InInitiativeList()) {
 		size_t listSize = initiatives[currentTurnBasedList].size();
 		currentTurnBasedSlot = 0;
 		for (size_t idx = 0; idx < listSize; idx++) {
@@ -1313,7 +1317,7 @@ bool TurnBasedCombatManager::NoteTimeStop(Actor* caster, uint32_t length)
 void TurnBasedCombatManager::StartTimeStop()
 {
 	timeStop.started = true;
-	timeStop.environment = !currentTurnBasedActor;
+	timeStop.environment = !currentTurnBasedActor && !turnActorGone;
 	timeStop.list = timeStop.environment ? 0 : currentTurnBasedList;
 	timeStop.timeLeft = timeTurnBasedNeed > timeTurnBased ? timeTurnBasedNeed - timeTurnBased : 0;
 	if (!timeStop.environment) {
@@ -1841,6 +1845,11 @@ void TurnBasedCombatManager::UpdateTurnBased()
 		if (currentTurnBasedActor && (currentTurnBasedActor->GetInternalFlag() & (IF_JUSTDIED | IF_REALLYDIED | IF_CLEANUP))) {
 			EndTurn();
 		}
+		if (turnActorGone) {
+			// A Time Stop that runs continues without a caster: NextTimeStopTurn ends it
+			if (!timeStop.started) FinishTurn();
+			turnActorGone = false;
+		}
 
 		UpdateDeadSlots();
 
@@ -2078,6 +2087,7 @@ void TurnBasedCombatManager::resetTurnBased()
 	currentTurnBasedList = 0;
 	currentTurnBasedListOld = 0;
 	currentTurnBasedActor = nullptr;
+	turnActorGone = false;
 	currentTurnBasedActorOld = nullptr;
 	equipmentPaidBy = nullptr;
 	lootPaidBy = nullptr;
@@ -2226,7 +2236,7 @@ void TurnBasedCombatManager::Join(const InitiativeSlot& slot)
 	int idx = static_cast<int>(pos - slots.begin());
 	slots.insert(pos, slot);
 	// The current slot and the saved slot keep their creatures
-	if (currentTurnBasedActor && currentTurnBasedList == 0 && idx <= currentTurnBasedSlot) {
+	if ((currentTurnBasedActor || turnActorGone) && currentTurnBasedList == 0 && idx <= currentTurnBasedSlot) {
 		currentTurnBasedSlot++;
 	}
 	if (currentTurnBasedSaved && currentTurnBasedListOld == 0 && idx <= currentTurnBasedSlotOld) {
@@ -2404,7 +2414,15 @@ void TurnBasedCombatManager::RemoveActor(Actor* actor)
 	for (size_t i = 0; i < MAX_ATTACK_LISTS; i++) {
 		for (auto it = initiatives[i].begin(); it != initiatives[i].end();) {
 			if (it->actor == actor) {
-				ShiftSavedSlot(i, it - initiatives[i].begin());
+				const int idx = static_cast<int>(it - initiatives[i].begin());
+				ShiftSavedSlot(i, idx);
+				if (static_cast<int>(i) == currentTurnBasedList) {
+					if (currentTurnBasedActor == actor) {
+						currentTurnBasedSlot = idx;
+					} else if (turnActorGone && idx < currentTurnBasedSlot) {
+						currentTurnBasedSlot--;
+					}
+				}
 				it = initiatives[i].erase(it);
 			} else {
 				++it;
@@ -2413,6 +2431,11 @@ void TurnBasedCombatManager::RemoveActor(Actor* actor)
 	}
 	if (currentTurnBasedActor == actor) {
 		currentTurnBasedActor = nullptr;
+		turnActorGone = true;
+	}
+	// No creature can have the next turn, for example when the game loads
+	if (initiatives[0].empty()) {
+		turnActorGone = false;
 	}
 	// Keep the saved list and slot (B59): EndTurn continues after them.
 	if (currentTurnBasedActorOld == actor) {
