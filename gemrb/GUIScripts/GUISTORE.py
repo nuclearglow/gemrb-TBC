@@ -153,6 +153,9 @@ def PositionStoreWinRelativeTo(win):
 	# ignore the esc key, normally it would be fine, but we have multiple windows that join together.
 	EscButton = win.CreateButton (99, 0, 0, 0, 0);
 	EscButton.MakeEscape ()
+	# bgturn: it closes a bag from the inventory
+	if Inventory:
+		EscButton.OnPress (CloseStoreWindow)
 
 	winframe = win.GetFrame()
 	storeframe = storewin.GetFrame()
