@@ -92,6 +92,25 @@ static void SetProficiencies(Actor* actor)
 	}
 }
 
+// The familiar stays in the old game, so a character of this game must not have it as an item (B641)
+static void RemoveFamiliarItems(Actor* actor)
+{
+	constexpr ieWord FAMILIAR_TYPE = 38;
+	// in PST, this is the type of the earrings
+	if (core->HasFeature(GFFlags::PST_STATE_FLAGS)) return;
+
+	Inventory& inventory = actor->inventory;
+	for (int slot = 0; slot < inventory.GetSlotCount(); slot++) {
+		const CREItem* slotItem = inventory.GetSlotItem(slot);
+		if (!slotItem) continue;
+		const Item* item = gamedata->GetItem(slotItem->ItemResRef, true);
+		if (!item) continue;
+		const bool familiar = item->ItemType == FAMILIAR_TYPE;
+		gamedata->FreeItem(item, slotItem->ItemResRef);
+		if (familiar) delete inventory.RemoveItem(slot);
+	}
+}
+
 static int AddCreature(Actor* actor, unsigned int PartySlot, CREVersion versionOverride)
 {
 	if (!actor) {
@@ -137,6 +156,7 @@ int GameData::ImportCharacter(std::unique_ptr<Actor> actor, unsigned int PartySl
 	actor->SetModalSpell(Modal::None, {});
 	actor->SetPersistent(PartySlot);
 	SetProficiencies(actor.get());
+	RemoveFamiliarItems(actor.get());
 	return AddCreature(actor.release(), PartySlot, versionOverride);
 }
 
@@ -152,7 +172,10 @@ int GameData::LoadCreature(const ResRef& creature, unsigned int PartySlot, bool 
 			return -1;
 		}
 		actor = actormgr->GetActor(PartySlot);
-		if (actor) SetProficiencies(actor);
+		if (actor) {
+			SetProficiencies(actor);
+			RemoveFamiliarItems(actor);
+		}
 	} else {
 		actor = GetCreature(creature, PartySlot);
 	}
