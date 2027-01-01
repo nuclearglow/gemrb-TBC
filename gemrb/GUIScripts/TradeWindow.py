@@ -1198,8 +1198,10 @@ class TradeWindow:
 			Window = SCREENS[action] ()
 			return
 		GemRB.SetVar ("Action", index)
+		# SetVarAssoc also sets the variable: in a loop, the last button becomes the selected one
 		for i, button in enumerate (GUISTORE.Buttons):
-			button.SetVarAssoc ("Action", i)
+			if self.store["StoreButtons"][i] is not None:
+				button.SetState (IE_GUI_BUTTON_SELECTED if i == index else IE_GUI_BUTTON_ENABLED)
 		GUISTORE.store_funcs[action] ()
 
 	def Done (self):
