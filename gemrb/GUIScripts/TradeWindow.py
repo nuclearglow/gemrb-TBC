@@ -300,7 +300,7 @@ class GoodsRow:
 			self.texts = texts
 			name.SetText (GemRB.FitText (goods["Name"], "NORMAL", self.w - 66, 1))
 			each = goods["Price"]
-			price.SetText ("%d gold x%d = %d gold" % (each, count, each * count) if count > 1 else "%d gold" % each)
+			price.SetText ("%d gold x%d = %d gold" % (each, count, each * count) if count > 1 else "%d gold" % each if each is not None else "")
 			amount.SetText ("(%d)" % goods["Amount"] if goods["Amount"] != -1 else goods.get ("Note", ""))
 		opacity = Opacity () if marked else 0
 		if self.opacity != opacity:
@@ -1230,13 +1230,15 @@ class TradeWindow:
 		self.Forget ()
 
 class IdentifyWindow (TradeWindow):
-	"""Identify: the left side is the shelf of the items to identify, the backpacks give the items"""
+	"""Identify: the left side is the shelf of the items to identify, the backpacks give the items.
+	With no item on the shelf, it lists the items of the last Identify with their new names."""
 	ACTION = 1
 	TITLE = "Identify"
 	BUTTONS = (("Add Unidentified", 192), ("Identify", 136))
 
 	def MakeLeft (self):
 		self.unknown = set ()
+		self.found = [] # the items of the last Identify: (character, slot), the content of the slot
 		self.hover = False
 		self.shelfTitle = self.Text ((self.lx + 12, self.top + 10, self.lw - 24, 24), "STONESML", CENTER, Loot.LIGHT)
 		self.listTop = self.top + 40
@@ -1268,6 +1270,15 @@ class IdentifyWindow (TradeWindow):
 			self.goods.append ({ "Index" : key, "PC" : key[0], "Slot" : slot, "Name" : NameOf (slot, item), "Tab" : "All",
 				"Price" : self.store["IDPrice"], "Amount" : -1, "Note" : GemRB.GetPlayerName (key[0], 0) })
 			self.byIndex[key] = self.goods[-1]
+		if self.goods:
+			return
+		for key, slot in self.found:
+			# the item can have a different owner now
+			now = GemRB.GetSlotItem (*key)
+			there = now and now["ItemResRef"] == slot["ItemResRef"]
+			self.goods.append ({ "Index" : key, "PC" : key[0], "Slot" : slot, "Name" : NameOf (slot, GemRB.GetItem (slot["ItemResRef"])), "Tab" : "All",
+				"Price" : None, "Amount" : -1, "Note" : GemRB.GetPlayerName (key[0], 0) if there else "" })
+			self.byIndex[key] = self.goods[-1]
 
 	def Blocked (self, key, item):
 		return False
@@ -1296,7 +1307,13 @@ class IdentifyWindow (TradeWindow):
 		self.UpdateGoods ()
 		for person in self.people:
 			person.Show (self)
-		self.shelfTitle.SetText ("To identify: %d" % len (self.sell) if self.sell else "Click an unidentified item of the party.")
+		if self.sell:
+			title = "To identify: %d" % len (self.sell)
+		elif self.found:
+			title = "Identified: %d. Click an item to read about it." % len (self.found)
+		else:
+			title = "Click an unidentified item of the party."
+		self.shelfTitle.SetText (title)
 		poor = self.ShowGold (-self.Cost (), bool (self.sell))
 		self.identifyState (False, bool (self.sell) and not poor)
 		self.addState (False, bool (self.unknown.difference (self.sell)))
@@ -1331,9 +1348,12 @@ class IdentifyWindow (TradeWindow):
 		pass # the first click of the two did it
 
 	def Buy (self, key):
-		"""A click on a row of the shelf takes the item off"""
+		"""A click on a row of the shelf takes the item off. A click on an identified item shows its description."""
 		if GemRB.IsDraggingItem ():
 			self.PutBack ()
+			return
+		if key not in self.sell:
+			self.ShowInfo (self.Goods (key)["Slot"])
 			return
 		self.sell.pop (key, None)
 		self.note = ""
@@ -1347,8 +1367,9 @@ class IdentifyWindow (TradeWindow):
 		gold = GemRB.GameGetPartyGold ()
 		if GemRB.IsDraggingItem () or not self.sell or gold < cost:
 			return
-		for pc, slot in self.sell:
-			GemRB.ChangeStoreItem (pc, slot, SHOP_ID)
+		for key in self.sell:
+			GemRB.ChangeStoreItem (*key, SHOP_ID)
+		self.found = [(key, GemRB.GetSlotItem (*key)) for key in self.sell]
 		GemRB.GameSetPartyGold (gold - cost)
 		GemRB.PlaySound (DEF_SOLD)
 		self.sell.clear ()
