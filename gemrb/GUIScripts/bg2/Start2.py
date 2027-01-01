@@ -113,12 +113,15 @@ def OpenTrilogyMenu ():
 	for control, text, action in (
 		(0, 13728, ForCampaign (False, NewSingle)),
 		(3, 33093, ForCampaign (False, PlayPress)),
-		(2, "New ToB Game", ForCampaign (True, NewSingle)),
+		(2, "NEW ToB GAME", ForCampaign (True, NewSingle)),
 		(1, 13729, ForCampaign (False, LoadSingle)),
 		(5, "Settings" if GUIOPTSettings.Active () else 13905, OptionsPress),
 		(4, 15417, ExitPress)):
 		Button = StartWindow.GetControl (control)
 		Button.SetState (IE_GUI_BUTTON_ENABLED)
+		if control == 2:
+			# keep the small letter of ToB
+			Button.SetFlags (IE_GUI_BUTTON_CAPS, OP_NAND)
 		Button.SetText (text)
 		Button.OnPress (action)
 	StartWindow.GetControl (4).MakeEscape ()
