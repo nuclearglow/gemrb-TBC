@@ -230,6 +230,7 @@ namespace {
 		options.erase(std::remove_if(options.begin(), options.end(), [&context](const Option& option) { return EndsInOwnCloud(context, option.steps.back()); }), options.end());
 		AdjustForMovement(context, options);
 		AdjustForGroup(context, options);
+		AdjustForReach(context, options);
 		if (options.empty()) {
 			PlanSearch(context, plan);
 			return;

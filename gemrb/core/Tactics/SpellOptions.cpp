@@ -386,11 +386,14 @@ bool InOwnCloud(const Context& context, const Point& pos)
 namespace {
 
 	// The place where the actor stands after the walk of a step. The same routes as the orders of the engine.
-	Point StopPlace(const Context& context, const Step& step)
+	// arrives: the step is possible from this place
+	Point StopPlace(const Context& context, const Step& step, bool& arrives)
 	{
+		arrives = false;
 		Actor* actor = context.actor;
 		const Actor* target = step.target ? context.area->GetActorByGlobalID(step.target) : nullptr;
-		if (target == actor || (step.target && !target)) return actor->Pos;
+		arrives = target == actor;
+		if (arrives || (step.target && !target)) return actor->Pos;
 		const Point goal = target ? target->Pos : step.point;
 		const float_t angle = AngleFromPoints(actor->Pos, goal);
 		float distance = 0; // from which the step is possible, in pixels
@@ -423,11 +426,20 @@ namespace {
 				break;
 		}
 		const float apart = target ? PersonalDistance(target, actor) : PersonalDistance(goal, actor);
-		if (step.kind != StepKind::Move && apart <= distance && context.area->IsVisibleLOS(actor->Pos, goal)) return actor->Pos;
+		arrives = step.kind != StepKind::Move && apart <= distance && context.area->IsVisibleLOS(actor->Pos, goal);
+		if (arrives) return actor->Pos;
 		const Path path = TurnBasedCombatManager::FindRoute(actor, goal, static_cast<int>(distance), range);
-		return path ? core->tbcManager.MeasureRoute(actor, path).stop : actor->Pos;
+		if (!path) return actor->Pos;
+		const auto route = core->tbcManager.MeasureRoute(actor, path);
+		arrives = route.complete;
+		return route.stop;
 	}
 
+	Point StopPlace(const Context& context, const Step& step)
+	{
+		bool arrives = false;
+		return StopPlace(context, step, arrives);
+	}
 }
 
 bool EndsInOwnCloud(const Context& context, const Step& step)
@@ -441,6 +453,27 @@ bool EndsInOwnCloud(const Context& context, const Step& step)
 bool StaysInPlace(const Context& context, const Step& step)
 {
 	return StopPlace(context, step) == context.actor->Pos;
+}
+
+void AdjustForReach(const Context& context, std::vector<Option>& options)
+{
+	int best = 0;
+	for (const Option& option : options) {
+		if (!option.strikes || option.score <= best) continue;
+		const Step& main = option.steps.back();
+		if (main.kind != StepKind::Attack) {
+			bool arrives = false;
+			const Point place = StopPlace(context, main, arrives);
+			// a spell of a full round does not follow a walk
+			if (!arrives || (option.slow && place != context.actor->Pos)) continue;
+		}
+		best = option.score;
+	}
+	if (!best) return;
+	for (Option& option : options) {
+		// half: too low for the choice between options that are near the best score
+		if (option.steps.back().kind == StepKind::Attack && !option.strikes) option.score = std::min(option.score, best / 2);
+	}
 }
 
 bool FindQuickStep(const Context& context, Step& step)

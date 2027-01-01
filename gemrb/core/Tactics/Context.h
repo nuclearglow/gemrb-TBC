@@ -104,6 +104,8 @@ namespace Tactics {
 	bool FindRetreat(const Context& context, Step& step);
 	// True if the actor can do the step from the place where it stands
 	bool StaysInPlace(const Context& context, const Step& step);
+	// A foe out of reach is worse than each foe that the actor can hit or harm in this turn (docs/RULES.md, B552)
+	void AdjustForReach(const Context& context, std::vector<Option>& options);
 	// True if an enemy in reach gets a free attack when the actor casts, shoots or uses a wand
 	bool Provoked(const Context& context);
 	// A potion for the quick action of the turn
