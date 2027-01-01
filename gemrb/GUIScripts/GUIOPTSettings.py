@@ -36,6 +36,8 @@ PITCH = 26
 TOP = 117
 NAME_X = 191
 CONTROL_X = 420
+# the longest value, "Core rules", has 64 pixels in the high resolution font. The dark field ends at 625.
+VALUE_WIDTH = 68
 # the grid for a section of many boxes: two columns
 GRID_ROWS = 6
 GRID_SIZE = 12
@@ -134,7 +136,7 @@ class SettingsWindow:
 			slider.OnChange (lambda slider, i = i: self.OnSlide (i))
 			choice = self.Plate (window, 160 + i, CONTROL_X, y - 1, KEY_PLATE, "NORMAL", "")
 			choice.OnPress (lambda button, i = i: self.OnChoice (i, 1))
-			value = window.CreateLabel (180 + i, CONTROL_X + 134, y, 36 + 20, 22, "FLOATTXT", "", IE_FONT_ALIGN_LEFT | IE_FONT_ALIGN_MIDDLE | IE_FONT_SINGLE_LINE)
+			value = window.CreateLabel (180 + i, CONTROL_X + 134, y, VALUE_WIDTH, 22, "FLOATTXT", "", IE_FONT_ALIGN_LEFT | IE_FONT_ALIGN_MIDDLE | IE_FONT_SINGLE_LINE)
 			value.SetColor (GOLD)
 			name = self.Name (100 + i, NAME_X - 4, y, CONTROL_X - NAME_X - 2)
 			name.OnPress (lambda button, i = i: self.OnName (i))
