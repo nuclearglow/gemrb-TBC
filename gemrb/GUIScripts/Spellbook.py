@@ -757,9 +757,9 @@ def CannotLearnSlotSpell (slot_item, pc):
 	if HasSpell (pc, booktype, level-1, spell_ref) != -1:
 		return LSR_KNOWN
 
-	# level check on core+ difficulties (needs enough intelligence for this level of spell)
+	# level check on core+ difficulties (slider value 2) (needs enough intelligence for this level of spell)
 	dumbness = GemRB.GetPlayerStat (pc, IE_INT)
-	hard = GemRB.GetVar ("Difficulty Level") >= 3
+	hard = GemRB.GetVar ("Difficulty Level") >= 2
 	if hard and level > GemRB.GetAbilityBonus (IE_INT, 1, dumbness):
 		return LSR_LEVEL
 
