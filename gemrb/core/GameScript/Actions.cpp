@@ -961,9 +961,15 @@ void GameScript::SetPlayerSound(Scriptable* Sender, Holder<Action> parameters)
 		Log(WARNING, "GameScript", "Invalid index {} in SetPlayerSound.", parameters->int1Parameter);
 		return;
 	}
-	// BGT sets the standard biography after the start. The biography that the player wrote stays (B607).
-	if (Verbal(parameters->int1Parameter) == Verbal::Bio && core->strings->IsCustomString(actor->StrRefs[parameters->int1Parameter])) {
-		return;
+	if (Verbal(parameters->int1Parameter) == Verbal::Bio) {
+		// REVERT in the biography window of the main character uses this value (B608).
+		if (actor->GetBase(IE_MC_FLAGS) & MC_EXPORTABLE) {
+			SetVariable(Sender, "BGTURN_BIO", parameters->int0Parameter, "GLOBAL");
+		}
+		// BGT sets the standard biography after the start. The biography that the player wrote stays (B607).
+		if (core->strings->IsCustomString(actor->StrRefs[parameters->int1Parameter])) {
+			return;
+		}
 	}
 
 	actor->StrRefs[parameters->int1Parameter] = ieStrRef(parameters->int0Parameter);

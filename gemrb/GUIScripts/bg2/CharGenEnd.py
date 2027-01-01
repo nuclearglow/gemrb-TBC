@@ -109,6 +109,8 @@ def CustomizeChar(MyChar):
 	# BGT moves the text of bg2. In bg1, a script of the first area sets the text for the class and the race
 	if GameCheck.HasBGT () and GemRB.GetVar ("PlayMode") in (1, 2):
 		BioStrRef = 15881
+		# REVERT in the biography window uses this value
+		GemRB.SetGlobal ("BGTURN_BIO", "GLOBAL", BioStrRef)
 	if Bio:
 		BioStrRef = 62016
 		GemRB.CreateString (BioStrRef, Bio)

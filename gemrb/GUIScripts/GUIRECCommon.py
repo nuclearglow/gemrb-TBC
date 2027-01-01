@@ -348,6 +348,10 @@ def DoneScriptWindow ():
 	GemRB.GetView("SUB_WIN", 0).Close()
 	return
 
+def GetStandardBiography ():
+	# BGT has more than one standard text. The start of the game stores the text of the main character
+	return GemRB.GetGameVar ("BGTURN_BIO") or 33347
+
 def RevertBiography(ta):
 	global BioStrRef
 	global RevertButton
@@ -358,7 +362,7 @@ def RevertBiography(ta):
 		ClassName = GUICommon.GetClassRowName (pc)
 		BioStrRef = BioTable.GetValue (ClassName, "BIO")
 	else:
-		BioStrRef = 33347
+		BioStrRef = GetStandardBiography ()
 	ta.SetText (BioStrRef)
 	RevertButton.SetState (IE_GUI_BUTTON_DISABLED)
 	return
@@ -371,7 +375,7 @@ def OpenBiographyEditWindow ():
 	Changed = 0
 	pc = GemRB.GameGetSelectedPCSingle ()
 	BioStrRef = GemRB.GetPlayerString (pc, BioStrRefSlot)
-	if BioStrRef != 33347:
+	if BioStrRef != GetStandardBiography ():
 		Changed = 1
 
 	# 23 and 24 were deleted and replaced in iwd
