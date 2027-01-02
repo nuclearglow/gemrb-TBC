@@ -13877,6 +13877,10 @@ static PyObject* GemRB_SetModalState(PyObject* /*self*/, PyObject* args)
 	if (enteringModal && GameControl::RefuseFeebleminded(actor, 1031)) {
 		Py_RETURN_NONE;
 	}
+	// The grey button still takes a click
+	if (enteringModal && modal == Modal::TurnUndead && actor->GetStat(IE_TURNUNDEADLEVEL) < 1) {
+		Py_RETURN_NONE;
+	}
 	if ((enteringModal || leavingModal) && core->IsTurnBased() && actor->InInitiativeList()) {
 		bool thiefStealth = enteringModal && modal == Modal::Stealth && actor->GetThiefLevel() > 0;
 		if (!TBCSpendModalAction(actor, thiefStealth || leavingModal)) {

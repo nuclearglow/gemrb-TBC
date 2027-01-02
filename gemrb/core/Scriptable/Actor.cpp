@@ -702,6 +702,9 @@ static void ApplyClab_internal(Actor* actor, const ResRef& clab, int level, bool
 
 #define BG2_KITMASK      0xffffc000
 #define KIT_BASECLASS    0x4000
+// Keldorn has the value of kit.ids. The character creation uses the value of kitlist.2da.
+#define KIT_INQUISITOR      (KIT_BASECLASS + 5)
+#define KIT_INQUISITOR_MASK 0x10
 #define KIT_SWASHBUCKLER KIT_BASECLASS + 12
 // the value of kitlist.2da, which the character creation and the saved games use
 #define KIT_SWASHBUCKLER_MASK 0x100000
@@ -12362,6 +12365,8 @@ void Actor::CreateDerivedStatsBG()
 		if (classesiwd2[i] >= (ieDword) classcount) continue;
 		int tl = turnLevelOffset[classesiwd2[i]];
 		if (!tl) continue;
+		// inquisitors can't turn undead, but clskills.2da only has PALADIN in it
+		if (i == ISPALADIN && (BaseStats[IE_KIT] == KIT_INQUISITOR || BaseStats[IE_KIT] == KIT_INQUISITOR_MASK)) continue;
 
 		int adjustedTL = GetClassLevel(i) + 1 - tl;
 		// adding up turn undead levels, but this is probably moot
