@@ -709,6 +709,8 @@ static void ApplyClab_internal(Actor* actor, const ResRef& clab, int level, bool
 #define KIT_BARBARIAN    KIT_BASECLASS + 31
 // the value of kitlist.2da and kit.ids, which the character creation uses
 #define KIT_WILDMAGE_MASK 0x80000000
+// the value of kitlist.2da, which the character creation and the saved games use
+#define KIT_BARBARIAN_MASK 0x40000000
 
 int Actor::GetSpecialistSaveBonus(ieDword school) const
 {
@@ -12352,7 +12354,7 @@ void Actor::CreateDerivedStatsBG()
 	pcf_level(this, 0, 0);
 
 	// barbarian immunity to backstab was hardcoded
-	if (GetBarbarianLevel()) {
+	if (GetBarbarianLevel() || (GetFighterLevel() && BaseStats[IE_KIT] == KIT_BARBARIAN_MASK)) {
 		BaseStats[IE_DISABLEBACKSTAB] = 1;
 	}
 
