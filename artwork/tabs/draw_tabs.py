@@ -1,13 +1,13 @@
-# Draw the tabs of the windows Settings and Assign Keys with photocraft-cli and write TBTAB.BAM.
-# Usage: python3 -I draw_tabs.py OUT_DIR. The drawing uses no picture of the game.
+# Draw the tabs and the section buttons of the windows Settings and Assign Keys with photocraft-cli.
+# Write TBTAB.BAM and TBSECT.BAM. Usage: python3 -I draw_tabs.py OUT_DIR. The drawing uses no picture of the game.
 import json, os, struct, subprocess, sys, zlib
 
 OUT = sys.argv[1]
-W, H = 150, 28
+TAB, SECTION = (150, 28), (146, 25)
 FRAMES = ("normal", "pressed", "selected")
 
 
-def tab(kind):
+def tab(kind, W, H):
     lit = kind == "selected"
     down = 1 if kind == "pressed" else 0
     rim = [[0, "#b9a271"], [0.35, "#7d6a45"], [1, "#4b3e29"]]
@@ -44,27 +44,53 @@ def tab(kind):
     return steps
 
 
-def png_rows(path):
+def section(kind, W, H):
+    """A closed button. The stone is the same as on the tabs."""
+    lit = kind == "selected"
+    down = 1 if kind == "pressed" else 0
+    steps = tab("pressed" if down else "normal", W, H)[3:10]
+    steps = [
+        ("shape.create", dict(kind="roundedRect", rect=[0, 0, W, H], radii=[5, 5, 5, 5], name="rim",
+                              fill=dict(gradient=dict(stops=[[0, "#8f7c56"], [0.5, "#6f5f40"], [1, "#a08a60"]], angle=-90)))),
+        ("shape.create", dict(kind="roundedRect", rect=[1, 1, W - 2, H - 2], radii=[4, 4, 4, 4], name="gap", fill="#090705")),
+        ("shape.create", dict(kind="roundedRect", rect=[2, 2 + down, W - 4, H - 4 - down], radii=[4, 4, 4, 4], name="face", fill="#2a221a")),
+    ] + steps + [
+        ("shape.create", dict(kind="rect", rect=[0, 0, W, H], name="shade",
+                              fill=dict(gradient=dict(stops=[[0, "#000000"], [1, "#000000"]], opacityStops=[[0, 0.45], [0.35, 0.1], [0.7, 0.1], [1, 0.45]], angle=-90)))),
+        ("layer.setProps", dict(clipped=True)),
+    ]
+    if lit:
+        # the glow stands at the edge: the name has the space in the center
+        steps += [
+            ("shape.create", dict(kind="roundedRect", rect=[1, 1, W - 2, H - 2], radii=[4, 4, 4, 4], name="glow", fill=None,
+                                  stroke=dict(width=1.6, align="inside", color=dict(gradient=dict(
+                                      stops=[[0, "#ff9a1e"], [0.18, "#ffc23a"], [0.4, "#f07c12"], [0.62, "#ffb52c"], [0.8, "#e9760f"], [1, "#ffa726"]], angle=0))))),
+            ("layer.layerStyle.outerGlow", dict(color="#ff7a10", opacity=45, size=3)),
+        ]
+    return steps
+
+
+def png_rows(path, W, H):
     raw = subprocess.run(["magick", path, "-depth", "8", "rgba:-"], capture_output=True, check=True).stdout
     assert len(raw) == W * H * 4, len(raw)
     return [tuple(raw[i:i + 4]) for i in range(0, len(raw), 4)]
 
 
-def draw(kind):
-    name = os.path.join(OUT, "tab-" + kind)
+def draw(shape, kind, W, H):
+    name = os.path.join(OUT, shape.__name__ + "-" + kind)
     args = ["photocraft-cli", "run", "--new", json.dumps(dict(width=W, height=H, background="transparent"))]
-    for command, params in tab(kind):
+    for command, params in shape(kind, W, H):
         args += ["--cmd", command, "--params", json.dumps(params)]
     subprocess.run(args + ["--out", name + ".pcraft"], check=True, stdout=subprocess.DEVNULL)
     subprocess.run(["photocraft-cli", "convert", name + ".pcraft", name + ".png"], check=True, stdout=subprocess.DEVNULL)
     # the title band is black: a half transparent edge becomes dark
     pixels = []
-    for r, g, b, a in png_rows(name + ".png"):
+    for r, g, b, a in png_rows(name + ".png", W, H):
         pixels.append(None if a < 64 else tuple(c * a // 255 for c in (r, g, b)))
     return pixels
 
 
-def bam(frames):
+def bam(frames, W, H):
     """A BAM V1 with one cycle. Color 0 is transparent."""
     colors = sorted({p for f in frames for p in f if p})
     # fewer colors: drop the low bits until the palette has room
@@ -95,5 +121,6 @@ def bam(frames):
 
 
 os.makedirs(OUT, exist_ok=True)
-with open(os.path.join(OUT, "TBTAB.BAM"), "wb") as f:
-    f.write(bam([draw(kind) for kind in FRAMES]))
+for name, shape, size in (("TBTAB.BAM", tab, TAB), ("TBSECT.BAM", section, SECTION)):
+    with open(os.path.join(OUT, name), "wb") as f:
+        f.write(bam([draw(shape, kind, *size) for kind in FRAMES], *size))

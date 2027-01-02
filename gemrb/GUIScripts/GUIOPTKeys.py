@@ -39,13 +39,17 @@ KEY_COLUMNS = (374, 480)
 TOOLS = 4 # the fields for buttons below the text
 
 # BAM, cycle, frames: normal, pressed, selected, disabled; size
-SECTION_PLATE = ("GUIGENC4", 0, 0, 1, 2, 3, 146, 21)
+CHOICE_PLATE = ("GUIGENC4", 0, 0, 1, 2, 3, 146, 21)
 KEY_PLATE = ("GUIGENC8", 0, 0, 1, 1, 2, 104, 24)
 DONE_PLATE = ("GUBOTC", 0, 0, 1, 1, 1, 144, 36)
 CANCEL_PLATE = ("GUBOTC", 2, 0, 1, 1, 1, 147, 36)
 # bgturn: a tab of the windows Settings and Assign Keys. The highlighted tab has one picture for all states.
 TAB_PLATE = ("TBTAB", 0, 0, 1, 1, 1, 150, 28)
 OPEN_TAB_PLATE = ("TBTAB", 0, 2, 2, 2, 2, 150, 28)
+# bgturn: a section button of the two windows. The name has space in the outline of the selected button.
+SECTION_PLATE = ("TBSECT", 0, 0, 1, 2, 1, 146, 25)
+SECTION_TOP = 98
+SECTION_PITCH = 28
 
 def _Color (r, g, b, a = 255):
 	return { "r": r, "g": g, "b": b, "a": a }
@@ -161,8 +165,9 @@ class KeyWindow:
 		self.sectionButtons = []
 		for i, (section, actions) in enumerate (SECTIONS):
 			# the star stands on the left edge of the button: the label has its place in the center
-			self.sectionStars.append (self.Star (30 + i, 12, 103 + i * 24))
-			button = self.Plate (10 + i, 20, 101 + i * 24, SECTION_PLATE, "NORMAL", SECTION_TEXTS[section])
+			y = SECTION_TOP + i * SECTION_PITCH
+			self.sectionStars.append (self.Star (30 + i, 12, y + 4))
+			button = self.Plate (10 + i, 20, y, SECTION_PLATE, "NORMAL", SECTION_TEXTS[section])
 			button.OnPress (lambda button, i = i: self.GoTo (i))
 			self.sectionButtons.append (button)
 
