@@ -45,6 +45,10 @@ SkillsTextArea = 0
 SkillsKitName = 0
 SkillsAssignable = 0
 
+# The kits that get only a part of the bard or ranger skills of the class.
+# The original game has this rule in its code, not in a table.
+KitSkillDivisors = { "SKALD" : 4 }
+
 #WARNING: This WILL NOT show the window, only access it. To see the return, call GemRB.GetVar ("SkillPointsLeft").
 # If nothing can be assigned, it will return 0 prior to accessing any of the window methods.
 def SetupSkillsWindow (pc, skilltype, window, callback, level1=[0,0,0], level2=[1,1,1], classid=0, scroll=True):
@@ -320,11 +324,14 @@ def GetAvailableSkillPoints (pc, classid, level1, level2, skillType):
 						AbilityTable = CommonTables.KitList.GetValue (str(Kit), "ABILITIES")
 					SpecialSkillsMap.append((SpecialSkillsTable, i, AbilityTable))
 					break
+		Divisor = 1
+		if Kit:
+			Divisor = KitSkillDivisors.get (GUICommon.GetKitRowName (pc, True, Kit), 1)
 		for skills in SpecialSkillsMap:
 			SpecialSkillsTable = GemRB.LoadTable (skills[0])
 			for skill in range(SpecialSkillsTable.GetColumnCount ()):
 				skillname = SpecialSkillsTable.GetColumnName (skill)
-				value = SpecialSkillsTable.GetValue (str(level2[skills[1]]), skillname)
+				value = SpecialSkillsTable.GetValue (str(level2[skills[1]]), skillname) // Divisor
 				skillindex = SkillsTable.GetRowIndex (skillname)
 				# display the same value as the record (account for dex, race and effect boni)
 				SkillID = SkillsTable.GetValue (skillname, "ID")
