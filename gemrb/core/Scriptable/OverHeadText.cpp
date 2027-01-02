@@ -10,6 +10,8 @@
 
 #include "GUI/GameControl.h"
 
+#include <algorithm>
+
 namespace GemRB {
 
 const String& OverHeadText::GetText(size_t idx) const
@@ -136,9 +138,12 @@ void OverHeadText::Draw()
 // OverHeadMsg methods
 bool OverHeadMsg::Draw(int heightOffset, const Point& fallbackPos, int ownerType)
 {
-	static constexpr tick_t maxDelay = 6000;
-	tick_t delay = maxDelay;
-	if ((core->HasFeature(GFFlags::ONSCREEN_TEXT) || core->IsTurnBased()) && !scrollOffset.IsInvalid()) {
+	static constexpr tick_t minDelay = 6000;
+	static constexpr tick_t delayPerLetter = 60; // time to read a long text
+	static constexpr tick_t maxFade = 1000;
+	tick_t delay = std::max<tick_t>(minDelay, text.length() * delayPerLetter);
+	const bool scrolls = (core->HasFeature(GFFlags::ONSCREEN_TEXT) || core->IsTurnBased()) && !scrollOffset.IsInvalid();
+	if (scrolls) {
 		// empirically determined estimate to get the right speed and distance and 2px/tick
 		delay = 1800 * core->Time.ticksPerSec / core->Time.defaultTicksPerSec;
 	}
@@ -165,10 +170,11 @@ bool OverHeadMsg::Draw(int heightOffset, const Point& fallbackPos, int ownerType
 		timeStartDisplaying = 0;
 		return false;
 	} else {
-		time = (delay - time) / 10;
-		// rapid fade-out
-		if (time < 256) {
-			fontColor.fg.a = static_cast<unsigned char>(255 - time);
+		time = delay - time;
+		// rapid fade-out at the end
+		const tick_t fade = std::min(maxFade, delay / 3);
+		if (time < fade) {
+			fontColor.fg.a = static_cast<unsigned char>(255 * time / fade);
 		}
 	}
 
@@ -177,13 +183,13 @@ bool OverHeadMsg::Draw(int heightOffset, const Point& fallbackPos, int ownerType
 	// NOTE: in case we just printed a message, should we reduce the offset, so we can draw immediately without interference?
 	// the position is on the map, the text has always the same size
 	Region rgn(gc->ConvertPointFromMap(p - Point(0, heightOffset)) - Point(100, 0), Size(200, 400));
-	if (delay != maxDelay) {
+	if (scrolls) {
 		rgn.y -= maxScrollOffset - scrollOffset.y;
 		// rgn.h will be adjusted automatically, we don't need to worry about accidentally hiding other msgs
 		// 0.9.5 advanced 2px per tick; the time-derived position is the TBC behaviour and
 		// must not leak into games that only have ONSCREEN_TEXT.
 		if (core->IsTurnBased()) {
-			scrollOffset.y = maxScrollOffset + time / 4;
+			scrollOffset.y = maxScrollOffset + time / 40;
 		} else {
 			scrollOffset.y -= 2;
 		}
