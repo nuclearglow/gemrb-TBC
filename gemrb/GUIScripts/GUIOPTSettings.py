@@ -164,7 +164,7 @@ class SettingsWindow:
 				view.OnMouseEnter (lambda view, i = i: self.OnPointer (i))
 			self.grid.append ((name, box))
 
-		self.bar = window.CreateScrollBar (1200, { "x": 592, "y": 113, "w": 12, "h": 231 })
+		self.bar = window.CreateScrollBar (1200, { "x": 610, "y": 113, "w": 12, "h": 231 })
 		self.bar.OnChange (lambda bar: self.OnScroll ())
 		window.SetEventProxy (self.bar)
 

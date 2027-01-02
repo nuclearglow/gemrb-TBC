@@ -190,7 +190,7 @@ class KeyWindow:
 			name.OnMouseLeave (lambda button: self.OnPointer (None))
 			self.rows.append ((star, name, fields))
 
-		self.bar = window.CreateScrollBar (200, { "x": 592, "y": 113, "w": 12, "h": 231 })
+		self.bar = window.CreateScrollBar (200, { "x": 610, "y": 113, "w": 12, "h": 231 })
 		self.bar.OnChange (lambda bar: self.OnScroll ())
 		window.SetEventProxy (self.bar)
 
