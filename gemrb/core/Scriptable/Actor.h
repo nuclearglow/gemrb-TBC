@@ -1051,7 +1051,10 @@ public:
 	int GetElevation() const;
 	bool ShouldDrawReticle() const;
 	void DoStep(unsigned int newWalkScale, ieDword time = 0) override;
-	void Draw(const Region& screen, Color baseTint, Color tint, BlitFlags flags, bool force = false) const;
+	/** force: draw the animation at the origin of the region, for the turn order lane.
+	 * picture: with force, draw this picture in place of the animation */
+	void Draw(const Region& screen, Color baseTint, Color tint, BlitFlags flags, bool force = false,
+		  const Holder<Sprite2D>& picture = nullptr) const;
 
 	/* add mobile vvc (spell effects) to actor's list */
 	void AddVVCell(std::unique_ptr<ScriptedAnimation> vvc);

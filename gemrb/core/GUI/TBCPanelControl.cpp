@@ -22,6 +22,7 @@
 
 #include "ie_stats.h"
 
+#include "CharAnimations.h"
 #include "Game.h"
 #include "GameControl.h"
 #include "GameData.h"
@@ -31,6 +32,7 @@
 #include "ScriptEngine.h"
 #include "Spell.h"
 #include "Sprite2D.h"
+#include "SpritePainter.h"
 #include "TurnBasedCombatManager.h"
 
 #include "GUI/TextSystem/Font.h"
@@ -347,12 +349,146 @@ namespace {
 		return *ground;
 	}
 
+	// The share of the visible pixels of a frame that the picture shows, in percent. box: the visible box of the frame
+	int ShownShare(const CharAnimations::PartAnim& parts, const Region& box)
+	{
+		const int left = (PORTRAIT_WIDTH - box.w) / 2 - box.x;
+		const int top = std::max(4, (SLOT_HEIGHT - box.h) / 2) - box.y;
+		int shown = 0;
+		int all = 0;
+		for (const auto& part : parts) {
+			Holder<Sprite2D> sprite = part && part->GetFrameCount() ? part->GetFrame(0) : nullptr;
+			if (!sprite) continue;
+			const Region& frame = sprite->Frame;
+			const bool indexed = sprite->GetPalette() != nullptr;
+			Sprite2D::Iterator it = static_cast<const Sprite2D&>(*sprite).GetIterator();
+			for (int i = 0; i < frame.w * frame.h; ++i, ++it) {
+				const Color c = it.ReadRGBA();
+				if (c.a < 128 || c.r + c.g + c.b < 48 || (indexed && *it == 1)) continue;
+				const Point p(i % frame.w - frame.x + left, i / frame.w - frame.y + top);
+				all++;
+				if (p.x >= 0 && p.y >= 0 && p.x < PORTRAIT_WIDTH && p.y < SLOT_HEIGHT) shown++;
+			}
+		}
+		return all ? shown * 100 / all : 100;
+	}
+
+	// B680: the picture cannot show the head of a long animal, or of a dragon, in the size of the area.
+	// The head of an upright creature is at the top of its box, in the middle: the picture shows it.
+	bool IsLargeAnimal(unsigned int animID)
+	{
+		static std::unordered_map<unsigned int, bool> known;
+		auto it = known.find(animID);
+		if (it != known.end()) return it->second;
+
+		constexpr int LONG_SHARE = 70;
+		constexpr int HUGE_SHARE = 20;
+		int share = 100;
+		bool isLong = false;
+		CharAnimations anims(animID, 0);
+		for (int face = 0; face < MAX_ORIENT; face += 2) {
+			const auto* parts = anims.GetAnimation(IE_ANI_AWAKE, static_cast<orient_t>(face));
+			if (!parts) break;
+			Region box;
+			bool hasBox = false;
+			for (const auto& part : *parts) {
+				Holder<Sprite2D> sprite = part && part->GetFrameCount() ? part->GetFrame(0) : nullptr;
+				if (sprite) hasBox = AddVisibleBox(sprite, nullptr, box, hasBox);
+			}
+			if (!hasBox) continue;
+			share = std::min(share, ShownShare(*parts, box));
+			isLong = isLong || box.w * 10 >= box.h * 11;
+		}
+		return known[animID] = share < HUGE_SHARE || (isLong && share < LONG_SHARE);
+	}
+
+	using AnimationParts = std::vector<std::pair<Holder<Animation>, Holder<Palette>>>;
+
+	// The box of the visible pixels of all the frames of a large animal. Each stance and orientation has its own animation.
+	// The size and the place of its picture stay the same in a stance.
+	Region LargeBox(const AnimationParts& anim, const Region& frame)
+	{
+		constexpr size_t MAX_BOXES = 64;
+		// never freed: the video driver stops first
+		static auto& boxes = *new std::unordered_map<const Animation*, std::pair<Holder<Animation>, Region>>();
+		auto it = boxes.find(anim[0].first.get());
+		if (it == boxes.end()) {
+			Region box = frame;
+			for (const auto& part : anim) {
+				if (!part.first) continue;
+				for (size_t i = 0; i < part.first->GetFrameCount(); ++i) {
+					Holder<Sprite2D> sprite = part.first->GetFrame(static_cast<Animation::index_t>(i));
+					if (sprite) AddVisibleBox(sprite, part.second, box, true);
+				}
+			}
+			if (boxes.size() >= MAX_BOXES) boxes.clear();
+			it = boxes.emplace(anim[0].first.get(), std::make_pair(anim[0].first, box)).first;
+		}
+		it->second.second.ExpandToRegion(frame);
+		return it->second.second;
+	}
+
+	// The current frame of a large animal, in the size of the picture. box: the part of the frame that the picture shows
+	const Holder<Sprite2D>& SmallAnimation(const Actor* actor, const AnimationParts& anim, const Region& box, const Size& size)
+	{
+		struct Small {
+			std::vector<std::pair<Holder<Sprite2D>, Hash>> frames; // with the version of the palette
+			Region box;
+			Holder<Sprite2D> picture;
+		};
+		// never freed: the video driver stops first
+		static auto& cache = *new std::unordered_map<ieDword, Small>();
+
+		std::vector<std::pair<Holder<Sprite2D>, Hash>> frames;
+		for (const auto& part : anim) {
+			Holder<Sprite2D> sprite = part.first ? part.first->CurrentFrame() : nullptr;
+			if (sprite) frames.emplace_back(sprite, part.second ? part.second->GetVersion() : 0);
+		}
+		Small& small = cache[actor->GetGlobalID()];
+		if (small.picture && small.box == box && small.frames == frames) return small.picture;
+
+		// one picture of all the parts
+		std::vector<Color> pixels(size_t(box.w) * box.h, Color(0, 0, 0, 0));
+		for (const auto& part : anim) {
+			Holder<Sprite2D> sprite = part.first ? part.first->CurrentFrame() : nullptr;
+			if (!sprite) continue;
+			if (part.second && sprite->GetPalette()) {
+				sprite = sprite->copy();
+				sprite->SetPalette(part.second);
+			}
+			const Region& frame = sprite->Frame;
+			Sprite2D::Iterator it = static_cast<const Sprite2D&>(*sprite).GetIterator();
+			for (int i = 0; i < frame.w * frame.h; ++i, ++it) {
+				const Point p(i % frame.w - frame.x - box.x, i / frame.w - frame.y - box.y);
+				if (p.x < 0 || p.y < 0 || p.x >= box.w || p.y >= box.h) continue;
+				const Color c = it.ReadRGBA();
+				Color& old = pixels[size_t(p.y) * box.w + p.x];
+				if (c.a > old.a) old = c; // the body hides the shadow
+			}
+		}
+		auto* data = static_cast<uint32_t*>(malloc(pixels.size() * 4));
+		for (size_t i = 0; i < pixels.size(); ++i) {
+			const Color& c = pixels[i];
+			data[i] = c.r | (uint32_t(c.g) << 8) | (uint32_t(c.b) << 16) | (uint32_t(c.a) << 24);
+		}
+		static const PixelFormat fmt(4, 0x000000ff, 0x0000ff00, 0x00ff0000, 0xff000000);
+		Holder<Sprite2D> full = VideoDriver->CreateSprite(Region(Point(), box.size), data, fmt);
+
+		SpritePainter painter(size);
+		painter.Scale(full, full->Frame, Region(Point(), size));
+		small.frames = std::move(frames);
+		small.box = box;
+		small.picture = painter.Make();
+		return small.picture;
+	}
+
 	// Draws the animation of an actor that has no portrait.
 	// Rest stances (stand, walk): the box of all the rest frames is in the horizontal middle of the
 	// picture, and its top is 4 pixels below the top edge. A box that is lower than the picture is in
 	// the vertical middle. The picture does not move between the frames.
 	// Other stances (attack, damage, spell): the visible pixels of the current frame are in the
 	// horizontal middle of the picture. Their top is not lower than the top of the rest box.
+	// A large animal is smaller than in the area, so that the picture shows all of it, with the head (B680).
 	void DrawLaneAnimation(Actor* actor, const Point& pic)
 	{
 		const auto anim = actor->GetCurrentStanceAnim();
@@ -373,6 +509,18 @@ namespace {
 					frame.ExpandToRegion(part.first->animArea);
 				}
 			}
+		}
+
+		const unsigned int animID = actor->GetAnims() ? actor->GetAnims()->GetAnimationID() : 0;
+		if (animID && !frame.size.IsInvalid() && IsLargeAnimal(animID)) {
+			const Region whole = LargeBox(anim, frame);
+			// The frame of the slot covers 3 pixels at the left and right. 1 more pixel stays free there.
+			const float scale = std::min({ 1.0F, (PORTRAIT_WIDTH - 8.0F) / whole.w, (SLOT_HEIGHT - 8.0F) / whole.h });
+			const Size size(std::max(1, static_cast<int>(whole.w * scale)), std::max(1, static_cast<int>(whole.h * scale)));
+			const Point corner(pic.x + (PORTRAIT_WIDTH - size.w) / 2, pic.y + (SLOT_HEIGHT - size.h) / 2);
+			VideoDriver->BlitSprite(AnimationGround(), pic);
+			actor->Draw(Region(corner, size), COLOR_WHITE, COLOR_WHITE, BlitFlags::BLENDED, true, SmallAnimation(actor, anim, whole, size));
+			return;
 		}
 
 		bool rest = IsRestStance(actor->GetStance());

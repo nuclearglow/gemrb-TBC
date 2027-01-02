@@ -10333,7 +10333,7 @@ bool Actor::IsOverSprite(const Point& p, bool anyFrame) const
 	return false;
 }
 
-void Actor::Draw(const Region& vp, Color baseTint, Color tint, BlitFlags flags, bool force) const
+void Actor::Draw(const Region& vp, Color baseTint, Color tint, BlitFlags flags, bool force, const Holder<Sprite2D>& picture) const
 {
 	// if an actor isn't visible, should we still draw video cells?
 	// let us assume not, for now..
@@ -10423,7 +10423,11 @@ void Actor::Draw(const Region& vp, Color baseTint, Color tint, BlitFlags flags, 
 		return; // something is wrong, ignore the rest of the vvcs
 	}
 
-	if (force) {
+	if (force && picture) {
+		flags |= BlitFlags::COLOR_MOD;
+		if (tint.a < 255) flags |= BlitFlags::ALPHA_MOD;
+		if (tint.a) VideoDriver->BlitGameSprite(picture, vp.origin, flags, tint);
+	} else if (force) {
 		DrawActorSprite(vp.origin, flags, currentStance.anim, tint);
 	} else {
 		// Drawing the actor:
