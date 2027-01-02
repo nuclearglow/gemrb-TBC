@@ -998,7 +998,7 @@ class TradeWindow:
 			shelf["name"].SetPos (self.lx + 12, y + 5)
 			shelf["coins"].SetPos (self.lx + 12, y + 20)
 			shelf["value"].SetPos (Loot.GoldBox (self.lx + 12, 28)[0], y + 20 + 3)
-			shelf["value"].SetText ("-%d" % buyValue if i == 0 else "+%d" % sellValue)
+			shelf["value"].SetText ("" if not entries else "-%d" % buyValue if i == 0 else "+%d" % sellValue)
 			places = (height - 8) // SLOT * cols
 			while len (shelf["cells"]) < places:
 				shelf["cells"].append (self.MakeShelfCell (i, len (shelf["cells"])))
