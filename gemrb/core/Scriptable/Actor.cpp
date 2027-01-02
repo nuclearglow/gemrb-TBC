@@ -677,6 +677,8 @@ static void ApplyClab_internal(Actor* actor, const ResRef& clab, int level, bool
 #define BG2_KITMASK      0xffffc000
 #define KIT_BASECLASS    0x4000
 #define KIT_SWASHBUCKLER KIT_BASECLASS + 12
+// the value of kitlist.2da, which the character creation and the saved games use
+#define KIT_SWASHBUCKLER_MASK 0x100000
 #define KIT_WILDMAGE     KIT_BASECLASS + 30
 #define KIT_BARBARIAN    KIT_BASECLASS + 31
 
@@ -12290,7 +12292,7 @@ void Actor::CreateDerivedStatsBG()
 	stat_t backstabdamagemultiplier = GetThiefLevel();
 	if (backstabdamagemultiplier) {
 		// swashbucklers can't backstab, but backstab.2da only has THIEF in it
-		if (BaseStats[IE_KIT] == KIT_SWASHBUCKLER) {
+		if (BaseStats[IE_KIT] == KIT_SWASHBUCKLER || BaseStats[IE_KIT] == KIT_SWASHBUCKLER_MASK) {
 			backstabdamagemultiplier = 1;
 		} else {
 			AutoTable tm = gamedata->LoadTable("backstab");
