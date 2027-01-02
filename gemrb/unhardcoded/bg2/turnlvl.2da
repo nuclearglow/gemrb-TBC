@@ -1,0 +1,7 @@
+2DA V1.0
+0
+                    LEVEL
+PALADIN             3
+
+# the first level of a class that turns undead. It replaces the column TURNLEVEL of clskills.2da.
+# at this level the class turns undead as a cleric of level 1.

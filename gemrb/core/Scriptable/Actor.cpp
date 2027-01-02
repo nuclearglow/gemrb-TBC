@@ -1811,6 +1811,8 @@ static void InitActorTables()
 	AutoTable tm = gamedata->LoadTable("clskills");
 	AutoTable weaponMisc = gamedata->LoadTable("clswpbon", true);
 	assert(weaponMisc);
+	// BGT puts a copy of clskills.2da into the override folder of the game. This table has the first turn undead level in its place.
+	AutoTable firstTurnLevel = gamedata->LoadTable("turnlvl", true);
 	if (tm) {
 		classcount = tm->GetRowCount();
 		noProfPenalty.resize(classcount);
@@ -1866,6 +1868,9 @@ static void InitActorTables()
 			}
 
 			turnLevelOffset[i] = tm->QueryFieldSigned<int>(rowname, "TURNLEVEL");
+			if (firstTurnLevel && firstTurnLevel->GetRowIndex(rowname) != TableMgr::npos) {
+				turnLevelOffset[i] = firstTurnLevel->QueryFieldSigned<int>(rowname, "LEVEL");
+			}
 			bookTypes[i] = tm->QueryFieldSigned<int>(rowname, "BOOKTYPE");
 			//if booktype == 3 then it is a 'divine sorcerer' class
 			//we shouldn't hardcode iwd2 classes this heavily
