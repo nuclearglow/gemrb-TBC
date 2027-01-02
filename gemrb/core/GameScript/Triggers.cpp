@@ -458,14 +458,8 @@ int GameScript::Kit(Scriptable* Sender, const Trigger* parameters)
 		return 0;
 	}
 
-	ieDword kit = actor->GetStat(IE_KIT);
 	//TODO: fix baseclass / barbarian confusion
-
-	//IWD2 style kit matching (also used for mage schools)
-	if (kit == (ieDword) (parameters->int0Parameter)) {
-		return 1;
-	}
-	return 0;
+	return actor->HasKit(static_cast<ieDword>(parameters->int0Parameter));
 }
 
 int GameScript::General(Scriptable* Sender, const Trigger* parameters)

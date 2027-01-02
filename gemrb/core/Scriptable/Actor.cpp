@@ -13752,6 +13752,25 @@ const std::string& Actor::GetKitName(ieDword kitID) const
 	return blank;
 }
 
+bool Actor::HasKit(ieDword kitID) const
+{
+	ieDword kit = GetStat(IE_KIT);
+	// mage schools, iwd2 and creature files use the value of kit.ids
+	if (kit == kitID) return true;
+	if (creVersion == CREVersion::V2_2 || (kitID & BG2_KITMASK) != KIT_BASECLASS) return false;
+
+	// the character creation uses the value of kitlist.2da, kit.ids has the row
+	TableMgr::index_t row = kitID & ~BG2_KITMASK;
+	if (!kit || !row) return false;
+	for (const auto& clsKitPair : class2kits) {
+		const auto& kits = clsKitPair.second;
+		for (size_t i = 0; i < kits.indices.size(); i++) {
+			if (kits.indices[i] == row) return kits.ids[i] == kit;
+		}
+	}
+	return false;
+}
+
 void Actor::SetAnimatedTalking(tick_t length)
 {
 	Timers.remainingTalkSoundTime = std::max(Timers.remainingTalkSoundTime, length);

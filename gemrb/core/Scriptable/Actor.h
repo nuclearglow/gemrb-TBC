@@ -1177,6 +1177,8 @@ public:
 	static ieDword GetClassID(ieDword isClass);
 	const std::string& GetClassName(ieDword classID) const;
 	const std::string& GetKitName(ieDword kitID) const;
+	/* Checks the kit against a value of kit.ids */
+	bool HasKit(ieDword kitID) const;
 	int GetSpecialistSaveBonus(ieDword school) const;
 	/* Returns the actor's level of the given class */
 	ieDword GetFighterLevel() const { return GetClassLevel(ISFIGHTER); }
