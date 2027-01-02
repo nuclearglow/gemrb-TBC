@@ -347,7 +347,11 @@ def SetupLore (pc, LevelDiff=None):
 			ClassName = "CLERIC"
 
 		#add the lore from this class to the total lore
-		TmpLore = LevelDiffs[i] * LoreTable.GetValue (ClassName, "RATE", GTV_INT)
+		Rate = LoreTable.GetValue (ClassName, "RATE", GTV_INT)
+		# a blade has one half of the lore of a bard, but lore.2da only has BARD in it
+		if ClassName == "BARD" and GUICommon.GetKitRowName (pc) == "BLADE":
+			Rate //= 2
+		TmpLore = LevelDiffs[i] * Rate
 		if TmpLore:
 			CurrentLore += TmpLore
 

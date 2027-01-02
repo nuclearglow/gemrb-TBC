@@ -708,6 +708,9 @@ static void ApplyClab_internal(Actor* actor, const ResRef& clab, int level, bool
 #define KIT_SWASHBUCKLER KIT_BASECLASS + 12
 // the value of kitlist.2da, which the character creation and the saved games use
 #define KIT_SWASHBUCKLER_MASK 0x100000
+// Haer'Dalis has the value of kit.ids. The character creation uses the value of kitlist.2da.
+#define KIT_BLADE        (KIT_BASECLASS + 13)
+#define KIT_BLADE_MASK   0x200000
 #define KIT_WILDMAGE     KIT_BASECLASS + 30
 #define KIT_BARBARIAN    KIT_BASECLASS + 31
 // the value of kitlist.2da and kit.ids, which the character creation uses
@@ -6871,6 +6874,16 @@ void Actor::InitStatsOnLoad()
 	SetBaseHP(this, hp);
 
 	SetupFist();
+
+	// blades have one half of the lore of a bard, but an old save can have the full value
+	if (!third && GetBardLevel() && (BaseStats[IE_KIT] == KIT_BLADE || BaseStats[IE_KIT] == KIT_BLADE_MASK)) {
+		AutoTable tm = gamedata->LoadTable("lore");
+		if (tm) {
+			stat_t maxLore = GetBardLevel() * (tm->QueryFieldUnsigned<stat_t>("BARD", "RATE") / 2);
+			if (maxLore) BaseStats[IE_LORE] = std::min(BaseStats[IE_LORE], maxLore);
+		}
+	}
+
 	//initial setup of modified stats
 	Modified = BaseStats;
 
