@@ -465,7 +465,7 @@ Targets* GameScript::LastSummonerOf(const Scriptable* Sender, Targets* parameter
 //   actors joining the party fill the first available PlayerN, not necessarily max + 1
 // PlayerNFill (our InParty) is PlayerN, but just with valid entries
 //   On a game load PlayerNFill entries will replace PlayerN ones
-// The two are usually the same, so we don't bother with maintaining a sparse list
+// The two are usually the same, so we only keep the old numbers until the end of the script update
 // PartySlotN is the actual portrait order, which was also set/reset in JoinParty/LeaveParty
 inline Targets* PlayerX(Targets* parameters, int ga_flags, unsigned int slot, int mode = 0)
 {
@@ -480,7 +480,7 @@ inline Targets* PlayerX(Targets* parameters, int ga_flags, unsigned int slot, in
 		pc = core->GetGame()->FindPC(slot);
 	} else {
 		// PlayerN
-		pc = core->GetGame()->GetPC(slot, false);
+		pc = core->GetGame()->GetScriptPlayer(slot);
 	}
 	parameters->AddTarget(pc, 0, ga_flags);
 	return parameters;

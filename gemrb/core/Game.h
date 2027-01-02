@@ -214,6 +214,8 @@ public:
 
 private:
 	std::vector<Actor*> PCs;
+	// the global IDs of the party before the first member left in this script update, or empty
+	std::vector<ieDword> partyBeforeLeave;
 	std::vector<Actor*> NPCs;
 	std::vector<Map*> Maps;
 	std::vector<std::unique_ptr<GAMJournalEntry>> Journals;
@@ -297,6 +299,8 @@ public:
 	int FindPlayer(unsigned int partyID) const;
 	/** Returns actor by slot */
 	Actor* GetPC(size_t slot, bool onlyAlive) const;
+	/** Returns the actor that a script finds as Player<slot + 1>, or nullptr */
+	Actor* GetScriptPlayer(size_t slot) const;
 	/** Finds an actor in party by party ID, returns Actor, if not there, returns NULL*/
 	Actor* FindPC(unsigned int partyID) const;
 	Actor* FindNPC(unsigned int partyID) const;

@@ -246,6 +246,18 @@ Actor* Game::GetPC(size_t slot, bool onlyAlive) const
 	return PCs[slot];
 }
 
+// The numbers of the other players do not change while a script removes more than one party member.
+// The training with Obe removes Player2 to Player6 in this order (B662).
+Actor* Game::GetScriptPlayer(size_t slot) const
+{
+	if (slot == 0 || partyBeforeLeave.empty()) return GetPC(slot, false);
+	if (slot >= partyBeforeLeave.size()) return nullptr;
+
+	const ieDword id = partyBeforeLeave[slot];
+	auto pc = std::find_if(PCs.begin(), PCs.end(), [id](const Actor* actor) { return actor->GetGlobalID() == id; });
+	return pc == PCs.end() ? nullptr : *pc;
+}
+
 int Game::InStore(const Actor* pc) const
 {
 	for (unsigned int i = 0; i < NPCs.size(); i++) {
@@ -367,6 +379,11 @@ int Game::LeaveParty(Actor* actor, bool returnCriticalItems)
 	if (slot == 0 && protagonist == ProtagonistMode::Yes && std::none_of(NPCs.begin(), NPCs.end(), IsMainCharacterAway)) {
 		actor->locals[MainCharacterAway] = 1;
 	}
+	if (partyBeforeLeave.empty()) {
+		for (const Actor* pc : PCs) {
+			partyBeforeLeave.push_back(pc->GetGlobalID());
+		}
+	}
 	std::vector<Actor*>::iterator m = PCs.begin() + slot;
 	PCs.erase(m);
 	// if it was the last selected creature, select someone else
@@ -468,6 +485,7 @@ int Game::JoinParty(Actor* actor, int join)
 	if (slot != -1) {
 		return slot;
 	}
+	partyBeforeLeave.clear();
 	size_t size = PCs.size();
 	const bool mainCharacter = IsMainCharacterAway(actor);
 
@@ -1675,6 +1693,7 @@ static bool ShouldChangeSong(bool combatChange)
 // runs all area scripts
 void Game::UpdateScripts()
 {
+	partyBeforeLeave.clear();
 	Update();
 
 	// Collect paths the workers finished since the last Sync(), so an actor waiting on one can
