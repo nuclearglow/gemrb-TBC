@@ -28,7 +28,8 @@ bool IDSImporter::Open(std::unique_ptr<DataStream> str)
 			continue; // bad data?
 		}
 
-		int val = strtosigned<int>(parts[0].c_str(), nullptr, 0);
+		// A bit field can use all 32 bits (0x80101FEF CD_STATE_NOTVALID): keep the bits, do not limit the value
+		int val = static_cast<int>(static_cast<uint32_t>(strtoul(parts[0].c_str(), nullptr, 0)));
 		StringToLower(parts[1]);
 		pairs.emplace_back(val, std::move(parts[1]));
 	}
