@@ -198,6 +198,8 @@ def Sections ():
 		Bit (T (2025), gui, GE_UNFOCUS_STOPS_SCROLLING, T (2026), 1),
 		Box (T (2027), "Smooth Zooming", T (2028, *zoom), 1),
 		Slider (T (2029), "GUI Feedback Level", T (2030), 5, 1, 6, 1),
+		Box (T (2255), "Colored Selection Circles", T (2256), 1),
+		Box (T (2257), "Classic Selection Circles", T (2258), 1),
 		Box (T (2031), "Infravision", T (2032), 1),
 		Box (T (2033), "Always Dither", T (2034)),
 		Box (T (2035), "Weather", T (2036), 1),

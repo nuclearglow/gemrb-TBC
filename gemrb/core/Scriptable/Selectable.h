@@ -24,6 +24,7 @@ public:
 	Holder<Sprite2D> circleBitmap[2] = {};
 	int circleSize = 0;
 	float_t sizeFactor = 1.0f;
+	bool clothingCircle = false; // the circle has the clothing color, not the color of the side
 
 public:
 	void SetBBox(const Region& newBBox);

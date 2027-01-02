@@ -792,6 +792,23 @@ void AreaPreview::DrawFaintMark(const Point& pos, int feet, const Color& color)
 	DrawFootMark(pos, feet, color, 90, 130, 1.5F);
 }
 
+void AreaPreview::DrawThickCircle(const Point& pos, float feet, const Color& color)
+{
+	constexpr int PARTS = 48;
+	constexpr float WIDTH = 2;
+	constexpr float SOFT = 0.75F;
+	// a thin circle has 4 and 3
+	const float rx = feet * 4.25F;
+	const float ry = feet * 2.75F;
+	Triangles mesh;
+	for (int i = 0; i < PARTS; ++i) {
+		const float a = 2 * M_PI * i / PARTS;
+		const float b = 2 * M_PI * (i + 1) / PARTS;
+		mesh.Line(pos.x + rx * std::cos(a), pos.y + ry * std::sin(a), pos.x + rx * std::cos(b), pos.y + ry * std::sin(b), WIDTH, SOFT, color);
+	}
+	mesh.Draw();
+}
+
 void AreaPreview::DrawMark(const Mark& mark, const Point& viewport) const
 {
 	const Actor* actor = place.map->GetActorByGlobalID(mark.id);

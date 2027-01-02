@@ -4,6 +4,9 @@
 
 #include "Selectable.h"
 
+#include "Interface.h"
+
+#include "GUI/AreaPreview.h"
 #include "GUI/GUIAnimation.h"
 #include "Video/Video.h"
 
@@ -45,14 +48,18 @@ void Selectable::DrawCircle(const Point& p) const
 		mix = GlobalColorCycle.Blend(overColor, selectedColor);
 		col = &mix;
 	} else if (IsPC()) {
-		// only dim base EA colors
-		if (*col == ColorGreen || *col == ColorBlue || *col == ColorRed) col = &overColor;
+		// only dim base EA colors and the clothing color
+		if (clothingCircle || *col == ColorGreen || *col == ColorBlue || *col == ColorRed) col = &overColor;
 	}
 
 	if (sprite) {
 		VideoDriver->BlitSprite(sprite, Pos - p);
 	} else {
 		auto baseSize = CircleSize2Radius() * sizeFactor;
+		if (!core->GetDictionary().Get("Classic Selection Circles", 1)) {
+			AreaPreview::DrawThickCircle(Pos - p, baseSize, *col);
+			return;
+		}
 		const Size s(baseSize * 8, baseSize * 6);
 		const Region r(Pos - p - s.Center(), s);
 		VideoDriver->DrawEllipse(r, *col);

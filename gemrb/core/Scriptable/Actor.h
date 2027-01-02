@@ -691,6 +691,7 @@ public:
 	 * of this actor in the traversability cache */
 	uint8_t getSizeCategory() const;
 	Color GetCircleColor();
+	Color GetClothingColor() const;
 	/** places the actor on the map */
 	void SetMap(Map* map) override;
 	/** sets the actor's position, calculating with the nojump flag*/

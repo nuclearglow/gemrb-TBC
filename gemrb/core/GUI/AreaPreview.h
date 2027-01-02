@@ -103,6 +103,8 @@ public:
 	static bool IsKnown(const Map* map, const Actor* actor);
 	/** A faint mark around the feet circle of a creature. pos: on the screen of the map, feet: the size of the feet circle */
 	static void DrawFaintMark(const Point& pos, int feet, const Color& color);
+	/** The thick, a little oval feet circle of a creature: the option "Classic Selection Circles" is off */
+	static void DrawThickCircle(const Point& pos, float feet, const Color& color);
 	bool IsVisible() const { return visible && IsActive(); }
 	/** Below the creatures */
 	void Draw(const Point& viewport) const;

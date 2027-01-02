@@ -767,6 +767,10 @@ Cancel in the settings window undoes this.~
 @2252 = ~"BGTurn Vellum" was made for the Baldur's Gate Turn Based Edition by nuky. "Alegreya" is by Juan Pablo del Peral, Huerta Tipografica. License of these two: SIL Open Font License. "Original": the classic fonts that shipped with the game of BioWare.~
 @2253 = ~Original~
 @2254 = ~Automatic pause, not in a turn-based fight~
+@2255 = ~Colored selection circles~
+@2256 = ~The circle of each party member has the main clothing color of that character. All other creatures keep the usual colors.~
+@2257 = ~Classic selection circles~
+@2258 = ~On: the circles are thin and round. Off: the circles are thicker and a little oval.~
 
 // The extra options of the classic games: names and help texts
 @4000 = ~New color for empty containers~

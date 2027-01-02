@@ -498,6 +498,7 @@ Actor::stat_t Actor::GetSafeStat(unsigned int StatIndex) const
 // - flashing red/white for enemies the mouse is over
 // - flashing cyan/white for neutrals the mouse is over
 // - flashing white for speakers
+// bgturn: with the option "Colored Selection Circles", the clothing color replaces the green of party members
 void Actor::SetCircleSize()
 {
 	if (!anims)
@@ -556,7 +557,15 @@ void Actor::SetCircleSize()
 	// circle size 0 won't display, so we can ignore it when clamping
 	int csize = Clamp(anims->GetCircleSize(), 1, MAX_CIRCLE_SIZE) - 1;
 	int selectedIdx = (normalIdx == 0) ? 3 : normalIdx;
+	// the other games do not have the option
+	clothingCircle = InParty && normalIdx == 0 && !core->config.KeymapFile.empty() && core->GetDictionary().Get("Colored Selection Circles", 1);
+	if (clothingCircle) color = GetClothingColor();
 	SetCircle(anims->GetCircleSize(), oscillationFactor, color, core->GroundCircles[csize][normalIdx], core->GroundCircles[csize][selectedIdx]);
+	if (clothingCircle) {
+		// many clothing colors are as dull as the ground: with half of the light, such a circle does not show
+		const auto dim = [](uint8_t part) { return static_cast<uint8_t>(part * 5 / 8); };
+		overColor = Color(dim(color.r), dim(color.g), dim(color.b), 255);
+	}
 }
 
 static void ApplyClabEntry(Actor* actor, const ieVariable& res, bool remove)
@@ -612,6 +621,23 @@ static void ApplyClabEntry(Actor* actor, const ieVariable& res, bool remove)
 		int ability = atoi(res.c_str() + 3);
 		actor->spellbook.RemoveSpell(ability);
 	}
+}
+
+// The middle shade of the main clothing color, with more light: the circle must show on a brown and on a dark ground,
+// also if the character is not selected (see SetCircleSize).
+Color Actor::GetClothingColor() const
+{
+	constexpr int MIN_LIGHT = 200; // red clothes stay darker than the red of an enemy
+	constexpr int MAX_LIGHT = 250;
+	Color color = core->GetPalette16(static_cast<uint8_t>(GetBase(IE_MAJOR_COLOR)))[4];
+	const int top = std::max({ color.r, color.g, color.b });
+	if (!top) return Color(MIN_LIGHT, MIN_LIGHT, MIN_LIGHT, 255);
+	const int light = Clamp(top * 3 / 2, MIN_LIGHT, MAX_LIGHT);
+	color.r = static_cast<uint8_t>(color.r * light / top);
+	color.g = static_cast<uint8_t>(color.g * light / top);
+	color.b = static_cast<uint8_t>(color.b * light / top);
+	color.a = 255;
+	return color;
 }
 
 Color Actor::GetCircleColor()
@@ -10102,6 +10128,9 @@ int Actor::GetElevation() const
 
 bool Actor::UpdateDrawingState()
 {
+	// the option, the clothes or the membership of the party can change at any time
+	if (InParty || clothingCircle) SetCircleSize();
+
 	for (auto it = vfxQueue.cbegin(); it != vfxQueue.cend();) {
 		auto& vvc = *it;
 
