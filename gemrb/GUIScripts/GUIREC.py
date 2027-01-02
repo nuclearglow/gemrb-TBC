@@ -77,6 +77,14 @@ def InitRecordsWindow (Window):
 		Button.SetText (61265)
 		Button.OnPress (OpenKitInfoWindow)
 
+		# armor class: the layout has the label above and to the left of the middle of the shield
+		Label = Window.GetControl (0x10000028)
+		Label.SetPos (61, 333)
+		if GemRB.GetVar ("Sharp Fonts Set"):
+			Label.SetFont ("NORMAL")
+			# the color of the ability scores: the original font is too dark without it
+			Label.SetColor ({'r' : 255, 'g' : 255, 'b' : 255})
+
 	return
 
 def GetShownState ():
