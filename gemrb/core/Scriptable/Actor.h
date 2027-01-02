@@ -233,6 +233,7 @@ struct WildSurgeSpellMods {
 	unsigned int target_type; // type to use when target_change_type is not WSTC_RANDOMIZE
 	unsigned int projectile_speed_mod; // factor in percents
 	int saving_throw_mod;
+	ResRef spell; // the spell that replaces the chosen one
 };
 
 // The spell of an item, for example of a scroll. It waits while its caster casts a different spell (B418).
@@ -757,10 +758,11 @@ public:
 	ieDword GetCasterLevel(int spelltype);
 	ieDword GetBaseCasterLevel(int spelltype, int flags = 0) const;
 	ieDword GetAnyActiveCasterLevel() const;
-	/** Returns the wild mage casting level modifier */
-	int GetWildMod(int level);
+	/** True if the kit gives wild surges and a random caster level */
+	bool IsWildMage() const;
+	void RollWildMod(int spellType);
 	/** Returns any casting level modifier */
-	int CastingLevelBonus(int level, int type);
+	int CastingLevelBonus(int type);
 
 	/** Gets the Dialog ResRef */
 	ResRef GetDialog(int flags = GD_NORMAL) const;

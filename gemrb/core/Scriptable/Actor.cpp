@@ -681,6 +681,8 @@ static void ApplyClab_internal(Actor* actor, const ResRef& clab, int level, bool
 #define KIT_SWASHBUCKLER_MASK 0x100000
 #define KIT_WILDMAGE     KIT_BASECLASS + 30
 #define KIT_BARBARIAN    KIT_BASECLASS + 31
+// the value of kitlist.2da and kit.ids, which the character creation uses
+#define KIT_WILDMAGE_MASK 0x80000000
 
 int Actor::GetSpecialistSaveBonus(ieDword school) const
 {
@@ -5838,34 +5840,30 @@ ieDword Actor::GetBaseCasterLevel(int spelltype, int flags) const
 	return level;
 }
 
-int Actor::GetWildMod(int level)
+bool Actor::IsWildMage() const
 {
-	if (GetStat(IE_KIT) != KIT_WILDMAGE) {
-		return 0;
-	}
-
-	// avoid rerolling the mod, since we get called multiple times per each cast
-	// TODO: also handle a reroll to 0
-	if (WMLevelMod) {
-		return 0;
-	}
-
-	level = Clamp(level, 1, MAX_LEVEL);
-	static int modRange = int(wmLevelMods.size());
-	WMLevelMod = wmLevelMods[core->Roll(1, modRange, -1)][level - 1];
-
-	SetTokenAsString("LEVELDIF", std::abs(WMLevelMod));
-	if (core->HasFeedback(FT_STATES)) {
-		if (WMLevelMod > 0) {
-			displaymsg->DisplayConstantStringName(HCStrings::CasterLvlInc, GUIColors::WHITE, this);
-		} else if (WMLevelMod < 0) {
-			displaymsg->DisplayConstantStringName(HCStrings::CasterLvlDec, GUIColors::WHITE, this);
-		}
-	}
-	return WMLevelMod;
+	if (third || !GetMageLevel()) return false;
+	ieDword kit = GetStat(IE_KIT);
+	return kit == KIT_WILDMAGE || kit == KIT_WILDMAGE_MASK;
 }
 
-int Actor::CastingLevelBonus(int level, int type)
+// B653: one roll for each spell. WMLevelMod stays until the spell takes effect.
+void Actor::RollWildMod(int spellType)
+{
+	WMLevelMod = 0;
+	if (spellType != IE_SPL_WIZARD || !IsWildMage() || wmLevelMods.empty()) return;
+
+	int level = Clamp<int>(GetBaseCasterLevel(spellType), 1, MAX_LEVEL);
+	int modRange = int(wmLevelMods.size());
+	// the lowest caster level is 1
+	WMLevelMod = std::max(wmLevelMods[core->Roll(1, modRange, -1)][level - 1], 1 - level);
+	if (!WMLevelMod || !core->HasFeedback(FT_STATES)) return;
+
+	SetTokenAsString("LEVELDIF", std::abs(WMLevelMod));
+	displaymsg->DisplayConstantStringName(WMLevelMod > 0 ? HCStrings::CasterLvlInc : HCStrings::CasterLvlDec, GUIColors::WHITE, this);
+}
+
+int Actor::CastingLevelBonus(int type)
 {
 	int bonus = 0;
 	switch (type) {
@@ -5873,7 +5871,7 @@ int Actor::CastingLevelBonus(int level, int type)
 			bonus = GetStat(IE_CASTINGLEVELBONUSCLERIC);
 			break;
 		case IE_SPL_WIZARD:
-			bonus = GetWildMod(level) + GetStat(IE_CASTINGLEVELBONUSMAGE);
+			bonus = WMLevelMod + GetStat(IE_CASTINGLEVELBONUSMAGE);
 			break;
 		case IE_SPL_INNATE:
 			bonus = GetIWD2BoonBonus(this);
@@ -5888,7 +5886,7 @@ int Actor::CastingLevelBonus(int level, int type)
 ieDword Actor::GetCasterLevel(int spelltype)
 {
 	int level = GetBaseCasterLevel(spelltype);
-	return level + CastingLevelBonus(level, spelltype);
+	return level + CastingLevelBonus(spelltype);
 }
 
 // this works properly with disabled dualclassed actors, since it ends up in GetClassLevel
@@ -13465,6 +13463,9 @@ void Actor::ReleaseCurrentAction()
 	if (CastingSpell) {
 		HoldCastingGlow(false);
 	}
+	// an interrupted spell gives nothing to the next spell
+	WMLevelMod = 0;
+	wildSurgeMods = {};
 	Scriptable::ReleaseCurrentAction();
 }
 

@@ -2556,6 +2556,13 @@ const Gem_Polygon* GetPolygon2DA(ieDword index)
 	return &polygons[index];
 }
 
+// B653: a wild surge replaced the spell of the action. The new spell stays until it takes effect.
+static bool HasSurgeSpell(const Scriptable* Sender)
+{
+	const Actor* caster = Scriptable::As<const Actor>(Sender);
+	return caster && !caster->wildSurgeMods.spell.IsEmpty() && caster->wildSurgeMods.spell == Sender->SpellResRef;
+}
+
 static bool InterruptSpellcasting(Scriptable* Sender)
 {
 	Actor* caster = Scriptable::As<Actor>(Sender);
@@ -2764,7 +2771,7 @@ void SpellCore(Scriptable* Sender, Holder<Action> parameters, int flags)
 		Sender->ReleaseCurrentAction();
 		return;
 	} else {
-		if (Sender->SpellResRef.IsEmpty() || Sender->SpellResRef != spellResRef) {
+		if (!HasSurgeSpell(Sender) && (Sender->SpellResRef.IsEmpty() || Sender->SpellResRef != spellResRef)) {
 			if (Sender->CurrentActionTicks) {
 				Log(WARNING, "GameScript", "SpellCore: Action ({}) lost spell somewhere!", parameters->actionID);
 			}
@@ -3017,7 +3024,7 @@ void SpellPointCore(Scriptable* Sender, Holder<Action> parameters, int flags)
 		Sender->ReleaseCurrentAction();
 		return;
 	} else {
-		if (Sender->SpellResRef.IsEmpty() || Sender->SpellResRef != spellResRef) {
+		if (!HasSurgeSpell(Sender) && (Sender->SpellResRef.IsEmpty() || Sender->SpellResRef != spellResRef)) {
 			if (Sender->CurrentActionTicks) {
 				Log(WARNING, "GameScript", "SpellPointCore: Action ({}) lost spell somewhere!", parameters->actionID);
 			}

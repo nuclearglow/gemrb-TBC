@@ -1089,7 +1089,8 @@ inline void Scriptable::ResetCastingState(Actor* caster)
 	objects.LastTargetPos.Invalidate();
 	objects.LastSpellTarget = 0;
 	if (caster) {
-		memset(&(caster->wildSurgeMods), 0, sizeof(caster->wildSurgeMods));
+		caster->wildSurgeMods = {};
+		caster->WMLevelMod = 0;
 	}
 }
 
@@ -1376,6 +1377,14 @@ void Scriptable::DirectlyCastSpellPoint(const Point& target, const ResRef& spell
 	Point TmpPos = objects.LastTargetPos;
 	ieDword TmpTarget = objects.LastSpellTarget;
 	int TmpHeader = SpellHeader;
+	// B653: the same for the values of a wild mage
+	Actor* actor = Scriptable::As<Actor>(this);
+	int TmpLevelMod = 0;
+	WildSurgeSpellMods TmpSurgeMods {};
+	if (actor) {
+		std::swap(TmpLevelMod, actor->WMLevelMod);
+		std::swap(TmpSurgeMods, actor->wildSurgeMods);
+	}
 
 	SetSpellResRef(spellRef);
 	CastSpellPoint(target, deplete, true, true, level);
@@ -1384,6 +1393,10 @@ void Scriptable::DirectlyCastSpellPoint(const Point& target, const ResRef& spell
 	objects.LastTargetPos = TmpPos;
 	objects.LastSpellTarget = TmpTarget;
 	SpellHeader = TmpHeader;
+	if (actor) {
+		actor->WMLevelMod = TmpLevelMod;
+		actor->wildSurgeMods = TmpSurgeMods;
+	}
 }
 
 // shortcut for internal use
@@ -1398,6 +1411,14 @@ void Scriptable::DirectlyCastSpell(Scriptable* target, const ResRef& spellRef, i
 	Point TmpPos = objects.LastTargetPos;
 	ieDword TmpTarget = objects.LastSpellTarget;
 	int TmpHeader = SpellHeader;
+	// B653: the same for the values of a wild mage
+	Actor* actor = Scriptable::As<Actor>(this);
+	int TmpLevelMod = 0;
+	WildSurgeSpellMods TmpSurgeMods {};
+	if (actor) {
+		std::swap(TmpLevelMod, actor->WMLevelMod);
+		std::swap(TmpSurgeMods, actor->wildSurgeMods);
+	}
 
 	SetSpellResRef(spellRef);
 	CastSpell(target, deplete, true, true, level);
@@ -1406,6 +1427,10 @@ void Scriptable::DirectlyCastSpell(Scriptable* target, const ResRef& spellRef, i
 	objects.LastTargetPos = TmpPos;
 	objects.LastSpellTarget = TmpTarget;
 	SpellHeader = TmpHeader;
+	if (actor) {
+		actor->WMLevelMod = TmpLevelMod;
+		actor->wildSurgeMods = TmpSurgeMods;
+	}
 }
 
 //set target as point
@@ -1434,7 +1459,7 @@ int Scriptable::CastSpellPoint(const Point& target, bool deplete, bool instant, 
 
 	objects.LastTargetPos = target;
 
-	if (CheckWildSurge()) {
+	if (CheckWildSurge(!instant && !noInterrupt && !level)) {
 		return -1;
 	}
 
@@ -1478,7 +1503,7 @@ int Scriptable::CastSpell(Scriptable* target, bool deplete, bool instant, bool n
 		objects.LastSpellTarget = target->GetGlobalID();
 	}
 
-	if (CheckWildSurge()) {
+	if (CheckWildSurge(!instant && !noInterrupt && !level)) {
 		return -1;
 	}
 
@@ -1493,6 +1518,15 @@ int Scriptable::CastSpell(Scriptable* target, bool deplete, bool instant, bool n
 
 static EffectRef fx_force_surge_modifier_ref = { "ForceSurgeModifier", -1 };
 static EffectRef fx_castingspeed_modifier_ref = { "CastingSpeedModifier", -1 };
+
+// affects only the next spell cast, but since the timing is permanent,
+// we have to remove it manually
+static void EndForcedSurge(Actor* caster)
+{
+	if (caster->Modified[IE_FORCESURGE] == 1) {
+		caster->fxqueue.RemoveAllEffectsWithParam(fx_force_surge_modifier_ref, 1);
+	}
+}
 
 //start spellcasting (common part)
 int Scriptable::SpellCast(bool instant, Scriptable* target, int level)
@@ -1551,12 +1585,7 @@ int Scriptable::SpellCast(bool instant, Scriptable* target, int level)
 		} else {
 			fxqueue.AddAllEffects(actor, actor->Pos);
 		}
-		actor->WMLevelMod = 0;
-		if (actor->Modified[IE_FORCESURGE] == 1) {
-			// affects only the next spell cast, but since the timing is permanent,
-			// we have to remove it manually
-			actor->fxqueue.RemoveAllEffectsWithParam(fx_force_surge_modifier_ref, 1);
-		}
+		EndForcedSurge(actor);
 		actor->ResetCommentTime();
 	}
 
@@ -1574,7 +1603,8 @@ int Scriptable::SpellCast(bool instant, Scriptable* target, int level)
 static EffectRef fx_chaosshield_ref = { "ChaosShieldModifier", -1 };
 
 // returns 1 if wild surge substitution failed, 0 otherwise (surged or not)
-int Scriptable::CheckWildSurge()
+// ownSpell: the actor casts the spell, not an item, a trigger spell or a script
+int Scriptable::CheckWildSurge(bool ownSpell)
 {
 	//no need to check for 3rd ed rules, because surgemod or forcesurge need to be nonzero to get a surge
 	if (Type != ST_ACTOR) {
@@ -1586,14 +1616,20 @@ int Scriptable::CheckWildSurge()
 
 	Actor* caster = (Actor*) this;
 
-	int roll = core->Roll(1, 100, 0);
-	if (!((roll <= 5 && caster->Modified[IE_SURGEMOD]) || caster->Modified[IE_FORCESURGE])) {
-		return 0;
-	}
-
 	ResRef oldSpellResRef;
 	oldSpellResRef = SpellResRef;
 	const Spell* spl = gamedata->GetSpell(oldSpellResRef); // this was checked before we got here
+
+	// B653: the kit of the wild mage gives the chance, no effect of the game data does
+	bool wildSpell = ownSpell && spl->SpellType == IE_SPL_WIZARD && caster->IsWildMage();
+	if (ownSpell) caster->RollWildMod(spl->SpellType);
+
+	bool natural = core->Roll(1, 100, 0) <= 5 && (wildSpell || caster->Modified[IE_SURGEMOD]);
+	if (!natural && !caster->Modified[IE_FORCESURGE]) {
+		gamedata->FreeSpell(spl, oldSpellResRef, false);
+		return 0;
+	}
+
 	// ignore non-magic "spells"
 	if (spl->Flags & (SF_HLA | SF_TRIGGER)) {
 		gamedata->FreeSpell(spl, oldSpellResRef, false);
@@ -1602,10 +1638,12 @@ int Scriptable::CheckWildSurge()
 
 	// some effects, if present, disable wild surges for the whole spell
 	if (spl->ContainsTamingOpcode()) {
+		gamedata->FreeSpell(spl, oldSpellResRef, false);
 		return 0;
 	}
 
-	int check = roll + caster->Modified[IE_SURGEMOD];
+	// a new roll: the roll for the chance was 5 or less
+	int check = core->Roll(1, 100, caster->Modified[IE_SURGEMOD]);
 	if (caster->Modified[IE_FORCESURGE] != 7) {
 		// skip the caster level bonus if we're already in a complicated surge
 		check += caster->GetCasterLevel(spl->SpellType);
@@ -1631,6 +1669,7 @@ int Scriptable::CheckWildSurge()
 			if (!HandleHardcodedSurge(surgeSpell.spell, spl, caster)) {
 				// free the spell handle because we need to return
 				gamedata->FreeSpell(spl, oldSpellResRef, false);
+				EndForcedSurge(caster);
 				return 1;
 			}
 		} else {
@@ -1638,6 +1677,7 @@ int Scriptable::CheckWildSurge()
 			// the hardcoded bunch does it on its own when needed
 			SpellResRef = surgeSpell.spell;
 		}
+		if (SpellResRef != oldSpellResRef) caster->wildSurgeMods.spell = SpellResRef;
 	}
 
 	gamedata->FreeSpell(spl, oldSpellResRef, false);
@@ -1679,6 +1719,7 @@ bool Scriptable::HandleHardcodedSurge(const ResRef& surgeSpell, const Spell* spl
 			// force the surge roll to be < 100, so we cast a spell from the surge table
 			tmp = caster->Modified[IE_FORCESURGE];
 			tmp3 = caster->WMLevelMod; // also save caster level; the original didn't reroll the bonus
+			newSpell = SpellResRef;
 			caster->Modified[IE_FORCESURGE] = 7;
 			if (objects.LastSpellTarget) {
 				target = area->GetActorByGlobalID(objects.LastSpellTarget);
@@ -1686,30 +1727,25 @@ bool Scriptable::HandleHardcodedSurge(const ResRef& surgeSpell, const Spell* spl
 					target = core->GetGame()->GetActorByGlobalID(objects.LastSpellTarget);
 				}
 			}
-			if (objects.LastTargetPos.IsInvalid()) {
-				targetpos = objects.LastTargetPos;
-			} else if (target) {
-				targetpos = target->Pos;
-			}
-			// SpellResRef still contains the original spell and we need to keep it that way
-			// as any of the rerolls could result in a "spell cast normally" (non-surge)
+			targetpos = objects.LastTargetPos;
 			for (i = 0; i < count; i++) {
+				// each roll starts with the original spell, as any of them could result in
+				// a "spell cast normally" (non-surge). CastSpell*End clears the spell and the level
+				SetSpellResRef(newSpell);
+				caster->WMLevelMod = tmp3;
 				if (target) {
 					caster->CastSpell(target, false, true, false, level);
-					newSpell = SpellResRef;
-					caster->WMLevelMod = tmp3;
 					caster->CastSpellEnd(level, true);
 				} else {
 					caster->CastSpellPoint(targetpos, false, true, false, level);
-					newSpell = SpellResRef;
-					caster->WMLevelMod = tmp3;
 					caster->CastSpellPointEnd(level, true);
 				}
-				// reset the ref, since CastSpell*End destroyed it
-				SpellResRef = newSpell;
 			}
 			caster->Modified[IE_FORCESURGE] = tmp;
-			break;
+			// the rolls replace the spell: nothing is left to cast
+			ResetCastingState(caster);
+			caster->SetStance(IE_ANI_READY);
+			return false;
 		case '4': // change the target type to param1
 			count = strtosigned<int>(parts[1].c_str());
 			caster->wildSurgeMods.target_type = count;
