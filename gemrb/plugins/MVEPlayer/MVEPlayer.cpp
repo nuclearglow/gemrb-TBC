@@ -7,7 +7,9 @@
 #include "Interface.h"
 #include "mve.h"
 
+#include <algorithm>
 #include <array>
+#include <chrono>
 
 #ifdef WIN32
 	#include <profileapi.h>
@@ -19,6 +21,10 @@ static constexpr uint8_t MVE_SIGNATURE_LEN = 26;
 // This should be at least enough fit 1s at 16b/22k, as some movies have that much prebuffering
 // and be a power of 2, to avoid crackling for unknown reasons
 static constexpr size_t MIN_QUEUE_SIZE = 65536;
+
+// The movies give the sound about 0.93 s before the picture. A longer delay makes a gap in the sound.
+// Do not catch up more than that, or the picture comes before the sound.
+static constexpr std::chrono::microseconds MAX_CATCH_UP { 900'000 };
 
 // tainted alloc size limits (~10x what was seen in data)
 constexpr size_t MAX_BACKBUFSIZE = 12'300'000;
@@ -63,17 +69,16 @@ bool MVEPlayer::DecodeFrame(VideoBuffer& videoBuffer)
 		return false;
 	}
 
-	auto now = get_current_time();
 	CopyFrame(videoBuffer);
 	if (endAfterNextFrame) {
 		return false;
 	}
 
-	auto copyTime = get_current_time() - now;
+	if (framePos == 0) {
+		nextFrameTime = get_current_time();
+	}
 	framePos++;
-
-	auto waitUsec = duration;
-	now = get_current_time();
+	nextFrameTime += duration;
 
 	result = ProcessChunksForFrame();
 	if (result == FrameResult::ERROR) {
@@ -82,9 +87,13 @@ bool MVEPlayer::DecodeFrame(VideoBuffer& videoBuffer)
 		endAfterNextFrame = true;
 	}
 
-	waitUsec -= (get_current_time() - now);
-	waitUsec -= copyTime;
-	Wait(waitUsec);
+	// The frames keep to the clock: the time of the display and of a late frame must not add up.
+	// If not, the picture falls behind and the queue of the sound runs empty.
+	auto now = get_current_time();
+	nextFrameTime = std::max(nextFrameTime, now - MAX_CATCH_UP);
+	if (nextFrameTime > now) {
+		Wait(nextFrameTime - now);
+	}
 
 	return true;
 }

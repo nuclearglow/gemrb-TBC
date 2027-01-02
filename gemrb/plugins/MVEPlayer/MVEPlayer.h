@@ -37,6 +37,7 @@ private:
 
 	Palette palette;
 	microseconds duration = microseconds { 0 };
+	microseconds nextFrameTime = microseconds { 0 };
 
 	std::vector<unsigned char> videoLoadBuffer;
 	GstMveDemuxStream gstData {};
