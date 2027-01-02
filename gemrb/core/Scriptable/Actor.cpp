@@ -10373,9 +10373,10 @@ void Actor::Draw(const Region& vp, Color baseTint, Color tint, BlitFlags flags, 
 	//adjust invisibility for enemies
 	if (State & CFGCache.stateInvisible) {
 		if (Modified[IE_EA] > EA_GOODCUTOFF) trans = 255;
-	} else if (State & STATE_BLUR) {
+	} else if ((State & STATE_BLUR) && !force) {
 		//can't move this, because there is permanent blur state where
 		//there is no effect (just state bit)
+		// TBC: the turn order lane draws only one copy of the picture, so it must not be transparent (B677)
 		trans = std::max<uint8_t>(trans, 180);
 	}
 
