@@ -581,6 +581,17 @@ private:
 		bool lies = false; // the fall of the unconscious creature is at its end
 	} currentStance;
 
+	// bgturn: the flight of a body part (FlyFrom). Only the picture moves.
+	struct {
+		Point start; // relative to Pos
+		int height = 0;
+		tick_t duration = 0; // in ms, 0: no body part
+		tick_t elapsed = 0;
+		tick_t lastTime = 0;
+	} flight;
+	void AdvanceFlight(Animation& anim);
+	Point FlightOffset() const;
+
 	SaveInfo lastSave;
 	ieByte weapSlotCount = 4;
 	int walkScale = 0;
@@ -777,6 +788,8 @@ public:
 	static Holder<Sprite2D> LoadLanePicture(ResRef picture);
 	/** bgturn: the animation ID before the body went to pieces, or 0 */
 	stat_t wholeAnimationID = 0;
+	/** bgturn: this body part of a creature that burst flies in an arc from start to its position */
+	void FlyFrom(const Point& start);
 
 	void ResetAttackProjectile() { attackProjectile = nullptr; }
 	/** True if an attack started and its blow did not land yet */

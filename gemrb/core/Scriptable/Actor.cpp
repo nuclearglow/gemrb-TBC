@@ -4834,25 +4834,41 @@ static void ChunkActor(Actor* actor)
 
 	static EffectRef fx_remove_creature_ref = { "RemoveCreature", -1 };
 	constexpr std::array<int, 7> bodyParts = { 0x200, 0x200, 0x210, 0x220, 0x230, 0x240, 0x240 };
+	// each part flies into its own sector of the circle
+	constexpr int sector = 360 / int(bodyParts.size());
+	int angle = RAND_COSMETIC(0, 359);
+	actor->FlyFrom(actor->Pos);
 	for (auto animID : bodyParts) {
+		angle += sector;
+		const double direction = (angle + RAND_COSMETIC(0, sector / 2)) * M_PI / 180;
+		int distance = RAND_COSMETIC(30, 75);
+		Point place;
+		do {
+			// the ground is foreshortened to three quarters
+			place = actor->Pos + Point(int(distance * std::cos(direction)), int(distance * std::sin(direction) * 3 / 4));
+			distance /= 2;
+		} while (distance && !(map->GetBlocked(place) & PathMapFlags::PASSABLE));
+
 		Actor* copy = actor->CopySelf(true, false);
 		map->ClearSearchMapFor(copy);
 		copy->SetBase(IE_GOLD, 0);
 		copy->SetStance(IE_ANI_TWITCH); // force only one loop of the animation
-		copy->SetAnimationID(animID);
+		// the base value: the next update of the stats sets the animation from it again
+		copy->SetBase(IE_ANIMATION_ID, animID);
 		copy->SetBase(IE_DONOTJUMP, DNJ_UNHINDERED);
-		copy->MoveTo(actor->Pos + OrientedOffset(RandomOrientation(), RAND(5, 40)));
+		copy->MoveTo(place);
+		copy->FlyFrom(actor->Pos);
 		copy->SetBase(IE_DONOTJUMP, 0); // revert, so we get occlusion
 
 		for (uint8_t i = 0; i < MAX_SCRIPTS; ++i) {
 			copy->SetScript(ResRef {}, i, false);
 		}
 
-		// make it expire
+		// make it expire, but not before it is on the ground
 		copy->SetInternalFlag(IF_REALLYDIED, BitOp::OR);
 		auto fx = EffectQueue::CreateEffect(fx_remove_creature_ref, 0, 0, FX_DURATION_DELAY_PERMANENT);
 		fx->Target = FX_TARGET_SELF;
-		fx->Duration = core->GetGame()->GetGameTime() + core->Time.round_size / 2 + RAND(-30, 30);
+		fx->Duration = core->GetGame()->GetGameTime() + core->Time.round_size / 2 + RAND(-15, 30);
 		copy->fxqueue.AddEffect(std::move(fx), true);
 	}
 	for (uint8_t i = 0; i < MAX_SCRIPTS; ++i) {
@@ -9842,6 +9858,38 @@ bool Actor::ForceScriptCheck()
 	return false;
 }
 
+void Actor::FlyFrom(const Point& start)
+{
+	flight.start = start - Pos;
+	flight.height = RAND_COSMETIC(35, 70);
+	flight.duration = 500 + 8 * flight.height;
+	flight.elapsed = 0;
+	flight.lastTime = GetMilliseconds();
+}
+
+// A body part turns until it is on the ground. Then it keeps its last picture.
+void Actor::AdvanceFlight(Animation& anim)
+{
+	constexpr tick_t frameTime = 70;
+	const tick_t now = GetMilliseconds();
+	if (flight.elapsed < flight.duration && !core->IsFreezed()) {
+		flight.elapsed = std::min(flight.duration, flight.elapsed + now - flight.lastTime);
+		anim.SetFrame(flight.elapsed / frameTime % anim.GetFrameCount());
+	}
+	flight.lastTime = now;
+}
+
+// The distance from the place on the ground to the picture of a body part
+Point Actor::FlightOffset() const
+{
+	if (flight.elapsed >= flight.duration) return Point();
+
+	constexpr int bodyHeight = 20;
+	const float left = 1 - float(flight.elapsed) / flight.duration;
+	const float up = bodyHeight * left + 4 * flight.height * left * (1 - left);
+	return Point(int(flight.start.x * left), int(flight.start.y * left - up));
+}
+
 bool Actor::AdvanceAnimations()
 {
 	if (!anims) {
@@ -9919,7 +9967,10 @@ bool Actor::AdvanceAnimations()
 	}
 
 	// advance first (main) animation by one frame (in sync)
-	if (Immobile()) {
+	if (flight.duration) {
+		// a body part is stunned, but it turns in the air
+		AdvanceFlight(*first);
+	} else if (Immobile()) {
 		// update animation, continue last-displayed frame
 		first->LastFrame();
 		if (firstShadow) {
@@ -10108,6 +10159,7 @@ void Actor::UpdateDrawingRegion()
 	ExpandBoxForAnimationParts(currentStance.shadow);
 
 	box.y -= GetElevation();
+	box.origin += FlightOffset();
 
 	// BBox is the the box containing the actor and all its equipment, but nothing else
 	SetBBox(box);
@@ -10355,6 +10407,7 @@ void Actor::Draw(const Region& vp, Color baseTint, Color tint, BlitFlags flags, 
 
 		Point drawPos = Pos - vp.origin;
 		drawPos.y -= GetElevation();
+		drawPos += FlightOffset();
 
 		// mirror images behind the actor
 		for (int i = 0; i < 4; ++i) {
