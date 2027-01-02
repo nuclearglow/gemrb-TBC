@@ -261,14 +261,16 @@ def Sections ():
 			((0, T (2009)), (1, T (2134)), (2, T (2135)))),
 		Box (T (2136), "TB Round Log", T (2137), 1),
 	])
-	pause = [
+	pause = _Group (T (2254), [
 		Box (T (2138), "Auto Pause Center", T (2139), 1),
 	] + [Bit (label, ap, bit, text) for label, bit, text in (
 		(T (2140), 4, T (2141)), (T (2142), 8, T (2143)),
 		(T (2144), 16, T (2145)), (T (2146), 2, T (2147)),
 		(T (2148), 1, T (2149)), (T (2150), 32, T (2151)),
 		(T (2152), 64, T (2153)), (T (2154), 128, T (2155)),
-		(T (2156), 512, T (2157)), (T (2158), 256, T (2159)))]
+		(T (2156), 512, T (2157)), (T (2158), 256, T (2159)))]) + _Group (T (2128), _ModeMessages ("RT", T (2173),
+		T (2174),
+		T (2175)))
 	talk = [
 		Slider (T (2160), "Log Font Size", T (2161), 13, 10, 16, 1,
 			show = str, available = _Has ("Sharp Fonts Set"), apply = _LogFont),
@@ -277,9 +279,7 @@ def Sections ():
 		Bit (T (2166), log, 16, T (2167), 1),
 		Bit (T (2168), log, 32, T (2169), 1),
 		Box (T (2170), "HP Over Head", T (2171)),
-	] + _Group (T (2172), _ModeMessages ("RT", T (2173),
-		T (2174),
-		T (2175)))
+	]
 	graphics = [
 		Box (T (2176), "Full Screen", T (2177), None,
 			apply = lambda: GemRB.SetFullScreen (GemRB.GetVar ("Full Screen"))),

@@ -346,7 +346,6 @@ The configuration "Language=<language>" selects the file.
 @2169 = ~Experience points, gold and other messages.~
 @2170 = ~Hit points over heads~
 @2171 = ~The hit points of party members show above them.~
-@2172 = ~Real time with pause~
 @2173 = ~The attack rolls in real time in the log. THAC0: the classic numbers. D20: the roll and the bonus against the armor class, as in D&D 3rd and 5th edition.~
 @2174 = ~The log shows critical hits, saving throws and other combat data in real time.~
 @2175 = ~The log tells what an enemy does in real time, for example an attack or a spell. This does not change the lines of damage and conditions.~
@@ -767,6 +766,7 @@ Cancel in the settings window undoes this.~
 @2251 = ~Text font~
 @2252 = ~"BGTurn Vellum" was made for the Baldur's Gate Turn Based Edition by nuky. "Alegreya" is by Juan Pablo del Peral, Huerta Tipografica. License of these two: SIL Open Font License. "Original": the classic fonts that shipped with the game of BioWare.~
 @2253 = ~Original~
+@2254 = ~Automatic pause, not in a turn-based fight~
 
 // The extra options of the classic games: names and help texts
 @4000 = ~New color for empty containers~
