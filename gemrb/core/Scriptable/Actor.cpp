@@ -11416,7 +11416,8 @@ void Actor::ModifyWeaponDamage(const WeaponInfo& wi, Actor* target, int& damage,
 				spellPower = cripTable->QueryFieldSigned<int>(rowIdx, level - 1) + 1;
 			}
 			// extra spell delivery via fx_change_backstab
-			core->ApplySpell(BackstabResRef, target, this, spellPower);
+			// "*" is the default: no spell
+			if (!IsStar(BackstabResRef)) core->ApplySpell(BackstabResRef, target, this, spellPower);
 		} else if (CFGCache.preferSneakAttack) {
 			// Crippling Strike causes the victim to suffer a -1 to hit and damage rolls. The effect expires one turn later.
 			int malus = -int((level - 1) / 4);
