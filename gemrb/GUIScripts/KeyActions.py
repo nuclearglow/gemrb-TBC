@@ -58,6 +58,7 @@ SECTIONS = (
 		Action ("PRIEST_SCROLL", "RFSA", PRESS, "GUIPR.TogglePriestWindow", T (3010), T (3011), ["P"]),
 		Action ("OPTIONS", "RFSA", PRESS, "GUIOPT.ToggleOptionsWindow", T (3012), T (3013), ["O"]),
 		Action ("RETURN_TO_GAME", "SA", PRESS, "GUICommonWindows.CloseTopWindow", T (3014), T (3015), ["G"]),
+		Action ("REST", "RF", PRESS, "MenuWindow.RestPress", T (3108), T (3109), ["R"]),
 		Action ("QUICK_SAVE", "RF", PRESS, "GUISAVE.QuickSavePressed", T (3016), T (3017), ["F5"]),
 		Action ("QUICK_LOAD", "RF", PRESS, "KeyActions.QuickLoad", T (3018), T (3019), ["F9"]),
 		Action ("SCREENSHOT", "E", PRESS, "engine", T (3020), T (3021), ["Scroll Lock"]),
@@ -127,7 +128,6 @@ SECTIONS = (
 	("Real time with pause", (
 		Action ("PAUSE", "R", PRESS, "engine", T (3104), T (3105), ["Space"]),
 		Action ("PARTY_AI", "R", PRESS, "MenuWindow.AIPress", T (3106), T (3107), []),
-		Action ("REST", "RF", PRESS, "MenuWindow.RestPress", T (3108), T (3109), ["R"]),
 	)),
 	("Turn Based Combat", (
 		Action ("TB_MODE", "RF", RELEASE, "engine", T (3110), T (3111), ["Enter"], NEEDED),
