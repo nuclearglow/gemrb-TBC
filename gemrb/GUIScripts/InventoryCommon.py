@@ -1087,6 +1087,8 @@ def DoneAbilitiesItemWindow (slot_item, pc):
 
 def AbilitiesItemWindow (slot_item, pc):
 	Window = GemRB.LoadWindow (6, "GUIINV")
+	if GameCheck.IsBG2OrEE ():
+		GUICommon.ShowTitle (Window.GetControl (0x0fffffff))
 
 	item = GemRB.GetItem (slot_item["ItemResRef"])
 	Tips = item["Tooltips"]

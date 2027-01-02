@@ -611,6 +611,22 @@ size_t Font::RenderLine(const String& line, const Region& lineRgn,
 	return linePos;
 }
 
+ieWord Font::CapitalLetter(ieWord chr) const
+{
+	return static_cast<ieWord>(std::towupper(chr));
+}
+
+bool Font::NeedsCapital(const String& string) const
+{
+	return capital && !string.empty() && CapitalLetter(string[0]) != string[0];
+}
+
+String Font::WithCapital(String string) const
+{
+	string[0] = CapitalLetter(string[0]);
+	return string;
+}
+
 size_t Font::Print(const Region& rgn, const String& string, ieByte alignment, Point* point) const
 {
 	return Print(rgn, string, alignment, nullptr, point);
@@ -660,6 +676,7 @@ bool Font::PrintNarrow(const String& word, const Region& rgn, ieByte alignment, 
 size_t Font::Print(Region rgn, const String& string, ieByte alignment, const PrintColors* colors, Point* point) const
 {
 	if (source) return source->Print(rgn, string, alignment, colors, point);
+	if (NeedsCapital(string)) return Print(rgn, WithCapital(string), alignment, colors, point);
 	if (rgn.size.IsInvalid()) return 0;
 
 	Point p = point ? *point : Point();
@@ -703,6 +720,7 @@ size_t Font::Print(Region rgn, const String& string, ieByte alignment, const Pri
 size_t Font::StringSizeWidth(const String& string, size_t width, size_t* numChars) const
 {
 	if (source) return source->StringSizeWidth(string, width, numChars);
+	if (NeedsCapital(string)) return StringSizeWidth(WithCapital(string), width, numChars);
 	float size = 0;
 	size_t i = 0;
 	size_t length = string.length();
@@ -733,6 +751,7 @@ size_t Font::StringSizeWidth(const String& string, size_t width, size_t* numChar
 Size Font::StringSize(const String& string, StringSizeMetrics* metrics) const
 {
 	if (source) return source->StringSize(string, metrics);
+	if (NeedsCapital(string)) return StringSize(WithCapital(string), metrics);
 	if (!string.length()) return Size();
 #define WILL_WRAP(val) \
 	(stop && stop->w && lineW + (val) > stop->w)

@@ -1384,6 +1384,7 @@ static Holder<Font> LoadFont(const AutoTable& tab, const std::string& rowName)
 	look.lineHeight = tab->QueryFieldUnsigned<ieWord>(rowName, "LINE_HEIGHT");
 	const auto rgb = tab->QueryFieldUnsigned<ieDword>(rowName, "COLOR"); // 0xRRGGBB
 	look.edge = tab->QueryFieldSigned<int>(rowName, "EDGE") != 0;
+	look.capital = tab->QueryFieldSigned<int>(rowName, "CAPITAL") != 0;
 	look.scale = tab->QueryFieldSigned<int>(rowName, "SCALE");
 	if (rgb) look.color = Color((rgb >> 16) & 0xff, (rgb >> 8) & 0xff, rgb & 0xff, 0xff);
 

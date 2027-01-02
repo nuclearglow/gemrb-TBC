@@ -271,6 +271,8 @@ def OpenColorPicker (row, pc, PickedColor, pack = "GUICG"):
 		offset = 1
 
 	ColorPicker = GemRB.LoadWindow (winID, pack)
+	if pack == "GUIREC" and GameCheck.IsBG2OrEE ():
+		GUICommon.ShowTitle (ColorPicker.GetControl (0x0fffffff))
 	# reset to single color (band) to match table values
 	# needed for when the value comes from a saved stat
 	PickedColor = PickedColor & 0xFF

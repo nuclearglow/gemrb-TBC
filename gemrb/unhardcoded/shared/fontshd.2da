@@ -6,10 +6,10 @@
 2   TOOLFONT  hdtext     15       0      0         0      16           0xece4ce  0     TEXT
 3   TOOLTIP   hdtext     15       0      0         0      16           0xece4ce  0     TEXT
 4   REALMS    hdtitle    18       0      0         0      26           0xa0b8d2  0     TITLE
-5   STONEBIG  hdbutton   17       0      0         0      20           0xe2dcce  0     TITLE
-6   STONESML  hdbutton   15       0      0         0      16           0xded8ca  0     TITLE
-7   STONSML   hdbutton   15       0      0         0      16           0xded8ca  0     TITLE
-8   LANE      hdtitle    13       0      0         0      13           0xa0b8d2  0     TITLE
+5   STONEBIG  hdbutton   17       0      0         0      20           0xe2dcce  0     TEXT
+6   STONESML  hdbutton   15       0      0         0      16           0xded8ca  0     TEXT
+7   STONSML   hdbutton   15       0      0         0      16           0xded8ca  0     TEXT
+8   LANE      hdtext     12       0      0         0      13           0xa0b8d2  0     TEXT
 9   NUMBER    hdbutton 10       0      0         0      8            0xf0d8a8  1     TEXT
 10  INITIALS  INITIALS   14       0      0         1      0            0      0     -
 11  NUMBER2   hdbutton 10       0      0         0      8            0xffd820  1     TEXT

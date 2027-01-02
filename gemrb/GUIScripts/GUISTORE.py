@@ -1998,6 +1998,8 @@ def InfoHealWindow (btn):
 	Spell = GemRB.GetSpell (Cure['CureResRef'])
 
 	Window = GemRB.LoadWindow (windowIDs["cureinfo"], "GUISTORE", StoreWindowPlacement)
+	if GameCheck.IsBG2OrEE ():
+		GUICommon.ShowTitle (Window.GetControl (0x0fffffff))
 
 	Label = Window.GetControl (0x10000000)
 	Label.SetText (Spell['SpellName'])

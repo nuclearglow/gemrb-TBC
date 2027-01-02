@@ -255,10 +255,19 @@ float TTFFont::GetKerningOffset(ieWord leftChr, ieWord rightChr) const
 	return -kerning.x / 64.0F / density;
 }
 
+ieWord TTFFont::CapitalLetter(ieWord chr) const
+{
+	// a letter of the text file has the code of its code page
+	const ieWord letter = UnicodeLetter(chr);
+	const ieWord upper = Font::CapitalLetter(letter);
+	return upper == letter ? chr : upper;
+}
+
 TTFFont::TTFFont(Holder<Palette> pal, FT_Face face, int pxSize, int lineheight, int baseline, const FontLook& look)
 	: Font(std::move(pal), lineheight, baseline, false), face(face), pxSize(pxSize), edge(look.edge)
 {
 	plainColor = look.color;
+	capital = look.capital;
 	FT_Reference_Face(face); // retain the face or the font manager will destroy it
 	// ttf fonts dont produce glyphs for whitespace
 	PixelFormat fmt = PixelFormat::Paletted8Bit(palette);

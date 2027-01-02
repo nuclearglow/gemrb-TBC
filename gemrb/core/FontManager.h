@@ -19,6 +19,7 @@ struct FontLook {
 	ieWord lineHeight = 0; // 0: the line height of the font file
 	Color color = ColorWhite; // of a text that has no color
 	bool edge = false; // a black edge, for a text on a map
+	bool capital = false; // a text starts with a capital letter
 	int scale = 0; // BAM font, GUI with more pixels: the size in percent. 0: the size of the pictures
 };
 

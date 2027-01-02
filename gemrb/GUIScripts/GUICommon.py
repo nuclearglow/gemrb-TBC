@@ -840,6 +840,19 @@ def OverrideDefaultVoiceSet (Gender, CharSound):
 	return CharSound
 
 # sets up a relative anchor for buttons with pictures/images
+def ShowTitle (label):
+	"""bgturn: shows a title in the title font. The layout of some windows gives it the font of the buttons."""
+	if not GemRB.GetVar ("Sharp Fonts Set"):
+		return
+	label.SetFont ("REALMS")
+	label.SetColor ({'r' : 160, 'g' : 184, 'b' : 210})
+	# the layout has the text at the left side
+	frame = label.GetFrame ()
+	width = min (GemRB.GetTextWidth (label.QueryText (), "REALMS") + 2, frame['w'])
+	frame['x'] += (frame['w'] - width) // 2
+	frame['w'] = width
+	label.SetFrame (frame)
+
 def SetButtonAnchor (button, x = 4, y = 4):
 	button.SetFlags (IE_GUI_BUTTON_ALIGN_ANCHOR, OP_OR)
 	if GameCheck.IsPST ():

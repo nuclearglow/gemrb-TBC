@@ -446,6 +446,8 @@ def DoneBiographyWindow (ta):
 
 def OpenBiographyWindow ():
 	BiographyWindow = GemRB.LoadWindow (12, "GUIREC")
+	if GameCheck.IsBG2OrEE ():
+		GUICommon.ShowTitle (BiographyWindow.GetControl (0x10000003))
 
 	TextArea = BiographyWindow.GetControl (0)
 	pc = GemRB.GameGetSelectedPCSingle ()

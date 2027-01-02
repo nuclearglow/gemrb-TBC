@@ -1,26 +1,32 @@
 2DA V1.0
 0
-          FONT_NAME  PX_SIZE  STYLE  BACKGRND  FLAGS  LINE_HEIGHT  COLOR     EDGE
-REALMS    ironbrnd   18       0      0         0      26           0xa0b8d2  0
-LANE      ironbrnd   10       0      0         0      13           0xa0b8d2  0
-VERSION   vellum     13       0      0         0      13           0xa0b8d2  0
-NORMAL    vellum     15       0      0         0      13           0xe8dec8  0
-FLOATTXT  vellum     15       0      0         0      13           0xe8dec8  1
-TOOLFONT  vellum     15       0      0         0      14           0xece4ce  0
-TOOLTIP   vellum     15       0      0         0      14           0xece4ce  0
-MSGLOG10  vellum     10       0      0         0      9            0xe8dec8  0
-MSGLOG11  vellum     11       0      0         0      10           0xe8dec8  0
-MSGLOG12  vellum     12       0      0         0      11           0xe8dec8  0
-MSGLOG13  vellum     13       0      0         0      12           0xe8dec8  0
-MSGLOG14  vellum     14       0      0         0      13           0xe8dec8  0
-MSGLOG15  vellum     15       0      0         0      14           0xe8dec8  0
-MSGLOG16  vellum     16       0      0         0      15           0xe8dec8  0
-TIPTEXT   vellum     12       0      0         0      13           0xece4ce  0
-VERSIONS  vellum     9        0      0         0      11           0xe8dec8  0
-LONGTX10  vellum     10       0      0         0      10           0xe8dec8  0
-LONGTX11  vellum     11       0      0         0      11           0xe8dec8  0
-LONGTX12  vellum     12       0      0         0      12           0xe8dec8  0
-LONGTX13  vellum     13       0      0         0      13           0xe8dec8  0
-LONGTX14  vellum     14       0      0         0      14           0xe8dec8  0
-LONGTX15  vellum     15       0      0         0      15           0xe8dec8  0
-LONGTX16  vellum     16       0      0         0      16           0xe8dec8  0
+          FONT_NAME  PX_SIZE  STYLE  BACKGRND  FLAGS  LINE_HEIGHT  COLOR     EDGE  CAPITAL
+REALMS    ironbrnd   18       0      0         0      26           0xa0b8d2  0    0
+LANE      vellum     13       0      0         0      13           0xa0b8d2  0    0
+VERSION   vellum     13       0      0         0      13           0xa0b8d2  0    0
+NORMAL    vellum     15       0      0         0      13           0xe8dec8  0    0
+FLOATTXT  vellum     15       0      0         0      13           0xe8dec8  1    0
+TOOLFONT  vellum     15       0      0         0      14           0xece4ce  0    0
+TOOLTIP   vellum     15       0      0         0      14           0xece4ce  0    0
+STONEBIG  vellum     17       0      0         0      20           0xe2dcce  0    1
+STONESML  vellum     15       0      0         0      16           0xded8ca  0    1
+STONSML   vellum     15       0      0         0      16           0xded8ca  0    1
+NUMBER    vellum     10       0      0         0      8            0xf0d8a8  1    0
+NUMBER2   vellum     10       0      0         0      8            0xffd820  1    0
+NUMBER3   vellum     10       0      0         0      8            0xff7058  1    0
+MSGLOG10  vellum     10       0      0         0      9            0xe8dec8  0    0
+MSGLOG11  vellum     11       0      0         0      10           0xe8dec8  0    0
+MSGLOG12  vellum     12       0      0         0      11           0xe8dec8  0    0
+MSGLOG13  vellum     13       0      0         0      12           0xe8dec8  0    0
+MSGLOG14  vellum     14       0      0         0      13           0xe8dec8  0    0
+MSGLOG15  vellum     15       0      0         0      14           0xe8dec8  0    0
+MSGLOG16  vellum     16       0      0         0      15           0xe8dec8  0    0
+TIPTEXT   vellum     12       0      0         0      13           0xece4ce  0    0
+VERSIONS  vellum     9        0      0         0      11           0xe8dec8  0    0
+LONGTX10  vellum     10       0      0         0      10           0xe8dec8  0    0
+LONGTX11  vellum     11       0      0         0      11           0xe8dec8  0    0
+LONGTX12  vellum     12       0      0         0      12           0xe8dec8  0    0
+LONGTX13  vellum     13       0      0         0      13           0xe8dec8  0    0
+LONGTX14  vellum     14       0      0         0      14           0xe8dec8  0    0
+LONGTX15  vellum     15       0      0         0      15           0xe8dec8  0    0
+LONGTX16  vellum     16       0      0         0      16           0xe8dec8  0    0

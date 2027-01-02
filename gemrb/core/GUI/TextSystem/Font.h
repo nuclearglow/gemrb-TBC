@@ -168,6 +168,13 @@ protected:
 	Holder<Font> spare;
 	std::bitset<256> missing;
 
+	// The original button font has small capitals. Thus many of its texts start with a small letter.
+	// A font with small letters shows a capital letter at the start of these texts.
+	bool capital = false;
+	virtual ieWord CapitalLetter(ieWord chr) const;
+	bool NeedsCapital(const String& string) const;
+	String WithCapital(String string) const;
+
 public:
 	int LineHeight = 0;
 	int Baseline = 0;

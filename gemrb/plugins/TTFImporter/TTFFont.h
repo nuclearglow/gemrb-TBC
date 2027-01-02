@@ -28,6 +28,9 @@ public:
 
 	const Glyph& GetGlyph(ieWord chr) const override;
 	float GetKerningOffset(ieWord leftChr, ieWord rightChr) const override;
+
+protected:
+	ieWord CapitalLetter(ieWord chr) const override;
 };
 
 }
