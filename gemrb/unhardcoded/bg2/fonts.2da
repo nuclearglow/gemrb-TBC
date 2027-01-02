@@ -18,7 +18,7 @@ NORMAL
 13  STATES      STATES      14          0       0         0
 14  STATES2     STATES2     14          0       0         0
 # bgturn: the version text. The fonts of the game are too large for it
-15  VERSION     hdtitle     12          0       0         0
+15  VERSION     hdtext      13          0       0         0
 16  VERSIONS    hdtext      9           0       0         0
 # uncomment this if you installed 1pp's gui changes
 #15 STONECAP  0  STONECAP   14      0

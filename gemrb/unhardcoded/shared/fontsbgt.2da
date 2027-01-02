@@ -3,7 +3,7 @@
           FONT_NAME  PX_SIZE  STYLE  BACKGRND  FLAGS  LINE_HEIGHT  COLOR     EDGE
 REALMS    ironbrnd   18       0      0         0      26           0xa0b8d2  0
 LANE      ironbrnd   10       0      0         0      13           0xa0b8d2  0
-VERSION   ironbrnd   9        0      0         0      12           0xa0b8d2  0
+VERSION   vellum     13       0      0         0      13           0xa0b8d2  0
 NORMAL    vellum     15       0      0         0      13           0xe8dec8  0
 FLOATTXT  vellum     15       0      0         0      13           0xe8dec8  1
 TOOLFONT  vellum     15       0      0         0      14           0xece4ce  0
