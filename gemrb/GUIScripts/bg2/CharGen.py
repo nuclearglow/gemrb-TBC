@@ -5,6 +5,7 @@
 #character generation (GUICG 0)
 import GemRB
 import CharGenCommon
+import GUICG4
 import GUICommonWindows
 
 def OnLoad():
@@ -14,6 +15,7 @@ def OnLoad():
 	GemRB.SetVar("Class Kit",0) #class
 	GemRB.SetVar("Alignment", None) #alignment
 	GemRB.SetToken ("BIO", "") #biography
+	GUICG4.ForgetRoll ()
 
 	GUICommonWindows.PortraitWindow = None
 

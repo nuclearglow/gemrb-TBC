@@ -12,12 +12,9 @@ def OnLoad():
 	MyChar = GemRB.GetVar ("Slot")
 	AbilityCount = CommonTables.Ability.GetRowCount ()
 	
-	# set all our abilities to zero
-	GemRB.SetVar ("Ability -1", 0)
-	GemRB.SetVar ("StrExtra", 0)
+	# set all our abilities to zero, GUICG4 keeps the roll
 	GemRB.SetPlayerStat (MyChar, IE_STREXTRA, 0)
 	for i in range(AbilityCount):
-		GemRB.SetVar ("Ability "+str(i), 0)
 		StatID = CommonTables.Ability.GetValue (i, 3, GTV_INT)
 		GemRB.SetPlayerStat (MyChar, StatID, 0)
 

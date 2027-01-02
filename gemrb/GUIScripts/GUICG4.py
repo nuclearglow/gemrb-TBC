@@ -25,6 +25,8 @@ Add = 0
 KitIndex = 0
 HasStrExtra = 0
 MyChar = 0
+RollOwner = None # race, class and kit of the kept roll
+HasStored = False
 
 Abracead = GemRB.LoadTable ("ABRACEAD")
 Abclsmod = GemRB.LoadTable ("ABCLSMOD", True)
@@ -146,6 +148,35 @@ def RollPress():
 	AllPoints18 = 0
 	return
 
+def ShowRoll():
+	e = GemRB.GetVar ("StrExtra")
+	Total = 0
+	for i in range(-1, 6): # -1 holds the points available to distribute
+		v = GemRB.GetVar ("Ability " + str(i))
+		Total += v
+		SetAbilityScoreLabel (i, v, e)
+
+	UpdatePointsLabel (Total)
+
+def ForgetRoll():
+	global RollOwner, HasStored
+
+	RollOwner = None
+	HasStored = False
+
+def RestoreRoll():
+	"""Shows the roll from before a step back. A different race or class has other limits and needs a new roll."""
+	global RollOwner
+
+	Owner = [GemRB.GetPlayerStat (MyChar, stat) for stat in (IE_RACE, IE_CLASS, IE_KIT)]
+	if GameCheck.IsBG2 () and RollOwner == Owner:
+		ShowRoll ()
+		return
+
+	ForgetRoll ()
+	RollOwner = Owner
+	RollPress ()
+
 def GiveAll18():
 	global AllPoints18
 
@@ -186,7 +217,6 @@ def OnLoad():
 	StoreButton.SetText (17373)
 	RecallButton = AbilityWindow.GetControl (38)
 	RecallButton.SetText (17374)
-	RecallButton.SetState (IE_GUI_BUTTON_DISABLED)
 
 	BackButton = AbilityWindow.GetControl (36)
 	BackButton.SetText (15416)
@@ -195,7 +225,8 @@ def OnLoad():
 	DoneButton.SetText (11973)
 	DoneButton.MakeDefault()
 
-	RollPress()
+	RestoreRoll ()
+	RecallButton.SetState (IE_GUI_BUTTON_ENABLED if HasStored else IE_GUI_BUTTON_DISABLED)
 	for i in range(6):
 		Button = AbilityWindow.GetControl (i + 30)
 		Button.OnPress (JustPress)
@@ -289,6 +320,9 @@ def EmptyPress():
 	return
 
 def StorePress():
+	global HasStored
+
+	HasStored = True
 	GemRB.SetVar ("StoredStrExtra", GemRB.GetVar ("StrExtra"))
 	for i in range(-1, 6):
 		GemRB.SetVar ("Stored " + str(i), GemRB.GetVar ("Ability " + str(i)))
@@ -297,16 +331,11 @@ def StorePress():
 	return
 
 def RecallPress():
-	e = GemRB.GetVar ("StoredStrExtra")
-	GemRB.SetVar ("StrExtra", e)
-	Total = 0
+	GemRB.SetVar ("StrExtra", GemRB.GetVar ("StoredStrExtra"))
 	for i in range(-1, 6):
-		v = GemRB.GetVar ("Stored " + str(i))
-		Total += v
-		GemRB.SetVar ("Ability " + str(i), v)
-		SetAbilityScoreLabel (i, v, e)
+		GemRB.SetVar ("Ability " + str(i), GemRB.GetVar ("Stored " + str(i)))
 
-	UpdatePointsLabel (Total)
+	ShowRoll ()
 	return
 
 def BackPress():
