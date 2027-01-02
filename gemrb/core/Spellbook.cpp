@@ -442,6 +442,18 @@ void Spellbook::RemoveSpell(const ResRef& resRef, bool onlyknown)
 	}
 }
 
+// removes all known and memorized spells of a type and their slots
+void Spellbook::RemoveSpellType(int type)
+{
+	for (const auto& spellMemo : spells[type]) {
+		spellMemo->knownSpells.clear();
+		spellMemo->memorizedSpells.clear();
+		spellMemo->SlotCount = 0;
+		spellMemo->SlotCountWithBonus = 0;
+	}
+	ClearSpellInfo();
+}
+
 void Spellbook::SetBookType(int bt)
 {
 	sorcerer |= bt;

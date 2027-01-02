@@ -6874,6 +6874,11 @@ void Actor::InitStatsOnLoad()
 	//initial setup of modified stats
 	Modified = BaseStats;
 
+	// inquisitors can't cast priest spells, but an old save can have some
+	if (!third && GetPaladinLevel() && (BaseStats[IE_KIT] == KIT_INQUISITOR || BaseStats[IE_KIT] == KIT_INQUISITOR_MASK)) {
+		spellbook.RemoveSpellType(IE_SPELL_TYPE_PRIEST);
+	}
+
 	// add wisdom/casting_ability bonus spells
 	// this is typically done by RefreshEffects, but it won't run for liminal global actors in save tests
 	AddBonusSpells(this);

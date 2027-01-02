@@ -739,6 +739,8 @@ def GetNewSpells(actor, Classes, Level, LevelDiff, Kit=0):
 					OldWSpells[j] += Specialist
 			DeltaWSpells = sum(NewWSpells)-sum(OldWSpells)
 		elif ClericTable != "*":
+			if GUICommon.IsInquisitor (actor):
+				continue
 			# check for cleric spells
 			ClericTable = GemRB.LoadTable (ClericTable)
 			HaveCleric = 1

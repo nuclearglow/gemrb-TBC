@@ -182,6 +182,8 @@ public:
 	void RemoveSpell(const ResRef& resRef, bool onlyknown = false);
 	/** this removes ALL spells matching spellid */
 	void RemoveSpell(int spellid);
+	/** removes all spells of a type and their slots */
+	void RemoveSpellType(int type);
 
 	/** sets the book type */
 	void SetBookType(int clss);

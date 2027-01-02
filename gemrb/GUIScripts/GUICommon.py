@@ -102,6 +102,8 @@ def CantUseSpellbookWindow (pc, priest = False):
 
 	ClassName = GetClassRowName (pc)
 	if priest:
+		if IsInquisitor (pc):
+			return True
 		CantCast = CommonTables.ClassSkills.GetValue (ClassName, "DRUIDSPELL") == "*"
 		CantCast &= CommonTables.ClassSkills.GetValue (ClassName, "CLERICSPELL") == "*"
 	else:
@@ -327,6 +329,10 @@ def GetKitIndex (actor):
 			KitIndex = 0
 
 	return KitIndex
+
+# an inquisitor can't cast priest spells, but clskills.2da only has PALADIN in it
+def IsInquisitor (pc):
+	return GetClassRowName (pc) == "PALADIN" and GetKitRowName (pc) == "INQUISITOR"
 
 # returns the plaintext kit name, which is in the first column
 # returns the class name for unkitted actors
